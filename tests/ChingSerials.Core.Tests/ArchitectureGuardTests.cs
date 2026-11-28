@@ -92,6 +92,48 @@ public sealed class ArchitectureGuardTests
         Assert.Empty(violations);
     }
 
+    [Fact]
+    public void AppUiBlocksAndPanels_DoNotReferenceEachOtherDirectly()
+    {
+        var appRoot = Path.GetDirectoryName(FindCoreProjectPath())!;
+        var appDir = Path.GetFullPath(Path.Combine(appRoot, "..", "ChingSerials.App"));
+        var violations = new List<string>();
+
+        var blocksDir = Path.Combine(appDir, "Blocks");
+        var panelsDir = Path.Combine(appDir, "Panels");
+
+        var blockDirs = Directory.Exists(blocksDir) ? Directory.GetDirectories(blocksDir) : [];
+        var panelDirs = Directory.Exists(panelsDir) ? Directory.GetDirectories(panelsDir) : [];
+
+        var allUnits = blockDirs.Select(d => (Kind: "Blocks", Name: Path.GetFileName(d), Dir: d))
+            .Concat(panelDirs.Select(d => (Kind: "Panels", Name: Path.GetFileName(d), Dir: d)))
+            .ToArray();
+
+        foreach (var unit in allUnits)
+        {
+            var otherNamespaces = allUnits
+                .Where(other => !(other.Kind == unit.Kind && other.Name == unit.Name))
+                .Select(other => $"ChingSerials.App.{other.Kind}.{other.Name}")
+                .ToArray();
+
+            foreach (var file in Directory.GetFiles(unit.Dir, "*.*", SearchOption.AllDirectories)
+                .Where(static f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                    || f.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)))
+            {
+                var content = File.ReadAllText(file);
+                foreach (var forbiddenNs in otherNamespaces)
+                {
+                    if (content.Contains(forbiddenNs, StringComparison.Ordinal))
+                    {
+                        violations.Add($"{Path.GetRelativePath(appDir, file)} references forbidden sibling UI namespace '{forbiddenNs}'");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
     private static string FindCoreProjectPath()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

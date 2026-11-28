@@ -1,0 +1,79 @@
+using ChingSerials.App.Shell;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace ChingSerials.App.Blocks.SendComposer;
+
+public sealed partial class SendComposerView : UserControl, IRecipient<FocusSendComposerMessage>
+{
+    public SendComposerView()
+    {
+        ViewModel = App.CurrentApp.Services.GetRequiredService<SendComposerViewModel>();
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    public SendComposerViewModel ViewModel { get; }
+
+    public void Receive(FocusSendComposerMessage message)
+    {
+        ComposerInputBox.Focus(FocusState.Programmatic);
+        ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e) =>
+        WeakReferenceMessenger.Default.Register(this);
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) =>
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+
+    private void OnInputPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var shiftDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+
+        if (e.Key == VirtualKey.Enter && !ctrlDown)
+        {
+            var shouldSend = ViewModel.EnterSends ? !shiftDown : shiftDown;
+            if (shouldSend)
+            {
+                e.Handled = true;
+                if (ViewModel.CanSend)
+                {
+                    _ = ViewModel.SendCommand.ExecuteAsync(null);
+                }
+            }
+
+            return;
+        }
+
+        if (!ctrlDown && !shiftDown && e.Key is VirtualKey.Up or VirtualKey.Down)
+        {
+            var isSingleLine = !ComposerInputBox.Text.Contains('\r', StringComparison.Ordinal)
+                && !ComposerInputBox.Text.Contains('\n', StringComparison.Ordinal);
+            if (isSingleLine)
+            {
+                e.Handled = true;
+                ViewModel.NavigateHistory(older: e.Key == VirtualKey.Up);
+                ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
+            }
+        }
+    }
+
+    private void OnHistoryItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is string item)
+        {
+            ViewModel.SelectHistoryItem(item);
+            ComposerInputBox.Focus(FocusState.Programmatic);
+            ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
+        }
+    }
+}

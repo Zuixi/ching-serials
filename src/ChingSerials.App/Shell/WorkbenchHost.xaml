@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Shell.WorkbenchHost"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:conn="using:ChingSerials.App.Blocks.ConnectionBar"
+    xmlns:recv="using:ChingSerials.App.Blocks.ReceiveViewport"
+    xmlns:send="using:ChingSerials.App.Blocks.SendComposer"
+    xmlns:status="using:ChingSerials.App.Blocks.StatusStrip"
+    xmlns:shell="using:ChingSerials.App.Shell"
+    xmlns:sizers="using:CommunityToolkit.WinUI.Controls"
+    SizeChanged="OnHostSizeChanged">
+
+    <Grid x:Name="RootLayout">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F5" Invoked="OnToggleConnectAccelerator" />
+            <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnFocusPortPickerAccelerator" />
+            <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="OnClearViewportAccelerator" />
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFocusSearchAccelerator" />
+            <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="OnTogglePauseAccelerator" />
+            <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="OnFocusSendComposerAccelerator" />
+            <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number7" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number8" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+            <KeyboardAccelerator Key="Number9" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
+        </Grid.KeyboardAccelerators>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Region 1: ConnectionBar -->
+        <conn:ConnectionBarView
+            x:Name="ConnectionBar"
+            Grid.Row="0"
+            ToolShelfToggleRequested="OnToolShelfToggleRequested" />
+
+        <!-- Non-blocking Error / Notice Banner -->
+        <InfoBar
+            Grid.Row="1"
+            IsClosable="True"
+            IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+            Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+            Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
+            Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}">
+            <InfoBar.ActionButton>
+                <Button
+                    x:Uid="Banner_RetryButton"
+                    Command="{x:Bind ViewModel.RetryConnectCommand}"
+                    Visibility="{x:Bind ViewModel.BannerCanRetry, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <!-- Region 2: Center ReceiveViewport + Collapsible Resizable ToolShelf -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <recv:ReceiveViewportView x:Name="ReceiveViewport" Grid.Column="0" />
+
+            <!-- Draggable Resizer for ToolShelf -->
+            <sizers:ContentSizer
+                Grid.Column="1"
+                IsDragInverted="True"
+                Orientation="Vertical"
+                TargetControl="{x:Bind ToolShelfContainer}"
+                Visibility="{x:Bind ViewModel.IsToolShelfOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <!-- Collapsible Right-Hand ToolShelf -->
+            <Border
+                x:Name="ToolShelfContainer"
+                Grid.Column="2"
+                Width="320"
+                MinWidth="240"
+                MaxWidth="560"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="1,0,0,0"
+                Visibility="{x:Bind ViewModel.IsToolShelfOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Panel Selector Strip -->
+                    <Border
+                        Grid.Row="0"
+                        Padding="6,4"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="0,0,0,1">
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <ItemsRepeater Grid.Column="0" ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Horizontal" Spacing="4" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="shell:ToolPanelTabItem">
+                                        <Grid>
+                                            <Button
+                                                Click="OnToolPanelTabClicked"
+                                                Padding="8,4,8,6"
+                                                Tag="{x:Bind Id}"
+                                                ToolTipService.ToolTip="{x:Bind Title}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <FontIcon FontSize="12" Glyph="{x:Bind Glyph}" />
+                                                    <TextBlock FontSize="12" Text="{x:Bind Title}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Border
+                                                Height="2"
+                                                Margin="6,0"
+                                                VerticalAlignment="Bottom"
+                                                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                CornerRadius="1"
+                                                IsHitTestVisible="False"
+                                                Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+
+                            <Button
+                                Grid.Column="1"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Command="{x:Bind ViewModel.ToggleToolShelfCommand}"
+                                Padding="6,4">
+                                <FontIcon FontSize="11" Glyph="&#xE711;" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- Lazy-created IToolPanel Content -->
+                    <ContentPresenter
+                        Grid.Row="1"
+                        Content="{x:Bind ViewModel.ActiveToolPanelView, Mode=OneWay}" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Region 3: SendComposer -->
+        <send:SendComposerView x:Name="SendComposer" Grid.Row="3" />
+
+        <!-- Region 4: StatusStrip -->
+        <status:StatusStripView x:Name="StatusStrip" Grid.Row="4" />
+    </Grid>
+</UserControl>

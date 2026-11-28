@@ -45,4 +45,589 @@
   <data name="App_TitleText.Text" xml:space="preserve">
     <value>Ching Serials</value>
   </data>
+  <data name="Banner_ErrorTitle" xml:space="preserve">
+    <value>Serial Port Error</value>
+  </data>
+  <data name="Banner_WarningTitle" xml:space="preserve">
+    <value>Notice</value>
+  </data>
+  <data name="Banner_InfoTitle" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="Banner_RecordingErrorTitle" xml:space="preserve">
+    <value>Recording Stopped</value>
+  </data>
+  <data name="Banner_RetryButton.Content" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="ConnectionBar_PortPicker.PlaceholderText" xml:space="preserve">
+    <value>No serial ports detected — plug in a USB device</value>
+  </data>
+  <data name="ConnectionBar_RefreshButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Refresh port list</value>
+  </data>
+  <data name="ConnectionBar_ConfigPill.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Configure baud rate, framing, flow control and initial DTR/RTS</value>
+  </data>
+  <data name="ConnectionBar_OpenLabel" xml:space="preserve">
+    <value>Open (F5)</value>
+  </data>
+  <data name="ConnectionBar_CloseLabel" xml:space="preserve">
+    <value>Close (F5)</value>
+  </data>
+  <data name="ConnectionBar_ConnectingLabel" xml:space="preserve">
+    <value>Opening...</value>
+  </data>
+  <data name="ConnectionBar_ReconnectingLabel" xml:space="preserve">
+    <value>Reconnecting (#{0})… Cancel</value>
+  </data>
+  <data name="ConnectionBar_ToolShelfButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Toggle tool panels drawer</value>
+  </data>
+  <data name="ConnectionBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Application settings</value>
+  </data>
+  <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
+    <value>Serial Port Configuration</value>
+  </data>
+  <data name="ConnectionBar_LockedHint.Text" xml:space="preserve">
+    <value>Close the port to change serial parameters.</value>
+  </data>
+  <data name="ConnectionBar_BaudRateLabel.Text" xml:space="preserve">
+    <value>Baud Rate</value>
+  </data>
+  <data name="ConnectionBar_DataBitsLabel.Text" xml:space="preserve">
+    <value>Data Bits</value>
+  </data>
+  <data name="ConnectionBar_ParityLabel.Text" xml:space="preserve">
+    <value>Parity</value>
+  </data>
+  <data name="ConnectionBar_StopBitsLabel.Text" xml:space="preserve">
+    <value>Stop Bits</value>
+  </data>
+  <data name="ConnectionBar_FlowControlLabel.Text" xml:space="preserve">
+    <value>Flow Control</value>
+  </data>
+  <data name="ConnectionBar_InitialDtr.Header" xml:space="preserve">
+    <value>Initial DTR</value>
+  </data>
+  <data name="ConnectionBar_InitialRts.Header" xml:space="preserve">
+    <value>Initial RTS</value>
+  </data>
+  <data name="ConnectionBar_DtrRtsHint.Text" xml:space="preserve">
+    <value>DTR/RTS are never toggled automatically on open.</value>
+  </data>
+  <data name="ConnectionBar_AutoReconnect.Header" xml:space="preserve">
+    <value>Auto-reconnect on USB return</value>
+  </data>
+  <data name="ConnectionBar_InvalidBaudError" xml:space="preserve">
+    <value>Enter a positive integer baud rate (e.g. 115200 or 74880).</value>
+  </data>
+  <data name="ReceiveViewport_ModeText.Content" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="ReceiveViewport_ModeHex.Content" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="ReceiveViewport_ModeHexAscii.Content" xml:space="preserve">
+    <value>HEX+ASCII</value>
+  </data>
+  <data name="ReceiveViewport_TimestampsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show timestamps</value>
+  </data>
+  <data name="ReceiveViewport_AnsiButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Parse ANSI SGR colors</value>
+  </data>
+  <data name="ReceiveViewport_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pause/resume auto-scroll (Ctrl+P)</value>
+  </data>
+  <data name="ReceiveViewport_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Clear viewport (Ctrl+L)</value>
+  </data>
+  <data name="ReceiveViewport_SearchButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Search and filter (Ctrl+F)</value>
+  </data>
+  <data name="ReceiveViewport_CopyVisibleButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copy all visible frames</value>
+  </data>
+  <data name="ReceiveViewport_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Search or filter frames (Ctrl+F)</value>
+  </data>
+  <data name="ReceiveViewport_CaseSensitive.Content" xml:space="preserve">
+    <value>Aa</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.Content" xml:space="preserve">
+    <value>.*</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.Content" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
+    <value>↓ Jump to bottom ({0} new)</value>
+  </data>
+  <data name="ReceiveViewport_JumpToBottomSimple" xml:space="preserve">
+    <value>↓ Jump to bottom</value>
+  </data>
+  <data name="ReceiveViewport_GarbledHintTitle" xml:space="preserve">
+    <value>Seeing garbled data?</value>
+  </data>
+  <data name="ReceiveViewport_GarbledHintMessage" xml:space="preserve">
+    <value>Check baud rate, try UTF-8/GBK/GB18030, or switch to HEX+ASCII.</value>
+  </data>
+  <data name="ReceiveViewport_TrimmedPillFormat" xml:space="preserve">
+    <value>Older frames trimmed ({0}) — disk recording stays lossless</value>
+  </data>
+  <data name="ReceiveViewport_InvalidRegexTooltip" xml:space="preserve">
+    <value>Invalid regular expression</value>
+  </data>
+  <data name="ReceiveViewport_FramingTitle.Text" xml:space="preserve">
+    <value>Packet Framing</value>
+  </data>
+  <data name="ReceiveViewport_FramingAuto" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="ReceiveViewport_FramingTimeout" xml:space="preserve">
+    <value>Idle Timeout</value>
+  </data>
+  <data name="ReceiveViewport_FramingDelimiter" xml:space="preserve">
+    <value>Delimiter (\n)</value>
+  </data>
+  <data name="ReceiveViewport_FramingImmediate" xml:space="preserve">
+    <value>Immediate</value>
+  </data>
+  <data name="ReceiveViewport_FramingTimeoutMsLabel.Text" xml:space="preserve">
+    <value>Idle Timeout (ms)</value>
+  </data>
+  <data name="ReceiveViewport_ClearWhileRecordingNotice" xml:space="preserve">
+    <value>Viewport cleared — active file recording continues uninterrupted.</value>
+  </data>
+  <data name="ReceiveViewport_CopyRowButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copy frame</value>
+  </data>
+  <data name="ReceiveViewport_EmptyStateTitle.Text" xml:space="preserve">
+    <value>Ready to inspect serial traffic</value>
+  </data>
+  <data name="ReceiveViewport_EmptyStateSubtitle.Text" xml:space="preserve">
+    <value>Select a COM port and press F5 to open, or enable Demo Loopback in Settings.</value>
+  </data>
+  <data name="SendComposer_ModeText.Content" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="SendComposer_ModeHex.Content" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="SendComposer_InputBox.PlaceholderText" xml:space="preserve">
+    <value>Type command to send (Ctrl+E) — Enter sends, Shift+Enter newline</value>
+  </data>
+  <data name="SendComposer_InputBoxHexPlaceholder" xml:space="preserve">
+    <value>Enter HEX bytes (e.g. AA 55 01 03 00 00)…</value>
+  </data>
+  <data name="SendComposer_InputBoxTextPlaceholder" xml:space="preserve">
+    <value>Type command to send (Ctrl+E) — Enter sends, Shift+Enter newline</value>
+  </data>
+  <data name="SendComposer_SendButton.Content" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
+    <value>EOL</value>
+  </data>
+  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
+    <value>CRC</value>
+  </data>
+  <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Send history (Up/Down)</value>
+  </data>
+  <data name="SendComposer_PeriodicButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Open Periodic Send panel</value>
+  </data>
+  <data name="SendComposer_PeriodicIdle" xml:space="preserve">
+    <value>Periodic</value>
+  </data>
+  <data name="SendComposer_PeriodicActiveFormat" xml:space="preserve">
+    <value>Periodic ({0})</value>
+  </data>
+  <data name="SendComposer_ByteCountFormat" xml:space="preserve">
+    <value>{0} B</value>
+  </data>
+  <data name="SendComposer_EmptyHistory.Text" xml:space="preserve">
+    <value>No sent commands yet.</value>
+  </data>
+  <data name="Checksum_None" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="Checksum_Crc16Modbus" xml:space="preserve">
+    <value>CRC16-Modbus</value>
+  </data>
+  <data name="Checksum_Crc16Ccitt" xml:space="preserve">
+    <value>CRC16-CCITT</value>
+  </data>
+  <data name="Checksum_Xor8" xml:space="preserve">
+    <value>XOR-8</value>
+  </data>
+  <data name="Checksum_Sum8" xml:space="preserve">
+    <value>Sum-8</value>
+  </data>
+  <data name="Status_Disconnected" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="Status_Connecting" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="Status_ConnectedFormat" xml:space="preserve">
+    <value>Connected · {0}</value>
+  </data>
+  <data name="Status_ReconnectingFormat" xml:space="preserve">
+    <value>Reconnecting (#{0})…</value>
+  </data>
+  <data name="StatusStrip_ResetCounters.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Reset RX/TX counters</value>
+  </data>
+  <data name="StatusStrip_RecordStart" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="StatusStrip_RecordActiveFormat" xml:space="preserve">
+    <value>● REC {0}</value>
+  </data>
+  <data name="StatusStrip_ExportButton.Content" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="StatusStrip_PortableBadge.Text" xml:space="preserve">
+    <value>Portable</value>
+  </data>
+  <data name="Panel_QuickCommands" xml:space="preserve">
+    <value>Quick Commands</value>
+  </data>
+  <data name="Panel_PeriodicSend" xml:space="preserve">
+    <value>Periodic Send</value>
+  </data>
+  <data name="Panel_LineSignals" xml:space="preserve">
+    <value>Line Signals</value>
+  </data>
+  <data name="QuickCommands_AllGroups" xml:space="preserve">
+    <value>All Groups</value>
+  </data>
+  <data name="QuickCommands_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Filter commands…</value>
+  </data>
+  <data name="QuickCommands_AddButton.Content" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="QuickCommands_ImportButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Import JSON</value>
+  </data>
+  <data name="QuickCommands_ExportButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Export JSON</value>
+  </data>
+  <data name="QuickCommands_SendTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Send now</value>
+  </data>
+  <data name="QuickCommands_LoadComposerTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Load into Send Composer</value>
+  </data>
+  <data name="QuickCommands_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Edit command</value>
+  </data>
+  <data name="QuickCommands_DeleteTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Delete command</value>
+  </data>
+  <data name="QuickCommands_DialogAddTitle" xml:space="preserve">
+    <value>Add Quick Command</value>
+  </data>
+  <data name="QuickCommands_DialogEditTitle" xml:space="preserve">
+    <value>Edit Quick Command</value>
+  </data>
+  <data name="QuickCommands_NameLabel" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="QuickCommands_GroupLabel" xml:space="preserve">
+    <value>Group</value>
+  </data>
+  <data name="QuickCommands_PayloadLabel" xml:space="preserve">
+    <value>Payload</value>
+  </data>
+  <data name="QuickCommands_FormatLabel" xml:space="preserve">
+    <value>Format</value>
+  </data>
+  <data name="QuickCommands_ShortcutLabel" xml:space="preserve">
+    <value>Shortcut Slot (Ctrl+1..9)</value>
+  </data>
+  <data name="QuickCommands_ShortcutNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="QuickCommands_DefaultGroup" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="QuickCommands_LineEndingLabel" xml:space="preserve">
+    <value>Line Ending</value>
+  </data>
+  <data name="QuickCommands_ChecksumLabel" xml:space="preserve">
+    <value>Checksum</value>
+  </data>
+  <data name="SendComposer_LineEndingNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="SendComposer_ChecksumPreviewFormat" xml:space="preserve">
+    <value>{0} append preview: {1}</value>
+  </data>
+  <data name="PeriodicSend_LineEndingCombo.Header" xml:space="preserve">
+    <value>Line Ending</value>
+  </data>
+  <data name="PeriodicSend_ChecksumCombo.Header" xml:space="preserve">
+    <value>Checksum</value>
+  </data>
+  <data name="PeriodicSend_PayloadBox.PlaceholderText" xml:space="preserve">
+    <value>Payload to send periodically…</value>
+  </data>
+  <data name="PeriodicSend_UseComposerButton.Content" xml:space="preserve">
+    <value>Use Composer</value>
+  </data>
+  <data name="PeriodicSend_IntervalLabel.Text" xml:space="preserve">
+    <value>Interval (ms, min 10)</value>
+  </data>
+  <data name="PeriodicSend_MaxCountLabel.Text" xml:space="preserve">
+    <value>Repeat Limit (0 = infinite)</value>
+  </data>
+  <data name="PeriodicSend_StartLabel" xml:space="preserve">
+    <value>Start Periodic Send</value>
+  </data>
+  <data name="PeriodicSend_StopLabel" xml:space="preserve">
+    <value>Stop Periodic Send</value>
+  </data>
+  <data name="PeriodicSend_SentCountFormat" xml:space="preserve">
+    <value>Sent: {0}</value>
+  </data>
+  <data name="LineSignals_ControlsHeader.Text" xml:space="preserve">
+    <value>Output Control Lines</value>
+  </data>
+  <data name="LineSignals_IndicatorsHeader.Text" xml:space="preserve">
+    <value>Input Status Lines</value>
+  </data>
+  <data name="LineSignals_SendBreakButton.Content" xml:space="preserve">
+    <value>Send Break (250 ms)</value>
+  </data>
+  <data name="LineSignals_RtsDisabledTooltip" xml:space="preserve">
+    <value>RTS is managed automatically when RTS/CTS hardware flow control is enabled.</value>
+  </data>
+  <data name="LineSignals_CdcDtrHint.Text" xml:space="preserve">
+    <value>Connected to a USB serial device with no RX yet? Some USB CDC MCUs (e.g. Arduino Leonardo, Pico, ESP32-S3) wait for DTR = ON before transmitting.</value>
+  </data>
+  <data name="Settings_PageTitle.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Settings_WindowTitle" xml:space="preserve">
+    <value>Settings — Ching Serials</value>
+  </data>
+  <data name="Settings_SavedBadge" xml:space="preserve">
+    <value>Saved</value>
+  </data>
+  <data name="Settings_NavAppearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="Settings_NavInteraction" xml:space="preserve">
+    <value>Interaction</value>
+  </data>
+  <data name="Settings_NavStorage" xml:space="preserve">
+    <value>Storage &amp; Data</value>
+  </data>
+  <data name="Settings_NavDeveloper" xml:space="preserve">
+    <value>Developer Tools</value>
+  </data>
+  <data name="Settings_SectionAppearanceSubtitle" xml:space="preserve">
+    <value>Theme, interface language, and receive text readability.</value>
+  </data>
+  <data name="Settings_SectionInteractionSubtitle" xml:space="preserve">
+    <value>Sending shortcuts and automatic USB reconnection.</value>
+  </data>
+  <data name="Settings_SectionStorageSubtitle" xml:space="preserve">
+    <value>Data folder location and screen history retention.</value>
+  </data>
+  <data name="Settings_SectionDeveloperSubtitle" xml:space="preserve">
+    <value>Built-in simulation tools for hardware-free testing.</value>
+  </data>
+  <data name="Settings_ThemeTitle.Text" xml:space="preserve">
+    <value>App theme</value>
+  </data>
+  <data name="Settings_ThemeDesc.Text" xml:space="preserve">
+    <value>Match Windows or pick light / dark.</value>
+  </data>
+  <data name="Settings_ThemeSystem" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="Settings_ThemeLight" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Settings_ThemeDark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="Settings_LanguageTitle.Text" xml:space="preserve">
+    <value>Display language</value>
+  </data>
+  <data name="Settings_LanguageDesc.Text" xml:space="preserve">
+    <value>Switch between English and Simplified Chinese.</value>
+  </data>
+  <data name="Settings_LanguageSystem" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="Settings_LanguageRestartInfoBar.Message" xml:space="preserve">
+    <value>Language updated. Restart Ching Serials to refresh all static toolbar labels.</value>
+  </data>
+  <data name="Settings_FontSizeTitle.Text" xml:space="preserve">
+    <value>Receive font size</value>
+  </data>
+  <data name="Settings_FontSizeDesc.Text" xml:space="preserve">
+    <value>Drag slider or pick a preset (Ctrl + Wheel also zooms).</value>
+  </data>
+  <data name="Settings_FontPreviewLabel.Text" xml:space="preserve">
+    <value>LIVE PREVIEW</value>
+  </data>
+  <data name="Settings_EnterSendsTitle.Text" xml:space="preserve">
+    <value>Send with Enter</value>
+  </data>
+  <data name="Settings_EnterSendsDesc.Text" xml:space="preserve">
+    <value>Enter sends immediately; Shift+Enter inserts a newline.</value>
+  </data>
+  <data name="Settings_AutoReconnectTitle.Text" xml:space="preserve">
+    <value>Auto-reconnect on USB replug</value>
+  </data>
+  <data name="Settings_AutoReconnectDesc.Text" xml:space="preserve">
+    <value>Restore the session when the same USB device returns.</value>
+  </data>
+  <data name="Settings_HistoryLimitTitle.Text" xml:space="preserve">
+    <value>Screen history limit</value>
+  </data>
+  <data name="Settings_HistoryLimitDesc.Text" xml:space="preserve">
+    <value>Older lines trim automatically; file recording stays complete.</value>
+  </data>
+  <data name="Settings_DemoModeTitle.Text" xml:space="preserve">
+    <value>Virtual demo port</value>
+  </data>
+  <data name="Settings_DemoModeDesc.Text" xml:space="preserve">
+    <value>Simulated loopback port for hardware-free testing.</value>
+  </data>
+  <data name="Settings_FloodTestTitle.Text" xml:space="preserve">
+    <value>921600 baud stress test</value>
+  </data>
+  <data name="Settings_FloodTestDesc.Text" xml:space="preserve">
+    <value>Stream continuous traffic to test scrolling and memory.</value>
+  </data>
+  <data name="Settings_FloodToggleStart" xml:space="preserve">
+    <value>Start Test</value>
+  </data>
+  <data name="Settings_FloodToggleStop" xml:space="preserve">
+    <value>Stop Test</value>
+  </data>
+  <data name="Settings_StorageTitlePortable" xml:space="preserve">
+    <value>Portable data folder</value>
+  </data>
+  <data name="Settings_StorageTitleStandard" xml:space="preserve">
+    <value>Local data folder</value>
+  </data>
+  <data name="Settings_StorageModePortable" xml:space="preserve">
+    <value>Portable · {0}</value>
+  </data>
+  <data name="Settings_StorageModeStandard" xml:space="preserve">
+    <value>AppData · {0}</value>
+  </data>
+  <data name="Settings_OpenDataFolderButton.Content" xml:space="preserve">
+    <value>Open Folder</value>
+  </data>
+  <data name="Dialog_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Dialog_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Dialog_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Dialog_ExportTitle" xml:space="preserve">
+    <value>Export Captured Frames</value>
+  </data>
+  <data name="Dialog_RecordTitle" xml:space="preserve">
+    <value>Start Streaming File Recording</value>
+  </data>
+  <data name="FileFilter_TextLog" xml:space="preserve">
+    <value>Timestamped Text Log (.log)</value>
+  </data>
+  <data name="FileFilter_HexLog" xml:space="preserve">
+    <value>Timestamped HEX Log (.hex)</value>
+  </data>
+  <data name="FileFilter_RawBinary" xml:space="preserve">
+    <value>Raw Binary Capture (.bin)</value>
+  </data>
+  <data name="FileFilter_ExportLog" xml:space="preserve">
+    <value>Timestamped Log (.log)</value>
+  </data>
+  <data name="FileFilter_ExportPlainText" xml:space="preserve">
+    <value>Plain Text (.txt)</value>
+  </data>
+  <data name="FileFilter_ExportCsv" xml:space="preserve">
+    <value>CSV Table (.csv)</value>
+  </data>
+  <data name="FileFilter_ExportBinary" xml:space="preserve">
+    <value>Raw Binary (.bin)</value>
+  </data>
+  <data name="FileFilter_Json" xml:space="preserve">
+    <value>JSON File (.json)</value>
+  </data>
+  <data name="Error_PortBusy" xml:space="preserve">
+    <value>Port {0} is already in use by another application (such as a flasher or IDE). Close it and retry.</value>
+  </data>
+  <data name="Error_AccessDenied" xml:space="preserve">
+    <value>Access denied opening {0}. Check port permissions or other active applications.</value>
+  </data>
+  <data name="Error_PortNotFound" xml:space="preserve">
+    <value>Serial port {0} was not found. Reconnect the device and refresh the port list.</value>
+  </data>
+  <data name="Error_DeviceRemoved" xml:space="preserve">
+    <value>Device {0} was disconnected unexpectedly.</value>
+  </data>
+  <data name="Error_InvalidConfig" xml:space="preserve">
+    <value>Invalid serial port configuration.</value>
+  </data>
+  <data name="Error_InvalidConfigDetail" xml:space="preserve">
+    <value>Invalid configuration: {0}</value>
+  </data>
+  <data name="Error_Timeout" xml:space="preserve">
+    <value>Serial I/O operation timed out.</value>
+  </data>
+  <data name="Error_WriteFailed" xml:space="preserve">
+    <value>Failed to write data to serial port.</value>
+  </data>
+  <data name="Error_ReadFailed" xml:space="preserve">
+    <value>Failed to read data from serial port.</value>
+  </data>
+  <data name="Error_NotConnected" xml:space="preserve">
+    <value>Open a serial port before sending data.</value>
+  </data>
+  <data name="Error_HexInvalidChar" xml:space="preserve">
+    <value>Invalid HEX character at position {0}.</value>
+  </data>
+  <data name="Error_HexOddLength" xml:space="preserve">
+    <value>Odd number of HEX digits at position {0}.</value>
+  </data>
+  <data name="Error_StorageAccessDenied" xml:space="preserve">
+    <value>Permission denied writing file. Check folder permissions and retry.</value>
+  </data>
+  <data name="Error_StorageDiskFull" xml:space="preserve">
+    <value>Not enough disk space available to write file.</value>
+  </data>
+  <data name="Error_StoragePathNotFound" xml:space="preserve">
+    <value>Target file or directory path was not found.</value>
+  </data>
+  <data name="Error_StorageInvalidFormat" xml:space="preserve">
+    <value>Saved file format is invalid or corrupted.</value>
+  </data>
+  <data name="Error_StorageIoFailure" xml:space="preserve">
+    <value>File I/O error occurred while saving data.</value>
+  </data>
+  <data name="Error_StorageWithFileFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Error_Unknown" xml:space="preserve">
+    <value>An unexpected error occurred.</value>
+  </data>
+  <data name="Error_UnknownDetail" xml:space="preserve">
+    <value>Unexpected error: {0}</value>
+  </data>
 </root>

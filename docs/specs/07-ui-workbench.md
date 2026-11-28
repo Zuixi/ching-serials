@@ -31,15 +31,36 @@ public interface IToolPanel
     UIElement CreateView();           // Lazy-created on first open!
 }
 
-public interface ISessionWorkspace
+public sealed record DisplayOptions(
+    ReceiveViewMode ViewMode = ReceiveViewMode.Text,
+    TextEncodingKind Encoding = TextEncodingKind.Utf8,
+    bool ShowTimestamps = true,
+    bool ParseAnsiColors = true,
+    bool ShowTxFrames = true,
+    double FontSize = 13.0);
+
+public interface ISessionWorkspace : IAsyncDisposable
 {
     IPortSession Session { get; }
     IFileRecorder Recorder { get; }
     IPeriodicSender PeriodicSender { get; }
     DisplayOptions DisplayOptions { get; }
+    PortDescriptor? SelectedPort { get; set; }
+    SerialConfig PendingConfig { get; set; }
+    bool EnterSends { get; set; }
+    bool IsDemoMode { get; set; }
+    bool IsLoopbackFloodRunning { get; }
+
     event EventHandler<DisplayOptions>? DisplayOptionsChanged;
+    event EventHandler<bool>? DemoModeChanged;
+    event EventHandler<bool>? LoopbackFloodChanged;
 
     void UpdateDisplayOptions(Func<DisplayOptions, DisplayOptions> updater);
+    Task ConnectSelectedAsync(CancellationToken ct = default);
+    Task DisconnectAsync(CancellationToken ct = default);
+    Task ToggleLoopbackFloodAsync();
+    Task StopLoopbackFloodAsync();
+    Task PersistActiveProfileAsync(CancellationToken ct = default);
 }
 
 public interface IUiDispatcher

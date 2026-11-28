@@ -24,15 +24,8 @@
 ## 2. Internal Architecture & Contracts
 
 ```csharp
+// DisplayOptions is defined in ChingSerials.App.Shell so blocks stay decoupled.
 namespace ChingSerials.App.Blocks.ReceiveViewport;
-
-public sealed record DisplayOptions(
-    ReceiveViewMode ViewMode = ReceiveViewMode.Text,
-    TextEncodingKind Encoding = TextEncodingKind.Utf8,
-    bool ShowTimestamps = true,
-    bool ParseAnsiColors = true,
-    bool ShowTxFrames = true,
-    double FontSize = 13.0);
 
 public sealed record SearchFilterOptions(
     string Query = "",
@@ -45,10 +38,12 @@ public sealed class RenderedFrameItem
     public long SequenceId { get; init; }
     public FrameDirection Direction { get; init; }
     public string TimestampText { get; init; } = string.Empty;  // "10:15:01.024"
+    public bool ShowTimestamp { get; init; } = true;
     public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS"
     public string PlainText { get; init; } = string.Empty;      // Used for copy & search matching
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }  // Non-null only in Text mode with ANSI
     public bool IsSearchMatch { get; set; }
+    public bool IsSelected { get; set; }
 }
 ```
 

@@ -75,4 +75,44 @@ public sealed class SerialPortStreamIntegrationTests
         Assert.True(transport.CurrentPins.Dtr);
         Assert.True(transport.CurrentPins.Rts);
     }
+
+    [Com0ComFact]
+    public async Task ConcurrentCloseDuringWriteAndBreak_NeverLeaksRawObjectDisposedException()
+    {
+        var portA = Environment.GetEnvironmentVariable(Com0ComFactAttribute.PortAEnvVar)!;
+
+        for (var i = 0; i < 10; i++)
+        {
+            await using var transport = new SerialPortStreamTransport();
+            await transport.OpenAsync(portA, new SerialConfig(BaudRate: 115200));
+
+            var payload = new byte[256];
+            var writeTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await transport.WriteAsync(payload);
+                }
+                catch (SerialTransportException ex) when (ex.Kind is SerialErrorKind.PortNotFound or SerialErrorKind.WriteFailed or SerialErrorKind.DeviceRemoved)
+                {
+                    // Expected classified exception when racing with CloseAsync.
+                }
+            });
+
+            var breakTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await transport.SendBreakAsync(durationMs: 25);
+                }
+                catch (SerialTransportException ex) when (ex.Kind is SerialErrorKind.PortNotFound or SerialErrorKind.DeviceRemoved)
+                {
+                    // Expected classified exception when racing with CloseAsync.
+                }
+            });
+
+            var closeTask = transport.CloseAsync();
+            await Task.WhenAll(writeTask, breakTask, closeTask);
+        }
+    }
 }

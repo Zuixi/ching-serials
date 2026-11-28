@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Blocks.ReceiveViewport.ReceiveViewportView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChingSerials.App.Blocks.ReceiveViewport">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Receive Toolbar -->
+        <Border
+            Grid.Row="0"
+            Padding="10,5"
+            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2">
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_ModeText"
+                        Command="{x:Bind ViewModel.SetTextModeCommand}"
+                        FontSize="12"
+                        IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
+                        Padding="8,4" />
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_ModeHex"
+                        Command="{x:Bind ViewModel.SetHexModeCommand}"
+                        FontSize="12"
+                        IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
+                        Padding="8,4" />
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_ModeHexAscii"
+                        Command="{x:Bind ViewModel.SetHexAsciiModeCommand}"
+                        FontSize="12"
+                        IsChecked="{x:Bind ViewModel.IsHexAsciiMode, Mode=OneWay}"
+                        Padding="8,4" />
+                </StackPanel>
+
+                <ComboBox
+                    Grid.Column="1"
+                    MinWidth="96"
+                    FontSize="12"
+                    ItemsSource="{x:Bind ViewModel.EncodingOptions}"
+                    SelectedItem="{x:Bind ViewModel.SelectedEncoding, Mode=TwoWay}" />
+
+                <Button Grid.Column="2" Padding="8,4">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon FontSize="12" Glyph="&#xE8FD;" />
+                        <TextBlock FontSize="12" Text="{x:Bind ViewModel.SelectedFramingMode.Label, Mode=OneWay}" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel Width="220" Spacing="8">
+                                <TextBlock x:Uid="ReceiveViewport_FramingTitle" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.FramingModeOptions, Mode=OneWay}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedFramingMode, Mode=TwoWay}" />
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Uid="ReceiveViewport_FramingTimeoutMsLabel" FontSize="12" />
+                                    <NumberBox
+                                        Minimum="5"
+                                        Maximum="5000"
+                                        SmallChange="5"
+                                        SpinButtonPlacementMode="Inline"
+                                        Value="{x:Bind ViewModel.FramingTimeoutMs, Mode=TwoWay}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <Border
+                    Grid.Column="3"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Padding="8,2"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="10"
+                    Visibility="{x:Bind ViewModel.ShowTrimmedPill, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.TrimmedPillText, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </Border>
+
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4">
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_TimestampsButton"
+                        IsChecked="{x:Bind ViewModel.ShowTimestamps, Mode=TwoWay}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE823;" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_AnsiButton"
+                        IsChecked="{x:Bind ViewModel.ParseAnsiColors, Mode=TwoWay}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE790;" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_PauseButton"
+                        Command="{x:Bind ViewModel.TogglePauseScrollCommand}"
+                        IsChecked="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE769;" />
+                    </ToggleButton>
+                    <Button
+                        x:Uid="ReceiveViewport_SearchButton"
+                        Command="{x:Bind ViewModel.ToggleSearchCommand}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE721;" />
+                    </Button>
+                    <Button
+                        x:Uid="ReceiveViewport_CopyVisibleButton"
+                        Command="{x:Bind ViewModel.CopyVisibleCommand}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE8C8;" />
+                    </Button>
+                    <Button
+                        x:Uid="ReceiveViewport_ClearButton"
+                        Command="{x:Bind ViewModel.ClearViewportCommand}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE74D;" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Proactive Garbled-Data Hint -->
+        <InfoBar
+            Grid.Row="1"
+            IsClosable="True"
+            IsOpen="{x:Bind ViewModel.ShowGarbledHint, Mode=TwoWay}"
+            Message="{x:Bind ViewModel.GarbledHintMessage, Mode=OneWay}"
+            Severity="Warning"
+            Title="{x:Bind ViewModel.GarbledHintTitle, Mode=OneWay}" />
+
+        <!-- Virtualized Frame List + Overlays -->
+        <Grid Grid.Row="2" Background="{ThemeResource WorkbenchSurfaceBrush}" PreviewKeyDown="OnViewportPreviewKeyDown">
+            <ScrollViewer
+                x:Name="FramesScrollViewer"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Disabled"
+                Padding="8,4"
+                PointerWheelChanged="OnScrollViewerPointerWheelChanged"
+                VerticalScrollBarVisibility="Auto"
+                ViewChanged="OnScrollViewerViewChanged">
+                <ItemsRepeater
+                    x:Name="FramesRepeater"
+                    ItemsSource="{x:Bind ViewModel.Items}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Orientation="Vertical" Spacing="1" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="local:RenderedFrameItem">
+                            <Grid
+                                Background="Transparent"
+                                CornerRadius="3"
+                                PointerPressed="OnRowPointerPressed">
+                                <!-- Search match highlight layer (theme-aware) -->
+                                <Border
+                                    Background="{ThemeResource SearchMatchHighlightBrush}"
+                                    CornerRadius="3"
+                                    IsHitTestVisible="False"
+                                    Visibility="{x:Bind IsSearchMatch, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <!-- Selected row highlight layer (theme-aware) -->
+                                <Border
+                                    Background="{ThemeResource SelectedRowBackgroundBrush}"
+                                    BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                                    BorderThickness="2,0,0,0"
+                                    CornerRadius="3"
+                                    IsHitTestVisible="False"
+                                    Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <Grid
+                                    Padding="6,2"
+                                    ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="34" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock
+                                        Grid.Column="0"
+                                        VerticalAlignment="Top"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Text="{x:Bind TimestampText}"
+                                        Visibility="{x:Bind ShowTimestamp, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <Grid Grid.Column="1" VerticalAlignment="Top">
+                                        <TextBlock
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource RxBadgeBrush}"
+                                            Text="{x:Bind DirectionBadge}"
+                                            Visibility="{x:Bind IsRx, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <TextBlock
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource TxBadgeBrush}"
+                                            Text="{x:Bind DirectionBadge}"
+                                            Visibility="{x:Bind IsTx, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <TextBlock
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource MarkerBadgeBrush}"
+                                            Text="{x:Bind DirectionBadge}"
+                                            Visibility="{x:Bind IsMarker, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </Grid>
+
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        IsTextSelectionEnabled="True"
+                                        TextWrapping="Wrap"
+                                        local:AnsiTextBlockBehavior.FrameItem="{x:Bind}" />
+
+                                    <Button
+                                        x:Uid="ReceiveViewport_CopyRowButton"
+                                        Grid.Column="3"
+                                        VerticalAlignment="Top"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Click="OnCopyRowClicked"
+                                        Opacity="0.6"
+                                        Padding="4,1"
+                                        Tag="{x:Bind}">
+                                        <FontIcon FontSize="11" Glyph="&#xE8C8;" />
+                                    </Button>
+                                </Grid>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+
+            <!-- Empty State -->
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="6"
+                Visibility="{x:Bind ViewModel.IsEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <FontIcon FontSize="32" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Glyph="&#xE756;" />
+                <TextBlock
+                    x:Uid="ReceiveViewport_EmptyStateTitle"
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <TextBlock
+                    x:Uid="ReceiveViewport_EmptyStateSubtitle"
+                    HorizontalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            </StackPanel>
+
+            <!-- Floating Search & Filter Bar -->
+            <Border
+                Margin="0,8,16,0"
+                Padding="8,6"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Visibility="{x:Bind ViewModel.IsSearchOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Grid>
+                        <TextBox
+                            x:Name="SearchQueryBox"
+                            x:Uid="ReceiveViewport_SearchBox"
+                            Width="210"
+                            KeyDown="OnSearchBoxKeyDown"
+                            Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Border
+                            BorderBrush="{ThemeResource ErrorStatusBrush}"
+                            BorderThickness="1.5"
+                            CornerRadius="4"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{ThemeResource ErrorStatusBrush}"
+                        Glyph="&#xE783;"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.RegexErrorTooltip, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_CaseSensitive"
+                        FontSize="11"
+                        IsChecked="{x:Bind ViewModel.SearchCaseSensitive, Mode=TwoWay}"
+                        Padding="6,4" />
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_UseRegex"
+                        FontSize="11"
+                        IsChecked="{x:Bind ViewModel.SearchUseRegex, Mode=TwoWay}"
+                        Padding="6,4" />
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_FilterMode"
+                        FontSize="11"
+                        IsChecked="{x:Bind ViewModel.SearchIsFilterMode, Mode=TwoWay}"
+                        Padding="7,4" />
+                    <TextBlock
+                        MinWidth="38"
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource MonospaceFontFamily}"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.MatchCountText, Mode=OneWay}"
+                        TextAlignment="Center" />
+                    <Button Command="{x:Bind ViewModel.FindPreviousMatchCommand}" Padding="5,4">
+                        <FontIcon FontSize="11" Glyph="&#xE70E;" />
+                    </Button>
+                    <Button Command="{x:Bind ViewModel.FindNextMatchCommand}" Padding="5,4">
+                        <FontIcon FontSize="11" Glyph="&#xE70D;" />
+                    </Button>
+                    <Button Command="{x:Bind ViewModel.CloseSearchCommand}" Padding="5,4">
+                        <FontIcon FontSize="11" Glyph="&#xE711;" />
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Floating Jump-to-Bottom Pill -->
+            <Button
+                Margin="0,0,18,14"
+                Padding="12,6"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Command="{x:Bind ViewModel.JumpToBottomCommand}"
+                CornerRadius="16"
+                Style="{ThemeResource AccentButtonStyle}"
+                Visibility="{x:Bind ViewModel.ShowJumpToBottomPill, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock FontSize="12" Text="{x:Bind ViewModel.JumpToBottomText, Mode=OneWay}" />
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>

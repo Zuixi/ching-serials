@@ -45,4 +45,589 @@
   <data name="App_TitleText.Text" xml:space="preserve">
     <value>Ching Serials 串口调试助手</value>
   </data>
+  <data name="Banner_ErrorTitle" xml:space="preserve">
+    <value>串口错误</value>
+  </data>
+  <data name="Banner_WarningTitle" xml:space="preserve">
+    <value>提示</value>
+  </data>
+  <data name="Banner_InfoTitle" xml:space="preserve">
+    <value>信息</value>
+  </data>
+  <data name="Banner_RecordingErrorTitle" xml:space="preserve">
+    <value>录制已停止</value>
+  </data>
+  <data name="Banner_RetryButton.Content" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="ConnectionBar_PortPicker.PlaceholderText" xml:space="preserve">
+    <value>未检测到串口 — 请插入 USB 串口设备</value>
+  </data>
+  <data name="ConnectionBar_RefreshButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>刷新串口列表</value>
+  </data>
+  <data name="ConnectionBar_ConfigPill.ToolTipService.ToolTip" xml:space="preserve">
+    <value>配置波特率、数据位、流控与初始 DTR/RTS</value>
+  </data>
+  <data name="ConnectionBar_OpenLabel" xml:space="preserve">
+    <value>打开 (F5)</value>
+  </data>
+  <data name="ConnectionBar_CloseLabel" xml:space="preserve">
+    <value>关闭 (F5)</value>
+  </data>
+  <data name="ConnectionBar_ConnectingLabel" xml:space="preserve">
+    <value>正在打开…</value>
+  </data>
+  <data name="ConnectionBar_ReconnectingLabel" xml:space="preserve">
+    <value>重连中 (#{0})… 取消</value>
+  </data>
+  <data name="ConnectionBar_ToolShelfButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>展开/折叠工具面板</value>
+  </data>
+  <data name="ConnectionBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>应用设置</value>
+  </data>
+  <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
+    <value>串口参数配置</value>
+  </data>
+  <data name="ConnectionBar_LockedHint.Text" xml:space="preserve">
+    <value>请先关闭串口后再修改连接参数。</value>
+  </data>
+  <data name="ConnectionBar_BaudRateLabel.Text" xml:space="preserve">
+    <value>波特率</value>
+  </data>
+  <data name="ConnectionBar_DataBitsLabel.Text" xml:space="preserve">
+    <value>数据位</value>
+  </data>
+  <data name="ConnectionBar_ParityLabel.Text" xml:space="preserve">
+    <value>校验位</value>
+  </data>
+  <data name="ConnectionBar_StopBitsLabel.Text" xml:space="preserve">
+    <value>停止位</value>
+  </data>
+  <data name="ConnectionBar_FlowControlLabel.Text" xml:space="preserve">
+    <value>流控制</value>
+  </data>
+  <data name="ConnectionBar_InitialDtr.Header" xml:space="preserve">
+    <value>初始 DTR</value>
+  </data>
+  <data name="ConnectionBar_InitialRts.Header" xml:space="preserve">
+    <value>初始 RTS</value>
+  </data>
+  <data name="ConnectionBar_DtrRtsHint.Text" xml:space="preserve">
+    <value>打开串口时绝不隐式翻转 DTR/RTS 电平。</value>
+  </data>
+  <data name="ConnectionBar_AutoReconnect.Header" xml:space="preserve">
+    <value>USB 重新插入时自动重连</value>
+  </data>
+  <data name="ConnectionBar_InvalidBaudError" xml:space="preserve">
+    <value>请输入正整数波特率（例如 115200 或 74880）。</value>
+  </data>
+  <data name="ReceiveViewport_ModeText.Content" xml:space="preserve">
+    <value>文本</value>
+  </data>
+  <data name="ReceiveViewport_ModeHex.Content" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="ReceiveViewport_ModeHexAscii.Content" xml:space="preserve">
+    <value>HEX+ASCII</value>
+  </data>
+  <data name="ReceiveViewport_TimestampsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>显示时间戳</value>
+  </data>
+  <data name="ReceiveViewport_AnsiButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>解析 ANSI SGR 终端颜色</value>
+  </data>
+  <data name="ReceiveViewport_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>暂停/恢复自动滚动 (Ctrl+P)</value>
+  </data>
+  <data name="ReceiveViewport_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>清空接收视图 (Ctrl+L)</value>
+  </data>
+  <data name="ReceiveViewport_SearchButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>搜索与过滤 (Ctrl+F)</value>
+  </data>
+  <data name="ReceiveViewport_CopyVisibleButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>复制全部可见帧</value>
+  </data>
+  <data name="ReceiveViewport_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>搜索或过滤帧 (Ctrl+F)</value>
+  </data>
+  <data name="ReceiveViewport_CaseSensitive.Content" xml:space="preserve">
+    <value>Aa</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.Content" xml:space="preserve">
+    <value>.*</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.Content" xml:space="preserve">
+    <value>过滤</value>
+  </data>
+  <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
+    <value>↓ 回到底部 ({0} 条新帧)</value>
+  </data>
+  <data name="ReceiveViewport_JumpToBottomSimple" xml:space="preserve">
+    <value>↓ 回到底部</value>
+  </data>
+  <data name="ReceiveViewport_GarbledHintTitle" xml:space="preserve">
+    <value>收到乱码数据？</value>
+  </data>
+  <data name="ReceiveViewport_GarbledHintMessage" xml:space="preserve">
+    <value>请检查波特率、尝试切换 UTF-8/GBK/GB18030，或切换到 HEX+ASCII 模式。</value>
+  </data>
+  <data name="ReceiveViewport_TrimmedPillFormat" xml:space="preserve">
+    <value>已自动裁剪 {0} 条旧帧 — 磁盘录制不受影响</value>
+  </data>
+  <data name="ReceiveViewport_InvalidRegexTooltip" xml:space="preserve">
+    <value>正则表达式语法无效</value>
+  </data>
+  <data name="ReceiveViewport_FramingTitle.Text" xml:space="preserve">
+    <value>分帧策略</value>
+  </data>
+  <data name="ReceiveViewport_FramingAuto" xml:space="preserve">
+    <value>智能默认</value>
+  </data>
+  <data name="ReceiveViewport_FramingTimeout" xml:space="preserve">
+    <value>空闲超时</value>
+  </data>
+  <data name="ReceiveViewport_FramingDelimiter" xml:space="preserve">
+    <value>分隔符 (\n)</value>
+  </data>
+  <data name="ReceiveViewport_FramingImmediate" xml:space="preserve">
+    <value>立即输出</value>
+  </data>
+  <data name="ReceiveViewport_FramingTimeoutMsLabel.Text" xml:space="preserve">
+    <value>空闲超时 (ms)</value>
+  </data>
+  <data name="ReceiveViewport_ClearWhileRecordingNotice" xml:space="preserve">
+    <value>已清空视图 — 文件流式录制仍在后台继续。</value>
+  </data>
+  <data name="ReceiveViewport_CopyRowButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>复制该帧</value>
+  </data>
+  <data name="ReceiveViewport_EmptyStateTitle.Text" xml:space="preserve">
+    <value>就绪 — 等待串口数据</value>
+  </data>
+  <data name="ReceiveViewport_EmptyStateSubtitle.Text" xml:space="preserve">
+    <value>选择 COM 端口并按 F5 打开，或在设置中启用虚拟回环演示模式。</value>
+  </data>
+  <data name="SendComposer_ModeText.Content" xml:space="preserve">
+    <value>文本</value>
+  </data>
+  <data name="SendComposer_ModeHex.Content" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="SendComposer_InputBox.PlaceholderText" xml:space="preserve">
+    <value>输入待发送指令 (Ctrl+E) — Enter 发送，Shift+Enter 换行</value>
+  </data>
+  <data name="SendComposer_InputBoxHexPlaceholder" xml:space="preserve">
+    <value>输入 HEX 字节（例如 AA 55 01 03 00 00）…</value>
+  </data>
+  <data name="SendComposer_InputBoxTextPlaceholder" xml:space="preserve">
+    <value>输入待发送指令 (Ctrl+E) — Enter 发送，Shift+Enter 换行</value>
+  </data>
+  <data name="SendComposer_SendButton.Content" xml:space="preserve">
+    <value>发送</value>
+  </data>
+  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
+    <value>换行</value>
+  </data>
+  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
+    <value>校验</value>
+  </data>
+  <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>发送历史 (方向键 ↑/↓)</value>
+  </data>
+  <data name="SendComposer_PeriodicButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>打开定时发送面板</value>
+  </data>
+  <data name="SendComposer_PeriodicIdle" xml:space="preserve">
+    <value>定时发送</value>
+  </data>
+  <data name="SendComposer_PeriodicActiveFormat" xml:space="preserve">
+    <value>定时中 ({0})</value>
+  </data>
+  <data name="SendComposer_ByteCountFormat" xml:space="preserve">
+    <value>{0} B</value>
+  </data>
+  <data name="SendComposer_EmptyHistory.Text" xml:space="preserve">
+    <value>暂无发送历史。</value>
+  </data>
+  <data name="Checksum_None" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="Checksum_Crc16Modbus" xml:space="preserve">
+    <value>CRC16-Modbus</value>
+  </data>
+  <data name="Checksum_Crc16Ccitt" xml:space="preserve">
+    <value>CRC16-CCITT</value>
+  </data>
+  <data name="Checksum_Xor8" xml:space="preserve">
+    <value>XOR-8</value>
+  </data>
+  <data name="Checksum_Sum8" xml:space="preserve">
+    <value>Sum-8</value>
+  </data>
+  <data name="Status_Disconnected" xml:space="preserve">
+    <value>未连接</value>
+  </data>
+  <data name="Status_Connecting" xml:space="preserve">
+    <value>连接中…</value>
+  </data>
+  <data name="Status_ConnectedFormat" xml:space="preserve">
+    <value>已连接 · {0}</value>
+  </data>
+  <data name="Status_ReconnectingFormat" xml:space="preserve">
+    <value>重连中 (#{0})…</value>
+  </data>
+  <data name="StatusStrip_ResetCounters.ToolTipService.ToolTip" xml:space="preserve">
+    <value>清零 RX/TX 计数</value>
+  </data>
+  <data name="StatusStrip_RecordStart" xml:space="preserve">
+    <value>录制</value>
+  </data>
+  <data name="StatusStrip_RecordActiveFormat" xml:space="preserve">
+    <value>● 录制 {0}</value>
+  </data>
+  <data name="StatusStrip_ExportButton.Content" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="StatusStrip_PortableBadge.Text" xml:space="preserve">
+    <value>便携模式</value>
+  </data>
+  <data name="Panel_QuickCommands" xml:space="preserve">
+    <value>快捷指令</value>
+  </data>
+  <data name="Panel_PeriodicSend" xml:space="preserve">
+    <value>定时发送</value>
+  </data>
+  <data name="Panel_LineSignals" xml:space="preserve">
+    <value>流控信号</value>
+  </data>
+  <data name="QuickCommands_AllGroups" xml:space="preserve">
+    <value>全部分组</value>
+  </data>
+  <data name="QuickCommands_SearchBox.PlaceholderText" xml:space="preserve">
+    <value>筛选指令…</value>
+  </data>
+  <data name="QuickCommands_AddButton.Content" xml:space="preserve">
+    <value>新增</value>
+  </data>
+  <data name="QuickCommands_ImportButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>导入 JSON</value>
+  </data>
+  <data name="QuickCommands_ExportButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>导出 JSON</value>
+  </data>
+  <data name="QuickCommands_SendTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>立即发送</value>
+  </data>
+  <data name="QuickCommands_LoadComposerTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>载入发送框</value>
+  </data>
+  <data name="QuickCommands_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>编辑指令</value>
+  </data>
+  <data name="QuickCommands_DeleteTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除指令</value>
+  </data>
+  <data name="QuickCommands_DialogAddTitle" xml:space="preserve">
+    <value>新增快捷指令</value>
+  </data>
+  <data name="QuickCommands_DialogEditTitle" xml:space="preserve">
+    <value>编辑快捷指令</value>
+  </data>
+  <data name="QuickCommands_NameLabel" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="QuickCommands_GroupLabel" xml:space="preserve">
+    <value>分组</value>
+  </data>
+  <data name="QuickCommands_PayloadLabel" xml:space="preserve">
+    <value>内容</value>
+  </data>
+  <data name="QuickCommands_FormatLabel" xml:space="preserve">
+    <value>格式</value>
+  </data>
+  <data name="QuickCommands_ShortcutLabel" xml:space="preserve">
+    <value>快捷键槽位 (Ctrl+1..9)</value>
+  </data>
+  <data name="QuickCommands_ShortcutNone" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="QuickCommands_DefaultGroup" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="QuickCommands_LineEndingLabel" xml:space="preserve">
+    <value>行尾</value>
+  </data>
+  <data name="QuickCommands_ChecksumLabel" xml:space="preserve">
+    <value>校验</value>
+  </data>
+  <data name="SendComposer_LineEndingNone" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="SendComposer_ChecksumPreviewFormat" xml:space="preserve">
+    <value>{0} 追加预览: {1}</value>
+  </data>
+  <data name="PeriodicSend_LineEndingCombo.Header" xml:space="preserve">
+    <value>行尾</value>
+  </data>
+  <data name="PeriodicSend_ChecksumCombo.Header" xml:space="preserve">
+    <value>校验</value>
+  </data>
+  <data name="PeriodicSend_PayloadBox.PlaceholderText" xml:space="preserve">
+    <value>输入定时发送内容…</value>
+  </data>
+  <data name="PeriodicSend_UseComposerButton.Content" xml:space="preserve">
+    <value>取自发送框</value>
+  </data>
+  <data name="PeriodicSend_IntervalLabel.Text" xml:space="preserve">
+    <value>发送间隔 (ms，最小 10)</value>
+  </data>
+  <data name="PeriodicSend_MaxCountLabel.Text" xml:space="preserve">
+    <value>发送次数上限 (0 = 无限)</value>
+  </data>
+  <data name="PeriodicSend_StartLabel" xml:space="preserve">
+    <value>开始定时发送</value>
+  </data>
+  <data name="PeriodicSend_StopLabel" xml:space="preserve">
+    <value>停止定时发送</value>
+  </data>
+  <data name="PeriodicSend_SentCountFormat" xml:space="preserve">
+    <value>已发送: {0}</value>
+  </data>
+  <data name="LineSignals_ControlsHeader.Text" xml:space="preserve">
+    <value>输出控制线</value>
+  </data>
+  <data name="LineSignals_IndicatorsHeader.Text" xml:space="preserve">
+    <value>输入状态指示</value>
+  </data>
+  <data name="LineSignals_SendBreakButton.Content" xml:space="preserve">
+    <value>发送 Break 脉冲 (250 ms)</value>
+  </data>
+  <data name="LineSignals_RtsDisabledTooltip" xml:space="preserve">
+    <value>启用 RTS/CTS 硬件流控时 RTS 由驱动自动管理。</value>
+  </data>
+  <data name="LineSignals_CdcDtrHint.Text" xml:space="preserve">
+    <value>已连接 USB 串口但尚未收到数据？部分 USB CDC 单片机（如 Arduino Leonardo、Pico、ESP32-S3）需要拉高 DTR 才开始输出。</value>
+  </data>
+  <data name="Settings_PageTitle.Text" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="Settings_WindowTitle" xml:space="preserve">
+    <value>设置 — Ching Serials</value>
+  </data>
+  <data name="Settings_SavedBadge" xml:space="preserve">
+    <value>已保存</value>
+  </data>
+  <data name="Settings_NavAppearance" xml:space="preserve">
+    <value>外观与语言</value>
+  </data>
+  <data name="Settings_NavInteraction" xml:space="preserve">
+    <value>交互与连接</value>
+  </data>
+  <data name="Settings_NavStorage" xml:space="preserve">
+    <value>数据与存储</value>
+  </data>
+  <data name="Settings_NavDeveloper" xml:space="preserve">
+    <value>开发者工具</value>
+  </data>
+  <data name="Settings_SectionAppearanceSubtitle" xml:space="preserve">
+    <value>主题、界面语言与接收区字号。</value>
+  </data>
+  <data name="Settings_SectionInteractionSubtitle" xml:space="preserve">
+    <value>发送快捷键与设备自动重连。</value>
+  </data>
+  <data name="Settings_SectionStorageSubtitle" xml:space="preserve">
+    <value>数据目录位置与屏幕历史保留上限。</value>
+  </data>
+  <data name="Settings_SectionDeveloperSubtitle" xml:space="preserve">
+    <value>内置模拟与性能测试工具，无需外接硬件。</value>
+  </data>
+  <data name="Settings_ThemeTitle.Text" xml:space="preserve">
+    <value>应用主题</value>
+  </data>
+  <data name="Settings_ThemeDesc.Text" xml:space="preserve">
+    <value>跟随系统或手动切换浅色 / 深色</value>
+  </data>
+  <data name="Settings_ThemeSystem" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="Settings_ThemeLight" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="Settings_ThemeDark" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="Settings_LanguageTitle.Text" xml:space="preserve">
+    <value>显示语言</value>
+  </data>
+  <data name="Settings_LanguageDesc.Text" xml:space="preserve">
+    <value>在简体中文与英文界面之间切换</value>
+  </data>
+  <data name="Settings_LanguageSystem" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="Settings_LanguageRestartInfoBar.Message" xml:space="preserve">
+    <value>语言已切换，重启 Ching Serials 后所有静态工具栏标签将完全生效。</value>
+  </data>
+  <data name="Settings_FontSizeTitle.Text" xml:space="preserve">
+    <value>接收区字号</value>
+  </data>
+  <data name="Settings_FontSizeDesc.Text" xml:space="preserve">
+    <value>拖动或点击预设调节（接收区也支持 Ctrl + 滚轮）</value>
+  </data>
+  <data name="Settings_FontPreviewLabel.Text" xml:space="preserve">
+    <value>实时预览</value>
+  </data>
+  <data name="Settings_EnterSendsTitle.Text" xml:space="preserve">
+    <value>按 Enter 直接发送</value>
+  </data>
+  <data name="Settings_EnterSendsDesc.Text" xml:space="preserve">
+    <value>Enter 立即发送，Shift+Enter 换行</value>
+  </data>
+  <data name="Settings_AutoReconnectTitle.Text" xml:space="preserve">
+    <value>重插设备自动重连</value>
+  </data>
+  <data name="Settings_AutoReconnectDesc.Text" xml:space="preserve">
+    <value>同一 USB 串口重新插入时自动恢复连接</value>
+  </data>
+  <data name="Settings_HistoryLimitTitle.Text" xml:space="preserve">
+    <value>屏幕历史保留条数</value>
+  </data>
+  <data name="Settings_HistoryLimitDesc.Text" xml:space="preserve">
+    <value>超出自动清理旧记录；文件录制不受影响</value>
+  </data>
+  <data name="Settings_DemoModeTitle.Text" xml:space="preserve">
+    <value>虚拟演示串口</value>
+  </data>
+  <data name="Settings_DemoModeDesc.Text" xml:space="preserve">
+    <value>内置回环串口，无硬件也可测试收发</value>
+  </data>
+  <data name="Settings_FloodTestTitle.Text" xml:space="preserve">
+    <value>921600 高速压测</value>
+  </data>
+  <data name="Settings_FloodTestDesc.Text" xml:space="preserve">
+    <value>模拟持续高速数据流，检验滚动与内存表现</value>
+  </data>
+  <data name="Settings_FloodToggleStart" xml:space="preserve">
+    <value>开始压测</value>
+  </data>
+  <data name="Settings_FloodToggleStop" xml:space="preserve">
+    <value>停止压测</value>
+  </data>
+  <data name="Settings_StorageTitlePortable" xml:space="preserve">
+    <value>便携数据目录</value>
+  </data>
+  <data name="Settings_StorageTitleStandard" xml:space="preserve">
+    <value>本地数据目录</value>
+  </data>
+  <data name="Settings_StorageModePortable" xml:space="preserve">
+    <value>便携模式 · {0}</value>
+  </data>
+  <data name="Settings_StorageModeStandard" xml:space="preserve">
+    <value>本地目录 · {0}</value>
+  </data>
+  <data name="Settings_OpenDataFolderButton.Content" xml:space="preserve">
+    <value>打开目录</value>
+  </data>
+  <data name="Dialog_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="Dialog_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Dialog_Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Dialog_ExportTitle" xml:space="preserve">
+    <value>导出捕获帧</value>
+  </data>
+  <data name="Dialog_RecordTitle" xml:space="preserve">
+    <value>开始文件流式录制</value>
+  </data>
+  <data name="FileFilter_TextLog" xml:space="preserve">
+    <value>带时间戳文本日志 (.log)</value>
+  </data>
+  <data name="FileFilter_HexLog" xml:space="preserve">
+    <value>带时间戳 HEX 日志 (.hex)</value>
+  </data>
+  <data name="FileFilter_RawBinary" xml:space="preserve">
+    <value>原始二进制捕获 (.bin)</value>
+  </data>
+  <data name="FileFilter_ExportLog" xml:space="preserve">
+    <value>带时间戳日志 (.log)</value>
+  </data>
+  <data name="FileFilter_ExportPlainText" xml:space="preserve">
+    <value>纯文本 (.txt)</value>
+  </data>
+  <data name="FileFilter_ExportCsv" xml:space="preserve">
+    <value>CSV 表格 (.csv)</value>
+  </data>
+  <data name="FileFilter_ExportBinary" xml:space="preserve">
+    <value>原始二进制 (.bin)</value>
+  </data>
+  <data name="FileFilter_Json" xml:space="preserve">
+    <value>JSON 文件 (.json)</value>
+  </data>
+  <data name="Error_PortBusy" xml:space="preserve">
+    <value>串口 {0} 已被其他程序占用（如烧录工具或 IDE），请先关闭占用程序后重试。</value>
+  </data>
+  <data name="Error_AccessDenied" xml:space="preserve">
+    <value>打开串口 {0} 权限不足，请检查权限或其他占用程序。</value>
+  </data>
+  <data name="Error_PortNotFound" xml:space="preserve">
+    <value>未找到串口 {0}，请重新插拔设备并刷新串口列表。</value>
+  </data>
+  <data name="Error_DeviceRemoved" xml:space="preserve">
+    <value>设备 {0} 已意外断开连接。</value>
+  </data>
+  <data name="Error_InvalidConfig" xml:space="preserve">
+    <value>串口配置参数无效。</value>
+  </data>
+  <data name="Error_InvalidConfigDetail" xml:space="preserve">
+    <value>参数无效：{0}</value>
+  </data>
+  <data name="Error_Timeout" xml:space="preserve">
+    <value>串口读写操作超时。</value>
+  </data>
+  <data name="Error_WriteFailed" xml:space="preserve">
+    <value>向串口写入数据失败。</value>
+  </data>
+  <data name="Error_ReadFailed" xml:space="preserve">
+    <value>从串口读取数据失败。</value>
+  </data>
+  <data name="Error_NotConnected" xml:space="preserve">
+    <value>发送数据前请先打开串口。</value>
+  </data>
+  <data name="Error_HexInvalidChar" xml:space="preserve">
+    <value>位置 {0} 存在无效的 HEX 字符。</value>
+  </data>
+  <data name="Error_HexOddLength" xml:space="preserve">
+    <value>位置 {0} 存在奇数个 HEX 字符。</value>
+  </data>
+  <data name="Error_StorageAccessDenied" xml:space="preserve">
+    <value>写入文件被拒绝，请检查目录权限后重试。</value>
+  </data>
+  <data name="Error_StorageDiskFull" xml:space="preserve">
+    <value>磁盘空间不足，无法写入文件。</value>
+  </data>
+  <data name="Error_StoragePathNotFound" xml:space="preserve">
+    <value>找不到目标文件或目录路径。</value>
+  </data>
+  <data name="Error_StorageInvalidFormat" xml:space="preserve">
+    <value>文件格式无效或已损坏。</value>
+  </data>
+  <data name="Error_StorageIoFailure" xml:space="preserve">
+    <value>保存文件时发生磁盘 I/O 错误。</value>
+  </data>
+  <data name="Error_StorageWithFileFormat" xml:space="preserve">
+    <value>{0}（{1}）</value>
+  </data>
+  <data name="Error_Unknown" xml:space="preserve">
+    <value>发生未知错误。</value>
+  </data>
+  <data name="Error_UnknownDetail" xml:space="preserve">
+    <value>未知错误：{0}</value>
+  </data>
 </root>

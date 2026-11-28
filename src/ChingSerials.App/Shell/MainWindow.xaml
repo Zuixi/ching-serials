@@ -3,12 +3,7 @@
     x:Class="ChingSerials.App.Shell.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Ching Serials">
-    <Grid Padding="24">
-        <TextBlock
-            x:Uid="App_TitleText"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Style="{ThemeResource TitleTextBlockStyle}" />
-    </Grid>
+    xmlns:shell="using:ChingSerials.App.Shell">
+
+    <shell:WorkbenchHost x:Name="Host" />
 </Window>

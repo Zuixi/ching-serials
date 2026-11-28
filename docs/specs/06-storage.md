@@ -22,6 +22,23 @@
 ```csharp
 namespace ChingSerials.Core.Storage;
 
+public enum StorageErrorKind : byte
+{
+    Unknown,
+    AccessDenied,
+    DiskFull,
+    PathNotFound,
+    IoFailure,
+    InvalidFormat,
+}
+
+public sealed class StorageException : Exception
+{
+    public StorageErrorKind Kind { get; }
+    public string? FilePath { get; }
+    public StorageException(StorageErrorKind kind, string message, string? filePath = null, Exception? innerException = null);
+}
+
 public interface IStoragePaths
 {
     bool IsPortableMode { get; }
@@ -69,6 +86,7 @@ public interface IAppSettingsStore
 
 public interface IDeviceProfileStore
 {
+    IReadOnlyList<DeviceProfile> GetAll();
     DeviceProfile? FindByFingerprint(string fingerprint);
     Task LoadAsync(CancellationToken ct = default);
     Task SaveProfileAsync(DeviceProfile profile, CancellationToken ct = default);
@@ -90,12 +108,22 @@ public interface IFrameExporter
 
 public enum RecordingFormat : byte { RawBinary, TimestampedTextLog, TimestampedHexLog }
 
+public sealed class FileRecorderErrorEventArgs : EventArgs
+{
+    public StorageErrorKind Kind { get; }
+    public string Detail { get; }
+    public string? FilePath { get; }
+}
+
 public interface IFileRecorder : ISessionTap, IAsyncDisposable
 {
     bool IsRecording { get; }
     string? ActiveFilePath { get; }
     long WrittenBytes { get; }
     long WrittenFrames { get; }
+
+    event EventHandler? StateChanged;
+    event EventHandler<FileRecorderErrorEventArgs>? ErrorOccurred;
 
     Task StartAsync(string filePath, RecordingFormat format, TextEncodingKind encoding = TextEncodingKind.Utf8, CancellationToken ct = default);
     Task StopAsync();
@@ -121,7 +149,7 @@ public interface IFileRecorder : ISessionTap, IAsyncDisposable
 
 ### Streaming Recorder (`FileRecorderTap`)
 - Implements `ISessionTap`. When `StartAsync()` is active:
-  - `OnFrame(in DataFrame frame)` performs a **non-blocking** enqueue (`Channel.Writer.TryWrite(frame)`) into an unbounded/large bounded internal channel (`capacity: 16384`), returning in nanoseconds so the RX pipeline is never stalled by slow disks!
+  - `OnFrame(in DataFrame frame)` performs a **non-blocking** enqueue (`Channel.Writer.TryWrite(frame)`) into an **unbounded** internal channel (`Channel.CreateUnbounded<DataFrame>`), returning in nanoseconds with zero frame loss even when slow disks, network shares, or AV scanners temporarily stall disk writes!
   - A dedicated background writer task drains the channel into a buffered `FileStream` (64 KB buffer) and flushes periodically (every 1 second or on `StopAsync()`).
   - `RawBinary` mode writes `frame.Payload` bytes verbatim (optionally RX-only by default so binary captures match the wire!).
   - `TimestampedTextLog` / `TimestampedHexLog` writes ISO-8601 millisecond timestamp + `[RX]`/`[TX]` + formatted payload.

@@ -18,4 +18,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ChingSerials.Core\ChingSerials.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\ChingSerials.App\Shell\DisplayOptions.cs" Link="Viewport\Linked\DisplayOptions.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\FrameViewProjector.cs" Link="Viewport\Linked\FrameViewProjector.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\BulkObservableCollection.cs" Link="Viewport\Linked\BulkObservableCollection.cs" />
+  </ItemGroup>
 </Project>

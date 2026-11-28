@@ -1,0 +1,41 @@
+using ChingSerials.Core;
+using CommunityToolkit.Mvvm.Messaging.Messages;
+using Microsoft.UI.Xaml.Controls;
+
+namespace ChingSerials.App.Shell;
+
+public sealed record FocusPortPickerMessage;
+
+public sealed record FocusSearchMessage;
+
+public sealed record FocusSendComposerMessage;
+
+public sealed record TogglePauseScrollMessage;
+
+public sealed record ClearViewportMessage;
+
+public sealed record ToggleConnectMessage;
+
+public sealed record OpenToolPanelMessage(string PanelId);
+
+public sealed record OpenSettingsMessage;
+
+public sealed record CloseSettingsMessage;
+
+public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);
+
+public sealed record PopulateSendComposerMessage(
+    string Payload,
+    PayloadFormat Format,
+    LineEndingKind LineEnding,
+    string? ChecksumProviderId);
+
+public sealed record TriggerQuickCommandSlotMessage(int Slot);
+
+public sealed record ShowBannerMessage(
+    string Title,
+    string Message,
+    InfoBarSeverity Severity = InfoBarSeverity.Error,
+    bool AllowRetryConnect = false);
+
+public sealed class RequestComposerSnapshotMessage : RequestMessage<SendRequest?>;

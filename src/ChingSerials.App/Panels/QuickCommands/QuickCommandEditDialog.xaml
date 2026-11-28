@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ChingSerials.App.Panels.QuickCommands.QuickCommandEditDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    DefaultButton="Primary">
+
+    <ScrollViewer MaxHeight="500" MinWidth="360" Padding="0,0,8,0">
+        <StackPanel Spacing="10">
+            <TextBox x:Name="NameBox" />
+
+            <TextBox x:Name="GroupBox" />
+
+            <ComboBox x:Name="FormatCombo" HorizontalAlignment="Stretch" />
+
+            <TextBox
+                x:Name="PayloadBox"
+                MinHeight="68"
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                TextWrapping="Wrap" />
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Name="EolCombo"
+                    Grid.Column="0"
+                    HorizontalAlignment="Stretch"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key" />
+
+                <ComboBox
+                    x:Name="ChecksumCombo"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key" />
+            </Grid>
+
+            <ComboBox
+                x:Name="ShortcutCombo"
+                HorizontalAlignment="Stretch"
+                DisplayMemberPath="Value"
+                SelectedValuePath="Key" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

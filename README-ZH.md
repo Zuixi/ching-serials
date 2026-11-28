@@ -5,7 +5,7 @@
 一款现代化的 **Windows 串口调试工具**：枚举串口、查看串口信息、配置串口参数、发送指令，
 并以文本 / 十六进制方式查看接收数据。技术栈：**C# + WinUI 3**。
 
-> **当前状态：早期开发中。** 设计方案已确定并归档，工程骨架正在搭建，详见下方[路线图](#路线图)。
+> **当前状态：v1.0 功能已完成（M0–M5 全部落地）。** 编译、单元/架构/本地化守卫测试及免打包自包含 `win-x64` 便携分发流程均已打通，详见下方[路线图](#路线图)。
 
 ## 为什么再做一款串口工具？
 
@@ -14,7 +14,7 @@
 底层是模块化、高可靠、支持热插拔的串口引擎，并内置嵌入式开发者每天真正常用的功能——Text/HEX/HEX+ASCII
 无损切换、智能分包、快捷指令集、搜索过滤、CRC 校验追加、定时发送、流式录制，以及按设备记忆串口配置。
 
-## v1.0 规划功能
+## v1.0 核心功能
 
 - **串口列表** —— 基于纯 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举（不依赖 WMI），实时显示 COM 口及友好名称、
   USB VID/PID、驱动信息；插拔自动刷新；设备换口号重新插入后仍能识别并自动重连。
@@ -54,17 +54,30 @@
   **[diSerial](https://github.com/dsdtech-official/diSerial)**（Apache-2.0）——
   调试助手类功能的参考。
 
-署名详情见 `THIRD-PARTY-NOTICES`（随首个代码提交一并加入）。
+署名详情见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+## 构建与运行
+
+```powershell
+# 运行完整质量门禁（文档、CPM、格式化、Release x64 编译、核心测试、发布冒烟检查）
+pwsh scripts/verify.ps1 -Full
+
+# 打包 win-x64 便携版 ZIP 与 SHA256SUMS.txt（输出到 dist/）
+pwsh scripts/verify.ps1 -Release -Version 1.0.0
+
+# 以无硬件虚拟回环演示模式直接启动
+.\publish\win-x64\ChingSerials.App.exe --demo
+```
 
 ## 路线图
 
 - [x] 搭建解决方案骨架（Core / App / Tests），打通 WinUI 3 自包含部署
-- [ ] Discovery 积木：纯 Win32 `CfgMgr32`/`SetupAPI` 串口枚举 + 热插拔监听 + 设备身份识别
-- [ ] Transport & Processing 积木：`SerialPortStream`、智能分帧、编解码（UTF-8/GBK/HEX）、CRC16、基础 ANSI 颜色
-- [ ] Session 管线：原始帧有界缓冲、`ISessionTap` 旁路扇出、33ms UI 批处理与高流量压测
-- [ ] 工作台主界面：顶栏连接与参数胶囊、虚拟化接收区与 `Ctrl+F` 搜索过滤、底部发送栏
-- [ ] 工具面板与持久化：快捷指令集、定时发送、线路信号、流式录制与日志导出、按设备记忆配置与便携模式
-- [ ] 中英双语本地化
+- [x] Discovery 积木：纯 Win32 `CfgMgr32`/`SetupAPI` 串口枚举 + 热插拔监听 + 设备身份识别
+- [x] Transport & Processing 积木：`SerialPortStream`、智能分帧、编解码（UTF-8/GBK/HEX）、CRC16、基础 ANSI 颜色
+- [x] Session 管线：原始帧有界缓冲、`ISessionTap` 旁路扇出、33ms UI 批处理与高流量压测
+- [x] 工作台主界面：顶栏连接与参数胶囊、虚拟化接收区与 `Ctrl+F` 搜索过滤、底部发送栏
+- [x] 工具面板与持久化：快捷指令集、定时发送、线路信号、流式录制与日志导出、按设备记忆配置与便携模式
+- [x] 中英双语本地化、设置弹窗、主题与高 DPI 体验打磨、GitHub Actions 便携版发布流水线
 - [ ] v1.1：自动应答插件（`AutoReplyTap` + `AutoReplyPanel`）、`winget` 自动分发
 - [ ] v2 展望：多串口标签页、波形绘制、脚本引擎、双串口总线监听
 
@@ -75,4 +88,4 @@
 
 ## 许可证
 
-MIT（许可证文件随首个代码提交加入）。
+[MIT](LICENSE)

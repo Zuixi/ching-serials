@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:CommunityToolkit.WinUI.Converters">
+
+    <FontFamily x:Key="MonospaceFontFamily">Cascadia Mono, Consolas, Courier New</FontFamily>
+
+    <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    <converters:BoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" TrueValue="Collapsed" FalseValue="Visible" />
+    <converters:BoolNegationConverter x:Key="BoolNegationConverter" />
+    <converters:StringVisibilityConverter x:Key="StringVisibilityConverter" />
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="RxBadgeBrush" Color="#0E7490" />
+            <SolidColorBrush x:Key="TxBadgeBrush" Color="#C2410C" />
+            <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#64748B" />
+            <SolidColorBrush x:Key="ErrorStatusBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ConnectedStatusBrush" Color="#0F7B0F" />
+            <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="#9D5D00" />
+            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#6B7280" />
+            <SolidColorBrush x:Key="RecordingBrush" Color="#DC2626" />
+            <SolidColorBrush x:Key="LedActiveBrush" Color="#16A34A" />
+            <SolidColorBrush x:Key="LedInactiveBrush" Color="#CBD5E1" />
+            <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#FEF08A" />
+            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#1A0078D4" />
+            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F9FAFB" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="RxBadgeBrush" Color="#38BDF8" />
+            <SolidColorBrush x:Key="TxBadgeBrush" Color="#FB923C" />
+            <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#94A3B8" />
+            <SolidColorBrush x:Key="ErrorStatusBrush" Color="#FF99A4" />
+            <SolidColorBrush x:Key="ConnectedStatusBrush" Color="#6CCB5F" />
+            <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="#FCE100" />
+            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#9CA3AF" />
+            <SolidColorBrush x:Key="RecordingBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="LedActiveBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="LedInactiveBrush" Color="#3F3F46" />
+            <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#665C2D00" />
+            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#2E38BDF8" />
+            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#1C1C1C" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

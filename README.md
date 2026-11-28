@@ -5,8 +5,8 @@
 A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
 port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
 
-> **Status: early development.** The design is settled and documented; the solution is being
-> scaffolded. See the [roadmap](#roadmap) below.
+> **Status: v1.0 feature-complete (M0–M5 implemented).** Build, unit/architecture/localization gates,
+> and unpackaged self-contained `win-x64` portable packaging are verified. See the [roadmap](#roadmap) below.
 
 ## Why another serial tool?
 
@@ -17,7 +17,7 @@ modular engine, with the practical tools embedded developers actually reach for 
 lossless Text/HEX/HEX+ASCII views, smart packet framing, quick commands, search/filter, CRC append,
 timed send, streaming recording, and per-device memory of your settings.
 
-## Planned features (v1.0)
+## Features (v1.0)
 
 - **Port explorer** — instant COM port enumeration via Win32 `CfgMgr32`/`SetupAPI` (no slow WMI)
   with friendly names, USB VID/PID and driver info; live hot-plug refresh; reconnects to a device
@@ -65,17 +65,30 @@ This project learns from and borrows (with attribution) proven open-source work:
   **[diSerial](https://github.com/dsdtech-official/diSerial)** (Apache-2.0) — feature inspiration
   for the debugging-assistant workflow.
 
-See `THIRD-PARTY-NOTICES` (added with the first code) for attribution details.
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for attribution details.
+
+## Build & Run
+
+```powershell
+# Run full quality gate (docs, CPM, format, Release x64 build, Core tests, publish smoke)
+pwsh scripts/verify.ps1 -Full
+
+# Build portable win-x64 release ZIP + SHA256SUMS.txt (output: dist/)
+pwsh scripts/verify.ps1 -Release -Version 1.0.0
+
+# Launch directly in hardware-free Demo / Loopback mode
+.\publish\win-x64\ChingSerials.App.exe --demo
+```
 
 ## Roadmap
 
 - [x] Solution scaffold (Core / App / Tests) with self-contained WinUI 3 deployment
-- [ ] Discovery block: Win32 `CfgMgr32`/`SetupAPI` port enumeration + hot-plug + device identity
-- [ ] Transport & Processing blocks: `SerialPortStream`, smart framing, codecs (UTF-8/GBK/HEX), CRC16, ANSI SGR
-- [ ] Session pipeline: raw-first bounded frame store, `ISessionTap` fan-out, 33 ms UI batching & high-throughput benchmark
-- [ ] Workbench UI: connection bar + config flyout, virtualized receive view + `Ctrl+F` search/filter, send composer
-- [ ] Tool panels & storage: Quick Commands, Periodic Send, Line Signals, streaming recording & export, per-device profiles + Portable mode
-- [ ] zh-CN / en-US localization
+- [x] Discovery block: Win32 `CfgMgr32`/`SetupAPI` port enumeration + hot-plug + device identity
+- [x] Transport & Processing blocks: `SerialPortStream`, smart framing, codecs (UTF-8/GBK/HEX), CRC16, ANSI SGR
+- [x] Session pipeline: raw-first bounded frame store, `ISessionTap` fan-out, 33 ms UI batching & high-throughput benchmark
+- [x] Workbench UI: connection bar + config flyout, virtualized receive view + `Ctrl+F` search/filter, send composer
+- [x] Tool panels & storage: Quick Commands, Periodic Send, Line Signals, streaming recording & export, per-device profiles + Portable mode
+- [x] zh-CN / en-US localization, Settings dialog, theme/DPI polish, and GitHub Actions portable ZIP release workflow
 - [ ] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`), `winget` packaging
 - [ ] v2 ideas: multi-port tabs, waveform plotting, scripting, dual-port bus monitoring
 
@@ -87,4 +100,4 @@ keep the scope tight.
 
 ## License
 
-MIT (license file lands with the first code commit).
+[MIT](LICENSE)

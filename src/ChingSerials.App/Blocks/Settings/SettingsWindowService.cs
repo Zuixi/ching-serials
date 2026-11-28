@@ -1,0 +1,73 @@
+using ChingSerials.App.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+
+namespace ChingSerials.App.Blocks.Settings;
+
+public sealed class SettingsWindowService : ISettingsWindowService
+{
+    private readonly IServiceProvider _services;
+    private Window? _ownerWindow;
+    private SettingsWindow? _activeWindow;
+
+    public SettingsWindowService(IServiceProvider services)
+    {
+        _services = services;
+    }
+
+    public void AttachOwnerWindow(Window ownerWindow)
+    {
+        ArgumentNullException.ThrowIfNull(ownerWindow);
+        _ownerWindow = ownerWindow;
+    }
+
+    public void ShowOrActivate()
+    {
+        if (_activeWindow is not null)
+        {
+            _activeWindow.Activate();
+            return;
+        }
+
+        var window = _services.GetRequiredService<SettingsWindow>();
+        window.Closed += OnSettingsWindowClosed;
+        _activeWindow = window;
+
+        window.PrepareForShow(_ownerWindow);
+        window.Activate();
+    }
+
+    public void Toggle()
+    {
+        if (_activeWindow is not null)
+        {
+            CloseIfOpen();
+        }
+        else
+        {
+            ShowOrActivate();
+        }
+    }
+
+    public void CloseIfOpen()
+    {
+        var window = _activeWindow;
+        if (window is null)
+        {
+            return;
+        }
+
+        _activeWindow = null;
+        window.Closed -= OnSettingsWindowClosed;
+        window.Close();
+    }
+
+    private void OnSettingsWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (ReferenceEquals(_activeWindow, sender))
+        {
+            _activeWindow.Closed -= OnSettingsWindowClosed;
+            _activeWindow = null;
+        }
+    }
+}

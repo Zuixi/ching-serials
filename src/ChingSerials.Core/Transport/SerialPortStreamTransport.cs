@@ -15,8 +15,9 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
     private readonly Lock _stateLock = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly Func<string, SerialConfig, ISerialPortStreamHandle> _streamFactory;
 
-    private SerialPortStream? _stream;
+    private ISerialPortStreamHandle? _stream;
     private CancellationTokenSource? _closeCts;
     private SerialConfig _activeConfig = new();
     private PinSignals _currentPins;
@@ -24,6 +25,17 @@ public sealed class SerialPortStreamTransport : ISerialTransport
     private bool _isClosing;
     private volatile bool _deviceRemoved;
     private volatile bool _disposed;
+
+    public SerialPortStreamTransport()
+        : this(static (port, config) => new SerialPortStreamHandle(CreateConfiguredStream(port, config)))
+    {
+    }
+
+    internal SerialPortStreamTransport(Func<string, SerialConfig, ISerialPortStreamHandle> streamFactory)
+    {
+        ArgumentNullException.ThrowIfNull(streamFactory);
+        _streamFactory = streamFactory;
+    }
 
     public bool IsOpen
     {
@@ -70,14 +82,14 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
         await CloseAsync(ct);
 
-        SerialPortStream? candidate = null;
+        ISerialPortStreamHandle? candidate = null;
         CancellationTokenSource? closeCts = null;
 
         try
         {
             ct.ThrowIfCancellationRequested();
 
-            candidate = CreateConfiguredStream(normalizedPort, config);
+            candidate = _streamFactory(normalizedPort, config);
             closeCts = new CancellationTokenSource();
 
             var streamToOpen = candidate;
@@ -143,7 +155,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
     public Task CloseAsync(CancellationToken ct = default)
     {
-        SerialPortStream? streamToClose;
+        ISerialPortStreamHandle? streamToClose;
         CancellationTokenSource? ctsToCancel;
 
         lock (_stateLock)
@@ -186,7 +198,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
     public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
     {
-        SerialPortStream? stream;
+        ISerialPortStreamHandle? stream;
         CancellationTokenSource? linkedCts;
         CancellationToken closeToken;
 
@@ -317,7 +329,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
             try
             {
-                SerialPortStream? stream;
+                ISerialPortStreamHandle? stream;
                 lock (_stateLock)
                 {
                     stream = _stream;
@@ -439,7 +451,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
             try
             {
-                SerialPortStream? stream;
+                ISerialPortStreamHandle? stream;
                 lock (_stateLock)
                 {
                     stream = _stream;
@@ -535,7 +547,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
         // orphan the head waiter or leak raw ObjectDisposedException to racing senders.
     }
 
-    private void OnStreamPinChanged(object? sender, SerialPinChangedEventArgs e)
+    private void OnStreamPinChanged(object? sender, EventArgs e)
     {
         PinSignals snapshot;
         lock (_stateLock)
@@ -643,7 +655,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
             _ => throw new SerialTransportException(SerialErrorKind.InvalidConfig, $"Unsupported flow control: {flowControl}."),
         };
 
-    private static PinSignals ReadPinsSnapshot(SerialPortStream stream, SerialConfig config)
+    private static PinSignals ReadPinsSnapshot(ISerialPortStreamHandle stream, SerialConfig config)
     {
         var rts = !IsHardwareRtsFlowControl(config.FlowControl) && stream.RtsEnable;
         return new PinSignals(
@@ -708,7 +720,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
         }
     }
 
-    private static void DisposeStreamSafely(SerialPortStream? stream)
+    private static void DisposeStreamSafely(ISerialPortStreamHandle? stream)
     {
         if (stream is null)
         {
@@ -738,5 +750,100 @@ public sealed class SerialPortStreamTransport : ISerialTransport
         {
             stream.Dispose();
         }
+    }
+
+    internal interface ISerialPortStreamHandle : IDisposable
+    {
+        bool IsOpen { get; }
+
+        bool DtrEnable { get; set; }
+
+        bool RtsEnable { get; set; }
+
+        bool CtsHolding { get; }
+
+        bool DsrHolding { get; }
+
+        bool CDHolding { get; }
+
+        bool RingHolding { get; }
+
+        bool BreakState { get; set; }
+
+        event EventHandler? PinChanged;
+
+        void Open();
+
+        void Close();
+
+        ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct);
+
+        ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct);
+
+        void DiscardInBuffer();
+
+        void DiscardOutBuffer();
+    }
+
+    private sealed class SerialPortStreamHandle : ISerialPortStreamHandle
+    {
+        private readonly SerialPortStream _inner;
+
+        public SerialPortStreamHandle(SerialPortStream inner)
+        {
+            _inner = inner;
+            _inner.PinChanged += OnInnerPinChanged;
+        }
+
+        public bool IsOpen => _inner.IsOpen;
+
+        public bool DtrEnable
+        {
+            get => _inner.DtrEnable;
+            set => _inner.DtrEnable = value;
+        }
+
+        public bool RtsEnable
+        {
+            get => _inner.RtsEnable;
+            set => _inner.RtsEnable = value;
+        }
+
+        public bool CtsHolding => _inner.CtsHolding;
+
+        public bool DsrHolding => _inner.DsrHolding;
+
+        public bool CDHolding => _inner.CDHolding;
+
+        public bool RingHolding => _inner.RingHolding;
+
+        public bool BreakState
+        {
+            get => _inner.BreakState;
+            set => _inner.BreakState = value;
+        }
+
+        public event EventHandler? PinChanged;
+
+        public void Open() => _inner.Open();
+
+        public void Close() => _inner.Close();
+
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct) => _inner.ReadAsync(buffer, ct);
+
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct) => _inner.WriteAsync(data, ct);
+
+        public void DiscardInBuffer() => _inner.DiscardInBuffer();
+
+        public void DiscardOutBuffer() => _inner.DiscardOutBuffer();
+
+        public void Dispose()
+        {
+            _inner.PinChanged -= OnInnerPinChanged;
+            _inner.Dispose();
+        }
+
+        private void OnInnerPinChanged(object? sender, SerialPinChangedEventArgs e) =>
+            PinChanged?.Invoke(this, EventArgs.Empty);
     }
 }

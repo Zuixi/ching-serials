@@ -1,0 +1,49 @@
+namespace ChingSerials.Core.Storage;
+
+public sealed class StoragePaths : IStoragePaths
+{
+    private const string AppFolderName = "ChingSerials";
+    private const string PortableDataFolderName = "data";
+    private const string PortableMarkerTxt = "portable.txt";
+    private const string PortableMarkerNoExt = "portable";
+
+    public StoragePaths()
+        : this(AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
+    {
+    }
+
+    public StoragePaths(string baseDirectory, string localAppDataDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseDirectory);
+
+        var hasPortableTxt = File.Exists(Path.Combine(baseDirectory, PortableMarkerTxt));
+        var hasPortableFile = File.Exists(Path.Combine(baseDirectory, PortableMarkerNoExt));
+        IsPortableMode = hasPortableTxt || hasPortableFile;
+
+        if (IsPortableMode)
+        {
+            DataDirectory = Path.Combine(baseDirectory, PortableDataFolderName);
+        }
+        else
+        {
+            var root = string.IsNullOrWhiteSpace(localAppDataDirectory)
+                ? Path.Combine(baseDirectory, PortableDataFolderName)
+                : Path.Combine(localAppDataDirectory, AppFolderName);
+            DataDirectory = root;
+        }
+
+        SettingsFilePath = Path.Combine(DataDirectory, "settings.json");
+        DeviceProfilesFilePath = Path.Combine(DataDirectory, "device-profiles.json");
+        QuickCommandsFilePath = Path.Combine(DataDirectory, "quick-commands.json");
+    }
+
+    public bool IsPortableMode { get; }
+
+    public string DataDirectory { get; }
+
+    public string SettingsFilePath { get; }
+
+    public string DeviceProfilesFilePath { get; }
+
+    public string QuickCommandsFilePath { get; }
+}

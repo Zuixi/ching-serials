@@ -1,6 +1,8 @@
+using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
+using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,6 +25,18 @@ public static class CoreServiceCollectionExtensions
         }
 
         services.AddSingleton<IChecksumRegistry, ChecksumRegistry>();
+
+        // Storage block (multi-instance safe)
+        services.AddSingleton<IStoragePaths, StoragePaths>();
+        services.AddSingleton<IAtomicJsonStore, AtomicJsonStore>();
+        services.AddSingleton<IAppSettingsStore, AppSettingsStore>();
+        services.AddSingleton<IDeviceProfileStore, DeviceProfileStore>();
+        services.AddSingleton<IFrameExporter, FrameExporter>();
+        services.AddTransient<IFileRecorder, FileRecorderTap>();
+
+        // Automation block
+        services.AddSingleton<IQuickCommandStore, QuickCommandStore>();
+        services.AddTransient<IPeriodicSender, PeriodicSender>();
 
         // PortSession is intentionally instantiable (Transient), never a global singleton.
         services.AddTransient<IPortSession, PortSession>();
