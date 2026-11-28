@@ -39,6 +39,11 @@
   - Virtualized `ItemsRepeater` + `ScrollViewer`, sticky bottom auto-scroll, floating `"↓ Jump to bottom (N new)"` pill, `Ctrl+F` floating Search/Filter bar, font zoom (`Ctrl+Wheel`, `Ctrl+/-/0`), and copy actions (row copy, multi-select `Ctrl+C`, Copy Visible).
   - **Mandatory Gate**: Debug/dev loopback flood toggle (or test harness) verifying smooth scrolling, pause, search, and lossless `Text <-> HEX <-> GBK` switching at `92 KB/s` (921600 baud).
 
+### [ ] M3.4 Carryover Test Coverage from M2 (`SerialPortStreamTransport` ODE Race)
+- **Owned Paths**: `tests/ChingSerials.IntegrationTests/Transport/**` (or dedicated transport race test seam if needed in `tests/ChingSerials.Core.Tests/Transport/**`)
+- **Deliverables**:
+  - Add targeted test coverage exercising `SerialPortStreamTransport`'s `ObjectDisposedException`-to-`SerialTransportException` catch branches in `WriteAsync` and `SendBreakAsync` (real `SerialPortStream` handle teardown race via `com0com` or injectable stream race test).
+
 ---
 
 ## Verification Commands

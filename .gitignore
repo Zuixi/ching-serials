@@ -48,11 +48,7 @@ project.fragment.lock.json
 # JetBrains Rider / VS Code
 .idea/
 *.sln.iml
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
+.vscode/
 
 # Portable runtime data (when testing locally)
 data/

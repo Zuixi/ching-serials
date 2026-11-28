@@ -31,8 +31,8 @@ flowchart LR
 | Milestone | File | Status | Summary |
 |---|---|---|---|
 | **M0** | [M0-scaffold.md](M0-scaffold.md) | `[x] Completed` | Solution, 4 projects, `Directory.Build.props`, Architecture Guard test, WinUI 3 self-contained publish smoke test |
-| **M1** | [M1-core-foundation.md](M1-core-foundation.md) | `[ ] Not Started` | Shared contracts + `Discovery` (`CfgMgr32`) + `Transport` (`SerialPortStream` + Loopback) + `Processing` (Framer/Hex/GBK/CRC/ANSI) |
-| **M2** | [M2-session-pipeline.md](M2-session-pipeline.md) | `[ ] Not Started` | `RawFrameStore`, `PortSession`, `ISessionTap` fan-out, `ReconnectCoordinator`, high-throughput core soak & `com0com` tests |
+| **M1** | [M1-core-foundation.md](M1-core-foundation.md) | `[x] Completed` | Shared contracts + `Discovery` (`CfgMgr32`) + `Transport` (`SerialPortStream` + Loopback) + `Processing` (Framer/Hex/GBK/CRC/ANSI) |
+| **M2** | [M2-session-pipeline.md](M2-session-pipeline.md) | `[x] Completed` | `RawFrameStore`, `PortSession`, `ISessionTap` fan-out, `ReconnectCoordinator`, high-throughput core soak & `com0com` tests |
 | **M3** | [M3-workbench-mvp.md](M3-workbench-mvp.md) | `[ ] Not Started` | WinUI 3 Shell, `ConnectionBar`, `ReceiveViewport` (33 ms batcher + `ItemsRepeater` + Search), `SendComposer`, `StatusStrip`, 921600 UI benchmark |
 | **M4** | [M4-debug-tools-and-storage.md](M4-debug-tools-and-storage.md) | `[ ] Not Started` | `AtomicJsonStore`, Portable mode, Per-Device profiles, `FileRecorderTap`, Exporters, `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel` |
 | **M5** | [M5-polish-i18n-and-release.md](M5-polish-i18n-and-release.md) | `[ ] Not Started` | Full `zh-CN`/`en-US` audit, themes/DPI/shortcuts polish, `THIRD-PARTY-NOTICES.md`, GitHub Actions CI, portable ZIP release & manual matrix |
