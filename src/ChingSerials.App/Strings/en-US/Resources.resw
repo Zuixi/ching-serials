@@ -121,7 +121,28 @@
     <value>Auto-reconnect on USB return</value>
   </data>
   <data name="ConnectionBar_InvalidBaudError" xml:space="preserve">
-    <value>Enter a positive integer baud rate (e.g. 115200 or 74880).</value>
+    <value>Enter a baud rate between {0} and {1} (e.g. 115200 or 1500000).</value>
+  </data>
+  <data name="ConnectionBar_BaudRatePlaceholder" xml:space="preserve">
+    <value>Type or select a baud rate</value>
+  </data>
+  <data name="ConnectionBar_CommonConfigBadge" xml:space="preserve">
+    <value>Common</value>
+  </data>
+  <data name="ConnectionBar_CustomConfigBadge" xml:space="preserve">
+    <value>Custom</value>
+  </data>
+  <data name="ConnectionBar_InitialDtr.OnContent" xml:space="preserve">
+    <value>High</value>
+  </data>
+  <data name="ConnectionBar_InitialDtr.OffContent" xml:space="preserve">
+    <value>Low</value>
+  </data>
+  <data name="ConnectionBar_InitialRts.OnContent" xml:space="preserve">
+    <value>High</value>
+  </data>
+  <data name="ConnectionBar_InitialRts.OffContent" xml:space="preserve">
+    <value>Low</value>
   </data>
   <data name="ReceiveViewport_ModeText.Content" xml:space="preserve">
     <value>Text</value>
@@ -222,8 +243,17 @@
   <data name="SendComposer_InputBoxHexPlaceholder" xml:space="preserve">
     <value>Enter HEX bytes (e.g. AA 55 01 03 00 00)…</value>
   </data>
+  <data name="SendComposer_InputBoxMixedPlaceholder" xml:space="preserve">
+    <value>Enter mixed text &amp; escapes (e.g. AT\x0D\x0A or \xAA\x55OK)…</value>
+  </data>
   <data name="SendComposer_InputBoxTextPlaceholder" xml:space="preserve">
     <value>Type command to send (Ctrl+E) — Enter sends, Shift+Enter newline</value>
+  </data>
+  <data name="SendComposer_ModeMixed.Content" xml:space="preserve">
+    <value>MIX</value>
+  </data>
+  <data name="SendComposer_SaveQuickButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Save to Quick Commands</value>
   </data>
   <data name="SendComposer_SendButton.Content" xml:space="preserve">
     <value>Send</value>
@@ -362,6 +392,126 @@
   </data>
   <data name="QuickCommands_ChecksumLabel" xml:space="preserve">
     <value>Checksum</value>
+  </data>
+  <data name="QuickCommands_ManageGroupsTitle" xml:space="preserve">
+    <value>Manage Groups</value>
+  </data>
+  <data name="QuickCommands_NewGroupPlaceholder" xml:space="preserve">
+    <value>New group name</value>
+  </data>
+  <data name="QuickCommands_AddGroupButton" xml:space="preserve">
+    <value>Add group</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupMoveAction" xml:space="preserve">
+    <value>Move commands to Default group</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupWithCommandsAction" xml:space="preserve">
+    <value>Delete group and its commands</value>
+  </data>
+  <data name="QuickCommands_GroupDelayCaption" xml:space="preserve">
+    <value>Delay (ms)</value>
+  </data>
+  <data name="QuickCommands_GroupItemCountFormat" xml:space="preserve">
+    <value>{0} command(s)</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupConfirmFormat" xml:space="preserve">
+    <value>Group "{0}" contains {1} command(s). Choose what to do with them:</value>
+  </data>
+  <data name="QuickCommands_MoreMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Groups &amp; Import/Export</value>
+  </data>
+  <data name="QuickCommands_MenuManageGroups.Text" xml:space="preserve">
+    <value>Manage Groups…</value>
+  </data>
+  <data name="QuickCommands_MenuImport.Text" xml:space="preserve">
+    <value>Import JSON / SSCOM (.ini)…</value>
+  </data>
+  <data name="QuickCommands_MenuExportGroup.Text" xml:space="preserve">
+    <value>Export Current Group…</value>
+  </data>
+  <data name="QuickCommands_MenuExportAll.Text" xml:space="preserve">
+    <value>Export All Groups…</value>
+  </data>
+  <data name="QuickCommands_FilterAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="QuickCommands_FilterText.Content" xml:space="preserve">
+    <value>TXT</value>
+  </data>
+  <data name="QuickCommands_FilterHex.Content" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="QuickCommands_FilterMixed.Content" xml:space="preserve">
+    <value>MIX</value>
+  </data>
+  <data name="QuickCommands_EmptyHint.Text" xml:space="preserve">
+    <value>No commands match. Click Add or import JSON / SSCOM .ini.</value>
+  </data>
+  <data name="QuickCommands_ItemMoreTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>More actions</value>
+  </data>
+  <data name="QuickCommands_SequenceDelayBox.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Default delay between commands (ms)</value>
+  </data>
+  <data name="QuickCommands_ActionLoadComposer" xml:space="preserve">
+    <value>Load into Composer</value>
+  </data>
+  <data name="QuickCommands_ActionEdit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="QuickCommands_ActionDuplicate" xml:space="preserve">
+    <value>Duplicate</value>
+  </data>
+  <data name="QuickCommands_ActionMoveToGroup" xml:space="preserve">
+    <value>Move to Group</value>
+  </data>
+  <data name="QuickCommands_ActionDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="QuickCommands_CopySuffix" xml:space="preserve">
+    <value>(Copy)</value>
+  </data>
+  <data name="QuickCommands_ImportSuccessTitle" xml:space="preserve">
+    <value>Import Complete</value>
+  </data>
+  <data name="QuickCommands_ImportSscomCountFormat" xml:space="preserve">
+    <value>Imported {0} command(s) from SSCOM file.</value>
+  </data>
+  <data name="QuickCommands_ImportEmptyWarning" xml:space="preserve">
+    <value>No valid commands were found in the selected SSCOM file.</value>
+  </data>
+  <data name="QuickCommands_SequenceSendFormat" xml:space="preserve">
+    <value>Send Group ({0})</value>
+  </data>
+  <data name="QuickCommands_SequenceStopFormat" xml:space="preserve">
+    <value>Stop ({0}/{1})</value>
+  </data>
+  <data name="QuickCommands_NamePlaceholder" xml:space="preserve">
+    <value>Alias (e.g. Query Version)</value>
+  </data>
+  <data name="QuickCommands_CreateNewGroupOption" xml:space="preserve">
+    <value>+ Create new group…</value>
+  </data>
+  <data name="QuickCommands_NewGroupNameLabel" xml:space="preserve">
+    <value>New Group Name</value>
+  </data>
+  <data name="QuickCommands_FormatText" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="QuickCommands_FormatHex" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="QuickCommands_FormatMixed" xml:space="preserve">
+    <value>Mixed (Text + Escapes)</value>
+  </data>
+  <data name="QuickCommands_MixedEscapeHint" xml:space="preserve">
+    <value>Supports escapes: \xHH (hex byte), \r, \n, \t, \0, \\</value>
+  </data>
+  <data name="QuickCommands_DelayAfterLabel" xml:space="preserve">
+    <value>Delay After (ms)</value>
+  </data>
+  <data name="QuickCommands_DelayInheritPlaceholder" xml:space="preserve">
+    <value>Group default</value>
   </data>
   <data name="SendComposer_LineEndingNone" xml:space="preserve">
     <value>None</value>
@@ -605,6 +755,12 @@
   </data>
   <data name="Error_HexOddLength" xml:space="preserve">
     <value>Odd number of HEX digits at position {0}.</value>
+  </data>
+  <data name="Error_MixedInvalidEscape" xml:space="preserve">
+    <value>Invalid escape sequence at position {0}.</value>
+  </data>
+  <data name="Error_MixedInvalidHexEscape" xml:space="preserve">
+    <value>Expected two HEX digits after \x at position {0}.</value>
   </data>
   <data name="Error_StorageAccessDenied" xml:space="preserve">
     <value>Permission denied writing file. Check folder permissions and retry.</value>

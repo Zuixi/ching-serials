@@ -65,7 +65,8 @@ public sealed record AppSettings(
     bool IsToolShelfOpen = false,
     string? ActiveToolPanelId = null,
     int MaxBufferedFrames = 10_000,
-    string? LastDeviceFingerprint = null);
+    string? LastDeviceFingerprint = null,
+    int[]? RecentBaudRates = null);          // most-recent-first, sanitized to <= 5 valid rates
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

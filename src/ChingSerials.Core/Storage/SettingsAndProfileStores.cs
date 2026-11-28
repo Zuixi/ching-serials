@@ -80,6 +80,7 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
             Theme = string.IsNullOrWhiteSpace(settings.Theme) ? "system" : settings.Theme.Trim(),
             ViewportFontSize = Math.Clamp(settings.ViewportFontSize, 10.0, 24.0),
             MaxBufferedFrames = Math.Clamp(settings.MaxBufferedFrames, 500, 100_000),
+            RecentBaudRates = BaudRateRules.NormalizeRecent(settings.RecentBaudRates),
         };
 }
 

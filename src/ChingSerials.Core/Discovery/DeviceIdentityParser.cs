@@ -64,6 +64,34 @@ public static partial class DeviceIdentityParser
         return normalizedPort;
     }
 
+    /// <summary>
+    /// Builds user-facing labels for a port list. Entries whose <see cref="PortDescriptor.DisplayName"/>
+    /// is shared with another port (for example multiple "Standard Serial over Bluetooth link" adapters)
+    /// get the COM name appended so every item remains distinguishable.
+    /// </summary>
+    public static IReadOnlyList<string> DisambiguateDisplayNames(IReadOnlyList<PortDescriptor> ports)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+
+        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var port in ports)
+        {
+            nameCounts[port.DisplayName] = nameCounts.GetValueOrDefault(port.DisplayName) + 1;
+        }
+
+        var labels = new string[ports.Count];
+        for (var i = 0; i < ports.Count; i++)
+        {
+            var port = ports[i];
+            labels[i] = nameCounts[port.DisplayName] > 1
+                && !port.DisplayName.Contains(port.PortName, StringComparison.OrdinalIgnoreCase)
+                    ? $"{port.DisplayName} ({port.PortName})"
+                    : port.DisplayName;
+        }
+
+        return labels;
+    }
+
     public static (bool IsUsb, DeviceIdentity Identity) Parse(
         string portName,
         string? deviceInstanceId,

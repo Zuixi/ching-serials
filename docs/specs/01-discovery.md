@@ -63,6 +63,13 @@ public interface IPortDiscoveryService : IDisposable
     void StartWatching();
     void StopWatching();
 }
+
+// DeviceIdentityParser helpers:
+// - CleanDisplayName(friendlyName, portName, description) strips the redundant "(COMn)" suffix.
+// - DisambiguateDisplayNames(ports) returns presentation labels for a port list; entries whose
+//   DisplayName is shared with another port (e.g. multiple Bluetooth serial adapters) get the
+//   COM name appended so the UI can tell them apart.
+
 ```
 
 ---
@@ -118,5 +125,6 @@ public interface IPortDiscoveryService : IDisposable
   - Parses composite `MI_00` / `MI_01` with parent serial -> distinct fingerprints.
   - Parses Bluetooth (`BTHENUM\...`) and `com0com` (`COM0COM\...`) -> `InstanceId` confidence.
   - Strips redundant `(COM5)` from `FriendlyName` into clean `DisplayName`.
+  - `DisambiguateDisplayNames` appends `(COMn)` only for duplicate display names (Bluetooth / virtual ports).
   - Natural sorting places `COM2` before `COM10`.
 - `DiscoveryIntegrationTests` (manual/local): `GetPorts()` returns active ports in `< 15 ms` with zero WMI calls.

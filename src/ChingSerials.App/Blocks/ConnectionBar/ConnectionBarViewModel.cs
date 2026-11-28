@@ -18,21 +18,35 @@ public sealed class PortPickerItem
 {
     public required PortDescriptor Descriptor { get; init; }
 
-    public string PrimaryLabel => Descriptor.DisplayName;
+    public required string PrimaryLabel { get; init; }
 
     public string SecondaryLabel
     {
         get
         {
             var id = Descriptor.Identity;
+            string detail;
             if (!string.IsNullOrWhiteSpace(id.VendorId) && !string.IsNullOrWhiteSpace(id.ProductId))
             {
-                return string.IsNullOrWhiteSpace(id.SerialNumber)
+                detail = string.IsNullOrWhiteSpace(id.SerialNumber)
                     ? $"VID:{id.VendorId} · PID:{id.ProductId}"
                     : $"VID:{id.VendorId} · PID:{id.ProductId} · SN:{id.SerialNumber}";
             }
+            else
+            {
+                detail = Descriptor.Description ?? string.Empty;
+            }
 
-            return Descriptor.Description ?? Descriptor.PortName;
+            // The COM name is the only reliable disambiguator between identical devices.
+            // DisplayName normally has it stripped; avoid duplicating it when it is present.
+            if (!Descriptor.DisplayName.Contains(Descriptor.PortName, StringComparison.OrdinalIgnoreCase))
+            {
+                detail = string.IsNullOrWhiteSpace(detail)
+                    ? Descriptor.PortName
+                    : $"{Descriptor.PortName} · {detail}";
+            }
+
+            return string.IsNullOrWhiteSpace(detail) ? Descriptor.PortName : detail;
         }
     }
 
@@ -41,22 +55,6 @@ public sealed class PortPickerItem
 
 public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipient<ToggleConnectMessage>, IDisposable
 {
-    public static readonly string[] BaudRatePresets =
-    [
-        "9600",
-        "19200",
-        "38400",
-        "57600",
-        "115200",
-        "230400",
-        "460800",
-        "921600",
-        "1000000",
-        "1500000",
-        "2000000",
-        "3000000",
-    ];
-
     public static readonly int[] DataBitsOptions = [5, 6, 7, 8];
 
     public static readonly SerialParity[] ParityOptions =
@@ -94,6 +92,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     private bool _isUpdatingFromProfile;
     private CancellationTokenSource? _profileSaveDebounceCts;
+    private int[] _recentBaudRates = [];
 
     [ObservableProperty]
     public partial PortPickerItem? SelectedPortItem { get; set; }
@@ -115,6 +114,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     [ObservableProperty]
     public partial string BaudRateText { get; set; }
+
+    [ObservableProperty]
+    public partial string BaudRatePlaceholder { get; set; }
 
     [ObservableProperty]
     public partial string BaudValidationError { get; set; }
@@ -153,6 +155,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public partial string ConfigSummary { get; set; }
 
     [ObservableProperty]
+    public partial string ConfigPresetBadge { get; set; }
+
+    [ObservableProperty]
     public partial string PrimaryActionLabel { get; set; }
 
     [ObservableProperty]
@@ -183,6 +188,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _dispatcher = dispatcher;
 
         Ports = new ObservableCollection<PortPickerItem>();
+        BaudRateOptions = new ObservableCollection<string>();
 
         _isUpdatingFromProfile = true;
         try
@@ -191,6 +197,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             SelectedPortPrimaryLabel = string.Empty;
             SelectedPortTooltip = EmptyPortPlaceholder;
             BaudRateText = "115200";
+            BaudRatePlaceholder = _localization.GetString("ConnectionBar_BaudRatePlaceholder");
             BaudValidationError = string.Empty;
             DataBits = 8;
             Parity = SerialParity.None;
@@ -199,6 +206,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             AutoReconnect = true;
             SessionState = SessionState.Disconnected;
             ConfigSummary = "115200 · 8N1";
+            ConfigPresetBadge = _localization.GetString("ConnectionBar_CommonConfigBadge");
             PrimaryActionLabel = string.Empty;
             IsConfigEditable = true;
             HasValidBaud = true;
@@ -215,10 +223,13 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         WeakReferenceMessenger.Default.Register(this);
 
         RefreshActionText();
+        RebuildBaudRateOptions();
         RebuildConfigSummary();
     }
 
     public ObservableCollection<PortPickerItem> Ports { get; }
+
+    public ObservableCollection<string> BaudRateOptions { get; }
 
     public bool CanToggleConnection =>
         (SessionState is SessionState.Connected or SessionState.Reconnecting)
@@ -228,6 +239,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     {
         AutoReconnect = settings.AutoReconnect;
         _workspace.Session.AutoReconnectEnabled = settings.AutoReconnect;
+        _recentBaudRates = settings.RecentBaudRates ?? [];
+        RebuildBaudRateOptions();
         RefreshPorts();
     }
 
@@ -272,15 +285,32 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         try
         {
             await _workspace.ConnectSelectedAsync();
+
+            // Persist each concern under its own condition, then write the settings once.
+            var updated = _settingsStore.Current;
+
+            // Recent baud rates are a global user preference, independent of device identity.
+            if (BaudRateRules.TryParse(BaudRateText, out var openedBaud))
+            {
+                _recentBaudRates = BaudRateRules.RecordRecent(_recentBaudRates, openedBaud);
+                RebuildBaudRateOptions();
+                updated = updated with { RecentBaudRates = _recentBaudRates };
+            }
+
             var fingerprint = SelectedPortItem.Descriptor.Identity.Fingerprint;
             if (!string.IsNullOrWhiteSpace(fingerprint)
                 && !fingerprint.Equals(SwitchableSerialTransportFactory.DemoFingerprint, StringComparison.OrdinalIgnoreCase))
             {
-                await _settingsStore.SaveAsync(_settingsStore.Current with
+                updated = updated with
                 {
                     LastDeviceFingerprint = fingerprint,
                     AutoReconnect = AutoReconnect,
-                });
+                };
+            }
+
+            if (!ReferenceEquals(updated, _settingsStore.Current))
+            {
+                await _settingsStore.SaveAsync(updated);
             }
         }
         catch (OperationCanceledException)
@@ -332,7 +362,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     partial void OnBaudRateTextChanged(string value)
     {
-        if (int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+        if (BaudRateRules.TryParse(value, out _))
         {
             HasValidBaud = true;
             BaudValidationError = string.Empty;
@@ -341,7 +371,10 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         else
         {
             HasValidBaud = false;
-            BaudValidationError = _localization.GetString("ConnectionBar_InvalidBaudError");
+            BaudValidationError = _localization.Format(
+                "ConnectionBar_InvalidBaudError",
+                BaudRateRules.MinBaudRate,
+                BaudRateRules.MaxBaudRate);
         }
 
         OnPropertyChanged(nameof(CanToggleConnection));
@@ -403,7 +436,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     private void ApplyConfigToWorkspace()
     {
-        if (!int.TryParse(BaudRateText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var baud) || baud <= 0)
+        if (!BaudRateRules.TryParse(BaudRateText, out var baud))
         {
             return;
         }
@@ -494,6 +527,23 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
         var baudLabel = string.IsNullOrWhiteSpace(BaudRateText) ? "115200" : BaudRateText.Trim();
         ConfigSummary = $"{baudLabel} · {DataBits}{parityChar}{stopText}";
+
+        var isCommon = BaudRateRules.TryParse(baudLabel, out var baud)
+            && baud == 115200
+            && DataBits == 8
+            && Parity == SerialParity.None
+            && StopBits == SerialStopBits.One;
+        ConfigPresetBadge = _localization.GetString(
+            isCommon ? "ConnectionBar_CommonConfigBadge" : "ConnectionBar_CustomConfigBadge");
+    }
+
+    private void RebuildBaudRateOptions()
+    {
+        BaudRateOptions.Clear();
+        foreach (var rate in BaudRateRules.BuildOptions(_recentBaudRates))
+        {
+            BaudRateOptions.Add(rate.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     private void RefreshActionText()
@@ -521,9 +571,10 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         Ports.Clear();
-        foreach (var descriptor in combined)
+        var labels = DeviceIdentityParser.DisambiguateDisplayNames(combined);
+        for (var i = 0; i < combined.Count; i++)
         {
-            Ports.Add(new PortPickerItem { Descriptor = descriptor });
+            Ports.Add(new PortPickerItem { Descriptor = combined[i], PrimaryLabel = labels[i] });
         }
 
         HasPorts = Ports.Count > 0;
@@ -591,6 +642,16 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _dispatcher.Enqueue(() =>
         {
             EmptyPortPlaceholder = _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+            BaudRatePlaceholder = _localization.GetString("ConnectionBar_BaudRatePlaceholder");
+            if (!HasValidBaud)
+            {
+                BaudValidationError = _localization.Format(
+                    "ConnectionBar_InvalidBaudError",
+                    BaudRateRules.MinBaudRate,
+                    BaudRateRules.MaxBaudRate);
+            }
+
+            RebuildConfigSummary();
             UpdateSelectedPortDisplay(SelectedPortItem);
             RefreshActionText();
         });

@@ -83,9 +83,9 @@ public interface IUiDispatcher
   - Refresh button for manual fallback (though `CfgMgr32` hot-plug refreshes automatically).
 - **Compact Config Pill (`115200 · 8N1`)**:
   - Click opens a `Flyout` containing:
-    - Editable `ComboBox` for Baud Rate (presets: `9600`, `19200`, `38400`, `57600`, `115200`, `230400`, `460800`, `921600`, `1000000`, `1500000`, `2000000`, `3000000` + arbitrary custom positive integer).
+    - Editable `ComboBox` for Baud Rate: recently used rates (top 5, persisted) first, then the standard presets from `BaudRateRules` (`110` … `4,000,000`), plus arbitrary custom integers within `110–4,000,000`. Inline validation message when out of range; invalid input blocks Open without interrupting typing.
     - Data bits (`5/6/7/8`), Parity (`None/Odd/Even/Mark/Space`), Stop bits (`1/1.5/2`), Flow control (`None/RTS-CTS/XON-XOFF`).
-    - Initial DTR & RTS toggles (clearly labeled "Never toggled automatically on open").
+    - Initial DTR & RTS toggles labeled High/Low (clearly marked "Never toggled automatically on open").
     - Auto-reconnect toggle.
   - Disabled/read-only fields that cannot change mid-connection while `Connected` (or clearly labeled "Applies on next open" — v1.0 locks config while open for reliability).
 - **Primary Action Button (`F5`)**:
@@ -95,22 +95,25 @@ public interface IUiDispatcher
 - **Right Controls**: ToolShelf toggle button, Settings gear button (Theme, Language, Font size, Enter-to-send behavior, Portable status, Demo/Loopback mode).
 
 ### 3.2 `SendComposer` Block (Bottom)
-- **Format Toggle**: `Text` | `HEX` segmented pill.
+- **Format Toggle**: `Text` | `HEX` | `MIX` segmented toggle pills.
 - **Input Box (`Ctrl+E`)**:
   - Monospace font; supports `Enter` to send / `Shift+Enter` for newline (configurable in Settings).
   - `Up` / `Down` cycles in-memory Send History (last 50 unique commands).
-  - In `HEX` mode: live inline validation via `HexCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Shows subtle byte count (`6 B`) when valid or concise localized inline error badge when invalid (disables Send button without modal popups).
+  - In `HEX` and `MIX` modes: live inline validation via `HexCodec.TryParse` / `MixedPayloadCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Shows subtle byte count (`6 B`) when valid or concise localized inline error badge when invalid (disables Send button without modal popups).
 - **Bottom Micro-Bar**:
   - Line Ending pill (`None`, `\n`, `\r`, `\r\n`) — automatically muted/optional in HEX mode.
   - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
   - History dropdown button.
   - Quick toggle pill for Periodic Send status (clicks jump to/open `PeriodicSendPanel`).
+  - Quick-save button ("Save to Quick Commands") posting `SaveToQuickCommandMessage` via `WeakReferenceMessenger` (opens `QuickCommandsPanel` and prefills the add dialog with zero direct coupling).
 
 ### 3.3 `ToolShelf` & Lazy `IToolPanel` Plugins (Collapsible Right Drawer)
 - **v1.0 Panels**:
   1. **`QuickCommandsPanel` (`Order = 10`)**:
-     - Group filter dropdown, search box, list of saved commands with one-click ▶ Send button, hotkey badge (`Ctrl+1..9`), Edit / Delete, Add New dialog, Import / Export JSON.
+     - Four-layer layout: top bar (group switcher dropdown with item counts, `+ Add`, and `...` menu for Manage Groups, Import JSON / SSCOM `.ini`, Export Current Group, Export All), search + format filter pills (`All` / `TXT` / `HEX` / `MIX`), virtualized card list supporting drag-and-drop reorder within a group, and bottom sequential group send bar (configurable delay + `Send Group (N)` / `Stop (i/N)` with active-item indicator).
+     - Each card displays Alias, compact metadata badges (`Ctrl+1..9`, `TXT`/`HEX`/`MIX`, `CRC`, line ending, and group tag in All Groups view), monospace payload preview with full details tooltip, one-click primary Send button, and `...` / right-click context menu (`Load into Composer`, `Edit`, `Duplicate`, `Move to Group`, `Delete`).
      - Clicking "Load into Composer" posts `PopulateSendComposerMessage` via `WeakReferenceMessenger` (no direct coupling to `SendComposer`).
+     - Dedicated `ManageGroupsDialog` for creating, inline renaming, setting default sequence delay, reordering, and deleting groups (with choice to move commands to Default or delete them).
   2. **`PeriodicSendPanel` (`Order = 20`)**:
      - Payload input (or button "Use current Send Composer text"), format/line-ending/checksum, interval (`ms`, min 10 ms), optional repeat limit, Start/Stop toggle, live sent counter.
   3. **`LineSignalsPanel` (`Order = 30`)**:

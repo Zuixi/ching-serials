@@ -112,10 +112,24 @@
                 </StackPanel>
                 <Button.Flyout>
                     <Flyout Placement="Bottom" ShouldConstrainToRootBounds="True">
-                        <StackPanel Width="290" Spacing="10">
-                            <TextBlock
-                                x:Uid="ConnectionBar_FlyoutTitle"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <StackPanel Width="320" Spacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock
+                                    x:Uid="ConnectionBar_FlyoutTitle"
+                                    VerticalAlignment="Center"
+                                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <Border
+                                    Padding="6,1"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                    CornerRadius="4"
+                                    Opacity="0.85">
+                                    <TextBlock
+                                        FontSize="10"
+                                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                        Text="{x:Bind ViewModel.ConfigPresetBadge, Mode=OneWay}" />
+                                </Border>
+                            </StackPanel>
 
                             <TextBlock
                                 x:Uid="ConnectionBar_LockedHint"
@@ -130,7 +144,8 @@
                                     controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                                     IsEditable="True"
                                     IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
-                                    ItemsSource="{x:Bind local:ConnectionBarViewModel.BaudRatePresets}"
+                                    ItemsSource="{x:Bind ViewModel.BaudRateOptions, Mode=OneWay}"
+                                    PlaceholderText="{x:Bind ViewModel.BaudRatePlaceholder, Mode=OneWay}"
                                     Text="{x:Bind ViewModel.BaudRateText, Mode=TwoWay}" />
                                 <TextBlock
                                     FontSize="11"

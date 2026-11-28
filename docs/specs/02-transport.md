@@ -54,6 +54,11 @@ public interface ISerialTransportFactory
 }
 ```
 
+**Baud rate rules** (`BaudRateRules`, `ChingSerials.Core`): custom rates are first-class. Valid range is
+`110..4_000_000`; standard presets are provided for the UI dropdown, and `BuildOptions`/`RecordRecent`
+order recently used rates first (capped at 5). The transport layer still only enforces `BaudRate > 0`;
+the app applies the UI range so unusual rates remain possible when needed.
+
 ---
 
 ## 3. Core Flows

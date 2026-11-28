@@ -129,6 +129,77 @@ public sealed class DeviceIdentityParserTests
     }
 
     [Fact]
+    public void DisambiguateDisplayNames_AppendsPortForDuplicateNames()
+    {
+        var ports = new[]
+        {
+            Port("COM3", "蓝牙链接上的标准串行"),
+            Port("COM4", "蓝牙链接上的标准串行"),
+            Port("COM5", "USB-SERIAL CH340"),
+        };
+
+        var labels = DeviceIdentityParser.DisambiguateDisplayNames(ports);
+
+        string[] expected = ["蓝牙链接上的标准串行 (COM3)", "蓝牙链接上的标准串行 (COM4)", "USB-SERIAL CH340"];
+        Assert.Equal(expected, labels);
+    }
+
+    [Fact]
+    public void DisambiguateDisplayNames_LeavesUniqueNamesUntouched()
+    {
+        var ports = new[]
+        {
+            Port("COM3", "Communications Port"),
+            Port("COM4", "USB-SERIAL CH340"),
+        };
+
+        var labels = DeviceIdentityParser.DisambiguateDisplayNames(ports);
+
+        string[] expected = ["Communications Port", "USB-SERIAL CH340"];
+        Assert.Equal(expected, labels);
+    }
+
+    [Fact]
+    public void DisambiguateDisplayNames_DoesNotAppendPortAlreadyPresentInName()
+    {
+        var ports = new[]
+        {
+            Port("COM3", "Serial A (COM3)"),
+            Port("COM4", "Serial A (COM4)"),
+        };
+
+        var labels = DeviceIdentityParser.DisambiguateDisplayNames(ports);
+
+        string[] expected = ["Serial A (COM3)", "Serial A (COM4)"];
+        Assert.Equal(expected, labels);
+    }
+
+    [Fact]
+    public void DisambiguateDisplayNames_ThrowsOnNull()
+    {
+        Assert.Throws<ArgumentNullException>(() => DeviceIdentityParser.DisambiguateDisplayNames(null!));
+    }
+
+    private static PortDescriptor Port(string portName, string displayName) =>
+        new(
+            PortName: portName,
+            FriendlyName: $"{displayName} ({portName})",
+            DisplayName: displayName,
+            Description: displayName,
+            Manufacturer: null,
+            DriverName: null,
+            DeviceInstanceId: $@"BTHENUM\{{00001101-0000-1000-8000-00805F9B34FB}}_{portName}",
+            IsUsb: false,
+            Identity: new DeviceIdentity(
+                Fingerprint: $"pnp:{portName}",
+                Confidence: DeviceIdentityConfidence.InstanceId,
+                VendorId: null,
+                ProductId: null,
+                SerialNumber: null,
+                UsbInterface: null,
+                LocationPath: null));
+
+    [Fact]
     public void NormalizePortName_StripsWin32PrefixAndUppercases()
     {
         Assert.Equal("COM12", DeviceIdentityParser.NormalizePortName(@"\\.\com12"));

@@ -121,7 +121,28 @@
     <value>USB 重新插入时自动重连</value>
   </data>
   <data name="ConnectionBar_InvalidBaudError" xml:space="preserve">
-    <value>请输入正整数波特率（例如 115200 或 74880）。</value>
+    <value>请输入 {0}–{1} 之间的波特率（例如 115200 或 1500000）。</value>
+  </data>
+  <data name="ConnectionBar_BaudRatePlaceholder" xml:space="preserve">
+    <value>输入或选择波特率</value>
+  </data>
+  <data name="ConnectionBar_CommonConfigBadge" xml:space="preserve">
+    <value>常用</value>
+  </data>
+  <data name="ConnectionBar_CustomConfigBadge" xml:space="preserve">
+    <value>自定义</value>
+  </data>
+  <data name="ConnectionBar_InitialDtr.OnContent" xml:space="preserve">
+    <value>高</value>
+  </data>
+  <data name="ConnectionBar_InitialDtr.OffContent" xml:space="preserve">
+    <value>低</value>
+  </data>
+  <data name="ConnectionBar_InitialRts.OnContent" xml:space="preserve">
+    <value>高</value>
+  </data>
+  <data name="ConnectionBar_InitialRts.OffContent" xml:space="preserve">
+    <value>低</value>
   </data>
   <data name="ReceiveViewport_ModeText.Content" xml:space="preserve">
     <value>文本</value>
@@ -222,8 +243,17 @@
   <data name="SendComposer_InputBoxHexPlaceholder" xml:space="preserve">
     <value>输入 HEX 字节（例如 AA 55 01 03 00 00）…</value>
   </data>
+  <data name="SendComposer_InputBoxMixedPlaceholder" xml:space="preserve">
+    <value>输入混合文本与转义字节（如 AT\x0D\x0A 或 \xAA\x55OK）…</value>
+  </data>
   <data name="SendComposer_InputBoxTextPlaceholder" xml:space="preserve">
     <value>输入待发送指令 (Ctrl+E) — Enter 发送，Shift+Enter 换行</value>
+  </data>
+  <data name="SendComposer_ModeMixed.Content" xml:space="preserve">
+    <value>混合</value>
+  </data>
+  <data name="SendComposer_SaveQuickButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>保存为快捷指令</value>
   </data>
   <data name="SendComposer_SendButton.Content" xml:space="preserve">
     <value>发送</value>
@@ -362,6 +392,126 @@
   </data>
   <data name="QuickCommands_ChecksumLabel" xml:space="preserve">
     <value>校验</value>
+  </data>
+  <data name="QuickCommands_ManageGroupsTitle" xml:space="preserve">
+    <value>管理分组</value>
+  </data>
+  <data name="QuickCommands_NewGroupPlaceholder" xml:space="preserve">
+    <value>新分组名称</value>
+  </data>
+  <data name="QuickCommands_AddGroupButton" xml:space="preserve">
+    <value>添加分组</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupMoveAction" xml:space="preserve">
+    <value>将命令移到默认分组</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupWithCommandsAction" xml:space="preserve">
+    <value>删除分组及其命令</value>
+  </data>
+  <data name="QuickCommands_GroupDelayCaption" xml:space="preserve">
+    <value>延时 (毫秒)</value>
+  </data>
+  <data name="QuickCommands_GroupItemCountFormat" xml:space="preserve">
+    <value>{0} 条命令</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupConfirmFormat" xml:space="preserve">
+    <value>分组“{0}”包含 {1} 条指令，请选择处理方式：</value>
+  </data>
+  <data name="QuickCommands_MoreMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>分组与导入/导出</value>
+  </data>
+  <data name="QuickCommands_MenuManageGroups.Text" xml:space="preserve">
+    <value>管理分组…</value>
+  </data>
+  <data name="QuickCommands_MenuImport.Text" xml:space="preserve">
+    <value>导入 JSON / SSCOM (.ini)…</value>
+  </data>
+  <data name="QuickCommands_MenuExportGroup.Text" xml:space="preserve">
+    <value>导出当前分组…</value>
+  </data>
+  <data name="QuickCommands_MenuExportAll.Text" xml:space="preserve">
+    <value>导出全部分组…</value>
+  </data>
+  <data name="QuickCommands_FilterAll.Content" xml:space="preserve">
+    <value>全部</value>
+  </data>
+  <data name="QuickCommands_FilterText.Content" xml:space="preserve">
+    <value>文本</value>
+  </data>
+  <data name="QuickCommands_FilterHex.Content" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="QuickCommands_FilterMixed.Content" xml:space="preserve">
+    <value>混合</value>
+  </data>
+  <data name="QuickCommands_EmptyHint.Text" xml:space="preserve">
+    <value>暂无匹配指令，可点击“新增”或导入 JSON / SSCOM (.ini)。</value>
+  </data>
+  <data name="QuickCommands_ItemMoreTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>更多操作</value>
+  </data>
+  <data name="QuickCommands_SequenceDelayBox.ToolTipService.ToolTip" xml:space="preserve">
+    <value>组内指令默认发送间隔 (ms)</value>
+  </data>
+  <data name="QuickCommands_ActionLoadComposer" xml:space="preserve">
+    <value>载入发送框</value>
+  </data>
+  <data name="QuickCommands_ActionEdit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="QuickCommands_ActionDuplicate" xml:space="preserve">
+    <value>复制副本</value>
+  </data>
+  <data name="QuickCommands_ActionMoveToGroup" xml:space="preserve">
+    <value>移动到分组</value>
+  </data>
+  <data name="QuickCommands_ActionDelete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="QuickCommands_CopySuffix" xml:space="preserve">
+    <value>（副本）</value>
+  </data>
+  <data name="QuickCommands_ImportSuccessTitle" xml:space="preserve">
+    <value>导入完成</value>
+  </data>
+  <data name="QuickCommands_ImportSscomCountFormat" xml:space="preserve">
+    <value>已从 SSCOM 文件导入 {0} 条指令。</value>
+  </data>
+  <data name="QuickCommands_ImportEmptyWarning" xml:space="preserve">
+    <value>所选 SSCOM 文件中未找到有效指令。</value>
+  </data>
+  <data name="QuickCommands_SequenceSendFormat" xml:space="preserve">
+    <value>顺序发送 ({0})</value>
+  </data>
+  <data name="QuickCommands_SequenceStopFormat" xml:space="preserve">
+    <value>停止 ({0}/{1})</value>
+  </data>
+  <data name="QuickCommands_NamePlaceholder" xml:space="preserve">
+    <value>别名（如 查询固件版本）</value>
+  </data>
+  <data name="QuickCommands_CreateNewGroupOption" xml:space="preserve">
+    <value>+ 新建分组…</value>
+  </data>
+  <data name="QuickCommands_NewGroupNameLabel" xml:space="preserve">
+    <value>新分组名称</value>
+  </data>
+  <data name="QuickCommands_FormatText" xml:space="preserve">
+    <value>文本 (Text)</value>
+  </data>
+  <data name="QuickCommands_FormatHex" xml:space="preserve">
+    <value>十六进制 (HEX)</value>
+  </data>
+  <data name="QuickCommands_FormatMixed" xml:space="preserve">
+    <value>混合 (文本 + 转义字节)</value>
+  </data>
+  <data name="QuickCommands_MixedEscapeHint" xml:space="preserve">
+    <value>支持转义：\xHH（十六进制字节）、\r、\n、\t、\0、\\</value>
+  </data>
+  <data name="QuickCommands_DelayAfterLabel" xml:space="preserve">
+    <value>发后延时 (ms)</value>
+  </data>
+  <data name="QuickCommands_DelayInheritPlaceholder" xml:space="preserve">
+    <value>沿用分组默认</value>
   </data>
   <data name="SendComposer_LineEndingNone" xml:space="preserve">
     <value>无</value>
@@ -605,6 +755,12 @@
   </data>
   <data name="Error_HexOddLength" xml:space="preserve">
     <value>位置 {0} 存在奇数个 HEX 字符。</value>
+  </data>
+  <data name="Error_MixedInvalidEscape" xml:space="preserve">
+    <value>位置 {0} 存在无效的转义序列。</value>
+  </data>
+  <data name="Error_MixedInvalidHexEscape" xml:space="preserve">
+    <value>位置 {0} 的 \x 后需要两位 HEX 字符。</value>
   </data>
   <data name="Error_StorageAccessDenied" xml:space="preserve">
     <value>写入文件被拒绝，请检查目录权限后重试。</value>
