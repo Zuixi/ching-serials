@@ -22,10 +22,10 @@ public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPor
 
     public void Receive(FocusPortPickerMessage message)
     {
-        PortPickerComboBox.Focus(FocusState.Programmatic);
-        if (PortPickerComboBox.IsEnabled && ViewModel.Ports.Count > 0)
+        PortPickerButton.Focus(FocusState.Programmatic);
+        if (PortPickerButton.IsEnabled && ViewModel.HasPorts)
         {
-            PortPickerComboBox.IsDropDownOpen = true;
+            PortPickerFlyout.ShowAt(PortPickerButton);
         }
     }
 
@@ -37,4 +37,38 @@ public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPor
 
     private void OnToolShelfToggleClicked(object sender, RoutedEventArgs e) =>
         ToolShelfToggleRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnPortPickerFlyoutOpening(object? sender, object e)
+    {
+        var targetWidth = Math.Max(220, PortPickerButton.ActualWidth - 10);
+        PortPickerListContainer.Width = targetWidth;
+    }
+
+    private void OnPortPickerFlyoutOpened(object? sender, object e)
+    {
+        if (ViewModel.SelectedPortItem is { } selected)
+        {
+            PortPickerListView.ScrollIntoView(selected);
+            if (PortPickerListView.ContainerFromItem(selected) is Control container)
+            {
+                container.Focus(FocusState.Programmatic);
+                return;
+            }
+        }
+
+        if (ViewModel.HasPorts)
+        {
+            PortPickerListView.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void OnPortPickerItemClicked(object sender, ItemClickEventArgs e)
+    {
+        if (ViewModel.IsConfigEditable && e.ClickedItem is PortPickerItem item)
+        {
+            ViewModel.SelectedPortItem = item;
+        }
+
+        PortPickerFlyout.Hide();
+    }
 }

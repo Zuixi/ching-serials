@@ -3,6 +3,7 @@
     x:Class="ChingSerials.App.Panels.QuickCommands.QuickCommandEditDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls"
     DefaultButton="Primary">
 
     <ScrollViewer MaxHeight="500" MinWidth="360" Padding="0,0,8,0">
@@ -11,7 +12,10 @@
 
             <TextBox x:Name="GroupBox" />
 
-            <ComboBox x:Name="FormatCombo" HorizontalAlignment="Stretch" />
+            <ComboBox
+                x:Name="FormatCombo"
+                HorizontalAlignment="Stretch"
+                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True" />
 
             <TextBox
                 x:Name="PayloadBox"
@@ -30,6 +34,7 @@
                     x:Name="EolCombo"
                     Grid.Column="0"
                     HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                     DisplayMemberPath="Value"
                     SelectedValuePath="Key" />
 
@@ -37,6 +42,7 @@
                     x:Name="ChecksumCombo"
                     Grid.Column="1"
                     HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                     DisplayMemberPath="Value"
                     SelectedValuePath="Key" />
             </Grid>
@@ -44,6 +50,7 @@
             <ComboBox
                 x:Name="ShortcutCombo"
                 HorizontalAlignment="Stretch"
+                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                 DisplayMemberPath="Value"
                 SelectedValuePath="Key" />
         </StackPanel>

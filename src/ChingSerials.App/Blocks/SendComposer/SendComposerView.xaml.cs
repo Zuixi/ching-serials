@@ -72,6 +72,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
         if (e.ClickedItem is string item)
         {
             ViewModel.SelectHistoryItem(item);
+            HistoryFlyout.Hide();
             ComposerInputBox.Focus(FocusState.Programmatic);
             ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
         }

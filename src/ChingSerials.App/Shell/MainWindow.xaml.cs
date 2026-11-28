@@ -11,8 +11,8 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class MainWindow : Window
 {
-    private const int DefaultWindowWidth = 1160;
-    private const int DefaultWindowHeight = 740;
+    private const int DefaultWindowWidth = 1024;
+    private const int DefaultWindowHeight = 768;
     private const int MinWindowWidth = 720;
     private const int MinWindowHeight = 480;
 

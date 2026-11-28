@@ -2,7 +2,8 @@
 <UserControl
     x:Class="ChingSerials.App.Blocks.SendComposer.SendComposerView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls">
 
     <Border
         Padding="12,8"
@@ -74,10 +75,11 @@
                         VerticalAlignment="Center"
                         FontSize="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ComboBox
+                    <controls:StableDropdown
                         MinWidth="74"
                         IsEnabled="{x:Bind ViewModel.IsLineEndingActive, Mode=OneWay}"
                         ItemsSource="{x:Bind ViewModel.LineEndingOptions}"
+                        Placement="TopEdgeAlignedLeft"
                         SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
                 </StackPanel>
 
@@ -87,9 +89,10 @@
                         VerticalAlignment="Center"
                         FontSize="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ComboBox
+                    <controls:StableDropdown
                         MinWidth="118"
                         ItemsSource="{x:Bind ViewModel.ChecksumOptions, Mode=OneWay}"
+                        Placement="TopEdgeAlignedLeft"
                         SelectedItem="{x:Bind ViewModel.SelectedChecksum, Mode=TwoWay}"
                         ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}" />
                 </StackPanel>
@@ -100,7 +103,10 @@
                     Padding="8,5">
                     <FontIcon FontSize="13" Glyph="&#xE81C;" />
                     <Button.Flyout>
-                        <Flyout Placement="Top">
+                        <Flyout
+                            x:Name="HistoryFlyout"
+                            Placement="TopEdgeAlignedLeft"
+                            ShouldConstrainToRootBounds="True">
                             <StackPanel Width="280" Spacing="6">
                                 <TextBlock
                                     x:Uid="SendComposer_EmptyHistory"

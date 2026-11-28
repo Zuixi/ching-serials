@@ -3,6 +3,7 @@
     x:Class="ChingSerials.App.Panels.QuickCommands.QuickCommandsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls"
     xmlns:local="using:ChingSerials.App.Panels.QuickCommands">
 
     <Grid Padding="10" RowSpacing="8">
@@ -20,7 +21,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <ComboBox
+            <controls:StableDropdown
                 Grid.Column="0"
                 HorizontalAlignment="Stretch"
                 ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"

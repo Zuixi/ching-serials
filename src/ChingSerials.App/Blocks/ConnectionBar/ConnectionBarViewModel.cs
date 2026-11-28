@@ -99,6 +99,21 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public partial PortPickerItem? SelectedPortItem { get; set; }
 
     [ObservableProperty]
+    public partial bool HasPorts { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasSelectedPort { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedPortPrimaryLabel { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedPortTooltip { get; set; }
+
+    [ObservableProperty]
+    public partial string EmptyPortPlaceholder { get; set; }
+
+    [ObservableProperty]
     public partial string BaudRateText { get; set; }
 
     [ObservableProperty]
@@ -172,6 +187,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _isUpdatingFromProfile = true;
         try
         {
+            EmptyPortPlaceholder = _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+            SelectedPortPrimaryLabel = string.Empty;
+            SelectedPortTooltip = EmptyPortPlaceholder;
             BaudRateText = "115200";
             BaudValidationError = string.Empty;
             DataBits = 8;
@@ -297,6 +315,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     partial void OnSelectedPortItemChanged(PortPickerItem? value)
     {
         _workspace.SelectedPort = value?.Descriptor;
+        UpdateSelectedPortDisplay(value);
         OnPropertyChanged(nameof(CanToggleConnection));
 
         if (value is null || SessionState != SessionState.Disconnected)
@@ -507,6 +526,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             Ports.Add(new PortPickerItem { Descriptor = descriptor });
         }
 
+        HasPorts = Ports.Count > 0;
+
         if (Ports.Count == 0)
         {
             SelectedPortItem = null;
@@ -567,7 +588,28 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         });
 
     private void OnLanguageChanged(object? sender, string e) =>
-        _dispatcher.Enqueue(RefreshActionText);
+        _dispatcher.Enqueue(() =>
+        {
+            EmptyPortPlaceholder = _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+            UpdateSelectedPortDisplay(SelectedPortItem);
+            RefreshActionText();
+        });
+
+    private void UpdateSelectedPortDisplay(PortPickerItem? item)
+    {
+        HasSelectedPort = item is not null;
+        if (item is null)
+        {
+            SelectedPortPrimaryLabel = string.Empty;
+            SelectedPortTooltip = EmptyPortPlaceholder;
+            return;
+        }
+
+        SelectedPortPrimaryLabel = item.PrimaryLabel;
+        SelectedPortTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
+            ? item.PrimaryLabel
+            : $"{item.PrimaryLabel}\n{item.SecondaryLabel}";
+    }
 
     public void Dispose()
     {
