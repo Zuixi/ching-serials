@@ -4,7 +4,7 @@
 
 ### Related Documentation
 - **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md)
-- **Standards**: [Coding & MVVM](standards/coding-and-mvvm.md) · [WinUI 3 & UX](standards/winui3-and-ux.md) · [Localization](standards/localization.md) · [Serial Quirks](standards/serial-quirks.md)
+- **Standards**: [Coding & MVVM](standards/coding-and-mvvm.md) · [Acceptance Gates](standards/acceptance-gates.md) · [WinUI 3 & UX](standards/winui3-and-ux.md) · [Localization](standards/localization.md) · [Serial Quirks](standards/serial-quirks.md)
 - **Decisions & Tasks**: [ADRs](adr/README.md) · [Milestone Task Board](tasks/README.md) · [Test Strategy](testing/test-strategy.md)
 
 ---

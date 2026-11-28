@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Pre-push hook: runs Gate 1 (Fast Gate: docs, formatting, Release build w/ WarningsAsErrors, Core.Tests)
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 -Fast
+exit $?

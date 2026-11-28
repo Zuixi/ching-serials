@@ -17,7 +17,7 @@ mapped to your task to keep context lean and accurate:
 
 | Working Area / Task | Required Reading | Forbidden Paths |
 |---|---|---|
-| **Any task (first time)** | [docs/architecture.md](docs/architecture.md), [docs/tasks/README.md](docs/tasks/README.md) | — |
+| **Any task (first time)** | [docs/architecture.md](docs/architecture.md), [docs/standards/acceptance-gates.md](docs/standards/acceptance-gates.md), [docs/tasks/README.md](docs/tasks/README.md) | — |
 | **M0 Scaffold & CI** | [docs/tasks/M0-scaffold.md](docs/tasks/M0-scaffold.md), [docs/adr/0001-winui3-unpackaged.md](docs/adr/0001-winui3-unpackaged.md), [docs/standards/coding-and-mvvm.md](docs/standards/coding-and-mvvm.md) | — |
 | **Shared Contracts** | [docs/specs/00-shared-contracts.md](docs/specs/00-shared-contracts.md), [docs/standards/coding-and-mvvm.md](docs/standards/coding-and-mvvm.md) | `src/ChingSerials.App/**` |
 | **Core / Discovery** | [docs/specs/01-discovery.md](docs/specs/01-discovery.md), [docs/adr/0003-cfgmgr32-over-wmi.md](docs/adr/0003-cfgmgr32-over-wmi.md), [docs/standards/serial-quirks.md](docs/standards/serial-quirks.md) | `src/ChingSerials.App/**` |
@@ -107,6 +107,28 @@ ching-serials/                    # repository root (this workspace)
 10. **No global singleton session & multi-instance safe.** `PortSession` is instantiable (ready for
     v2 multi-tabs). Do not add a single-instance mutex; use atomic JSON writes so users can open
     multiple windows safely in v1. Support Portable mode (`portable.txt` beside exe).
+11. **Do not reinvent the wheel — stand on the shoulders of giants.** Prefer .NET 10 BCL primitives
+    (`Channel<T>`, `PeriodicTimer`, `System.Text.Json`), Microsoft source generators (`CsWin32` for
+    Win32 P/Invoke, `CommunityToolkit.Mvvm`), WinUI CommunityToolkit controls (`SettingsControls`,
+    `Sizers`, `Converters`), and proven permissive-licensed NuGet packages (`SerialPortStream`) over
+    hand-rolled equivalents. Register all packages centrally in `Directory.Packages.props` (MIT /
+    Apache-2.0 / BSD / Ms-PL only — GPL/AGPL/unlicensed code is strictly forbidden).
+
+## Mandatory Imperative Quality Gates
+
+Never claim a task is complete or check off `[x]` in `docs/tasks/M*.md` until the imperative gate
+exits with code `0` (see [docs/standards/acceptance-gates.md](docs/standards/acceptance-gates.md)):
+
+```powershell
+pwsh scripts/verify.ps1 -Doctor   # Check .NET 10 SDK, git hooks, com0com env
+pwsh scripts/verify.ps1 -Docs     # Doc links, English-only & package guard
+pwsh scripts/verify.ps1 -Format   # Auto-fix code style via dotnet format
+pwsh scripts/verify.ps1 -Fast     # Mandatory before EVERY commit & agent handoff
+pwsh scripts/verify.ps1 -Full     # Mandatory before closing any milestone (M0-M5)
+```
+
+Compiler hard locks (`Directory.Build.props`: `TreatWarningsAsErrors=true`, `EnforceCodeStyleInBuild=true`,
+`Nullable=enable`) and Central Package Management (`Directory.Packages.props`) apply to all projects.
 
 ## Reference projects ("stand on the shoulders of giants")
 

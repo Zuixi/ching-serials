@@ -69,8 +69,23 @@
 
 ---
 
-## 6. Third-Party Code & License Hygiene
+## 6. Reuse First — Do Not Reinvent the Wheel
 
-- Never copy code from repositories without an explicit OSI-compatible license (e.g., `Serial-Lab`, `SerialScope`, `WindTerm` are ideas-only).
-- Never copy **GPL / AGPL** code (e.g., `Serial Studio`, `cutecom`, `Arduino IDE`) into this MIT-licensed repository — study behavior and protocol formats only, and write clean-room implementations.
-- Any pattern or code adapted from MIT/BSD/Apache/Ms-PL references (such as `Comrade`, `COMDBG`, `diSerial`, `vscode-serial-monitor`) must be recorded in `THIRD-PARTY-NOTICES.md` in the same commit.
+Before writing custom infrastructure, Win32 bindings, or UI controls, check in this priority order:
+
+1. **.NET 10 BCL & Official Microsoft Packages**:
+   - Concurrency & timers: `System.Threading.Channels`, `PeriodicTimer`, `System.Threading.Lock`, `ArrayPool<byte>`.
+   - Serialization & encodings: `System.Text.Json`, `System.Text.Encoding.CodePages`.
+   - Win32 P/Invoke: **`Microsoft.Windows.CsWin32`** (source-generated, exact, AOT-safe bindings via `NativeMethods.txt` — do NOT hand-author complex `CfgMgr32`/`SetupAPI` structs and marshaling!).
+2. **CommunityToolkit & WinUI 3 Official Ecosystem**:
+   - MVVM & messaging: `CommunityToolkit.Mvvm` (`ObservableObject`, `[RelayCommand]`, `WeakReferenceMessenger`).
+   - UI controls & helpers: `CommunityToolkit.WinUI.Controls.SettingsControls`, `CommunityToolkit.WinUI.Controls.Sizers` (splitters), `CommunityToolkit.WinUI.Converters` — do NOT build DIY settings cards, resize splitters, or trivial converters.
+3. **Proven Permissive OSS Packages**:
+   - Serial I/O: `SerialPortStream >= 3.0.5` (Ms-PL).
+
+### Dependency Governance
+- All NuGet packages MUST be declared in `Directory.Packages.props` (Central Package Management); individual `.csproj` files must omit `Version="..."`.
+- Allowed licenses: **`MIT`, `Apache-2.0`, `BSD-2/3-Clause`, `Ms-PL`**.
+- **Strictly forbidden**: GPL/AGPL libraries (`Serial Studio`, `cutecom`, `Arduino IDE`), unlicensed repos (`Serial-Lab`, `SerialScope`, `WindTerm`), `System.IO.Ports`, and `System.Management` (WMI).
+- Never pull UI packages into `ChingSerials.Core`.
+- Record every borrowed pattern or third-party dependency in `THIRD-PARTY-NOTICES.md` in the same commit.

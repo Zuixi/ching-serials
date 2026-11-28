@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Pre-commit hook: runs fast documentation & hygiene guard (and format verification once solution exists)
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1 -Docs
+exit $?

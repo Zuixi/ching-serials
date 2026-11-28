@@ -12,33 +12,31 @@
 
 ## Tasks
 
-### [ ] M0.1 Create Solution, Projects & `Directory.Build.props`
-- **Owned Paths**: `ChingSerials.sln`, `Directory.Build.props`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `.gitignore`, `src/*/*.csproj`, `tests/*/*.csproj`
+### [ ] M0.1 Create Solution & Projects (Using Root Build & CPM Locks)
+- **Owned Paths**: `ChingSerials.sln`, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `src/*/*.csproj`, `tests/*/*.csproj`
+- **Prerequisites Already Present**: `.gitignore`, `.editorconfig`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `scripts/verify.ps1`, `.githooks/`.
 - **Deliverables**:
-  1. Populate `.gitignore` for .NET / WinUI 3 (`bin/`, `obj/`, `.vs/`, `publish/`, `*.user`).
-  2. Create `Directory.Build.props` enforcing `Nullable=enable`, `ImplicitUsings=enable`, `LangVersion=latest`, `AnalysisLevel=latest-recommended`.
-  3. Create `ChingSerials.sln` with 4 projects:
-     - `src/ChingSerials.Core/ChingSerials.Core.csproj` (`net10.0-windows10.0.19041.0`, references `SerialPortStream` `>= 3.0.5`, `System.Text.Encoding.CodePages`, `Microsoft.Extensions.DependencyInjection.Abstractions`) — **ZERO WinUI/WindowsAppSDK/WMI packages**.
-     - `src/ChingSerials.App/ChingSerials.App.csproj` (`net10.0-windows10.0.19041.0`, `SupportedOSPlatformVersion=10.0.17763.0`, `Platform=x64`, `RuntimeIdentifiers=win-x64`, `WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`, `EnableMsixTooling=true`, references `Microsoft.WindowsAppSDK`, `CommunityToolkit.Mvvm`, `Microsoft.Extensions.DependencyInjection`, `ChingSerials.Core`).
-     - `tests/ChingSerials.Core.Tests/ChingSerials.Core.Tests.csproj` (xUnit).
+  1. Create `ChingSerials.sln` with 4 projects (omit `Version="..."` on all `<PackageReference>` — Central Package Management is already enabled in `Directory.Packages.props`):
+     - `src/ChingSerials.Core/ChingSerials.Core.csproj` (`net10.0-windows10.0.19041.0`, references `SerialPortStream`, `System.Text.Encoding.CodePages`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Windows.CsWin32`) — **ZERO WinUI/WindowsAppSDK/WMI packages**.
+     - `src/ChingSerials.App/ChingSerials.App.csproj` (`net10.0-windows10.0.19041.0`, `SupportedOSPlatformVersion=10.0.17763.0`, `Platform=x64`, `RuntimeIdentifiers=win-x64`, `WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`, `EnableMsixTooling=true`, references `Microsoft.WindowsAppSDK`, `CommunityToolkit.Mvvm`, `CommunityToolkit.WinUI.Controls.SettingsControls`, `CommunityToolkit.WinUI.Controls.Sizers`, `CommunityToolkit.WinUI.Converters`, `Microsoft.Extensions.DependencyInjection`, `ChingSerials.Core`).
+     - `tests/ChingSerials.Core.Tests/ChingSerials.Core.Tests.csproj` (xUnit + `coverlet.collector`).
      - `tests/ChingSerials.IntegrationTests/ChingSerials.IntegrationTests.csproj` (xUnit).
-  4. Add MIT `LICENSE` and initial `THIRD-PARTY-NOTICES.md` (crediting `SerialPortStream`, `Comrade`, `COMDBG`, `diSerial`).
-  5. Add minimal `App.xaml` + empty `MainWindow.xaml` shell with DI bootstrap and `en-US` / `zh-CN` placeholder `Resources.resw`.
+  2. Add MIT `LICENSE` and initial `THIRD-PARTY-NOTICES.md` (crediting `SerialPortStream`, `Microsoft.Windows.CsWin32`, `CommunityToolkit`, `Comrade`, `COMDBG`, `diSerial`).
+  3. Add minimal `App.xaml` + empty `MainWindow.xaml` shell with DI bootstrap and `en-US` / `zh-CN` placeholder `Resources.resw`.
 
 ### [ ] M0.2 Add Architecture Dependency Guard Tests & Verify Self-Contained Publish
 - **Owned Paths**: `tests/ChingSerials.Core.Tests/ArchitectureGuardTests.cs`, `AGENTS.md` (Build & Run section)
 - **Deliverables**:
   1. `ArchitectureGuardTests` verifying `ChingSerials.Core` does NOT reference `Microsoft.WindowsAppSDK`, `Microsoft.UI.*`, `System.Management`, or `System.IO.Ports`.
-  2. Verify `dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained` succeeds and produces `.pri` / `.xbf` assets alongside `ChingSerials.App.exe`.
+  2. Run `pwsh scripts/verify.ps1 -Full` and confirm exit code `0` (includes Release build, `Core.Tests`, and self-contained publish check asserting `.exe`, `resources.pri`, and `.xbf` assets).
   3. Update the `Build & run` section of `AGENTS.md` with exact verified commands.
 
 ---
 
 ## Verification Commands
 ```powershell
-dotnet build ChingSerials.sln -c Release -p:Platform=x64
-dotnet test tests/ChingSerials.Core.Tests
-dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained
+pwsh scripts/verify.ps1 -Doctor
+pwsh scripts/verify.ps1 -Full
 ```
 
 ## Handoff Notes

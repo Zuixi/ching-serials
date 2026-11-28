@@ -70,6 +70,8 @@ public interface IPortDiscoveryService : IDisposable
 ## 3. Core Flows
 
 ### Enumeration Flow (`GetPorts()`)
+> **Implementation Standard (Reuse First)**: Generate `CfgMgr32` / `SetupAPI` P/Invoke signatures using **`Microsoft.Windows.CsWin32`** (`NativeMethods.txt`) rather than hand-writing Win32 struct layouts and marshaling code.
+
 1. Call `CM_Get_Device_Interface_List_SizeW` / `CM_Get_Device_Interface_ListW` for `GUID_DEVINTERFACE_COMPORT` (`{86E0D1E0-8089-11D0-9CE4-08003E301F73}`, flag `CM_GET_DEVICE_INTERFACE_LIST_PRESENT`).
 2. For each device interface path, resolve `DEVPKEY_Device_InstanceId` -> `CM_Locate_DevNodeW`.
 3. Query `DEVPKEY_Device_FriendlyName`, `DEVPKEY_Device_DeviceDesc`, `DEVPKEY_Device_Manufacturer`, `DEVPKEY_Device_LocationPaths`, `DEVPKEY_Device_HardwareIds`, and registry key `PortName` under the device's `CM_Open_DevNode_Key` (`DEVICEDRV` / `Device Parameters`).

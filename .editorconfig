@@ -39,10 +39,10 @@ indent_size = 4
 # usings
 dotnet_sort_system_directives_first = true
 dotnet_separate_import_directive_groups = false
-csharp_using_directive_placement = outside_namespace:suggestion
+csharp_using_directive_placement = outside_namespace:warning
 
 # namespaces (file-scoped, .NET 10 style)
-csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_namespace_declarations = file_scoped:warning
 
 # var
 csharp_style_var_for_built_in_types = true:suggestion
@@ -74,12 +74,12 @@ csharp_prefer_static_local_function = true:suggestion
 dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
 
 # modifiers
-dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
 csharp_preferred_modifier_order = public,private,protected,internal,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,volatile,async:suggestion
-dotnet_style_readonly_field = true:suggestion
+dotnet_style_readonly_field = true:warning
 
 # braces / newlines (Allman)
-csharp_prefer_braces = true:suggestion
+csharp_prefer_braces = true:warning
 csharp_new_line_before_open_brace = all
 csharp_new_line_before_else = true
 csharp_new_line_before_catch = true
@@ -120,7 +120,7 @@ dotnet_naming_style.prefix_underscore_camel_case.required_prefix = _
 dotnet_naming_style.prefix_underscore_camel_case.capitalization = camel_case
 
 # async methods: OpenAsync
-dotnet_naming_rule.async_methods_should_end_with_async.severity = suggestion
+dotnet_naming_rule.async_methods_should_end_with_async.severity = warning
 dotnet_naming_rule.async_methods_should_end_with_async.symbols = async_method_symbols
 dotnet_naming_rule.async_methods_should_end_with_async.style = suffix_async_pascal_case
 dotnet_naming_symbols.async_method_symbols.applicable_kinds = method
@@ -151,11 +151,12 @@ dotnet_diagnostic.CS8602.severity = warning
 dotnet_diagnostic.CS8603.severity = warning
 dotnet_diagnostic.CS8618.severity = warning
 # IDisposable / async hygiene
-dotnet_diagnostic.CA2000.severity = suggestion
+dotnet_diagnostic.CA2000.severity = warning
 dotnet_diagnostic.CA2007.severity = none   # WinUI app: no SynchronizationContext ConfigureAwait noise
-dotnet_diagnostic.IDE0005.severity = suggestion  # remove unnecessary usings
+dotnet_diagnostic.IDE0005.severity = warning  # remove unnecessary usings
 
 # ---------- Tests (relaxed naming for test methods) ----------
 [tests/**/*.cs]
 dotnet_naming_rule.async_methods_should_end_with_async.severity = none
 dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CA2000.severity = suggestion

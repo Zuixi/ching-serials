@@ -46,7 +46,7 @@ Every agent picking up a task card MUST follow these 5 steps:
 1. **Read ONLY what's listed**: Read `AGENTS.md`, the task card's **Required Reading**, and inspect existing code in its **Owned Paths**.
 2. **Respect Owned Paths**: Do not modify files owned by another concurrent task. If a shared contract in `M1.1` needs a change, finish or coordinate that contract update first and document it in `docs/specs/00-shared-contracts.md`.
 3. **Write tests alongside code**: Every Core task ships with its unit tests in `tests/ChingSerials.Core.Tests/` in the same commit.
-4. **Run the exact Verification Commands** listed in the task card before marking `[x]`.
+4. **Run the Imperative Quality Gate** before marking `[x]`: run `pwsh scripts/verify.ps1 -Fast` for every task (and `pwsh scripts/verify.ps1 -Full` when closing a milestone) and confirm exit code `0`.
 5. **Leave a Handoff Note**: Update the task checkbox to `[x]` and add a 1–3 line **Handoff Note** under the task recording:
    - Exact files created/modified (or key entry points)
    - Any deviations, driver quirks encountered, or follow-ups for downstream tasks.
