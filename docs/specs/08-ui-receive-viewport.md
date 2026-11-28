@@ -1,0 +1,111 @@
+# Spec 08: Receive Viewport Block (`ChingSerials.App/Blocks/ReceiveViewport`)
+
+- **Owned Directory**: `src/ChingSerials.App/Blocks/ReceiveViewport/`
+- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md)
+
+---
+
+## 1. Scope & Non-Goals
+
+- **Owns**:
+  - Top Receive Toolbar: View Mode switcher (`Text | HEX | HEX+ASCII`), Encoding dropdown (`UTF-8 | GBK | GB18030 | ASCII`), Framing Mode pill (`Auto` / `Timeout` / `Delimiter` / `Immediate`), Timestamps toggle, ANSI Colors toggle, Pause Auto-Scroll toggle (`Ctrl+P`, **freezes UI only — never stops capture or disk recording**), Clear (`Ctrl+L`), Search toggle (`Ctrl+F`).
+  - Proactive Inline Hints (`InfoBar`, dismissible):
+    - **Baud-Mismatch Hint**: Triggered via `GarbledDataDetector` when `Text` mode receives a high ratio of un-decodable / non-printable bytes (*"Seeing garbled data? Check baud rate, try UTF-8/GBK/GB18030, or switch to HEX+ASCII."*).
+    - **Backpressure / Trimmed-View Pill**: Displayed subtly when `IRawFrameStore.EvictedFrameCount > 0` (*"Older frames trimmed from display — disk recording stays lossless"*).
+  - Floating Search & Filter Bar (`Ctrl+F`): substring/regex match toggle, case-sensitivity toggle, **Filter Mode** (show matching frames only) vs **Highlight Mode** (jump Prev/Next with match count).
+  - `FrameViewProjector`: pure C# projector (unit-testable!) converting `DataFrame` + `DisplayOptions` -> `RenderedFrameItem` (using `EncodingRegistry.DecodeWithHexEscape` so invalid bytes render as `\xHH`, never `U+FFFD`).
+  - `UiFrameBatcher`: 33 ms `DispatcherQueueTimer` polling delta frames from `IRawFrameStore`.
+  - Virtualized `ItemsRepeater` + `ScrollViewer` with smart sticky-bottom auto-scroll + floating `"↓ Jump to bottom (N new)"` pill when scrolled up.
+  - Ergonomic copy support: per-row copy button, multi-row selection + `Ctrl+C`, and "Copy Visible" action.
+- **Does NOT own**: Raw frame buffering (owned by `RawFrameStore` in Core) or disk recording (owned by `FileRecorderTap`).
+
+---
+
+## 2. Internal Architecture & Contracts
+
+```csharp
+namespace ChingSerials.App.Blocks.ReceiveViewport;
+
+public sealed record DisplayOptions(
+    ReceiveViewMode ViewMode = ReceiveViewMode.Text,
+    TextEncodingKind Encoding = TextEncodingKind.Utf8,
+    bool ShowTimestamps = true,
+    bool ParseAnsiColors = true,
+    bool ShowTxFrames = true,
+    double FontSize = 13.0);
+
+public sealed record SearchFilterOptions(
+    string Query = "",
+    bool IsFilterMode = false, // true = hide non-matching frames; false = highlight & jump
+    bool CaseSensitive = false,
+    bool UseRegex = false);
+
+public sealed class RenderedFrameItem
+{
+    public long SequenceId { get; init; }
+    public FrameDirection Direction { get; init; }
+    public string TimestampText { get; init; } = string.Empty;  // "10:15:01.024"
+    public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS"
+    public string PlainText { get; init; } = string.Empty;      // Used for copy & search matching
+    public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }  // Non-null only in Text mode with ANSI
+    public bool IsSearchMatch { get; set; }
+}
+```
+
+---
+
+## 3. Core Flows
+
+### 3.1 33 ms Batch Pump (`UiFrameBatcher`)
+1. `DispatcherQueueTimer` ticks every **33 ms** (`~30 Hz`) ONLY while the session has unread frames or is connected.
+2. Compares `store.LatestSequenceId` against `_lastRenderedSeq`:
+   - If equal -> immediate no-op (zero UI work while idle!).
+   - If `store.Count == 0` or `store.OldestSequenceId > _lastRenderedSeq` -> session cleared or wrapped completely; reset viewport collection and rebuild from `store.SnapshotAll()`.
+   - Otherwise -> pull up to `500` delta frames via `store.CopySince(_lastRenderedSeq, _scratchList, maxCount: 500)`.
+3. Project each delta frame via `FrameViewProjector.Project(frame, displayOptions, searchOptions)`.
+4. Append matching `RenderedFrameItem`s to a batch-friendly `ObservableCollection` (or `BulkObservableCollection` firing minimal `CollectionChanged` notifications), and trim head items when count exceeds `MaxBufferedFrames` (e.g., 10,000).
+5. **Auto-Scroll**:
+   - If `!IsScrollPaused` and user is at bottom (`VerticalOffset >= ScrollableHeight - 24`), scroll to bottom once at the end of the 33 ms batch.
+   - If user manually scrolls upward, automatically enter soft-paused state and show floating pill `"↓ Jump to bottom (N new)"`. Clicking the pill or scrolling back to bottom resumes auto-scroll.
+
+### 3.2 Lossless Mode / Encoding / Filter Switch
+- Whenever `DisplayOptions` or `SearchFilterOptions` changes (debounced 150 ms for search typing):
+  1. Take `store.SnapshotAll()`.
+  2. Re-project all frames on a background `Task.Run` (keeps UI snappy even with 10,000 frames!).
+  3. Swap into the virtualized `ItemsRepeater` items source on the UI thread and preserve scroll anchor / bottom lock.
+- Switching `Text <-> HEX` also calls `session.UpdateFraming(session.FramingOptions, newViewMode)` so **Smart Default Framing** adapts automatically when `FramingMode == Auto`!
+
+### 3.3 ANSI & Search Highlight Rendering
+- Use a lightweight attached behavior on the row's `TextBlock` (`Inlines`) that renders `AnsiTextRun`s + search highlight spans only when the item is realized by `ItemsRepeater` (and clears/reuses `Inlines` cleanly on element recycling!).
+- When `AnsiRuns == null` (HEX mode, HEX+ASCII mode, or plain ASCII lines with no `\x1b`), bind `Text="{x:Bind PlainText}"` directly with **zero `Run` allocations** — massive performance win for 95% of frames!
+
+---
+
+## 4. Edge Cases & Defensive Matrix
+
+| Edge Case | Required Handling |
+|---|---|
+| **921600 baud continuous flood (thousands of frames/sec)** | Batcher caps pull at 500 frames per 33 ms tick; if `RawFrameStore` jumps ahead of `_lastRenderedSeq`, skips already-evicted frames cleanly so UI never falls behind permanently. |
+| **Invalid Regex typed into Search box** | Catch `RegexParseException`, highlight Search box border subtly with inline error tooltip, keep previous valid results without crashing. |
+| **Single huge frame (4096 bytes) in HEX+ASCII mode** | Renders cleanly with monospace wrapping / 16-byte rows (`0000: 48 65 ... | He...`); `ItemsRepeater` virtualizes height smoothly. |
+| **Copying selected rows in Text vs HEX mode** | Copies `PlainText` (or `[Timestamp] [Dir] PlainText` when timestamps are enabled) joined by `Environment.NewLine`; strips ANSI escape sequences on copy. |
+| **NUL bytes (`0x00`) in Text mode** | Projector replaces `0x00` with visible placeholder (`·` or `\0` per option) so `TextBlock` never truncates the rest of the frame. |
+| **Clear viewport while File Recording is active** | Clears `RawFrameStore` and UI rows, displays a subtle toast/status hint confirming recording continues uninterrupted. |
+
+---
+
+## 5. Threading & Performance Budget
+
+- **Frame rate**: Maintain `>= 30 FPS` interactive responsiveness under a sustained 921600 baud loopback flood.
+- **Memory**: Flat plateau after 10,000 buffered frames (zero leaked `TextBlock` `Run` references or event subscriptions on `ItemsRepeater` element recycling).
+- **Zero per-frame UI dispatch**: Strictly pull-based on the 33 ms timer.
+
+---
+
+## 6. Acceptance Criteria & Tests
+
+- **Unit Tests (`Core.Tests` or Projector tests)**:
+  - `FrameViewProjector` accurately projects `Text` (UTF-8 & GBK), `HEX`, `HEX+ASCII`, ANSI parsed vs stripped, and search/filter matching (plain, case-sensitive, regex, invalid regex).
+- **Prototype / Soak Verification (M3 Gate)**:
+  - Drive `ReceiveViewport` with `LoopbackSerialTransport` pumping `92 KB/s` for 60 seconds:
+    - UI scrolls smoothly, pause-scroll works immediately, `Ctrl+F` filter stays responsive, switching `Text -> HEX -> HEX+ASCII -> GBK` re-renders existing frames losslessly, memory stabilizes once ring buffer fills.

@@ -1,0 +1,156 @@
+# Spec 06: Storage, Export & Recording Block (`ChingSerials.Core.Storage`)
+
+- **Owned Directory**: `src/ChingSerials.Core/Storage/`
+- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md)
+
+---
+
+## 1. Scope & Non-Goals
+
+- **Owns**:
+  - **Portable Mode & Path Resolution** (`IStoragePaths`): detects `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`.
+  - **Multi-Instance Safe JSON Persistence** (`IAtomicJsonStore`): atomic write-to-temp + replace with bounded retry so multiple open Ching Serials windows never corrupt settings.
+  - **App Settings & Per-Device Profiles** (`IAppSettingsStore`, `IDeviceProfileStore`): remembers `SerialConfig`, `ReceiveViewMode`, `TextEncodingKind`, and `FramingOptions` per `DeviceIdentity.Fingerprint`.
+  - **Frame Exporters** (`IFrameExporter`): exports buffered `DataFrame` snapshots to `.txt`, `.csv`, and raw `.bin`.
+  - **Streaming Disk Recorder** (`IFileRecorder`, `FileRecorderTap : ISessionTap`): zero-loss asynchronous direct-to-file capture independent of `RawFrameStore` bounds.
+- **Does NOT own**: File picker dialogs (owned by `App/Services/IDialogService`).
+
+---
+
+## 2. Public Contracts
+
+```csharp
+namespace ChingSerials.Core.Storage;
+
+public interface IStoragePaths
+{
+    bool IsPortableMode { get; }
+    string DataDirectory { get; }
+    string SettingsFilePath { get; }
+    string DeviceProfilesFilePath { get; }
+    string QuickCommandsFilePath { get; }
+}
+
+public interface IAtomicJsonStore
+{
+    Task<T> ReadOrDefaultAsync<T>(string filePath, Func<T> defaultFactory, CancellationToken ct = default);
+    Task WriteAsync<T>(string filePath, T value, CancellationToken ct = default);
+}
+
+public sealed record AppSettings(
+    string Language = "system",              // "system", "en-US", "zh-CN"
+    string Theme = "system",                 // "system", "light", "dark"
+    double ViewportFontSize = 13.0,
+    bool ShowTimestamps = true,
+    bool ParseAnsiColors = true,
+    bool EnterSends = true,
+    bool AutoReconnect = true,
+    bool IsToolShelfOpen = false,
+    string? ActiveToolPanelId = null,
+    int MaxBufferedFrames = 10_000,
+    string? LastDeviceFingerprint = null);
+
+public sealed record DeviceProfile(
+    string DeviceFingerprint,
+    string LastPortName,
+    string LastFriendlyName,
+    SerialConfig SerialConfig,
+    ReceiveViewMode ViewMode = ReceiveViewMode.Text,
+    TextEncodingKind Encoding = TextEncodingKind.Utf8,
+    FramingOptions? Framing = null,
+    DateTimeOffset LastUsedUtc = default);
+
+public interface IAppSettingsStore
+{
+    AppSettings Current { get; }
+    Task LoadAsync(CancellationToken ct = default);
+    Task SaveAsync(AppSettings settings, CancellationToken ct = default);
+}
+
+public interface IDeviceProfileStore
+{
+    DeviceProfile? FindByFingerprint(string fingerprint);
+    Task LoadAsync(CancellationToken ct = default);
+    Task SaveProfileAsync(DeviceProfile profile, CancellationToken ct = default);
+}
+
+public enum ExportFormat : byte { PlainText, TimestampedLog, Csv, RawBinary }
+
+public sealed record ExportOptions(
+    ExportFormat Format,
+    ReceiveViewMode ViewMode = ReceiveViewMode.Text,
+    TextEncodingKind Encoding = TextEncodingKind.Utf8,
+    bool IncludeTx = true,
+    bool StripAnsi = true);
+
+public interface IFrameExporter
+{
+    Task ExportAsync(IEnumerable<DataFrame> frames, string filePath, ExportOptions options, CancellationToken ct = default);
+}
+
+public enum RecordingFormat : byte { RawBinary, TimestampedTextLog, TimestampedHexLog }
+
+public interface IFileRecorder : ISessionTap, IAsyncDisposable
+{
+    bool IsRecording { get; }
+    string? ActiveFilePath { get; }
+    long WrittenBytes { get; }
+    long WrittenFrames { get; }
+
+    Task StartAsync(string filePath, RecordingFormat format, TextEncodingKind encoding = TextEncodingKind.Utf8, CancellationToken ct = default);
+    Task StopAsync();
+}
+```
+
+---
+
+## 3. Core Flows
+
+### Portable Mode Resolution
+- Inspect `AppContext.BaseDirectory`:
+  - If `portable.txt` or `portable` exists -> `IsPortableMode = true`, `DataDirectory = Path.Combine(AppContext.BaseDirectory, "data")`.
+  - Otherwise -> `IsPortableMode = false`, `DataDirectory = Path.Combine(Environment.GetFolderPath(LocalApplicationData), "ChingSerials")`.
+- Ensure `DataDirectory` is created lazily on first write.
+
+### Multi-Instance Safe Atomic JSON Write (`AtomicJsonStore`)
+1. Serialize with `System.Text.Json` (indented, camelCase, enum string converters, schema version field `schemaVersion: 1`).
+2. Write to unique sibling temp file: `<filePath>.<processId>.<guid>.tmp`.
+3. Flush to disk (`FlushAsync`), close stream.
+4. Atomically replace target via `File.Move(tmpPath, filePath, overwrite: true)` inside a short exponential backoff retry loop (up to 5 attempts, 20–160 ms) to survive concurrent readers/writers from a second Ching Serials instance.
+5. Delete orphaned `.tmp` file in `finally` if move fails.
+
+### Streaming Recorder (`FileRecorderTap`)
+- Implements `ISessionTap`. When `StartAsync()` is active:
+  - `OnFrame(in DataFrame frame)` performs a **non-blocking** enqueue (`Channel.Writer.TryWrite(frame)`) into an unbounded/large bounded internal channel (`capacity: 16384`), returning in nanoseconds so the RX pipeline is never stalled by slow disks!
+  - A dedicated background writer task drains the channel into a buffered `FileStream` (64 KB buffer) and flushes periodically (every 1 second or on `StopAsync()`).
+  - `RawBinary` mode writes `frame.Payload` bytes verbatim (optionally RX-only by default so binary captures match the wire!).
+  - `TimestampedTextLog` / `TimestampedHexLog` writes ISO-8601 millisecond timestamp + `[RX]`/`[TX]` + formatted payload.
+
+---
+
+## 4. Edge Cases & Defensive Matrix
+
+| Edge Case | Required Handling |
+|---|---|
+| **Two Ching Serials windows saving `device-profiles.json` simultaneously** | `SaveProfileAsync` re-reads latest file right before merging the single updated `DeviceProfile` and writing atomically — Window A's save for `COM3` never wipes Window B's save for `COM5`! |
+| **Corrupted / truncated JSON on disk** | `ReadOrDefaultAsync` catches `JsonException`, renames bad file to `<name>.corrupt.<timestamp>`, and returns clean defaults instead of crashing on launch. |
+| **Disk full / permission denied while recording** | Background writer catches `IOException`, stops recording cleanly, closes stream, and raises an error event so UI alerts the user while serial RX continues uninterrupted. |
+| **App exits while recording is active** | `DisposeAsync()` completes the channel, flushes remaining buffered frames to disk, and closes the file cleanly without losing the final tail. |
+| **CSV export with quotes/commas/newlines in payload** | Properly RFC-4180 escapes CSV fields (`"..."` with doubled quotes). |
+
+---
+
+## 5. Threading & Performance Budget
+
+- `FileRecorderTap.OnFrame()` MUST NOT perform synchronous file I/O; execution time `< 1 µs`.
+- `DeviceProfileStore` keeps cached dictionary in memory for O(1) lookup on port selection.
+
+---
+
+## 6. Acceptance Criteria & Unit Tests (`Core.Tests/Storage/`)
+
+- `StoragePathsTests`: detects `portable.txt` vs non-portable path resolution.
+- `AtomicJsonStoreTests`: round-trip read/write, corrupt JSON backup + fallback, **4-task concurrent stress test (4 x 50 writes) producing 0 corrupt files and 0 unhandled exceptions**.
+- `DeviceProfileStoreTests`: multi-device merge preserves distinct fingerprints without clobbering.
+- `FrameExporterTests`: verifies `.txt`, `.log`, `.csv` (including commas/quotes/newlines), and exact `.bin` byte fidelity.
+- `FileRecorderTapTests`: streams 10,000 frames at high speed, `StopAsync()` flushes 100% of bytes with zero loss.

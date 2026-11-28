@@ -1,0 +1,78 @@
+# Ching Serials（串口调试助手）
+
+[English](README.md)
+
+一款现代化的 **Windows 串口调试工具**：枚举串口、查看串口信息、配置串口参数、发送指令，
+并以文本 / 十六进制方式查看接收数据。技术栈：**C# + WinUI 3**。
+
+> **当前状态：早期开发中。** 设计方案已确定并归档，工程骨架正在搭建，详见下方[路线图](#路线图)。
+
+## 为什么再做一款串口工具？
+
+老牌串口助手大多停留在 WinForms / .NET Framework 4.0 时代，界面拥挤陈旧甚至带广告；而现代终端工具
+面向命令行场景，不适合字节级的设备调试。Ching Serials 取其中间：原生 Windows 11 风格的渐进式精简界面，
+底层是模块化、高可靠、支持热插拔的串口引擎，并内置嵌入式开发者每天真正常用的功能——Text/HEX/HEX+ASCII
+无损切换、智能分包、快捷指令集、搜索过滤、CRC 校验追加、定时发送、流式录制，以及按设备记忆串口配置。
+
+## v1.0 规划功能
+
+- **串口列表** —— 基于纯 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举（不依赖 WMI），实时显示 COM 口及友好名称、
+  USB VID/PID、驱动信息；插拔自动刷新；设备换口号重新插入后仍能识别并自动重连。
+- **极简完整参数配置** —— 顶栏紧凑参数胶囊（`115200 · 8N1`），按需展开配置自定义波特率、数据位、校验位、
+  停止位、流控，以及手动 DTR/RTS 控制与线路状态显示；支持 `F5` 一键打开/释放端口（烧录友好）。
+- **接收区** —— 原始帧优先缓冲，支持 **Text / HEX / HEX+ASCII** 无损切换、UTF-8/GBK 编码、基础 ANSI 颜色解析、
+  智能默认分帧（按模式自动适配）、`Ctrl+F` 搜索过滤、时间戳、收发着色、暂停滚动、921600 波特率高流量内存有界与收发计数。
+- **发送区与快捷指令** —— 文本 / HEX 输入，可配置行尾（`\r` / `\n` / `\r\n` / 无）、发送历史、回车即发送，
+  内置可分组的**快捷指令集**面板。
+- **调试辅助** —— 定时 / 周期发送、CRC16 校验追加、**边收边存流式录制**与 `.txt`/`.csv`/`.bin` 日志导出。
+  *（自动应答作为独立积木插件规划在 v1.1。）*
+- **体验细节** —— 按设备持久化配置、便携模式（Portable）、支持多开窗口（双口调试）、中英双语界面、
+  设备拔出不崩溃、串口被占用时给出清晰提示。
+- **零安装负担** —— 免打包、自包含便携压缩包（解压即用；无需管理员权限，无需预装运行时），后续提供安装包与 `winget` 分发。
+
+## 技术栈
+
+| 层次 | 选型 |
+|---|---|
+| 运行时 | .NET 10，C# |
+| UI | WinUI 3（Windows App SDK），免打包、自包含部署 |
+| 串口引擎 | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) —— 以可靠性著称的 `SerialPort` 替代实现 |
+| MVVM / DI | CommunityToolkit.Mvvm、Microsoft.Extensions.DependencyInjection |
+| 测试 | xUnit + [com0com](https://com0com.sourceforge.net/) 虚拟串口对 |
+
+架构：与 UI 无关的 `ChingSerials.Core` 类库（六大高内聚领域积木 + 可插拔 TX/RX 管线 `ISessionTap` / `IPacketFramer` / `IChecksumProvider`）+ 薄薄一层 WinUI 3 工作台（`IToolPanel` 插件槽）。详见 [docs/architecture.md](docs/architecture.md)。
+
+## 站在巨人的肩膀上
+
+本项目借鉴并复用（附署名）以下成熟开源项目：
+
+- **[Comrade](https://github.com/antoniovazquezblanco/Comrade)**（MIT）—— WinUI 3 分层架构、
+  热插拔与设备身份识别、自包含部署配置。
+- **[SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream)**（Ms-PL）——
+  串口后端，以 NuGet 包方式引入。
+- **[COMDBG](https://github.com/wenhuix/COMDBG)**（BSD-3）、
+  **[diSerial](https://github.com/dsdtech-official/diSerial)**（Apache-2.0）——
+  调试助手类功能的参考。
+
+署名详情见 `THIRD-PARTY-NOTICES`（随首个代码提交一并加入）。
+
+## 路线图
+
+- [ ] 搭建解决方案骨架（Core / App / Tests），打通 WinUI 3 自包含部署
+- [ ] Discovery 积木：纯 Win32 `CfgMgr32`/`SetupAPI` 串口枚举 + 热插拔监听 + 设备身份识别
+- [ ] Transport & Processing 积木：`SerialPortStream`、智能分帧、编解码（UTF-8/GBK/HEX）、CRC16、基础 ANSI 颜色
+- [ ] Session 管线：原始帧有界缓冲、`ISessionTap` 旁路扇出、33ms UI 批处理与高流量压测
+- [ ] 工作台主界面：顶栏连接与参数胶囊、虚拟化接收区与 `Ctrl+F` 搜索过滤、底部发送栏
+- [ ] 工具面板与持久化：快捷指令集、定时发送、线路信号、流式录制与日志导出、按设备记忆配置与便携模式
+- [ ] 中英双语本地化
+- [ ] v1.1：自动应答插件（`AutoReplyTap` + `AutoReplyPanel`）、`winget` 自动分发
+- [ ] v2 展望：多串口标签页、波形绘制、脚本引擎、双串口总线监听
+
+## 参与贡献
+
+欢迎 AI 辅助开发 —— 请先阅读 [AGENTS.md](AGENTS.md)，其中记录了已确定的架构决策与规则。
+人类贡献者：大改动前请先开 issue 讨论，保持项目范围克制。
+
+## 许可证
+
+MIT（许可证文件随首个代码提交加入）。

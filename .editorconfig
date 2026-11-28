@@ -1,0 +1,161 @@
+# EditorConfig — https://editorconfig.org
+# Ching Serials: C# / .NET 10, WinUI 3 (XAML), Markdown docs.
+root = true
+
+# ---------- Defaults ----------
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# ---------- Markdown (trailing spaces = hard line break) ----------
+[*.md]
+trim_trailing_whitespace = false
+indent_size = 2
+
+# ---------- XML / project files ----------
+[*.{xml,csproj,props,targets,config,nuspec,manifest}]
+indent_size = 2
+
+# ---------- XAML (WinUI 3) ----------
+[*.{xaml,axaml}]
+indent_size = 4
+
+# ---------- JSON / YAML ----------
+[*.{json,jsonc,yml,yaml}]
+indent_size = 2
+
+# ---------- Shell / scripts ----------
+[*.{ps1,psm1,cmd,bat}]
+end_of_line = crlf
+
+# ---------- C# ----------
+[*.cs]
+indent_size = 4
+
+# usings
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+csharp_using_directive_placement = outside_namespace:suggestion
+
+# namespaces (file-scoped, .NET 10 style)
+csharp_style_namespace_declarations = file_scoped:suggestion
+
+# var
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:silent
+
+# expression-bodied members
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_expression_bodied_indexers = true:suggestion
+csharp_style_expression_bodied_accessors = true:suggestion
+csharp_style_expression_bodied_lambdas = when_on_single_line:suggestion
+
+# pattern matching
+csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+
+# null handling
+csharp_style_conditional_delegate_call = true:suggestion
+csharp_style_throw_expression = true:suggestion
+dotnet_style_coalesce_expression = true:suggestion
+dotnet_style_null_propagation = true:suggestion
+
+# modern language features
+csharp_prefer_simple_using_statement = true:suggestion
+csharp_style_prefer_primary_constructors = false:suggestion
+csharp_prefer_static_local_function = true:suggestion
+dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
+
+# modifiers
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:suggestion
+csharp_preferred_modifier_order = public,private,protected,internal,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,volatile,async:suggestion
+dotnet_style_readonly_field = true:suggestion
+
+# braces / newlines (Allman)
+csharp_prefer_braces = true:suggestion
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_new_line_before_members_in_object_initializers = true
+csharp_new_line_before_members_in_anonymous_types = true
+
+# spacing
+csharp_space_after_cast = false
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_space_between_method_declaration_parameter_list_parentheses = false
+csharp_space_between_method_call_parameter_list_parentheses = false
+csharp_space_before_colon_in_inheritance_clause = true
+csharp_space_after_colon_in_inheritance_clause = true
+csharp_space_around_binary_operators = before_and_after
+
+# wrapping
+csharp_preserve_single_line_statements = false
+csharp_preserve_single_line_blocks = true
+
+# ---------- Naming rules ----------
+[*.cs]
+# interfaces: IPortWatcher
+dotnet_naming_rule.interfaces_should_be_pascal_case_with_i.severity = warning
+dotnet_naming_rule.interfaces_should_be_pascal_case_with_i.symbols = interface_symbols
+dotnet_naming_rule.interfaces_should_be_pascal_case_with_i.style = prefix_i_pascal_case
+dotnet_naming_symbols.interface_symbols.applicable_kinds = interface
+dotnet_naming_style.prefix_i_pascal_case.required_prefix = I
+dotnet_naming_style.prefix_i_pascal_case.capitalization = pascal_case
+
+# private/internal fields: _receiveBuffer
+dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.severity = warning
+dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.symbols = private_field_symbols
+dotnet_naming_rule.private_fields_should_be_camel_case_with_underscore.style = prefix_underscore_camel_case
+dotnet_naming_symbols.private_field_symbols.applicable_kinds = field
+dotnet_naming_symbols.private_field_symbols.applicable_accessibilities = private
+dotnet_naming_style.prefix_underscore_camel_case.required_prefix = _
+dotnet_naming_style.prefix_underscore_camel_case.capitalization = camel_case
+
+# async methods: OpenAsync
+dotnet_naming_rule.async_methods_should_end_with_async.severity = suggestion
+dotnet_naming_rule.async_methods_should_end_with_async.symbols = async_method_symbols
+dotnet_naming_rule.async_methods_should_end_with_async.style = suffix_async_pascal_case
+dotnet_naming_symbols.async_method_symbols.applicable_kinds = method
+dotnet_naming_symbols.async_method_symbols.required_modifiers = async
+dotnet_naming_style.suffix_async_pascal_case.required_suffix = Async
+dotnet_naming_style.suffix_async_pascal_case.capitalization = pascal_case
+
+# types / public members: PascalCase
+dotnet_naming_rule.types_and_public_members_should_be_pascal_case.severity = warning
+dotnet_naming_rule.types_and_public_members_should_be_pascal_case.symbols = type_and_public_symbols
+dotnet_naming_rule.types_and_public_members_should_be_pascal_case.style = pascal_case
+dotnet_naming_symbols.type_and_public_symbols.applicable_kinds = class,struct,enum,property,method,event,delegate
+dotnet_naming_symbols.type_and_public_symbols.applicable_accessibilities = public,internal,protected,protected_internal
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+# locals / parameters: camelCase
+dotnet_naming_rule.locals_and_parameters_should_be_camel_case.severity = suggestion
+dotnet_naming_rule.locals_and_parameters_should_be_camel_case.symbols = local_symbols
+dotnet_naming_rule.locals_and_parameters_should_be_camel_case.style = camel_case
+dotnet_naming_symbols.local_symbols.applicable_kinds = parameter,local
+dotnet_naming_style.camel_case.capitalization = camel_case
+
+# ---------- Analyzer severity ----------
+[*.cs]
+# nullable discipline (Nullable is enabled repo-wide)
+dotnet_diagnostic.CS8600.severity = warning
+dotnet_diagnostic.CS8602.severity = warning
+dotnet_diagnostic.CS8603.severity = warning
+dotnet_diagnostic.CS8618.severity = warning
+# IDisposable / async hygiene
+dotnet_diagnostic.CA2000.severity = suggestion
+dotnet_diagnostic.CA2007.severity = none   # WinUI app: no SynchronizationContext ConfigureAwait noise
+dotnet_diagnostic.IDE0005.severity = suggestion  # remove unnecessary usings
+
+# ---------- Tests (relaxed naming for test methods) ----------
+[tests/**/*.cs]
+dotnet_naming_rule.async_methods_should_end_with_async.severity = none
+dotnet_diagnostic.CS8618.severity = none

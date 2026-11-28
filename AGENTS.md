@@ -1,0 +1,161 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository.
+
+## Project
+
+**Ching Serials** — a Windows-only serial port debugging tool: enumerate/inspect COM ports,
+configure port settings, send commands, and inspect received data (Text / HEX / HEX+ASCII).
+
+**Current status: architecture and v1.0 specs complete, no code yet.** The solution has not been
+scaffolded. Follow the decisions and specs below — they are settled, do not re-litigate them.
+
+## Documentation Routing Table (Read Only What Your Task Needs)
+
+All project documentation under `docs/` is **English-only**. Start here, then read ONLY the docs
+mapped to your task to keep context lean and accurate:
+
+| Working Area / Task | Required Reading | Forbidden Paths |
+|---|---|---|
+| **Any task (first time)** | [docs/architecture.md](docs/architecture.md), [docs/tasks/README.md](docs/tasks/README.md) | — |
+| **M0 Scaffold & CI** | [docs/tasks/M0-scaffold.md](docs/tasks/M0-scaffold.md), [docs/adr/0001-winui3-unpackaged.md](docs/adr/0001-winui3-unpackaged.md), [docs/standards/coding-and-mvvm.md](docs/standards/coding-and-mvvm.md) | — |
+| **Shared Contracts** | [docs/specs/00-shared-contracts.md](docs/specs/00-shared-contracts.md), [docs/standards/coding-and-mvvm.md](docs/standards/coding-and-mvvm.md) | `src/ChingSerials.App/**` |
+| **Core / Discovery** | [docs/specs/01-discovery.md](docs/specs/01-discovery.md), [docs/adr/0003-cfgmgr32-over-wmi.md](docs/adr/0003-cfgmgr32-over-wmi.md), [docs/standards/serial-quirks.md](docs/standards/serial-quirks.md) | `src/ChingSerials.App/**` |
+| **Core / Transport** | [docs/specs/02-transport.md](docs/specs/02-transport.md), [docs/adr/0002-serialportstream-over-system-io-ports.md](docs/adr/0002-serialportstream-over-system-io-ports.md), [docs/standards/serial-quirks.md](docs/standards/serial-quirks.md) | `src/ChingSerials.App/**` |
+| **Core / Processing** | [docs/specs/03-processing.md](docs/specs/03-processing.md), [docs/adr/0004-raw-first-frame-store-and-smart-framing.md](docs/adr/0004-raw-first-frame-store-and-smart-framing.md) | `src/ChingSerials.App/**` |
+| **Core / Session** | [docs/specs/04-session.md](docs/specs/04-session.md), [docs/adr/0004-raw-first-frame-store-and-smart-framing.md](docs/adr/0004-raw-first-frame-store-and-smart-framing.md) | `src/ChingSerials.App/**` |
+| **Core / Automation** | [docs/specs/05-automation.md](docs/specs/05-automation.md) | `src/ChingSerials.App/**` |
+| **Core / Storage** | [docs/specs/06-storage.md](docs/specs/06-storage.md) | `src/ChingSerials.App/**` |
+| **App / Workbench & Panels** | [docs/specs/07-ui-workbench.md](docs/specs/07-ui-workbench.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md), [docs/standards/localization.md](docs/standards/localization.md) | `src/ChingSerials.Core/Discovery/**`, `Transport/**` |
+| **App / ReceiveViewport** | [docs/specs/08-ui-receive-viewport.md](docs/specs/08-ui-receive-viewport.md), [docs/adr/0005-itemsrepeater-over-richeditbox.md](docs/adr/0005-itemsrepeater-over-richeditbox.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md) | `src/ChingSerials.Core/Transport/**` |
+| **Testing & Release** | [docs/testing/test-strategy.md](docs/testing/test-strategy.md), [docs/tasks/M5-polish-i18n-and-release.md](docs/tasks/M5-polish-i18n-and-release.md) | — |
+
+### Documentation Maintenance (Anti-Drift Rules)
+
+1. **English only** in `AGENTS.md` and `docs/**` (only `README-ZH.md` and `Strings/zh-CN/Resources.resw` contain Chinese).
+2. **Contract changes require spec updates**: If you change any public interface, record, or enum signature, update the corresponding `docs/specs/*.md` in the same commit.
+3. **Never silently violate an ADR**: Accepted ADRs in [docs/adr/README.md](docs/adr/README.md) are binding. Changing a settled decision requires user approval and a superseding ADR.
+4. **Handoff notes**: When finishing a milestone task in `docs/tasks/M*.md`, check off `[x]` and add a concise 1–3 line Handoff Note (key files + caveats).
+
+## Settled tech-stack decisions
+
+| Concern | Decision |
+|---|---|
+| Language / runtime | C#, .NET 10 (`net10.0-windows10.0.19041.0`, min 10.0.17763.0) |
+| UI framework | WinUI 3 (Windows App SDK), unpackaged |
+| Serial backend | `SerialPortStream` (NuGet `SerialPortStream`, Ms-PL) — NOT `System.IO.Ports` |
+| MVVM / DI | `CommunityToolkit.Mvvm` + `Microsoft.Extensions.DependencyInjection` |
+| Deployment | Unpackaged, self-contained: `WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`, `EnableMsixTooling=true` (all three required; without `EnableMsixTooling` the `.pri`/`.xbf` files are missing and the app crashes at startup) |
+| Platform | `x64` / `win-x64` only for v1 |
+| License | MIT; keep a `THIRD-PARTY-NOTICES` file for borrowed code/dependencies |
+
+## Planned solution layout
+
+See [docs/architecture.md](docs/architecture.md) for the full composable building-block architecture, interface contracts, pipeline diagrams, and threading model.
+
+```
+ching-serials/                    # repository root (this workspace)
+  ChingSerials.sln
+  THIRD-PARTY-NOTICES.md
+  docs/
+    architecture.md               # detailed modular architecture & component design
+  src/
+    ChingSerials.Core/            # UI-free, unit-testable core library (6 high-cohesion blocks)
+      Discovery/                  # CfgMgr32/SetupAPI port enumeration (no WMI), CM_Register_Notification hot-plug, DeviceIdentity (VID/PID/serial)
+      Transport/                  # ISerialTransport over SerialPortStream, SerialConfig, PinSignals (DTR/RTS), error classification
+      Processing/                 # IPacketFramer (smart default framing), IByteCodec (Text/Hex/UTF-8/GBK), IChecksumProvider (CRC16), AnsiSgrParser
+      Session/                    # PortSession, RawFrameStore (bounded raw byte frames), ISessionTap fan-out, ReconnectCoordinator
+      Automation/                 # PeriodicSender, QuickCommandStore, (v1.1) AutoReplyTap
+      Storage/                    # AtomicJsonStore (multi-instance safe), DeviceProfileStore, Portable mode, Exporters, FileRecorderTap
+    ChingSerials.App/             # WinUI 3 thin workbench shell + composable UI blocks
+      Shell/                      # MainWindow, WorkbenchHost, IToolPanel registry
+      Blocks/                     # ConnectionBar, ReceiveViewport (virtualized + 33ms batcher), SendComposer, StatusStrip
+      Panels/                     # Lazy-loaded IToolPanel plugins: QuickCommands, PeriodicSend, LineSignals, (v1.1) AutoReply
+      Services/                   # UI dispatcher, theme, localization, dialogs
+      Strings/                    # zh-CN / en-US Resources.resw
+  tests/
+    ChingSerials.Core.Tests/      # unit tests (framing, hex/encoding codecs, CRC, ANSI, RawFrameStore, settings, device identity)
+    ChingSerials.IntegrationTests/  # virtual-port tests (com0com) + high-throughput soak tests
+```
+
+## Architecture rules (must follow)
+
+1. **Core has zero UI dependencies.** No WinUI/WindowsAppSDK references in `ChingSerials.Core`.
+   Everything UI-facing goes through interfaces and events; the App layer marshals to the UI thread.
+2. **Composable building blocks — extend via slots, not surgery.** New RX consumers implement
+   `ISessionTap`, new checksums implement `IChecksumProvider`, new UI tool drawers implement
+   `IToolPanel` (lazy-created). UI blocks never reference each other directly.
+3. **Never do serial I/O on the UI thread.** One background read loop per open port feeding a
+   bounded `Channel`; UI pulls delta frames in batches every ~33 ms (`DispatcherQueueTimer`) into
+   a virtualized view (`ItemsRepeater`, NOT `RichEditBox`).
+4. **Raw-first bounded frame store + decoupled disk recording.** `RawFrameStore` stores bounded
+   immutable raw frames `(SequenceId, Timestamp, Direction, Payload)` so switching Text/HEX/HEX+ASCII
+   or UTF-8/GBK re-renders existing history losslessly. Long-running captures use `FileRecorderTap`
+   to stream directly to disk without growing UI memory.
+5. **Smart default framing.** Auto-adapt to view mode (Text: `\n` delimiter + idle timeout fallback;
+   HEX/HEX+ASCII: 20 ms idle timeout), with manual override always available.
+6. **Hot-plug is a first-class feature (no WMI).** Use pure Win32 `CfgMgr32` / `SetupAPI` +
+   `CM_Register_Notification` (fast, zero WMI dependency). Handle device removal mid-read
+   gracefully (no crash), refresh the port list on arrival/removal, and recognize returning
+   devices by VID/PID/serial even when the COM number changes.
+7. **COM ports are exclusive.** Surface "port busy / access denied" as a clear user-facing message,
+   not an unhandled exception. Provide a quick Open/Release hotkey (`F5`) for firmware flashing.
+8. **Ports above COM9** need `\\.\COMn` syntax at the Win32 level — the backend library handles this;
+   do not hand-roll port paths.
+9. **DTR/RTS are user-controlled**, never toggled implicitly on open (devices like ESP32/Arduino reset
+   on these lines).
+10. **No global singleton session & multi-instance safe.** `PortSession` is instantiable (ready for
+    v2 multi-tabs). Do not add a single-instance mutex; use atomic JSON writes so users can open
+    multiple windows safely in v1. Support Portable mode (`portable.txt` beside exe).
+
+## Reference projects ("stand on the shoulders of giants")
+
+| Repo | License | How to use it |
+|---|---|---|
+| [Comrade](https://github.com/antoniovazquezblanco/Comrade) | MIT | Primary architectural reference (Core/UI split, PortWatcher, DeviceIdentity, csproj deployment settings). Borrow patterns/code with attribution. Do NOT adopt its terminal-control rendering — we need a hex/text debug view, not a terminal emulator. |
+| [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) | Ms-PL | Our serial backend, consumed as a NuGet package. Its README documents driver-specific quirks — consult before debugging I/O oddities. |
+| [COMDBG](https://github.com/wenhuix/COMDBG) | BSD-3 | Feature reference: hex send format, CRC16 append, auto-reply, timed send. |
+| [diSerial](https://github.com/dsdtech-official/diSerial) | Apache-2.0 | Feature reference: send history, timed sending, DTR/RTS UI, i18n. |
+| [Serial-Lab](https://github.com/ahsayde/Serial-Lab), [SerialScope](https://github.com/ztstc/SerialScope) | **No license** | **Ideas only. Do NOT copy any code** — no license means all rights reserved. |
+
+License hygiene: MIT/BSD/Apache/Ms-PL code may be borrowed with attribution recorded in
+`THIRD-PARTY-NOTICES`. Never copy from unlicensed repos.
+
+## Scope
+
+**v1.0**: single port per window (multiple app instances allowed); progressive-disclosure UI
+(compact config pill + flyout for baud incl. custom values, data bits, parity, stop bits, flow
+control, explicit DTR/RTS, line signals); Text / HEX / HEX+ASCII receive with UTF-8/GBK encoding,
+basic ANSI SGR color parse/strip, smart default packet framing, timestamps, search/filter,
+pause-scroll; Text/HEX send with configurable line endings and history; Quick Commands panel;
+timed/periodic send; CRC16 append; RX/TX counters; streaming direct-to-file recording + log export;
+per-device settings persistence + Portable mode; Chinese + English UI.
+
+**v1.1**: Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), additional checksums, `winget` release
+packaging.
+
+**Deferred to v2 (do not implement unprompted)**: multi-port tabs, waveform plotting, Lua scripting,
+dual-port bus monitoring, MCP/AI integration, auto-update.
+
+## Testing
+
+- Unit-test pure logic (hex parsing, CRC, framing, device-identity parsing, settings) in `Core.Tests`.
+- Integration tests use [com0com](https://com0com.sourceforge.net/) virtual port pairs — no hardware needed.
+- Manual test matrix before releases: USB unplug mid-read, port occupied by another app, COM number > 9,
+  wrong baud rate (garbage data), high-throughput flood (921600 baud).
+
+## Build & run
+
+Not yet scaffolded. Once the solution exists, update this section with the exact
+`dotnet build` / `dotnet test` / `dotnet publish` commands. Expected publish shape:
+
+```
+dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained
+```
+
+## Conventions
+
+- `Nullable` enable, `ImplicitUsings` enable.
+- MVVM: views in XAML, logic in ViewModels (CommunityToolkit source generators), services in Core.
+- UI strings localized (zh-CN + en-US); never hardcode display text in views or ViewModels.
+- Match existing code style once code exists; keep comments sparse and purposeful.

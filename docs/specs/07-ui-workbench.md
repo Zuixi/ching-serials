@@ -1,0 +1,132 @@
+# Spec 07: WinUI 3 Workbench Shell & UI Blocks (`ChingSerials.App`)
+
+- **Owned Directories**: `src/ChingSerials.App/Shell/`, `Blocks/ConnectionBar/`, `Blocks/SendComposer/`, `Blocks/StatusStrip/`, `Panels/`, `Services/`
+- **Related Standards**: [WinUI 3 & UX Standards](../standards/winui3-and-ux.md), [Localization](../standards/localization.md), [ADR-0001](../adr/0001-winui3-unpackaged.md)
+
+---
+
+## 1. Scope & Non-Goals
+
+- **Owns**:
+  - `MainWindow` & `WorkbenchHost` (thin WinUI 3 layout shell hosting 4 fixed blocks + 1 collapsible `ToolShelf`).
+  - `ISessionWorkspace` (shared App-level facade exposing active `IPortSession`, active `IFileRecorder`, `IPeriodicSender`, and reactive `DisplayOptions` so UI blocks never reference each other directly).
+  - `IToolPanel` plugin registry (lazy-loaded panels: `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`).
+  - `ConnectionBar`, `SendComposer`, `StatusStrip`, and App `Settings` dialog/flyout.
+  - Window-wide keyboard shortcuts (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`, `Ctrl+1..9`).
+- **Does NOT own**: Serial I/O, framing, codecs, or `ReceiveViewport` internals (see [Spec 08](08-ui-receive-viewport.md)).
+
+---
+
+## 2. Public App Contracts
+
+```csharp
+namespace ChingSerials.App.Shell;
+
+public interface IToolPanel
+{
+    string Id { get; }                // "quick-commands", "periodic-send", "line-signals"
+    string TitleResourceKey { get; }  // e.g. "Panel_QuickCommands"
+    string Glyph { get; }             // Segoe Fluent Icons glyph
+    int Order { get; }
+    UIElement CreateView();           // Lazy-created on first open!
+}
+
+public interface ISessionWorkspace
+{
+    IPortSession Session { get; }
+    IFileRecorder Recorder { get; }
+    IPeriodicSender PeriodicSender { get; }
+    DisplayOptions DisplayOptions { get; }
+    event EventHandler<DisplayOptions>? DisplayOptionsChanged;
+
+    void UpdateDisplayOptions(Func<DisplayOptions, DisplayOptions> updater);
+}
+
+public interface IUiDispatcher
+{
+    bool HasThreadAccess { get; }
+    void Enqueue(Action action);
+    Task EnqueueAsync(Func<Task> action);
+}
+```
+
+---
+
+## 3. UI Block Specifications
+
+### 3.1 `ConnectionBar` Block (Top)
+- **Port Picker ComboBox** (`Ctrl+K`):
+  - Displays `COM5 · USB-SERIAL CH340` with subtle `VID:PID` secondary line in dropdown items.
+  - Shows clear empty state ("No serial ports detected — plug in a USB device") when no ports exist.
+  - Selecting a port loads its saved `DeviceProfile` (if found by `DeviceIdentity.Fingerprint`) and updates `SerialConfig` + `DisplayOptions`.
+  - Refresh button for manual fallback (though `CfgMgr32` hot-plug refreshes automatically).
+- **Compact Config Pill (`115200 · 8N1`)**:
+  - Click opens a `Flyout` containing:
+    - Editable `ComboBox` for Baud Rate (presets: `9600`, `19200`, `38400`, `57600`, `115200`, `230400`, `460800`, `921600`, `1000000`, `1500000`, `2000000`, `3000000` + arbitrary custom positive integer).
+    - Data bits (`5/6/7/8`), Parity (`None/Odd/Even/Mark/Space`), Stop bits (`1/1.5/2`), Flow control (`None/RTS-CTS/XON-XOFF`).
+    - Initial DTR & RTS toggles (clearly labeled "Never toggled automatically on open").
+    - Auto-reconnect toggle.
+  - Disabled/read-only fields that cannot change mid-connection while `Connected` (or clearly labeled "Applies on next open" — v1.0 locks config while open for reliability).
+- **Primary Action Button (`F5`)**:
+  - `Disconnected` -> Accent primary button **"Open (F5)"**.
+  - `Connected` -> Tinted/clear button **"Close (F5)"** (fast release for firmware flashing).
+  - `Reconnecting` -> Amber spinning indicator **"Reconnecting (#N)… (Cancel)"** showing live retry attempt count.
+- **Right Controls**: ToolShelf toggle button, Settings gear button (Theme, Language, Font size, Enter-to-send behavior, Portable status, Demo/Loopback mode).
+
+### 3.2 `SendComposer` Block (Bottom)
+- **Format Toggle**: `Text` | `HEX` segmented pill.
+- **Input Box (`Ctrl+E`)**:
+  - Monospace font; supports `Enter` to send / `Shift+Enter` for newline (configurable in Settings).
+  - `Up` / `Down` cycles in-memory Send History (last 50 unique commands).
+  - In `HEX` mode: live inline validation via `HexCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Shows subtle byte count (`6 B`) when valid or concise localized inline error badge when invalid (disables Send button without modal popups).
+- **Bottom Micro-Bar**:
+  - Line Ending pill (`None`, `\n`, `\r`, `\r\n`) — automatically muted/optional in HEX mode.
+  - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
+  - History dropdown button.
+  - Quick toggle pill for Periodic Send status (clicks jump to/open `PeriodicSendPanel`).
+
+### 3.3 `ToolShelf` & Lazy `IToolPanel` Plugins (Collapsible Right Drawer)
+- **v1.0 Panels**:
+  1. **`QuickCommandsPanel` (`Order = 10`)**:
+     - Group filter dropdown, search box, list of saved commands with one-click ▶ Send button, hotkey badge (`Ctrl+1..9`), Edit / Delete, Add New dialog, Import / Export JSON.
+     - Clicking "Load into Composer" posts `PopulateSendComposerMessage` via `WeakReferenceMessenger` (no direct coupling to `SendComposer`).
+  2. **`PeriodicSendPanel` (`Order = 20`)**:
+     - Payload input (or button "Use current Send Composer text"), format/line-ending/checksum, interval (`ms`, min 10 ms), optional repeat limit, Start/Stop toggle, live sent counter.
+  3. **`LineSignalsPanel` (`Order = 30`)**:
+     - Interactive DTR / RTS switches (enabled when `Connected`; RTS disabled with tooltip if `FlowControl == RtsCts`) + **Send Break** action button (250 ms pulse).
+     - Live LED indicators for `CTS`, `DSR`, `CD`, `RI` updated from `IPortSession.PinChanged`.
+     - Helpful inline tip if connected to a USB CDC device with `DTR = false` and `RxBytes == 0`.
+
+### 3.4 `StatusStrip` Block (Footer)
+- Left: Colored status dot + state text (`Connected · COM5` / `Reconnecting…` / `Disconnected`) + subtle **TX / RX Activity LEDs** (brief 150 ms pulse on traffic, updated on throttled UI timer) + inline non-blocking error banner trigger (`InfoBar` above viewport on errors like `PortBusy`).
+- Center: `RX: 12.4 KB (1.2 KB/s)` · `TX: 240 B` + Reset Counters button.
+- Right: Active **Streaming Record** toggle pill (`● REC 4.2 MB` with click-to-stop, or `Record` button to pick file & format) + `Export` button + subtle `Portable` badge when `IStoragePaths.IsPortableMode == true`.
+
+---
+
+## 4. Edge Cases & Defensive Matrix
+
+| Edge Case | Required Handling |
+|---|---|
+| **Port busy on Open** | Show non-blocking dismissible `InfoBar` with localized `Error_PortBusy` message and retry button; never crash or open blocking MessageBox loops. |
+| **User closes window while connected or recording** | `MainWindow.Closed` asynchronously stops `PeriodicSender`, flushes/closes `IFileRecorder`, disconnects `IPortSession`, saves `AppSettings` + active `DeviceProfile`, and disposes `IPortDiscoveryService`. |
+| **Selected COM port is unplugged while `Disconnected`** | Port list updates cleanly; ComboBox clears selection or selects next available port without crashing. |
+| **Invalid custom baud rate typed in Flyout** (e.g., `"abc"` or `"-1"`) | Inline validation message inside Flyout; prevents applying invalid value. |
+| **Narrow window (`720 px`) with ToolShelf open** | ToolShelf switches to compact overlay width (`280 px`) so `ReceiveViewport` stays readable. |
+
+---
+
+## 5. Threading & Performance Budget
+
+- Window activates BEFORE `IPortDiscoveryService.StartWatching()` and `LoadAsync()` finish so first paint stays `< 600 ms`.
+- `StatusStrip` throughput counters refresh on a lightweight `500 ms` UI timer (not per packet!).
+- Zero `IToolPanel` views created until user expands `ToolShelf`.
+
+---
+
+## 6. Acceptance Criteria
+
+- Launching the app shows a clean 4-region window with `ToolShelf` collapsed by default.
+- Pressing `F5` connects/disconnects smoothly; `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E` all route accurately.
+- `QuickCommandsPanel`, `PeriodicSendPanel`, and `LineSignalsPanel` have zero compile-time references to `SendComposer` or `ReceiveViewport`.
+- Full parity across `en-US` and `zh-CN` in both Light and Dark themes.

@@ -1,0 +1,169 @@
+# Spec 04: Session Block (`ChingSerials.Core.Session`)
+
+- **Owned Directory**: `src/ChingSerials.Core/Session/`
+- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md)
+
+---
+
+## 1. Scope & Non-Goals
+
+- **Owns**:
+  - `PortSession` (implements `IPortSession`): instantiable orchestrator binding `ISerialTransport`, `IPacketFramer`, `IRawFrameStore`, `ISessionTap` fan-out, TX pipeline, and `ReconnectCoordinator`.
+  - `RawFrameStore` (implements `IRawFrameStore`): thread-safe, bounded ring buffer storing immutable `DataFrame`s with delta-pull APIs for UI batching.
+  - `TrafficCounterTap`: computes RX/TX byte/frame totals and rolling 1-second throughput rates.
+  - `ReconnectCoordinator`: watches `IPortDiscoveryService.PortsChanged` while in `Reconnecting` state and reconnects automatically when the same `DeviceIdentity` returns (even under a different COM number!).
+- **Does NOT own**: WinUI timers (`DispatcherQueueTimer` lives in `App`), file serialization (lives in `Storage`), or periodic send UI.
+
+---
+
+## 2. Public Contracts
+
+```csharp
+namespace ChingSerials.Core.Session;
+
+public interface ISessionTap
+{
+    string Id { get; }
+    bool IsEnabled { get; set; }
+    void OnFrame(in DataFrame frame);
+}
+
+public interface IRawFrameStore
+{
+    int Count { get; }
+    long TotalBytes { get; }
+    long EvictedFrameCount { get; } // Tracks bounded UI ring-buffer evictions ("display trimmed, disk unaffected")
+    long LatestSequenceId { get; }
+    long OldestSequenceId { get; }
+    int MaxFrames { get; }
+    long MaxTotalBytes { get; }
+
+    void Append(in DataFrame frame);
+    int CopySince(long afterSequenceId, List<DataFrame> destination, int maxCount = 2000);
+    IReadOnlyList<DataFrame> SnapshotAll();
+    void Clear();
+}
+
+public sealed class SessionStateChangedEventArgs(
+    SessionState oldState,
+    SessionState newState,
+    PortDescriptor? port,
+    int reconnectAttempt = 0) : EventArgs
+{
+    public SessionState OldState { get; } = oldState;
+    public SessionState NewState { get; } = newState;
+    public PortDescriptor? Port { get; } = port;
+    public int ReconnectAttempt { get; } = reconnectAttempt;
+}
+
+public sealed class SessionErrorEventArgs(SerialErrorKind kind, string? detail) : EventArgs
+{
+    public SerialErrorKind Kind { get; } = kind;
+    public string? Detail { get; } = detail;
+}
+
+public interface IPortSession : IAsyncDisposable
+{
+    SessionState State { get; }
+    PortDescriptor? CurrentPort { get; }
+    SerialConfig CurrentConfig { get; }
+    FramingOptions FramingOptions { get; }
+    PinSignals CurrentPins { get; }
+    IRawFrameStore Frames { get; }
+    TrafficSnapshot Traffic { get; }
+    bool AutoReconnectEnabled { get; set; }
+
+    event EventHandler<SessionStateChangedEventArgs>? StateChanged;
+    event EventHandler<SessionErrorEventArgs>? ErrorOccurred;
+    event EventHandler<PinSignals>? PinChanged;
+
+    Task ConnectAsync(PortDescriptor port, SerialConfig config, CancellationToken ct = default);
+    Task DisconnectAsync(CancellationToken ct = default);
+    Task SendAsync(SendRequest request, CancellationToken ct = default);
+    Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default);
+
+    void UpdateFraming(FramingOptions options, ReceiveViewMode activeViewMode);
+    void SetDtr(bool enabled);
+    void SetRts(bool enabled);
+    Task SendBreakAsync(int durationMs = 250, CancellationToken ct = default);
+    void ClearFrames();
+    void ResetCounters();
+
+    void AttachTap(ISessionTap tap);
+    void DetachTap(string tapId);
+}
+```
+
+---
+
+## 3. Core Flows & Pipeline Architecture
+
+### RX Pipeline (Two Decoupled Tasks)
+1. **Serial Read Loop Task**:
+   - Allocates a 4 KB read buffer, loops `await _transport.ReadAsync(buf, ct)`.
+   - Stamps **one single authoritative timestamp** immediately on read completion (`DateTimeOffset.Now` anchored to monotonic ordering) so UI display and `FileRecorderTap` share the exact same millisecond local-time timestamp.
+   - Copies exact `bytesRead` slice into an owned `byte[]` and pushes `(bytes, timestamp)` into a bounded `Channel<RawChunk>(capacity: 256, FullMode = BoundedChannelFullMode.Wait)` for natural backpressure without unbounded RAM.
+   - On `SerialTransportException(DeviceRemoved)`: transitions to `Reconnecting` (if `AutoReconnectEnabled`) or `Disconnected`, emits a `Marker` frame and `ErrorOccurred`, and exits cleanly.
+2. **Session Pipeline Task**:
+   - Drains `Channel<RawChunk>` and feeds chunks into the active `IPacketFramer`.
+   - Uses a non-allocating timeout wait (`framer.NextFlushDelay`) so idle gaps call `framer.Flush()` reliably.
+   - Each emitted packet receives an atomically incremented `SequenceId = Interlocked.Increment(ref _seq)`, becomes a `DataFrame`, and fans out synchronously (non-blocking) to:
+     1. `FileRecorderTap` / attached enabled `ISessionTap`s (each wrapped in `try/catch` so a faulty tap can never kill the RX pipeline — **single raw byte source guarantees what you see equals what is recorded**)
+     2. `RawFrameStore.Append(frame)` (UI pause NEVER stops ingestion or disk recording!)
+     3. `TrafficCounterTap.OnFrame(frame)`
+
+### TX Pipeline (`SendAsync`)
+1. Encode `SendRequest.RawInput` using `HexCodec` (if `Hex`) or `EncodingRegistry` (if `Text`).
+2. Append `LineEndingKind` bytes (for Text, or if explicitly configured).
+3. If `ChecksumProviderId` is set, compute checksum bytes via `IChecksumRegistry` and append.
+4. Write final payload via `await _transport.WriteAsync(finalBytes, ct)`.
+5. Emit a `DataFrame(seq, now, FrameDirection.Tx, finalBytes)` through the same tap fan-out (`RawFrameStore`, `TrafficCounterTap`, `FileRecorderTap`).
+
+### Auto-Reconnect Flow (`ReconnectCoordinator`)
+1. Triggered only when an **unexpected** disconnect (`DeviceRemoved`) happens and `AutoReconnectEnabled == true`. (User-initiated `DisconnectAsync()` NEVER triggers auto-reconnect!)
+2. Captures full session context: `(targetIdentity, targetConfig, activeDtr, activeRts)` — **active `ISessionTap`s including `FileRecorderTap` remain attached and uninterrupted across reconnects**.
+3. Listens to `IPortDiscoveryService.PortsChanged`. When a port arrives whose `Identity.Fingerprint == targetIdentity.Fingerprint` (even if `COM5` became `COM9`!):
+   - Waits **300 ms driver settle delay** (per `serial-quirks.md`).
+   - Attempts `ConnectAsync(matchedPort, restoredConfig)` with **capped exponential backoff** (`300 ms -> 600 ms -> 1200 ms -> 2000 ms`) while reporting `ReconnectAttempt` via `StateChanged` so the user sees live progress.
+   - Restores explicit DTR/RTS state and transitions `Reconnecting -> Connected`, updating `CurrentPort` to the new COM number.
+4. Calling `DisconnectAsync()` while in `Reconnecting` immediately cancels waiting and transitions to `Disconnected`.
+
+### Strict Shutdown Ordering (`DisconnectAsync` / `DisposeAsync`)
+1. Cancel and await the Serial Read Loop task exit.
+2. Drain/stop the Session Pipeline task.
+3. Close and dispose `ISerialTransport` (never close the OS handle while a read is still racing).
+4. On full `DisposeAsync`, detach/flush taps (e.g., `FileRecorderTap`) after the pipeline stops.
+
+---
+
+## 4. Edge Cases & Defensive Matrix
+
+| Edge Case | Required Handling |
+|---|---|
+| **`RawFrameStore` hits capacity** (default `MaxFrames = 10_000`, `MaxTotalBytes = 16 * 1024 * 1024`) | Evicts oldest frames FIFO until both `Count <= MaxFrames` and `TotalBytes <= MaxTotalBytes`. Always keeps at least the newest single frame even if it exceeds limit. |
+| **`ClearFrames()` called while UI `UiFrameBatcher` is polling** | `RawFrameStore.Clear()` clears buffer entries but **does NOT reset `LatestSequenceId`** (monotonic counter keeps advancing). UI detects `OldestSequenceId > lastRenderedSeq` or `Count == 0` and resets its visual list cleanly with zero race condition. |
+| **Switching `FramingOptions` or `ReceiveViewMode` mid-session** | Flushes any pending bytes from the old framer before swapping to the new framer on the pipeline task. |
+| **Calling `SendAsync` when `Disconnected` or `Reconnecting`** | Throws/reports clear `SerialErrorKind.PortNotFound` / invalid state without crashing. |
+| **A tap throws an exception inside `OnFrame`** | Isolate per-tap exceptions, surface via diagnostic log/event, and continue delivering the frame to all other taps (never drop `RawFrameStore` or `FileRecorderTap`). |
+| **Re-entering `ConnectAsync` while already `Connecting` or `Connected`** | Serialize lifecycle transitions via `SemaphoreSlim(1, 1)` (`_lifecycleLock`); cleanly disconnect previous transport if switching ports. |
+
+---
+
+## 5. Threading & Performance Budget
+
+- `RawFrameStore` uses a short `Lock` (C# 13 `System.Threading.Lock`) around ring-buffer indexing (`O(1)` append/evict, fast slice copy in `CopySince`).
+- `AttachTap` / `DetachTap` use copy-on-write snapshot array so the hot RX fan-out loop iterates lock-free!
+- Sustained throughput target: `>= 90 KB/s` (921600 baud) with flat managed heap after ring buffer fills.
+
+---
+
+## 6. Acceptance Criteria & Unit Tests (`Core.Tests/Session/`)
+
+- `RawFrameStoreTests`: bounded by `MaxFrames`, bounded by `MaxTotalBytes`, `CopySince` returns exact deltas, `Clear()` preserves monotonic `LatestSequenceId`, concurrent writer + reader stress test.
+- `PortSessionTests` (using `LoopbackSerialTransport` + fake `IPortDiscoveryService`):
+  - Full lifecycle transitions: `Disconnected -> Connecting -> Connected -> Disconnected`.
+  - TX pipeline appends line ending + CRC16-Modbus and records TX frame in `RawFrameStore`.
+  - RX pipeline frames chunks and fans out to custom mock `ISessionTap`.
+  - Simulated unplug moves state to `Reconnecting`; firing fake `PortsChanged` with same `DeviceIdentity` on a **different COM port** auto-reconnects to `Connected`.
+  - Manual `DisconnectAsync()` during `Reconnecting` cancels reconnect cleanly.
+  - Faulty `ISessionTap` throwing `InvalidOperationException` does not break RX pipeline.
