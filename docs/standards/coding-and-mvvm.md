@@ -37,6 +37,10 @@
 | Events | `EventHandler<TEventArgs>` with `sealed class ...EventArgs : EventArgs` | `event EventHandler<SessionErrorEventArgs>? ErrorOccurred;` |
 | Constants / Keys | `PascalCase` (`const` or `static readonly`) | `public const int DefaultTimeoutMs = 20;` |
 
+- **File size budget**: aim for 200–400 lines per file; **never exceed 700 lines**. Split by
+  responsibility (e.g., extract a partial/helper/contracts file) before growing past the limit.
+  Existing files above 700 lines are grandfathered but must be split before any substantial change.
+
 ---
 
 ## 4. MVVM & Dependency Injection (`ChingSerials.App`)
