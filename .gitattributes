@@ -1,0 +1,23 @@
+# Enforce consistent line endings across Windows/Linux and GitHub Actions (matches .editorconfig)
+* text=auto eol=lf
+
+# Windows scripts must stay CRLF
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Shell scripts and git hooks must stay LF
+*.sh text eol=lf
+.githooks/* text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.pri binary
+*.xbf binary
+*.dll binary
+*.exe binary
+*.zip binary

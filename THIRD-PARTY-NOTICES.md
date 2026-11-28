@@ -1,0 +1,29 @@
+# Third-Party Notices
+
+Ching Serials is licensed under the MIT License (see [LICENSE](LICENSE)).
+This file records third-party NuGet dependencies and open-source reference projects whose patterns or inspiration are used in Ching Serials.
+
+## NuGet Dependencies
+
+| Package | License | Repository / Source |
+|---|---|---|
+| `RJCP.SerialPortStream` | Ms-PL | https://github.com/jcurl/RJCP.DLL.SerialPortStream |
+| `Microsoft.Windows.CsWin32` | MIT | https://github.com/microsoft/CsWin32 |
+| `Microsoft.WindowsAppSDK` | MIT | https://github.com/microsoft/WindowsAppSDK |
+| `Microsoft.Windows.SDK.BuildTools` | MIT | https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools |
+| `Microsoft.Extensions.DependencyInjection` | MIT | https://github.com/dotnet/runtime |
+| `CommunityToolkit.Mvvm` | MIT | https://github.com/CommunityToolkit/dotnet |
+| `CommunityToolkit.WinUI.Controls.SettingsControls` | MIT | https://github.com/CommunityToolkit/Windows |
+| `CommunityToolkit.WinUI.Controls.Sizers` | MIT | https://github.com/CommunityToolkit/Windows |
+| `CommunityToolkit.WinUI.Converters` | MIT | https://github.com/CommunityToolkit/Windows |
+| `Microsoft.NET.Test.Sdk` | MIT | https://github.com/microsoft/vstest |
+| `xunit` & `xunit.runner.visualstudio` | Apache-2.0 | https://github.com/xunit/xunit |
+| `coverlet.collector` | MIT | https://github.com/coverlet-coverage/coverlet |
+
+## Open-Source Reference Projects
+
+| Project | License | Attribution |
+|---|---|---|
+| [Comrade](https://github.com/antoniovazquezblanco/Comrade) | MIT | Architectural reference for Core/UI layering, device identity & hot-plug patterns, and unpackaged self-contained WinUI 3 deployment configuration. |
+| [COMDBG](https://github.com/wenhuix/COMDBG) | BSD-3-Clause | Feature workflow inspiration for hex send formatting, CRC16 append, timed send, and auto-reply concepts. |
+| [diSerial](https://github.com/dsdtech-official/diSerial) | Apache-2.0 | Feature workflow inspiration for send history, periodic send, explicit DTR/RTS controls, and localization. |

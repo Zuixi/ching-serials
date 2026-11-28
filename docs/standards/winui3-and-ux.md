@@ -78,4 +78,4 @@ Every build of `ChingSerials.App.csproj` MUST preserve these three properties to
 
 - **Do NOT enable `PublishSingleFile=true`** — unsupported/broken with WinUI 3 native WinRT/MRT `.pri`/`.xbf` assets.
 - **Target RID**: `win-x64` for v1.0.
-- Verify `dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained` produces a runnable `ChingSerials.App.exe` that launches cleanly on a machine without .NET 10 or Windows App Runtime installed.
+- Verify `dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained` produces a runnable `ChingSerials.App.exe` that launches cleanly on a machine without .NET 11 or Windows App Runtime installed.

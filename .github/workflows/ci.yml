@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify-fast:
+    name: Verify (Docs + CPM + Format + Build + Core.Tests)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK (from global.json)
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+
+      # Same imperative gate as local pre-push hook (docs/standards/acceptance-gates.md).
+      # Publish smoke (-Full) stays local/release-only: WinUI 3 publish is slow and heavy on hosted runners.
+      - name: Run verify.ps1 -Fast
+        shell: pwsh
+        run: ./scripts/verify.ps1 -Fast

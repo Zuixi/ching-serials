@@ -43,7 +43,7 @@ timed send, streaming recording, and per-device memory of your settings.
 
 | Layer | Choice |
 |---|---|
-| Runtime | .NET 10, C# |
+| Runtime | .NET 11, C# |
 | UI | WinUI 3 (Windows App SDK), unpackaged & self-contained |
 | Serial engine | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) — a reliability-focused `SerialPort` replacement |
 | MVVM / DI | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
@@ -69,7 +69,7 @@ See `THIRD-PARTY-NOTICES` (added with the first code) for attribution details.
 
 ## Roadmap
 
-- [ ] Solution scaffold (Core / App / Tests) with self-contained WinUI 3 deployment
+- [x] Solution scaffold (Core / App / Tests) with self-contained WinUI 3 deployment
 - [ ] Discovery block: Win32 `CfgMgr32`/`SetupAPI` port enumeration + hot-plug + device identity
 - [ ] Transport & Processing blocks: `SerialPortStream`, smart framing, codecs (UTF-8/GBK/HEX), CRC16, ANSI SGR
 - [ ] Session pipeline: raw-first bounded frame store, `ISessionTap` fan-out, 33 ms UI batching & high-throughput benchmark

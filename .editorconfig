@@ -1,5 +1,5 @@
 # EditorConfig — https://editorconfig.org
-# Ching Serials: C# / .NET 10, WinUI 3 (XAML), Markdown docs.
+# Ching Serials: C# / .NET 11, WinUI 3 (XAML), Markdown docs.
 root = true
 
 # ---------- Defaults ----------
@@ -41,7 +41,7 @@ dotnet_sort_system_directives_first = true
 dotnet_separate_import_directive_groups = false
 csharp_using_directive_placement = outside_namespace:warning
 
-# namespaces (file-scoped, .NET 10 style)
+# namespaces (file-scoped, .NET 11 style)
 csharp_style_namespace_declarations = file_scoped:warning
 
 # var
@@ -158,5 +158,6 @@ dotnet_diagnostic.IDE0005.severity = warning  # remove unnecessary usings
 # ---------- Tests (relaxed naming for test methods) ----------
 [tests/**/*.cs]
 dotnet_naming_rule.async_methods_should_end_with_async.severity = none
+dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CA2000.severity = suggestion

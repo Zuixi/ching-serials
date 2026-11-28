@@ -6,7 +6,7 @@
 
 ## 1. Language, Project & Compiler Baseline
 
-- **Target**: `.NET 10`, C# latest (`<LangVersion>latest</LangVersion>`).
+- **Target**: `.NET 11`, C# latest (`<LangVersion>latest</LangVersion>`).
 - **Mandatory MSBuild properties** (enforce in root `Directory.Build.props`):
   - `<Nullable>enable</Nullable>`
   - `<ImplicitUsings>enable</ImplicitUsings>`
@@ -73,7 +73,7 @@
 
 Before writing custom infrastructure, Win32 bindings, or UI controls, check in this priority order:
 
-1. **.NET 10 BCL & Official Microsoft Packages**:
+1. **.NET 11 BCL & Official Microsoft Packages**:
    - Concurrency & timers: `System.Threading.Channels`, `PeriodicTimer`, `System.Threading.Lock`, `ArrayPool<byte>`.
    - Serialization & encodings: `System.Text.Json`, `System.Text.Encoding.CodePages`.
    - Win32 P/Invoke: **`Microsoft.Windows.CsWin32`** (source-generated, exact, AOT-safe bindings via `NativeMethods.txt` — do NOT hand-author complex `CfgMgr32`/`SetupAPI` structs and marshaling!).

@@ -9,7 +9,7 @@
 All quality checks flow through one entrypoint:
 
 ```powershell
-pwsh scripts/verify.ps1 -Doctor        # Preflight check: .NET 10 SDK, Windows SDK, git hooks, com0com env
+pwsh scripts/verify.ps1 -Doctor        # Preflight check: .NET 11 SDK, Windows SDK, git hooks, com0com env
 pwsh scripts/verify.ps1 -Docs          # Documentation integrity: zero broken links, English-only docs, package license guard
 pwsh scripts/verify.ps1 -Format        # Auto-fix code formatting via dotnet format
 pwsh scripts/verify.ps1 -Fast          # Gate 1 (Mandatory before EVERY commit / agent handoff)
@@ -59,7 +59,7 @@ Includes everything in Gate 2, plus:
 
 ## 3. Compile-Time & Structural Locks
 
-1. **SDK Pin (`global.json`)**: Locks the `.NET 10` SDK major version (`rollForward: latestFeature`).
+1. **SDK Pin (`global.json`)**: Locks the `.NET 11` SDK major version (`rollForward: latestFeature`).
 2. **Global MSBuild Locks (`Directory.Build.props`)**: Applies `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `EnforceCodeStyleInBuild=true`, `EnableNETAnalyzers=true`, and `AnalysisLevel=latest-recommended` across every project automatically.
 3. **Central Package Management (`Directory.Packages.props`)**:
    - Individual `.csproj` files MUST NOT specify `Version="..."` on `<PackageReference>`.

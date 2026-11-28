@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Imperative quality gate runner for Ching Serials.
     Shared by local developers, AI coding agents, Git hooks, and GitHub Actions CI.
@@ -76,24 +76,24 @@ function Invoke-GateStep {
     }
 }
 
-function Test-DotNet10Sdk {
+function Test-DotNet11Sdk {
     $dotnetCmd = Get-Command dotnet -ErrorAction SilentlyContinue
     if (-not $dotnetCmd) {
         return $null
     }
     $sdks = & dotnet --list-sdks 2>$null
-    $sdk10 = $sdks | Where-Object { $_ -match '^10\.' } | Select-Object -Last 1
-    return $sdk10
+    $sdk11 = $sdks | Where-Object { $_ -match '^11\.' } | Select-Object -Last 1
+    return $sdk11
 }
 
 function Invoke-DoctorCheck {
-    Invoke-GateStep -Name 'Environment: .NET 10 SDK' -Remediation 'Install .NET 10 SDK (x64) from https://dotnet.microsoft.com/download/dotnet/10.0' -Action {
-        $sdk10 = Test-DotNet10Sdk
+    Invoke-GateStep -Name 'Environment: .NET 11 SDK' -Remediation 'Install .NET 11 SDK (x64) from https://dotnet.microsoft.com/download/dotnet/11.0' -Action {
+        $sdk11 = Test-DotNet11Sdk
         $allSdks = (& dotnet --list-sdks 2>$null) -join ', '
-        if (-not $sdk10) {
-            throw ".NET 10 SDK not found. Installed SDKs: [$allSdks]"
+        if (-not $sdk11) {
+            throw ".NET 11 SDK not found. Installed SDKs: [$allSdks]"
         }
-        Write-Host "Found .NET 10 SDK: $sdk10"
+        Write-Host "Found .NET 11 SDK: $sdk11"
     }
 
     Invoke-GateStep -Name 'Environment: Git Hooks Path' -Remediation 'Run: git config core.hooksPath .githooks' -Action {
@@ -217,11 +217,11 @@ function Invoke-BuildAndUnitGate {
             Write-Host 'ChingSerials.Core.Tests not scaffolded yet (pre-M0).'
             return 'SKIP'
         }
-        $args = @('test', $CoreTestProj, '-c', 'Release', '--no-build', '--nologo')
+        $testArgs = @('test', $CoreTestProj, '-c', 'Release', '--no-build', '--nologo')
         if ($TestFilter) {
-            $args += @('--filter', $TestFilter)
+            $testArgs += @('--filter', $TestFilter)
         }
-        & dotnet @args
+        & dotnet @testArgs
         if ($LASTEXITCODE -ne 0) { throw "Core.Tests failed (exit $LASTEXITCODE)." }
     }
 }
@@ -253,9 +253,20 @@ function Invoke-FullExtraGates {
 
         if (-not (Test-Path $exe)) { throw "Missing published executable: $exe" }
         if (-not (Test-Path $pri)) { throw "Missing resources.pri (is EnableMsixTooling=true set?)" }
-        if (-not $xbf -or $xbf.Count -eq 0) { throw "No compiled .xbf files found in publish output (is EnableMsixTooling=true set?)" }
 
-        Write-Host "Publish verified: exe present, resources.pri present, $($xbf.Count) .xbf files found."
+        $priAscii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($pri))
+        $hasEmbeddedXbf = $priAscii.Contains('App.xbf') -and $priAscii.Contains('MainWindow.xbf')
+
+        if ((-not $xbf -or $xbf.Count -eq 0) -and -not $hasEmbeddedXbf) {
+            throw "No compiled .xbf files found (neither loose nor embedded in resources.pri — is EnableMsixTooling=true set?)"
+        }
+
+        if ($xbf -and $xbf.Count -gt 0) {
+            Write-Host "Publish verified: exe present, resources.pri present, $($xbf.Count) loose .xbf files found."
+        }
+        else {
+            Write-Host "Publish verified: exe present, resources.pri present (App.xbf & MainWindow.xbf embedded in resources.pri)."
+        }
     }
 }
 
@@ -291,7 +302,7 @@ if ($Docs) {
 }
 if ($Milestone) {
     $filterMap = @{
-        'M0' = 'FullyQualifiedName~ArchitectureGuard'
+        'M0' = 'FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~LocalizationGuard'
         'M1' = 'FullyQualifiedName~Contracts|FullyQualifiedName~Discovery|FullyQualifiedName~Transport|FullyQualifiedName~Processing'
         'M2' = 'FullyQualifiedName~Session'
         'M3' = 'FullyQualifiedName~Viewport|FullyQualifiedName~ArchitectureGuard'

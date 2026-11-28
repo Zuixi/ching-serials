@@ -7,8 +7,7 @@ Guidance for AI coding agents working in this repository.
 **Ching Serials** — a Windows-only serial port debugging tool: enumerate/inspect COM ports,
 configure port settings, send commands, and inspect received data (Text / HEX / HEX+ASCII).
 
-**Current status: architecture and v1.0 specs complete, no code yet.** The solution has not been
-scaffolded. Follow the decisions and specs below — they are settled, do not re-litigate them.
+**Current status: M0 scaffold complete** (`ChingSerials.sln` with 4 projects, unpackaged self-contained WinUI 3 publish verified). Follow the decisions and specs below — they are settled, do not re-litigate them.
 
 ## Documentation Routing Table (Read Only What Your Task Needs)
 
@@ -41,9 +40,9 @@ mapped to your task to keep context lean and accurate:
 
 | Concern | Decision |
 |---|---|
-| Language / runtime | C#, .NET 10 (`net10.0-windows10.0.19041.0`, min 10.0.17763.0) |
+| Language / runtime | C#, .NET 11 (`net11.0-windows10.0.19041.0`, min 10.0.17763.0) |
 | UI framework | WinUI 3 (Windows App SDK), unpackaged |
-| Serial backend | `SerialPortStream` (NuGet `SerialPortStream`, Ms-PL) — NOT `System.IO.Ports` |
+| Serial backend | `RJCP.SerialPortStream` (NuGet `RJCP.SerialPortStream` 3.x, Ms-PL) — NOT `System.IO.Ports` |
 | MVVM / DI | `CommunityToolkit.Mvvm` + `Microsoft.Extensions.DependencyInjection` |
 | Deployment | Unpackaged, self-contained: `WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`, `EnableMsixTooling=true` (all three required; without `EnableMsixTooling` the `.pri`/`.xbf` files are missing and the app crashes at startup) |
 | Platform | `x64` / `win-x64` only for v1 |
@@ -107,7 +106,7 @@ ching-serials/                    # repository root (this workspace)
 10. **No global singleton session & multi-instance safe.** `PortSession` is instantiable (ready for
     v2 multi-tabs). Do not add a single-instance mutex; use atomic JSON writes so users can open
     multiple windows safely in v1. Support Portable mode (`portable.txt` beside exe).
-11. **Do not reinvent the wheel — stand on the shoulders of giants.** Prefer .NET 10 BCL primitives
+11. **Do not reinvent the wheel — stand on the shoulders of giants.** Prefer .NET 11 BCL primitives
     (`Channel<T>`, `PeriodicTimer`, `System.Text.Json`), Microsoft source generators (`CsWin32` for
     Win32 P/Invoke, `CommunityToolkit.Mvvm`), WinUI CommunityToolkit controls (`SettingsControls`,
     `Sizers`, `Converters`), and proven permissive-licensed NuGet packages (`SerialPortStream`) over
@@ -120,7 +119,7 @@ Never claim a task is complete or check off `[x]` in `docs/tasks/M*.md` until th
 exits with code `0` (see [docs/standards/acceptance-gates.md](docs/standards/acceptance-gates.md)):
 
 ```powershell
-pwsh scripts/verify.ps1 -Doctor   # Check .NET 10 SDK, git hooks, com0com env
+pwsh scripts/verify.ps1 -Doctor   # Check .NET 11 SDK, git hooks, com0com env
 pwsh scripts/verify.ps1 -Docs     # Doc links, English-only & package guard
 pwsh scripts/verify.ps1 -Format   # Auto-fix code style via dotnet format
 pwsh scripts/verify.ps1 -Fast     # Mandatory before EVERY commit & agent handoff
@@ -168,11 +167,21 @@ dual-port bus monitoring, MCP/AI integration, auto-update.
 
 ## Build & run
 
-Not yet scaffolded. Once the solution exists, update this section with the exact
-`dotnet build` / `dotnet test` / `dotnet publish` commands. Expected publish shape:
+```powershell
+# Build entire solution (Release x64, WarningsAsErrors + code style enforced)
+dotnet build ChingSerials.sln -c Release -p:Platform=x64
 
-```
-dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained
+# Run fast Core unit & architecture guard tests
+dotnet test tests/ChingSerials.Core.Tests/ChingSerials.Core.Tests.csproj -c Release
+
+# Run integration tests (skips cleanly unless CHINGSERIALS_TEST_PORT_A/B are set)
+dotnet test tests/ChingSerials.IntegrationTests/ChingSerials.IntegrationTests.csproj -c Release
+
+# Publish unpackaged self-contained WinUI 3 win-x64 bundle (output: publish/win-x64)
+dotnet publish src/ChingSerials.App/ChingSerials.App.csproj -c Release -r win-x64 --self-contained -p:Platform=x64 -o publish/win-x64
+
+# Full milestone verification gate (docs + CPM + format + build + tests + publish smoke)
+pwsh scripts/verify.ps1 -Full
 ```
 
 ## Conventions

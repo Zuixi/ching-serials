@@ -30,7 +30,7 @@ flowchart LR
 
 | Milestone | File | Status | Summary |
 |---|---|---|---|
-| **M0** | [M0-scaffold.md](M0-scaffold.md) | `[ ] Not Started` | Solution, 4 projects, `Directory.Build.props`, Architecture Guard test, WinUI 3 self-contained publish smoke test |
+| **M0** | [M0-scaffold.md](M0-scaffold.md) | `[x] Completed` | Solution, 4 projects, `Directory.Build.props`, Architecture Guard test, WinUI 3 self-contained publish smoke test |
 | **M1** | [M1-core-foundation.md](M1-core-foundation.md) | `[ ] Not Started` | Shared contracts + `Discovery` (`CfgMgr32`) + `Transport` (`SerialPortStream` + Loopback) + `Processing` (Framer/Hex/GBK/CRC/ANSI) |
 | **M2** | [M2-session-pipeline.md](M2-session-pipeline.md) | `[ ] Not Started` | `RawFrameStore`, `PortSession`, `ISessionTap` fan-out, `ReconnectCoordinator`, high-throughput core soak & `com0com` tests |
 | **M3** | [M3-workbench-mvp.md](M3-workbench-mvp.md) | `[ ] Not Started` | WinUI 3 Shell, `ConnectionBar`, `ReceiveViewport` (33 ms batcher + `ItemsRepeater` + Search), `SendComposer`, `StatusStrip`, 921600 UI benchmark |

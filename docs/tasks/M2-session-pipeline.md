@@ -20,13 +20,14 @@
   - Unit tests including concurrent writer/reader stress test.
 
 ### [ ] M2.2 `PortSession` & `ReconnectCoordinator`
-- **Owned Paths**: `src/ChingSerials.Core/Session/**`, `src/ChingSerials.Core/ServiceCollectionExtensions.cs`, `tests/ChingSerials.Core.Tests/Session/PortSessionTests.cs`
+- **Owned Paths**: `src/ChingSerials.Core/Session/**`, `src/ChingSerials.Core/CoreServiceCollectionExtensions.cs`, `tests/ChingSerials.Core.Tests/Session/PortSessionTests.cs`, `src/ChingSerials.App/App.xaml.cs` (shutdown path only)
 - **Deliverables**:
-  - Full `PortSession : IPortSession` with two-task RX pipeline (Read Loop -> Bounded `Channel` -> Framer + Timeout -> Copy-on-Write `ISessionTap` fan-out).
+  - Full `PortSession : IPortSession` with two-task RX pipeline (Read Loop -> Bounded `Channel` (DropOldest + `endByteOffset` data-loss `Marker` frame) -> Framer + Timeout -> Copy-on-Write `ISessionTap` fan-out).
   - TX pipeline (`SendAsync`: encode -> line ending -> checksum -> write -> emit TX `DataFrame`).
   - `ReconnectCoordinator`: watches `IPortDiscoveryService.PortsChanged`, matches `DeviceIdentity.Fingerprint` even on a changed COM port, applies 300 ms driver settle delay + 3 retries, cancels cleanly on manual `DisconnectAsync`.
   - DI registration extension `AddChingSerialsCore()`.
-  - Full unit test suite via `LoopbackSerialTransport` + fake `IPortDiscoveryService` (including unplug -> replug on new COM port, faulty tap isolation, smart framing switch).
+  - Full unit test suite via `LoopbackSerialTransport` + fake `IPortDiscoveryService` (including unplug -> replug on new COM port, faulty tap isolation, smart framing switch, channel-overflow data-loss `Marker` frame).
+  - Shutdown safety: hook WinUI 3 `AppWindow.Closing` (set `args.Cancel = true`, await `DisconnectAsync` + `await _services.DisposeAsync()`, then close cleanly) rather than calling synchronous `_services.Dispose()` inside `Window.Closed` (which throws `InvalidOperationException` on `IAsyncDisposable`-only services or terminates mid-await).
 
 ### [ ] M2.3 Core High-Throughput Soak & `com0com` End-to-End Tests
 - **Owned Paths**: `tests/ChingSerials.IntegrationTests/Session/**`

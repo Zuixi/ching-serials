@@ -117,6 +117,7 @@ public readonly record struct TrafficSnapshot(
 2. `DataFrame.Payload` MUST reference an immutable/owned byte array slice that is **never mutated** after emission (never pass a pooled reusable read buffer directly into `DataFrame`).
 3. `SerialConfig.InitialDtr` and `InitialRts` default to `false` (never implicitly reset MCUs).
 4. `SerialConfig` validation rule: `BaudRate > 0`, `DataBits` in `{5, 6, 7, 8}`.
+5. **`ISessionTap.OnFrame` MUST be O(1) non-blocking**: no disk/network I/O, no UI dispatch, no unbounded lock waits, and it must not throw. The session pipeline fans out synchronously on a single hot task, so one blocking tap stalls the entire RX pipeline. Taps needing slow work (e.g., `FileRecorderTap`) MUST enqueue to their own async worker queue and return immediately (see `04-session.md` and `06-storage.md`).
 
 ---
 

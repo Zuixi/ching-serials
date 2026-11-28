@@ -15,12 +15,13 @@
 ## Tasks
 
 ### [ ] M3.1 App Services, `ISessionWorkspace`, Theme Tokens & Workbench Shell
-- **Owned Paths**: `src/ChingSerials.App/Shell/**`, `src/ChingSerials.App/Services/**`, `src/ChingSerials.App/Styles/**`, `src/ChingSerials.App/App.xaml*`, `src/ChingSerials.App/MainWindow.xaml*`
+- **Owned Paths**: `src/ChingSerials.App/Shell/**`, `src/ChingSerials.App/Services/**`, `src/ChingSerials.App/Styles/**`, `src/ChingSerials.App/App.xaml*`, `src/ChingSerials.App/Strings/**`
 - **Deliverables**:
   - `IUiDispatcher` (`DispatcherQueue` wrapper), `ILocalizationService`, `IThemeService` (System/Light/Dark + Mica with Win10 fallback), `IDialogService`.
   - `SessionWorkspace : ISessionWorkspace` and `IToolPanel` lazy registry.
   - `ThemeTokens.xaml` semantic brushes (Light & Dark).
-  - `MainWindow` + `WorkbenchHost` 4-region layout (`ConnectionBar`, `ReceiveViewport`, `SendComposer`, `StatusStrip`) + collapsible `ToolShelf` + window-wide keyboard accelerators (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`).
+  - `MainWindow` (set `Title` from `App_DisplayName` via `ILocalizationService`) + `WorkbenchHost` 4-region layout (`ConnectionBar`, `ReceiveViewport`, `SendComposer`, `StatusStrip`) + collapsible `ToolShelf` + window-wide keyboard accelerators (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`).
+  - App-side crash guard: hook `Application.UnhandledException` in `App.xaml.cs` so classified transport/storage errors surface as localized user messages (`InfoBar` / dialog) instead of an unhandled crash; keep `Strings/{en-US,zh-CN}/Resources.resw` in sync (`LocalizationGuardTests`).
   - Post-activation async initialization (window paints first, then discovery starts).
 
 ### [ ] M3.2 `ConnectionBar`, `SendComposer` & `StatusStrip` Blocks

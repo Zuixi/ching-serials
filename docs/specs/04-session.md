@@ -102,7 +102,7 @@ public interface IPortSession : IAsyncDisposable
 1. **Serial Read Loop Task**:
    - Allocates a 4 KB read buffer, loops `await _transport.ReadAsync(buf, ct)`.
    - Stamps **one single authoritative timestamp** immediately on read completion (`DateTimeOffset.Now` anchored to monotonic ordering) so UI display and `FileRecorderTap` share the exact same millisecond local-time timestamp.
-   - Copies exact `bytesRead` slice into an owned `byte[]` and pushes `(bytes, timestamp)` into a bounded `Channel<RawChunk>(capacity: 256, FullMode = BoundedChannelFullMode.Wait)` for natural backpressure without unbounded RAM.
+   - Copies exact `bytesRead` slice into an owned `byte[]`, advances a monotonic cumulative byte counter (`endByteOffset += bytesRead`), and pushes `(chunkSeq, endByteOffset, bytes, timestamp)` into a bounded `Channel<RawChunk>(capacity: 256, FullMode = BoundedChannelFullMode.DropOldest)`. **Drop-oldest, never `Wait`**: blocking the read loop lets the OS driver buffer overflow and lose bytes invisibly; instead the pipeline task detects `chunkSeq` gaps on drain, computes exact `droppedBytes = chunk.EndByteOffset - chunk.Bytes.Length - lastEndByteOffset`, and emits a `Marker` frame recording the dropped byte count, so any loss is explicit in the UI, the frame store, and the disk recording.
    - On `SerialTransportException(DeviceRemoved)`: transitions to `Reconnecting` (if `AutoReconnectEnabled`) or `Disconnected`, emits a `Marker` frame and `ErrorOccurred`, and exits cleanly.
 2. **Session Pipeline Task**:
    - Drains `Channel<RawChunk>` and feeds chunks into the active `IPacketFramer`.
@@ -145,6 +145,7 @@ public interface IPortSession : IAsyncDisposable
 | **Switching `FramingOptions` or `ReceiveViewMode` mid-session** | Flushes any pending bytes from the old framer before swapping to the new framer on the pipeline task. |
 | **Calling `SendAsync` when `Disconnected` or `Reconnecting`** | Throws/reports clear `SerialErrorKind.PortNotFound` / invalid state without crashing. |
 | **A tap throws an exception inside `OnFrame`** | Isolate per-tap exceptions, surface via diagnostic log/event, and continue delivering the frame to all other taps (never drop `RawFrameStore` or `FileRecorderTap`). |
+| **Session pipeline stalls and the raw chunk channel hits capacity** | `DropOldest` evicts oldest chunks; the read loop is never blocked. Pipeline detects the `chunkSeq` gap and emits a `Marker` data-loss frame with the dropped byte count (surfaced in UI status and recording). |
 | **Re-entering `ConnectAsync` while already `Connecting` or `Connected`** | Serialize lifecycle transitions via `SemaphoreSlim(1, 1)` (`_lifecycleLock`); cleanly disconnect previous transport if switching ports. |
 
 ---
@@ -153,6 +154,7 @@ public interface IPortSession : IAsyncDisposable
 
 - `RawFrameStore` uses a short `Lock` (C# 13 `System.Threading.Lock`) around ring-buffer indexing (`O(1)` append/evict, fast slice copy in `CopySince`).
 - `AttachTap` / `DetachTap` use copy-on-write snapshot array so the hot RX fan-out loop iterates lock-free!
+- Every `ISessionTap.OnFrame` MUST be O(1) non-blocking (Spec 00 invariant 5); slow work belongs on the tap's own async queue. A blocking tap is a contract violation, not a supported scenario.
 - Sustained throughput target: `>= 90 KB/s` (921600 baud) with flat managed heap after ring buffer fills.
 
 ---
@@ -167,3 +169,4 @@ public interface IPortSession : IAsyncDisposable
   - Simulated unplug moves state to `Reconnecting`; firing fake `PortsChanged` with same `DeviceIdentity` on a **different COM port** auto-reconnects to `Connected`.
   - Manual `DisconnectAsync()` during `Reconnecting` cancels reconnect cleanly.
   - Faulty `ISessionTap` throwing `InvalidOperationException` does not break RX pipeline.
+  - Stalled-pipeline channel overflow drops oldest chunks, never blocks the read loop, and emits a `Marker` data-loss frame with the correct dropped byte count.

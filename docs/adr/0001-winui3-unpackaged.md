@@ -1,13 +1,13 @@
-# ADR-0001: WinUI 3 Unpackaged Self-Contained on .NET 10 (`win-x64`)
+# ADR-0001: WinUI 3 Unpackaged Self-Contained on .NET 11 (`win-x64`)
 
-- **Status**: Accepted
+- **Status**: Accepted (updated to .NET 11 with user approval on 2026-11-28)
 - **Date**: 2026-11-28
 
 ## Context
 Ching Serials targets Windows hardware/embedded developers who want native Windows 11 polish, zero runtime prerequisites, and frictionless portable usage (including copying to lab/factory PCs without admin rights).
 
 ## Decision
-- Build the UI layer with **WinUI 3 (Windows App SDK)** on **.NET 10** (`net10.0-windows10.0.19041.0`, min `10.0.17763.0`), targeting `win-x64` for v1.0.
+- Build the UI layer with **WinUI 3 (Windows App SDK)** on **.NET 11** (`net11.0-windows10.0.19041.0`, min `10.0.17763.0`), targeting `win-x64` for v1.0.
 - Deploy **unpackaged & self-contained** with all three required MSBuild properties:
   - `WindowsPackageType=None`
   - `WindowsAppSDKSelfContained=true`

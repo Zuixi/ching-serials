@@ -34,7 +34,7 @@
 
 | 层次 | 选型 |
 |---|---|
-| 运行时 | .NET 10，C# |
+| 运行时 | .NET 11，C# |
 | UI | WinUI 3（Windows App SDK），免打包、自包含部署 |
 | 串口引擎 | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) —— 以可靠性著称的 `SerialPort` 替代实现 |
 | MVVM / DI | CommunityToolkit.Mvvm、Microsoft.Extensions.DependencyInjection |
@@ -58,7 +58,7 @@
 
 ## 路线图
 
-- [ ] 搭建解决方案骨架（Core / App / Tests），打通 WinUI 3 自包含部署
+- [x] 搭建解决方案骨架（Core / App / Tests），打通 WinUI 3 自包含部署
 - [ ] Discovery 积木：纯 Win32 `CfgMgr32`/`SetupAPI` 串口枚举 + 热插拔监听 + 设备身份识别
 - [ ] Transport & Processing 积木：`SerialPortStream`、智能分帧、编解码（UTF-8/GBK/HEX）、CRC16、基础 ANSI 颜色
 - [ ] Session 管线：原始帧有界缓冲、`ISessionTap` 旁路扇出、33ms UI 批处理与高流量压测
