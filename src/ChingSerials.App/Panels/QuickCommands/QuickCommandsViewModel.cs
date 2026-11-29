@@ -5,33 +5,16 @@ using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
-using ChingSerials.Core.Storage;
-using ChingSerials.Core.Transport;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Panels.QuickCommands;
 
-public sealed class QuickCommandListItem
+public sealed partial class QuickCommandsViewModel : ObservableObject,
+    IRecipient<CreateQuickCommandFromDraftMessage>,
+    IDisposable
 {
-    public required QuickCommand Command { get; init; }
-
-    public string Name => Command.Name;
-
-    public string PayloadPreview => Command.Payload;
-
-    public string FormatBadge => Command.Format == PayloadFormat.Hex ? "HEX" : "TXT";
-
-    public string ShortcutBadge => Command.ShortcutSlot is int slot ? $"Ctrl+{slot}" : string.Empty;
-
-    public bool HasShortcut => Command.ShortcutSlot.HasValue;
-}
-
-public sealed partial class QuickCommandsViewModel : ObservableObject, IDisposable
-{
-    private static readonly string[] _jsonFileTypes = [".json"];
+    private static readonly string[] _importFileTypes = [".json", ".ini"];
 
     private readonly ISessionWorkspace _workspace;
     private readonly IQuickCommandStore _store;
@@ -40,17 +23,32 @@ public sealed partial class QuickCommandsViewModel : ObservableObject, IDisposab
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
 
-    private string _allGroupsSentinel = string.Empty;
-    private readonly bool _isInitializing;
+    private readonly Dictionary<string, QuickCommandListItem> _visibleById = new(StringComparer.OrdinalIgnoreCase);
+    private bool _suppressFilterRebuild;
+    private string? _lastSelectedGroupId;
+    private string? _activeSequenceCommandId;
+    private QuickCommandListItem? _executingItem;
 
     [ObservableProperty]
-    public partial string SelectedGroup { get; set; }
+    public partial GroupFilterItem? SelectedGroupFilter { get; set; }
 
     [ObservableProperty]
     public partial string SearchText { get; set; }
 
     [ObservableProperty]
+    public partial PayloadFormat? ActiveFormatFilter { get; set; }
+
+    [ObservableProperty]
     public partial bool IsConnected { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSequenceRunning { get; set; }
+
+    [ObservableProperty]
+    public partial double SequenceDelayMs { get; set; }
+
+    [ObservableProperty]
+    public partial string SequenceButtonLabel { get; set; }
 
     public QuickCommandsViewModel(
         ISessionWorkspace workspace,
@@ -67,216 +65,282 @@ public sealed partial class QuickCommandsViewModel : ObservableObject, IDisposab
         _dialogService = dialogService;
         _dispatcher = dispatcher;
 
-        Groups = new ObservableCollection<string>();
+        GroupFilters = new ObservableCollection<GroupFilterItem>();
         FilteredCommands = new ObservableCollection<QuickCommandListItem>();
 
-        _isInitializing = true;
+        _suppressFilterRebuild = true;
         try
         {
-            _allGroupsSentinel = _localization.GetString("QuickCommands_AllGroups");
-            SelectedGroup = _allGroupsSentinel;
             SearchText = string.Empty;
+            ActiveFormatFilter = null;
             IsConnected = _workspace.Session.State == SessionState.Connected;
+            SequenceDelayMs = QuickCommandStore.DefaultGroupDelayMs;
+            SequenceButtonLabel = string.Empty;
         }
         finally
         {
-            _isInitializing = false;
+            _suppressFilterRebuild = false;
         }
 
         _store.Changed += OnStoreChanged;
         _workspace.Session.StateChanged += OnSessionStateChanged;
+        _workspace.SequenceRunner.StatusChanged += OnSequenceStatusChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
+        WeakReferenceMessenger.Default.Register<CreateQuickCommandFromDraftMessage>(this);
+
         RebuildView();
+        UpdateSequenceStatus(_workspace.SequenceRunner.Status);
     }
 
-    public ObservableCollection<string> Groups { get; }
+    public event EventHandler<QuickCommandListItem>? ActiveExecutingItemChanged;
+
+    public ObservableCollection<GroupFilterItem> GroupFilters { get; }
 
     public ObservableCollection<QuickCommandListItem> FilteredCommands { get; }
 
-    [RelayCommand]
-    public async Task SendCommandItemAsync(QuickCommandListItem? item)
+    public IReadOnlyList<QuickCommandGroup> AvailableGroups => _store.GetGroups();
+
+    public ILocalizationService Localization => _localization;
+
+    public bool IsFilterAll => ActiveFormatFilter is null;
+
+    public bool IsFilterText => ActiveFormatFilter == PayloadFormat.Text;
+
+    public bool IsFilterHex => ActiveFormatFilter == PayloadFormat.Hex;
+
+    public bool IsFilterMixed => ActiveFormatFilter == PayloadFormat.Mixed;
+
+    public bool HasActiveFilters => !string.IsNullOrWhiteSpace(SearchText) || ActiveFormatFilter is not null;
+
+    public bool IsEmpty => FilteredCommands.Count == 0;
+
+    public bool CanExportCurrentGroup => SelectedGroupFilter is { IsAllGroups: false };
+
+    public bool CanReorderItems =>
+        SelectedGroupFilter is { IsAllGroups: false }
+        && !HasActiveFilters
+        && !IsSequenceRunning;
+
+    public bool ShowSequenceBar =>
+        IsSequenceRunning
+        || (SelectedGroupFilter is { IsAllGroups: false } && FilteredCommands.Count > 0);
+
+    public bool CanToggleSequence =>
+        IsSequenceRunning || (IsConnected && FilteredCommands.Count > 0);
+
+    public void Receive(CreateQuickCommandFromDraftMessage message) =>
+        _dispatcher.Enqueue(() => _ = ShowEditDialogAsync(existing: null, prefillDraft: message.Draft));
+
+    partial void OnSelectedGroupFilterChanged(GroupFilterItem? value)
     {
-        if (item is null)
+        var nextGroupId = value?.GroupId;
+        if (!string.Equals(nextGroupId, _lastSelectedGroupId, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastSelectedGroupId = nextGroupId;
+            if (value is { IsAllGroups: false })
+            {
+                SequenceDelayMs = value.DefaultDelayMs;
+            }
+        }
+
+        if (_suppressFilterRebuild)
         {
             return;
         }
 
-        if (_workspace.Session.State != SessionState.Connected)
-        {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
-                _localization.GetString("Banner_WarningTitle"),
-                _localization.GetString("Error_NotConnected"),
-                InfoBarSeverity.Warning));
-            return;
-        }
-
-        try
-        {
-            await _workspace.Session.SendAsync(item.Command.ToSendRequest());
-        }
-        catch (SerialTransportException ex)
-        {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
-                _localization.GetString("Banner_ErrorTitle"),
-                ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
-                InfoBarSeverity.Error));
-        }
-    }
-
-    // RelayCommand target bound via ViewModel instance in XAML.
-#pragma warning disable CA1822
-    [RelayCommand]
-    public void LoadIntoComposer(QuickCommandListItem? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        WeakReferenceMessenger.Default.Send(new PopulateSendComposerMessage(
-            item.Command.Payload,
-            item.Command.Format,
-            item.Command.LineEnding,
-            item.Command.ChecksumProviderId));
-    }
-#pragma warning restore CA1822
-
-    [RelayCommand]
-    public Task AddCommandAsync() => ShowEditDialogAsync(existing: null);
-
-    [RelayCommand]
-    public Task EditCommandAsync(QuickCommandListItem? item) =>
-        item is null ? Task.CompletedTask : ShowEditDialogAsync(item.Command);
-
-    [RelayCommand]
-    public async Task DeleteCommandAsync(QuickCommandListItem? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        await _store.DeleteAsync(item.Command.Id);
-    }
-
-    [RelayCommand]
-    public async Task ImportJsonAsync()
-    {
-        var path = await _dialogService.PickOpenFileAsync(_jsonFileTypes);
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        try
-        {
-            await _store.ImportAsync(path, merge: true);
-        }
-        catch (StorageException ex)
-        {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
-                _localization.GetString("Banner_ErrorTitle"),
-                ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
-                InfoBarSeverity.Error));
-        }
-    }
-
-    [RelayCommand]
-    public async Task ExportJsonAsync()
-    {
-        var choices = new Dictionary<string, IList<string>>
-        {
-            [_localization.GetString("FileFilter_Json")] = [".json"],
-        };
-        var path = await _dialogService.PickSaveFileAsync("quick-commands", choices);
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        try
-        {
-            await _store.ExportAsync(path);
-        }
-        catch (StorageException ex)
-        {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
-                _localization.GetString("Banner_ErrorTitle"),
-                ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
-                InfoBarSeverity.Error));
-        }
-    }
-
-    partial void OnSelectedGroupChanged(string value)
-    {
-        if (!_isInitializing)
-        {
-            RebuildFilteredList();
-        }
+        RebuildFilteredList();
+        NotifyFilterDependentProperties();
     }
 
     partial void OnSearchTextChanged(string value)
     {
-        if (!_isInitializing)
+        if (!_suppressFilterRebuild)
         {
             RebuildFilteredList();
+            NotifyFilterDependentProperties();
         }
     }
 
-    private async Task ShowEditDialogAsync(QuickCommand? existing)
+    partial void OnActiveFormatFilterChanged(PayloadFormat? value)
     {
-        var dialog = new QuickCommandEditDialog(existing, _checksumRegistry, _localization);
-        var result = await _dialogService.ShowContentDialogAsync(dialog);
-        if (result != ContentDialogResult.Primary)
+        OnPropertyChanged(nameof(IsFilterAll));
+        OnPropertyChanged(nameof(IsFilterText));
+        OnPropertyChanged(nameof(IsFilterHex));
+        OnPropertyChanged(nameof(IsFilterMixed));
+
+        if (!_suppressFilterRebuild)
         {
-            return;
+            RebuildFilteredList();
+            NotifyFilterDependentProperties();
+        }
+    }
+
+    partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(CanToggleSequence));
+
+    partial void OnIsSequenceRunningChanged(bool value)
+    {
+        var showDrag = CanReorderItems;
+        for (var i = 0; i < FilteredCommands.Count; i++)
+        {
+            FilteredCommands[i].ShowDragHandle = showDrag;
         }
 
-        var updated = dialog.BuildCommand(existing, _workspace.DisplayOptions.Encoding);
-        await _store.UpsertAsync(updated);
+        OnPropertyChanged(nameof(CanReorderItems));
+        OnPropertyChanged(nameof(ShowSequenceBar));
+        OnPropertyChanged(nameof(CanToggleSequence));
     }
 
     private void RebuildView()
     {
+        var groups = _store.GetGroups();
         var all = _store.GetAll();
-        var prevGroup = SelectedGroup;
+        var prevGroupId = SelectedGroupFilter?.GroupId;
 
-        Groups.Clear();
-        Groups.Add(_allGroupsSentinel);
-        foreach (var group in all.Select(static c => c.GroupName).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(static g => g, StringComparer.OrdinalIgnoreCase))
+        var countsByGroup = new Dictionary<string, int>(groups.Count, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < all.Count; i++)
         {
-            Groups.Add(group);
+            var gid = all[i].GroupId ?? QuickCommandStore.DefaultGroupId;
+            countsByGroup[gid] = countsByGroup.GetValueOrDefault(gid) + 1;
         }
 
-        SelectedGroup = Groups.Contains(prevGroup) ? prevGroup : _allGroupsSentinel;
+        // Suppress intermediate rebuild while swapping GroupFilters & SelectedGroupFilter.
+        _suppressFilterRebuild = true;
+        try
+        {
+            GroupFilters.Clear();
+            GroupFilters.Add(new GroupFilterItem
+            {
+                GroupId = null,
+                Name = _localization.GetString("QuickCommands_AllGroups"),
+                Count = all.Count,
+                DefaultDelayMs = QuickCommandStore.DefaultGroupDelayMs,
+            });
+
+            GroupFilterItem? restored = null;
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var group = groups[i];
+                var filter = new GroupFilterItem
+                {
+                    GroupId = group.Id,
+                    Name = group.Name,
+                    Count = countsByGroup.GetValueOrDefault(group.Id, 0),
+                    DefaultDelayMs = group.DefaultDelayMs,
+                };
+                GroupFilters.Add(filter);
+                if (prevGroupId is not null && string.Equals(group.Id, prevGroupId, StringComparison.OrdinalIgnoreCase))
+                {
+                    restored = filter;
+                }
+            }
+
+            SelectedGroupFilter = restored ?? GroupFilters[0];
+        }
+        finally
+        {
+            _suppressFilterRebuild = false;
+        }
+
         RebuildFilteredList();
+        NotifyFilterDependentProperties();
     }
 
     private void RebuildFilteredList()
     {
         var all = _store.GetAll();
         var query = SearchText?.Trim() ?? string.Empty;
-        var filterGroup = !string.IsNullOrWhiteSpace(SelectedGroup)
-            && !string.Equals(SelectedGroup, _allGroupsSentinel, StringComparison.Ordinal);
+        var selectedGroup = SelectedGroupFilter;
+        var filterByGroup = selectedGroup is { IsAllGroups: false };
+        var showGroupBadge = !filterByGroup;
+        var showDrag = CanReorderItems;
 
         FilteredCommands.Clear();
-        foreach (var cmd in all)
+        _visibleById.Clear();
+        _executingItem = null;
+
+        for (var i = 0; i < all.Count; i++)
         {
-            if (filterGroup && !cmd.GroupName.Equals(SelectedGroup, StringComparison.OrdinalIgnoreCase))
+            var cmd = all[i];
+            if (filterByGroup && !string.Equals(cmd.GroupId, selectedGroup!.GroupId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (!string.IsNullOrEmpty(query)
+            if (ActiveFormatFilter is { } formatFilter && cmd.Format != formatFilter)
+            {
+                continue;
+            }
+
+            if (query.Length > 0
                 && !cmd.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !cmd.Payload.Contains(query, StringComparison.OrdinalIgnoreCase))
+                && !cmd.Payload.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !cmd.GroupName.Contains(query, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            FilteredCommands.Add(new QuickCommandListItem { Command = cmd });
+            var isExecuting = _activeSequenceCommandId is not null
+                && string.Equals(cmd.Id, _activeSequenceCommandId, StringComparison.OrdinalIgnoreCase);
+
+            var item = QuickCommandItemFactory.Create(
+                cmd,
+                showGroupBadge,
+                showDrag,
+                isExecuting,
+                _checksumRegistry,
+                _localization);
+
+            FilteredCommands.Add(item);
+            _visibleById[cmd.Id] = item;
+            if (isExecuting)
+            {
+                _executingItem = item;
+            }
         }
+
+        UpdateSequenceButtonLabel(_workspace.SequenceRunner.Status);
+    }
+
+    private void NotifyFilterDependentProperties()
+    {
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(CanExportCurrentGroup));
+        OnPropertyChanged(nameof(CanReorderItems));
+        OnPropertyChanged(nameof(ShowSequenceBar));
+        OnPropertyChanged(nameof(CanToggleSequence));
+    }
+
+    private void UpdateSequenceStatus(SequenceRunStatus status)
+    {
+        _activeSequenceCommandId = status.IsRunning ? status.CurrentCommandId : null;
+        IsSequenceRunning = status.IsRunning;
+
+        if (_executingItem is not null
+            && (!status.IsRunning || !string.Equals(_executingItem.Command.Id, status.CurrentCommandId, StringComparison.OrdinalIgnoreCase)))
+        {
+            _executingItem.IsExecuting = false;
+            _executingItem = null;
+        }
+
+        if (status.IsRunning
+            && !string.IsNullOrWhiteSpace(status.CurrentCommandId)
+            && _visibleById.TryGetValue(status.CurrentCommandId, out var nextExecuting))
+        {
+            nextExecuting.IsExecuting = true;
+            _executingItem = nextExecuting;
+            ActiveExecutingItemChanged?.Invoke(this, nextExecuting);
+        }
+
+        UpdateSequenceButtonLabel(status);
+    }
+
+    private void UpdateSequenceButtonLabel(SequenceRunStatus status)
+    {
+        SequenceButtonLabel = status.IsRunning
+            ? _localization.Format("QuickCommands_SequenceStopFormat", status.CurrentIndex, status.TotalCount)
+            : _localization.Format("QuickCommands_SequenceSendFormat", FilteredCommands.Count);
     }
 
     private void OnStoreChanged(object? sender, EventArgs e) =>
@@ -285,23 +349,22 @@ public sealed partial class QuickCommandsViewModel : ObservableObject, IDisposab
     private void OnSessionStateChanged(object? sender, SessionStateChangedEventArgs e) =>
         _dispatcher.Enqueue(() => IsConnected = e.NewState == SessionState.Connected);
 
+    private void OnSequenceStatusChanged(object? sender, SequenceRunStatus status) =>
+        _dispatcher.Enqueue(() => UpdateSequenceStatus(status));
+
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>
         {
-            var wasAll = string.Equals(SelectedGroup, _allGroupsSentinel, StringComparison.Ordinal);
-            _allGroupsSentinel = _localization.GetString("QuickCommands_AllGroups");
-            if (wasAll)
-            {
-                SelectedGroup = _allGroupsSentinel;
-            }
-
             RebuildView();
+            UpdateSequenceStatus(_workspace.SequenceRunner.Status);
         });
 
     public void Dispose()
     {
         _store.Changed -= OnStoreChanged;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
+        _workspace.SequenceRunner.StatusChanged -= OnSequenceStatusChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        WeakReferenceMessenger.Default.UnregisterAll(this);
     }
 }

@@ -50,7 +50,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     public partial string InputText { get; set; }
 
     [ObservableProperty]
-    public partial bool IsHexMode { get; set; }
+    public partial PayloadFormat SelectedFormat { get; set; }
 
     [ObservableProperty]
     public partial LineEndingOptionItem SelectedLineEnding { get; set; }
@@ -138,17 +138,39 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public bool EnterSends => _workspace.EnterSends;
 
+    public bool IsTextMode => SelectedFormat == PayloadFormat.Text;
+
+    public bool IsHexMode => SelectedFormat == PayloadFormat.Hex;
+
+    public bool IsMixedMode => SelectedFormat == PayloadFormat.Mixed;
+
     public bool CanSend => IsConnected && IsInputValid && !string.IsNullOrEmpty(InputText);
 
-    public bool IsLineEndingActive => !IsHexMode;
+    public bool CanSaveQuickCommand => IsInputValid && !string.IsNullOrWhiteSpace(InputText);
+
+    public bool IsLineEndingActive => SelectedFormat != PayloadFormat.Hex;
 
     public bool IsHistoryEmpty => History.Count == 0;
 
     [RelayCommand]
-    public void SetTextMode() => IsHexMode = false;
+    public void SetTextMode() => SelectedFormat = PayloadFormat.Text;
 
     [RelayCommand]
-    public void SetHexMode() => IsHexMode = true;
+    public void SetHexMode() => SelectedFormat = PayloadFormat.Hex;
+
+    [RelayCommand]
+    public void SetMixedMode() => SelectedFormat = PayloadFormat.Mixed;
+
+    [RelayCommand]
+    public void SaveAsQuickCommand()
+    {
+        if (!CanSaveQuickCommand)
+        {
+            return;
+        }
+
+        WeakReferenceMessenger.Default.Send(new SaveToQuickCommandMessage(BuildSendRequest()));
+    }
 
     [RelayCommand]
     public async Task SendAsync()
@@ -229,11 +251,13 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         var checksumId = SelectedChecksum is null || string.Equals(SelectedChecksum.Id, "none", StringComparison.OrdinalIgnoreCase)
             ? null
             : SelectedChecksum.Id;
-        var lineEnding = IsHexMode ? LineEndingKind.None : (SelectedLineEnding?.Kind ?? LineEndingKind.CrLf);
+        var lineEnding = SelectedFormat == PayloadFormat.Hex
+            ? LineEndingKind.None
+            : (SelectedLineEnding?.Kind ?? LineEndingKind.CrLf);
 
         return new SendRequest(
             RawInput: InputText,
-            Format: IsHexMode ? PayloadFormat.Hex : PayloadFormat.Text,
+            Format: SelectedFormat,
             Encoding: _workspace.DisplayOptions.Encoding,
             LineEnding: lineEnding,
             ChecksumProviderId: checksumId);
@@ -242,7 +266,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     public void Receive(PopulateSendComposerMessage message) =>
         _dispatcher.Enqueue(() =>
         {
-            IsHexMode = message.Format == PayloadFormat.Hex;
+            SelectedFormat = message.Format;
             InputText = message.Payload;
 
             var lineEndingMatch = LineEndingOptions.FirstOrDefault(o => o.Kind == message.LineEnding);
@@ -266,8 +290,11 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     partial void OnInputTextChanged(string value) => ValidateAndComputePreview();
 
-    partial void OnIsHexModeChanged(bool value)
+    partial void OnSelectedFormatChanged(PayloadFormat value)
     {
+        OnPropertyChanged(nameof(IsTextMode));
+        OnPropertyChanged(nameof(IsHexMode));
+        OnPropertyChanged(nameof(IsMixedMode));
         OnPropertyChanged(nameof(IsLineEndingActive));
         UpdatePlaceholder();
         ValidateAndComputePreview();
@@ -293,11 +320,12 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             ByteCountBadge = _localization.Format("SendComposer_ByteCountFormat", 0);
             ChecksumPreviewTooltip = SelectedChecksum.Label;
             OnPropertyChanged(nameof(CanSend));
+            OnPropertyChanged(nameof(CanSaveQuickCommand));
             return;
         }
 
         byte[] baseBytes;
-        if (IsHexMode)
+        if (SelectedFormat == PayloadFormat.Hex)
         {
             var parsed = HexCodec.TryParse(InputText);
             if (!parsed.IsSuccess)
@@ -308,6 +336,24 @@ public sealed partial class SendComposerViewModel : ObservableObject,
                 ByteCountBadge = string.Empty;
                 ChecksumPreviewTooltip = SelectedChecksum.Label;
                 OnPropertyChanged(nameof(CanSend));
+                OnPropertyChanged(nameof(CanSaveQuickCommand));
+                return;
+            }
+
+            baseBytes = parsed.Bytes;
+        }
+        else if (SelectedFormat == PayloadFormat.Mixed)
+        {
+            var parsed = MixedPayloadCodec.TryParse(InputText, _workspace.DisplayOptions.Encoding);
+            if (!parsed.IsSuccess)
+            {
+                IsInputValid = false;
+                var errorKey = parsed.ErrorCode ?? MixedPayloadCodec.ErrorInvalidEscape;
+                ValidationErrorText = _localization.Format(errorKey, (parsed.ErrorPosition ?? 0) + 1);
+                ByteCountBadge = string.Empty;
+                ChecksumPreviewTooltip = SelectedChecksum.Label;
+                OnPropertyChanged(nameof(CanSend));
+                OnPropertyChanged(nameof(CanSaveQuickCommand));
                 return;
             }
 
@@ -319,7 +365,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             baseBytes = encoding.GetBytes(InputText);
         }
 
-        var withEol = IsHexMode ? baseBytes : LineEndingHelper.Append(baseBytes, SelectedLineEnding.Kind);
+        var withEol = SelectedFormat == PayloadFormat.Hex ? baseBytes : LineEndingHelper.Append(baseBytes, SelectedLineEnding.Kind);
         var checksumLen = 0;
         var checksumPreview = SelectedChecksum.Label;
         if (!string.Equals(SelectedChecksum.Id, "none", StringComparison.OrdinalIgnoreCase))
@@ -344,6 +390,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         ByteCountBadge = _localization.Format("SendComposer_ByteCountFormat", withEol.Length + checksumLen);
         ChecksumPreviewTooltip = checksumPreview;
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanSaveQuickCommand));
     }
 
     private void RecordHistory(string text)
@@ -369,9 +416,12 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     }
 
     private void UpdatePlaceholder() =>
-        PlaceholderText = IsHexMode
-            ? _localization.GetString("SendComposer_InputBoxHexPlaceholder")
-            : _localization.GetString("SendComposer_InputBoxTextPlaceholder");
+        PlaceholderText = SelectedFormat switch
+        {
+            PayloadFormat.Hex => _localization.GetString("SendComposer_InputBoxHexPlaceholder"),
+            PayloadFormat.Mixed => _localization.GetString("SendComposer_InputBoxMixedPlaceholder"),
+            _ => _localization.GetString("SendComposer_InputBoxTextPlaceholder"),
+        };
 
     private void UpdatePeriodicStatus(PeriodicSendStatus status)
     {

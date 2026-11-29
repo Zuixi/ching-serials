@@ -1,4 +1,5 @@
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Processing;
 using ChingSerials.Core.Storage;
 using Xunit;
 
@@ -86,6 +87,121 @@ public sealed class QuickCommandStoreTests : IDisposable
         var replaced = store.GetAll();
         Assert.Single(replaced);
         Assert.Equal("shared-id", replaced[0].Id);
+    }
+
+    [Fact]
+    public async Task LoadAsync_MigratesLegacyV1ArrayLosslessly()
+    {
+        var legacyCommands = new List<QuickCommand>
+        {
+            new("v1-a", "Reset", "AT+RST", PayloadFormat.Text, LineEnding: LineEndingKind.CrLf, GroupName: "AT Set", Order: 0, ShortcutSlot: 1),
+            new("v1-b", "Poll", "AA 55", PayloadFormat.Hex, GroupName: "Modbus", Order: 1),
+        };
+        await _jsonStore.WriteAsync(_paths.QuickCommandsFilePath, legacyCommands);
+
+        var store = new QuickCommandStore(_paths, _jsonStore);
+        await store.LoadAsync();
+
+        var groups = store.GetGroups();
+        Assert.Contains(groups, static g => g.Name == "Default");
+        Assert.Contains(groups, static g => g.Name == "AT Set");
+        Assert.Contains(groups, static g => g.Name == "Modbus");
+
+        var commands = store.GetAll();
+        Assert.Equal(2, commands.Count);
+        var atGroup = Assert.Single(groups, static g => g.Name == "AT Set");
+        Assert.Equal(atGroup.Id, commands[0].GroupId);
+        Assert.Equal(1, commands[0].ShortcutSlot);
+    }
+
+    [Fact]
+    public async Task GroupCrud_RenameReorderMoveAndDelete_MaintainConsistency()
+    {
+        var store = new QuickCommandStore(_paths, _jsonStore);
+
+        await store.UpsertGroupAsync(new QuickCommandGroup("grp-at", "AT Commands", DefaultDelayMs: 250));
+        await store.UpsertGroupAsync(new QuickCommandGroup("grp-init", "Init Sequence", DefaultDelayMs: 500));
+
+        await store.UpsertAsync(new QuickCommand("c1", "Ping", "AT", GroupId: "grp-at", GroupName: "AT Commands"));
+        await store.UpsertAsync(new QuickCommand("c2", "Hello", @"HI\x0D\x0A", PayloadFormat.Mixed, GroupId: "grp-init", GroupName: "Init Sequence", DelayAfterMs: 300));
+
+        // Rename updates member commands' GroupName
+        await store.RenameGroupAsync("grp-at", "Modem AT");
+        Assert.Equal("Modem AT", Assert.Single(store.GetAll(), static c => c.Id == "c1").GroupName);
+
+        // Reorder groups
+        await store.ReorderGroupsAsync(["grp-init", "grp-at", QuickCommandStore.DefaultGroupId]);
+        var orderedGroups = store.GetGroups();
+        Assert.Equal("grp-init", orderedGroups[0].Id);
+        Assert.Equal("grp-at", orderedGroups[1].Id);
+
+        // Move command to another group
+        await store.MoveCommandsToGroupAsync(["c2"], "grp-at");
+        Assert.Equal("grp-at", Assert.Single(store.GetAll(), static c => c.Id == "c2").GroupId);
+
+        // Export single group
+        var groupExportPath = Path.Combine(_tempRoot, "modem-at.json");
+        await store.ExportGroupAsync(groupExportPath, "grp-at");
+        Assert.True(File.Exists(groupExportPath));
+
+        // Delete group while moving commands to Default
+        await store.DeleteGroupAsync("grp-at", deleteCommands: false);
+        Assert.DoesNotContain(store.GetGroups(), static g => g.Id == "grp-at");
+        Assert.All(store.GetAll(), static c => Assert.Equal(QuickCommandStore.DefaultGroupId, c.GroupId));
+
+        // Delete remaining non-default group with commands
+        await store.UpsertAsync(new QuickCommand("c3", "Temp", "TMP", GroupId: "grp-init"));
+        await store.DeleteGroupAsync("grp-init", deleteCommands: true);
+        Assert.DoesNotContain(store.GetAll(), static c => c.Id == "c3");
+
+        // Deleting the last remaining group is a no-op
+        Assert.Single(store.GetGroups());
+        await store.DeleteGroupAsync(store.GetGroups()[0].Id, deleteCommands: true);
+        Assert.Single(store.GetGroups());
+    }
+
+    [Fact]
+    public async Task ImportSscomAsync_ParsesUtf8AndGbkIniFilesIntoGroup()
+    {
+        var iniPath = Path.Combine(_tempRoot, "modem_sscom.ini");
+        var content = """
+            [Settings]
+            AddCrLf=1
+            N1=AT+GMR
+            B1=查询版本
+            N2=AA 55 01 02
+            H2=1
+            B2=读取状态
+            N3=H,DE AD BE EF
+            N4=A,AT+RST
+            """;
+
+        var gbkBytes = EncodingRegistry.GetEncoding(TextEncodingKind.Gbk).GetBytes(content);
+        await File.WriteAllBytesAsync(iniPath, gbkBytes);
+
+        var store = new QuickCommandStore(_paths, _jsonStore);
+        var importedCount = await store.ImportSscomAsync(iniPath);
+
+        Assert.Equal(4, importedCount);
+        var group = Assert.Single(store.GetGroups(), static g => g.Name == "modem_sscom");
+        var items = store.GetAll().Where(c => c.GroupId == group.Id).ToList();
+        Assert.Equal(4, items.Count);
+
+        Assert.Equal("查询版本", items[0].Name);
+        Assert.Equal("AT+GMR", items[0].Payload);
+        Assert.Equal(PayloadFormat.Text, items[0].Format);
+        Assert.Equal(LineEndingKind.CrLf, items[0].LineEnding);
+
+        Assert.Equal("读取状态", items[1].Name);
+        Assert.Equal("AA 55 01 02", items[1].Payload);
+        Assert.Equal(PayloadFormat.Hex, items[1].Format);
+        Assert.Equal(LineEndingKind.None, items[1].LineEnding);
+
+        Assert.Equal("DE AD BE EF", items[2].Payload);
+        Assert.Equal(PayloadFormat.Hex, items[2].Format);
+
+        Assert.Equal("AT+RST", items[3].Payload);
+        Assert.Equal(PayloadFormat.Text, items[3].Format);
     }
 
     public void Dispose()

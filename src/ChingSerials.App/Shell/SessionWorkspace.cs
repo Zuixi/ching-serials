@@ -29,18 +29,21 @@ public sealed class SessionWorkspace : ISessionWorkspace
         IPortSession session,
         IFileRecorder recorder,
         IPeriodicSender periodicSender,
+        IQuickCommandSequenceRunner sequenceRunner,
         SwitchableSerialTransportFactory transportFactory,
         IDeviceProfileStore profileStore)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(recorder);
         ArgumentNullException.ThrowIfNull(periodicSender);
+        ArgumentNullException.ThrowIfNull(sequenceRunner);
         ArgumentNullException.ThrowIfNull(transportFactory);
         ArgumentNullException.ThrowIfNull(profileStore);
 
         Session = session;
         Recorder = recorder;
         PeriodicSender = periodicSender;
+        SequenceRunner = sequenceRunner;
         _transportFactory = transportFactory;
         _profileStore = profileStore;
 
@@ -52,6 +55,8 @@ public sealed class SessionWorkspace : ISessionWorkspace
     public IFileRecorder Recorder { get; }
 
     public IPeriodicSender PeriodicSender { get; }
+
+    public IQuickCommandSequenceRunner SequenceRunner { get; }
 
     public DisplayOptions DisplayOptions
     {
@@ -216,6 +221,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
     {
         await StopLoopbackFloodAsync();
         await PeriodicSender.StopAsync();
+        await SequenceRunner.StopAsync();
         await Session.DisconnectAsync(ct);
     }
 
@@ -337,6 +343,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
 
         await StopLoopbackFloodAsync();
         await PeriodicSender.DisposeAsync();
+        await SequenceRunner.DisposeAsync();
         Session.DetachTap(Recorder.Id);
         await Recorder.DisposeAsync();
         await Session.DisposeAsync();

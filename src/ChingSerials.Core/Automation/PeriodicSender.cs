@@ -206,6 +206,16 @@ public sealed class PeriodicSender : IPeriodicSender
                     $"Invalid hex input ({parsed.ErrorCode}) at position {parsed.ErrorPosition}.");
             }
         }
+        else if (options.Request.Format == PayloadFormat.Mixed)
+        {
+            var parsed = MixedPayloadCodec.TryParse(options.Request.RawInput, options.Request.Encoding);
+            if (!parsed.IsSuccess)
+            {
+                throw new SerialTransportException(
+                    SerialErrorKind.InvalidConfig,
+                    $"Invalid mixed payload ({parsed.ErrorCode}) at position {parsed.ErrorPosition}.");
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(options.Request.ChecksumProviderId)
             && _checksumRegistry.FindById(options.Request.ChecksumProviderId) is null)

@@ -6,23 +6,62 @@
     xmlns:controls="using:ChingSerials.App.Controls"
     DefaultButton="Primary">
 
-    <ScrollViewer MaxHeight="500" MinWidth="360" Padding="0,0,8,0">
+    <ScrollViewer MaxHeight="540" MinWidth="380" Padding="0,0,8,0">
         <StackPanel Spacing="10">
             <TextBox x:Name="NameBox" />
 
-            <TextBox x:Name="GroupBox" />
+            <ComboBox
+                x:Name="GroupCombo"
+                HorizontalAlignment="Stretch"
+                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                DisplayMemberPath="Value"
+                SelectedValuePath="Key"
+                SelectionChanged="OnGroupComboSelectionChanged" />
+
+            <TextBox
+                x:Name="NewGroupNameBox"
+                Visibility="Collapsed" />
 
             <ComboBox
                 x:Name="FormatCombo"
                 HorizontalAlignment="Stretch"
-                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True" />
+                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                DisplayMemberPath="Value"
+                SelectedValuePath="Key"
+                SelectionChanged="OnPayloadAffectingOptionChanged" />
 
-            <TextBox
-                x:Name="PayloadBox"
-                MinHeight="68"
-                AcceptsReturn="True"
-                FontFamily="{StaticResource MonospaceFontFamily}"
-                TextWrapping="Wrap" />
+            <StackPanel Spacing="4">
+                <TextBox
+                    x:Name="PayloadBox"
+                    MinHeight="72"
+                    AcceptsReturn="True"
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    TextChanged="OnPayloadTextChanged"
+                    TextWrapping="Wrap" />
+
+                <TextBlock
+                    x:Name="MixedHintText"
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+
+                <Grid>
+                    <TextBlock
+                        x:Name="ValidationErrorText"
+                        FontSize="11"
+                        Foreground="{ThemeResource ErrorStatusBrush}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+
+                    <TextBlock
+                        x:Name="PayloadPreviewText"
+                        HorizontalAlignment="Right"
+                        FontFamily="{StaticResource MonospaceFontFamily}"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </StackPanel>
 
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -36,7 +75,8 @@
                     HorizontalAlignment="Stretch"
                     controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                     DisplayMemberPath="Value"
-                    SelectedValuePath="Key" />
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnPayloadAffectingOptionChanged" />
 
                 <ComboBox
                     x:Name="ChecksumCombo"
@@ -44,15 +84,33 @@
                     HorizontalAlignment="Stretch"
                     controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                     DisplayMemberPath="Value"
-                    SelectedValuePath="Key" />
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnPayloadAffectingOptionChanged" />
             </Grid>
 
-            <ComboBox
-                x:Name="ShortcutCombo"
-                HorizontalAlignment="Stretch"
-                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
-                DisplayMemberPath="Value"
-                SelectedValuePath="Key" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Name="ShortcutCombo"
+                    Grid.Column="0"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key" />
+
+                <NumberBox
+                    x:Name="DelayAfterBox"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    Minimum="0"
+                    Maximum="60000"
+                    SmallChange="50"
+                    SpinButtonPlacementMode="Compact" />
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </ContentDialog>

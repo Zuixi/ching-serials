@@ -14,6 +14,8 @@ public interface ISessionWorkspace : IAsyncDisposable
 
     IPeriodicSender PeriodicSender { get; }
 
+    IQuickCommandSequenceRunner SequenceRunner { get; }
+
     DisplayOptions DisplayOptions { get; }
 
     bool EnterSends { get; set; }

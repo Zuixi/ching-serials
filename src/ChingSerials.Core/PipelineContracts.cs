@@ -4,6 +4,7 @@ public enum PayloadFormat : byte
 {
     Text,
     Hex,
+    Mixed,
 }
 
 public enum ReceiveViewMode : byte

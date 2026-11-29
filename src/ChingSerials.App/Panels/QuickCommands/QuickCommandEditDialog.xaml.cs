@@ -2,78 +2,148 @@ using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Processing;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Panels.QuickCommands;
 
 public sealed partial class QuickCommandEditDialog : ContentDialog
 {
+    private const string CreateNewGroupSentinel = "__create_new_group__";
+
+    private readonly IChecksumRegistry _checksumRegistry;
+    private readonly ILocalizationService _localization;
+    private readonly IReadOnlyList<QuickCommandGroup> _groups;
+    private readonly TextEncodingKind _encoding;
     private readonly string _defaultGroupName;
+    private readonly bool _isInitializing;
 
     public QuickCommandEditDialog(
         QuickCommand? existing,
+        IReadOnlyList<QuickCommandGroup> groups,
         IChecksumRegistry checksumRegistry,
-        ILocalizationService localization)
+        ILocalizationService localization,
+        TextEncodingKind encoding,
+        string? defaultGroupId = null,
+        SendRequest? prefillDraft = null)
     {
+        ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(checksumRegistry);
         ArgumentNullException.ThrowIfNull(localization);
 
+        _groups = groups;
+        _checksumRegistry = checksumRegistry;
+        _localization = localization;
+        _encoding = existing?.Encoding ?? prefillDraft?.Encoding ?? encoding;
+
         InitializeComponent();
 
-        _defaultGroupName = localization.GetString("QuickCommands_DefaultGroup");
-
-        Title = existing is null
-            ? localization.GetString("QuickCommands_DialogAddTitle")
-            : localization.GetString("QuickCommands_DialogEditTitle");
-        PrimaryButtonText = localization.GetString("Dialog_Save");
-        CloseButtonText = localization.GetString("Dialog_Cancel");
-
-        NameBox.Header = localization.GetString("QuickCommands_NameLabel");
-        NameBox.Text = existing?.Name ?? string.Empty;
-
-        GroupBox.Header = localization.GetString("QuickCommands_GroupLabel");
-        GroupBox.Text = existing?.GroupName ?? _defaultGroupName;
-
-        FormatCombo.Header = localization.GetString("QuickCommands_FormatLabel");
-        FormatCombo.ItemsSource = new[] { PayloadFormat.Text, PayloadFormat.Hex };
-        FormatCombo.SelectedItem = existing?.Format ?? PayloadFormat.Text;
-
-        PayloadBox.Header = localization.GetString("QuickCommands_PayloadLabel");
-        PayloadBox.Text = existing?.Payload ?? string.Empty;
-
-        EolCombo.Header = localization.GetString("QuickCommands_LineEndingLabel");
-        EolCombo.ItemsSource = new[]
+        _isInitializing = true;
+        try
         {
-            new KeyValuePair<LineEndingKind, string>(LineEndingKind.None, localization.GetString("SendComposer_LineEndingNone")),
-            new KeyValuePair<LineEndingKind, string>(LineEndingKind.Lf, "\\n"),
-            new KeyValuePair<LineEndingKind, string>(LineEndingKind.Cr, "\\r"),
-            new KeyValuePair<LineEndingKind, string>(LineEndingKind.CrLf, "\\r\\n"),
-        };
-        EolCombo.SelectedValue = existing?.LineEnding ?? LineEndingKind.CrLf;
+            _defaultGroupName = localization.GetString("QuickCommands_DefaultGroup");
 
-        ChecksumCombo.Header = localization.GetString("QuickCommands_ChecksumLabel");
-        ChecksumCombo.ItemsSource = checksumRegistry.All
-            .Select(p => new KeyValuePair<string, string>(p.Id, localization.GetString(p.DisplayNameKey)))
-            .ToArray();
-        ChecksumCombo.SelectedValue = string.IsNullOrWhiteSpace(existing?.ChecksumProviderId)
-            ? "none"
-            : existing.ChecksumProviderId;
+            Title = existing is null
+                ? localization.GetString("QuickCommands_DialogAddTitle")
+                : localization.GetString("QuickCommands_DialogEditTitle");
+            PrimaryButtonText = localization.GetString("Dialog_Save");
+            CloseButtonText = localization.GetString("Dialog_Cancel");
 
-        var shortcutItems = new List<KeyValuePair<int, string>>(10)
+            NameBox.Header = localization.GetString("QuickCommands_NameLabel");
+            NameBox.PlaceholderText = localization.GetString("QuickCommands_NamePlaceholder");
+            NameBox.Text = existing?.Name ?? SuggestAliasFromDraft(prefillDraft);
+
+            var groupItems = new List<KeyValuePair<string, string>>(_groups.Count + 1);
+            foreach (var group in _groups)
+            {
+                groupItems.Add(new KeyValuePair<string, string>(group.Id, group.Name));
+            }
+
+            groupItems.Add(new KeyValuePair<string, string>(
+                CreateNewGroupSentinel,
+                localization.GetString("QuickCommands_CreateNewGroupOption")));
+
+            GroupCombo.Header = localization.GetString("QuickCommands_GroupLabel");
+            GroupCombo.ItemsSource = groupItems;
+
+            var initialGroupId = existing?.GroupId
+                ?? defaultGroupId
+                ?? (_groups.Count > 0 ? _groups[0].Id : QuickCommandStore.DefaultGroupId);
+            if (!groupItems.Any(g => g.Key.Equals(initialGroupId, StringComparison.OrdinalIgnoreCase)) && _groups.Count > 0)
+            {
+                initialGroupId = _groups[0].Id;
+            }
+
+            GroupCombo.SelectedValue = initialGroupId;
+
+            NewGroupNameBox.Header = localization.GetString("QuickCommands_NewGroupNameLabel");
+            NewGroupNameBox.PlaceholderText = localization.GetString("QuickCommands_NewGroupPlaceholder");
+
+            FormatCombo.Header = localization.GetString("QuickCommands_FormatLabel");
+            FormatCombo.ItemsSource = new[]
+            {
+                new KeyValuePair<PayloadFormat, string>(PayloadFormat.Text, localization.GetString("QuickCommands_FormatText")),
+                new KeyValuePair<PayloadFormat, string>(PayloadFormat.Hex, localization.GetString("QuickCommands_FormatHex")),
+                new KeyValuePair<PayloadFormat, string>(PayloadFormat.Mixed, localization.GetString("QuickCommands_FormatMixed")),
+            };
+            FormatCombo.SelectedValue = existing?.Format ?? prefillDraft?.Format ?? PayloadFormat.Text;
+
+            PayloadBox.Header = localization.GetString("QuickCommands_PayloadLabel");
+            PayloadBox.Text = existing?.Payload ?? prefillDraft?.RawInput ?? string.Empty;
+            MixedHintText.Text = localization.GetString("QuickCommands_MixedEscapeHint");
+
+            EolCombo.Header = localization.GetString("QuickCommands_LineEndingLabel");
+            EolCombo.ItemsSource = new[]
+            {
+                new KeyValuePair<LineEndingKind, string>(LineEndingKind.None, localization.GetString("SendComposer_LineEndingNone")),
+                new KeyValuePair<LineEndingKind, string>(LineEndingKind.Lf, "\\n"),
+                new KeyValuePair<LineEndingKind, string>(LineEndingKind.Cr, "\\r"),
+                new KeyValuePair<LineEndingKind, string>(LineEndingKind.CrLf, "\\r\\n"),
+            };
+            EolCombo.SelectedValue = existing?.LineEnding ?? prefillDraft?.LineEnding ?? LineEndingKind.CrLf;
+
+            ChecksumCombo.Header = localization.GetString("QuickCommands_ChecksumLabel");
+            ChecksumCombo.ItemsSource = checksumRegistry.All
+                .Select(p => new KeyValuePair<string, string>(p.Id, localization.GetString(p.DisplayNameKey)))
+                .ToArray();
+            var initialChecksum = existing?.ChecksumProviderId ?? prefillDraft?.ChecksumProviderId;
+            ChecksumCombo.SelectedValue = string.IsNullOrWhiteSpace(initialChecksum)
+                ? "none"
+                : initialChecksum;
+
+            var shortcutItems = new List<KeyValuePair<int, string>>(10)
+            {
+                new(0, localization.GetString("QuickCommands_ShortcutNone")),
+            };
+            for (var i = 1; i <= 9; i++)
+            {
+                shortcutItems.Add(new KeyValuePair<int, string>(i, $"Ctrl+{i}"));
+            }
+
+            ShortcutCombo.Header = localization.GetString("QuickCommands_ShortcutLabel");
+            ShortcutCombo.ItemsSource = shortcutItems;
+            ShortcutCombo.SelectedValue = existing?.ShortcutSlot ?? 0;
+
+            DelayAfterBox.Header = localization.GetString("QuickCommands_DelayAfterLabel");
+            DelayAfterBox.PlaceholderText = localization.GetString("QuickCommands_DelayInheritPlaceholder");
+            DelayAfterBox.Value = existing?.DelayAfterMs is int delay ? delay : double.NaN;
+        }
+        finally
         {
-            new(0, localization.GetString("QuickCommands_ShortcutNone")),
-        };
-        for (var i = 1; i <= 9; i++)
-        {
-            shortcutItems.Add(new KeyValuePair<int, string>(i, $"Ctrl+{i}"));
+            _isInitializing = false;
         }
 
-        ShortcutCombo.Header = localization.GetString("QuickCommands_ShortcutLabel");
-        ShortcutCombo.ItemsSource = shortcutItems;
-        ShortcutCombo.SelectedValue = existing?.ShortcutSlot ?? 0;
+        Opened += OnDialogOpened;
+        UpdateValidationAndPreview();
     }
 
-    public QuickCommand BuildCommand(QuickCommand? existing, TextEncodingKind encoding)
+    private void OnDialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+    {
+        NameBox.Focus(FocusState.Programmatic);
+        NameBox.SelectAll();
+    }
+
+    public QuickCommand BuildCommand(QuickCommand? existing, TextEncodingKind fallbackEncoding)
     {
         var checksumId = ChecksumCombo.SelectedValue as string;
         if (string.Equals(checksumId, "none", StringComparison.OrdinalIgnoreCase))
@@ -81,18 +151,160 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
             checksumId = null;
         }
 
+        var format = FormatCombo.SelectedValue is PayloadFormat fmt ? fmt : PayloadFormat.Text;
         var slotValue = ShortcutCombo.SelectedValue is int s && s is >= 1 and <= 9 ? s : (int?)null;
         var payloadText = PayloadBox.Text ?? string.Empty;
+
+        string? groupId = null;
+        string groupName = _defaultGroupName;
+        var selectedGroupKey = GroupCombo.SelectedValue as string;
+        if (string.Equals(selectedGroupKey, CreateNewGroupSentinel, StringComparison.Ordinal))
+        {
+            var newName = NewGroupNameBox.Text?.Trim();
+            groupName = string.IsNullOrWhiteSpace(newName) ? _defaultGroupName : newName;
+            groupId = null;
+        }
+        else if (!string.IsNullOrWhiteSpace(selectedGroupKey))
+        {
+            var match = _groups.FirstOrDefault(g => g.Id.Equals(selectedGroupKey, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                groupId = match.Id;
+                groupName = match.Name;
+            }
+        }
+
+        int? delayAfterMs = double.IsNaN(DelayAfterBox.Value)
+            ? null
+            : Math.Clamp((int)Math.Round(DelayAfterBox.Value), QuickCommandStore.MinDelayMs, QuickCommandStore.MaxDelayMs);
+
         return new QuickCommand(
             Id: existing?.Id ?? Guid.NewGuid().ToString("N"),
-            Name: string.IsNullOrWhiteSpace(NameBox.Text) ? payloadText : NameBox.Text.Trim(),
+            Name: string.IsNullOrWhiteSpace(NameBox.Text) ? BuildDefaultAlias(payloadText) : NameBox.Text.Trim(),
             Payload: payloadText,
-            Format: FormatCombo.SelectedItem is PayloadFormat fmt ? fmt : PayloadFormat.Text,
-            Encoding: encoding,
-            LineEnding: EolCombo.SelectedValue is LineEndingKind eol ? eol : LineEndingKind.None,
+            Format: format,
+            Encoding: existing?.Encoding ?? fallbackEncoding,
+            LineEnding: format == PayloadFormat.Hex
+                ? LineEndingKind.None
+                : (EolCombo.SelectedValue is LineEndingKind eol ? eol : LineEndingKind.None),
             ChecksumProviderId: checksumId,
-            GroupName: string.IsNullOrWhiteSpace(GroupBox.Text) ? _defaultGroupName : GroupBox.Text.Trim(),
+            GroupName: groupName,
             Order: existing?.Order ?? 0,
-            ShortcutSlot: slotValue);
+            ShortcutSlot: slotValue,
+            GroupId: groupId,
+            DelayAfterMs: delayAfterMs);
+    }
+
+    private void OnGroupComboSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var isNew = string.Equals(GroupCombo.SelectedValue as string, CreateNewGroupSentinel, StringComparison.Ordinal);
+        NewGroupNameBox.Visibility = isNew ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnPayloadTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            UpdateValidationAndPreview();
+        }
+    }
+
+    private void OnPayloadAffectingOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            UpdateValidationAndPreview();
+        }
+    }
+
+    private void UpdateValidationAndPreview()
+    {
+        var format = FormatCombo.SelectedValue is PayloadFormat fmt ? fmt : PayloadFormat.Text;
+        EolCombo.IsEnabled = format != PayloadFormat.Hex;
+        MixedHintText.Visibility = format == PayloadFormat.Mixed ? Visibility.Visible : Visibility.Collapsed;
+
+        var raw = PayloadBox.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(raw))
+        {
+            ValidationErrorText.Visibility = Visibility.Collapsed;
+            PayloadPreviewText.Text = _localization.Format("SendComposer_ByteCountFormat", 0);
+            IsPrimaryButtonEnabled = false;
+            return;
+        }
+
+        byte[] baseBytes;
+        if (format == PayloadFormat.Hex)
+        {
+            var parsed = HexCodec.TryParse(raw);
+            if (!parsed.IsSuccess)
+            {
+                ShowValidationError(parsed.ErrorCode ?? HexCodec.ErrorInvalidChar, (parsed.ErrorPosition ?? 0) + 1);
+                return;
+            }
+
+            baseBytes = parsed.Bytes;
+        }
+        else if (format == PayloadFormat.Mixed)
+        {
+            var parsed = MixedPayloadCodec.TryParse(raw, _encoding);
+            if (!parsed.IsSuccess)
+            {
+                ShowValidationError(parsed.ErrorCode ?? MixedPayloadCodec.ErrorInvalidEscape, (parsed.ErrorPosition ?? 0) + 1);
+                return;
+            }
+
+            baseBytes = parsed.Bytes;
+        }
+        else
+        {
+            baseBytes = EncodingRegistry.GetEncoding(_encoding).GetBytes(raw);
+        }
+
+        var eol = format == PayloadFormat.Hex
+            ? LineEndingKind.None
+            : (EolCombo.SelectedValue is LineEndingKind kind ? kind : LineEndingKind.None);
+        var withEol = LineEndingHelper.Append(baseBytes, eol);
+
+        var totalBytes = withEol.Length;
+        string? checksumHex = null;
+        var checksumId = ChecksumCombo.SelectedValue as string;
+        if (!string.IsNullOrWhiteSpace(checksumId) && !checksumId.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            var provider = _checksumRegistry.FindById(checksumId);
+            if (provider is not null)
+            {
+                var checksumBytes = provider.Compute(withEol);
+                totalBytes += checksumBytes.Length;
+                if (!checksumBytes.IsEmpty)
+                {
+                    checksumHex = HexCodec.FormatHex(checksumBytes.Span);
+                }
+            }
+        }
+
+        ValidationErrorText.Visibility = Visibility.Collapsed;
+        PayloadPreviewText.Text = checksumHex is null
+            ? _localization.Format("SendComposer_ByteCountFormat", totalBytes)
+            : _localization.Format("QuickCommands_ByteCountWithCrcFormat", totalBytes, checksumHex);
+        IsPrimaryButtonEnabled = true;
+    }
+
+    private void ShowValidationError(string errorKey, int positionOneBased)
+    {
+        ValidationErrorText.Text = _localization.Format(errorKey, positionOneBased);
+        ValidationErrorText.Visibility = Visibility.Visible;
+        PayloadPreviewText.Text = string.Empty;
+        IsPrimaryButtonEnabled = false;
+    }
+
+    private static string SuggestAliasFromDraft(SendRequest? draft) =>
+        draft is null || string.IsNullOrWhiteSpace(draft.RawInput)
+            ? string.Empty
+            : BuildDefaultAlias(draft.RawInput);
+
+    private static string BuildDefaultAlias(string payload)
+    {
+        var trimmed = payload.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return trimmed.Length <= 24 ? trimmed : $"{trimmed[..24]}...";
     }
 }

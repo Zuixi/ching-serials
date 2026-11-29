@@ -325,6 +325,18 @@ public sealed class PortSession : IPortSession
 
             basePayload = parsed.Bytes;
         }
+        else if (request.Format == PayloadFormat.Mixed)
+        {
+            var parsed = MixedPayloadCodec.TryParse(request.RawInput, request.Encoding);
+            if (!parsed.IsSuccess)
+            {
+                var detail = $"Invalid mixed payload ({parsed.ErrorCode}) at position {parsed.ErrorPosition}.";
+                ErrorOccurred?.Invoke(this, new SessionErrorEventArgs(SerialErrorKind.InvalidConfig, detail));
+                throw new SerialTransportException(SerialErrorKind.InvalidConfig, detail);
+            }
+
+            basePayload = parsed.Bytes;
+        }
         else
         {
             var encoding = EncodingRegistry.GetEncoding(request.Encoding);

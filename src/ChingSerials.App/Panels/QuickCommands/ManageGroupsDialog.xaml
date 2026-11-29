@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ChingSerials.App.Panels.QuickCommands.ManageGroupsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChingSerials.App.Panels.QuickCommands"
+    DefaultButton="Close">
+
+    <Grid Width="440" MaxHeight="520" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox
+                x:Name="NewGroupNameBox"
+                Grid.Column="0"
+                KeyDown="OnNewGroupKeyDown" />
+
+            <Button
+                x:Name="AddGroupButton"
+                Grid.Column="1"
+                Click="OnAddGroupClicked"
+                Style="{ThemeResource AccentButtonStyle}" />
+        </Grid>
+
+        <Border
+            x:Name="DeleteConfirmPanel"
+            Grid.Row="1"
+            Padding="10,8"
+            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Visibility="Collapsed">
+            <StackPanel Spacing="8">
+                <TextBlock
+                    x:Name="DeleteConfirmMessage"
+                    FontSize="12"
+                    TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button
+                        x:Name="DeleteMoveCommandsButton"
+                        Click="OnDeleteMoveCommandsClicked"
+                        Style="{ThemeResource AccentButtonStyle}" />
+                    <Button
+                        x:Name="DeleteAllCommandsButton"
+                        Click="OnDeleteAllCommandsClicked" />
+                    <Button
+                        x:Name="DeleteCancelButton"
+                        Click="OnDeleteCancelClicked" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" MaxHeight="360">
+            <ItemsControl x:Name="GroupsItemsControl">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:ManageGroupRowItem">
+                        <Border
+                            Margin="0,0,0,6"
+                            Padding="8,6"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6">
+                            <Grid ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                    <TextBox
+                                        KeyDown="OnGroupNameKeyDown"
+                                        LostFocus="OnGroupFieldLostFocus"
+                                        Tag="{x:Bind}"
+                                        Text="{x:Bind EditableName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="11"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind CountLabel}" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="11"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind DelayCaption}" />
+                                        <NumberBox
+                                            Width="92"
+                                            Maximum="60000"
+                                            Minimum="0"
+                                            SmallChange="50"
+                                            SpinButtonPlacementMode="Compact"
+                                            Tag="{x:Bind}"
+                                            Value="{x:Bind EditableDelayMs, Mode=TwoWay}"
+                                            ValueChanged="OnGroupDelayChanged" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Button
+                                    x:Uid="QuickCommands_MoveGroupUpTooltip"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Top"
+                                    Click="OnMoveUpClicked"
+                                    IsEnabled="{x:Bind CanMoveUp}"
+                                    Padding="6"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="11" Glyph="&#xE70E;" />
+                                </Button>
+
+                                <Button
+                                    x:Uid="QuickCommands_MoveGroupDownTooltip"
+                                    Grid.Column="2"
+                                    VerticalAlignment="Top"
+                                    Click="OnMoveDownClicked"
+                                    IsEnabled="{x:Bind CanMoveDown}"
+                                    Padding="6"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="11" Glyph="&#xE70D;" />
+                                </Button>
+
+                                <Button
+                                    x:Uid="QuickCommands_DeleteGroupTooltip"
+                                    Grid.Column="3"
+                                    VerticalAlignment="Top"
+                                    Click="OnDeleteGroupClicked"
+                                    IsEnabled="{x:Bind CanDelete}"
+                                    Padding="6"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="11" Glyph="&#xE74D;" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</ContentDialog>

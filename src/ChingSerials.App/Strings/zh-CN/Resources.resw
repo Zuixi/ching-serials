@@ -342,23 +342,26 @@
   <data name="QuickCommands_AddButton.Content" xml:space="preserve">
     <value>新增</value>
   </data>
-  <data name="QuickCommands_ImportButton.ToolTipService.ToolTip" xml:space="preserve">
-    <value>导入 JSON</value>
-  </data>
-  <data name="QuickCommands_ExportButton.ToolTipService.ToolTip" xml:space="preserve">
-    <value>导出 JSON</value>
-  </data>
   <data name="QuickCommands_SendTooltip.ToolTipService.ToolTip" xml:space="preserve">
     <value>立即发送</value>
   </data>
-  <data name="QuickCommands_LoadComposerTooltip.ToolTipService.ToolTip" xml:space="preserve">
-    <value>载入发送框</value>
+  <data name="QuickCommands_ResetFiltersButton.Content" xml:space="preserve">
+    <value>重置筛选</value>
   </data>
-  <data name="QuickCommands_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
-    <value>编辑指令</value>
+  <data name="QuickCommands_DragHandleTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>拖动排序</value>
   </data>
-  <data name="QuickCommands_DeleteTooltip.ToolTipService.ToolTip" xml:space="preserve">
-    <value>删除指令</value>
+  <data name="QuickCommands_MoveGroupUpTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>上移</value>
+  </data>
+  <data name="QuickCommands_MoveGroupDownTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="QuickCommands_DeleteGroupTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除分组</value>
+  </data>
+  <data name="QuickCommands_ByteCountWithCrcFormat" xml:space="preserve">
+    <value>{0} B · CRC {1}</value>
   </data>
   <data name="QuickCommands_DialogAddTitle" xml:space="preserve">
     <value>新增快捷指令</value>

@@ -32,6 +32,10 @@ public sealed record PopulateSendComposerMessage(
 
 public sealed record TriggerQuickCommandSlotMessage(int Slot);
 
+public sealed record SaveToQuickCommandMessage(SendRequest Draft);
+
+public sealed record CreateQuickCommandFromDraftMessage(SendRequest Draft);
+
 public sealed record ShowBannerMessage(
     string Title,
     string Message,

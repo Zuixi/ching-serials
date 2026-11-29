@@ -37,6 +37,7 @@ public static class CoreServiceCollectionExtensions
         // Automation block
         services.AddSingleton<IQuickCommandStore, QuickCommandStore>();
         services.AddTransient<IPeriodicSender, PeriodicSender>();
+        services.AddTransient<IQuickCommandSequenceRunner, QuickCommandSequenceRunner>();
 
         // PortSession is intentionally instantiable (Transient), never a global singleton.
         services.AddTransient<IPortSession, PortSession>();

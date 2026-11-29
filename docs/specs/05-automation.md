@@ -8,7 +8,8 @@
 ## 1. Scope & Non-Goals
 
 - **Owns (v1.0)**:
-  - **Quick Commands (`QuickCommand`, `QuickCommandGroup`, `IQuickCommandStore`)**: Managing saved reusable commands with friendly names, groups, format (`Text`/`Hex`), per-command line ending, per-command checksum, and optional shortcut slot (`1..9`).
+  - **Quick Commands (`QuickCommandGroup`, `QuickCommand`, `QuickCommandsDocument`, `IQuickCommandStore`, `SscomQuickCommandParser`)**: Two-level group + command data model persisted as schema v2 JSON (with automatic lossless migration from v1 arrays). Supports group creation/rename/reorder/deletion, aliases, payload formats (`Text`/`Hex`/`Mixed`), per-command line ending/checksum/delay, optional shortcut slot (`1..9`), single-group and full JSON export, and JSON / SSCOM `.ini` import.
+  - **Sequential Runner (`IQuickCommandSequenceRunner`, `SequenceRunStatus`)**: Executes an ordered sequence of quick commands with per-command or group-default inter-command delays, live step progress, and strict stop-on-disconnect/error safety.
   - **Periodic Sender (`IPeriodicSender`, `PeriodicSendOptions`)**: High-reliability timed transmission bound to an `IPortSession`, with strict stop-on-disconnect/error safety and optional repeat count limit.
 - **Owns (v1.1 — Deferred)**: `AutoReplyTap : ISessionTap` and `AutoReplyRule` (contract placeholder noted below for clean future extension; do NOT build UI or engine in v1.0. **Safety rule for v1.1**: Auto-Reply MUST always default to **OFF** on every app launch so forgotten rules never spam attached hardware unexpectedly).
 - **Does NOT own**: Persisting JSON directly (delegates to `IAtomicJsonStore` in `Storage`), or UI panel rendering (lives in `App/Panels/`).
@@ -21,32 +22,75 @@
 namespace ChingSerials.Core.Automation;
 
 // --- Quick Commands ---
+public sealed record QuickCommandGroup(
+    string Id,
+    string Name,
+    int Order = 0,
+    int DefaultDelayMs = 100);
+
 public sealed record QuickCommand(
     string Id,
     string Name,
     string Payload,
     PayloadFormat Format = PayloadFormat.Text,
     TextEncodingKind Encoding = TextEncodingKind.Utf8,
-    LineEndingKind LineEnding = LineEndingKind.CrLf,
+    LineEndingKind LineEnding = LineEndingKind.None,
     string? ChecksumProviderId = null,
     string GroupName = "Default",
     int Order = 0,
-    int? ShortcutSlot = null) // 1..9 for Ctrl+1..9
+    int? ShortcutSlot = null, // 1..9 for Ctrl+1..9
+    string? GroupId = null,
+    int? DelayAfterMs = null)
 {
-    public SendRequest ToSendRequest() => new(Payload, Format, Encoding, LineEnding, ChecksumProviderId);
+    public SendRequest ToSendRequest() => new(
+        Payload,
+        Format,
+        Encoding,
+        Format == PayloadFormat.Hex ? LineEndingKind.None : LineEnding,
+        ChecksumProviderId);
 }
+
+public sealed record QuickCommandsDocument(
+    int SchemaVersion,
+    IReadOnlyList<QuickCommandGroup> Groups,
+    IReadOnlyList<QuickCommand> Commands);
 
 public interface IQuickCommandStore
 {
+    IReadOnlyList<QuickCommandGroup> GetGroups();
     IReadOnlyList<QuickCommand> GetAll();
     event EventHandler? Changed;
 
     Task LoadAsync(CancellationToken ct = default);
+    Task UpsertGroupAsync(QuickCommandGroup group, CancellationToken ct = default);
+    Task RenameGroupAsync(string groupId, string newName, CancellationToken ct = default);
+    Task DeleteGroupAsync(string groupId, bool deleteCommands = false, CancellationToken ct = default);
+    Task ReorderGroupsAsync(IReadOnlyList<string> orderedGroupIds, CancellationToken ct = default);
     Task UpsertAsync(QuickCommand command, CancellationToken ct = default);
     Task DeleteAsync(string id, CancellationToken ct = default);
     Task ReorderAsync(IReadOnlyList<string> orderedIds, CancellationToken ct = default);
+    Task MoveCommandsToGroupAsync(IReadOnlyList<string> commandIds, string targetGroupId, CancellationToken ct = default);
     Task ImportAsync(string filePath, bool merge = true, CancellationToken ct = default);
+    Task<int> ImportSscomAsync(string filePath, string? targetGroupName = null, CancellationToken ct = default);
     Task ExportAsync(string filePath, CancellationToken ct = default);
+    Task ExportGroupAsync(string filePath, string groupId, CancellationToken ct = default);
+}
+
+// --- Sequential Group Runner ---
+public readonly record struct SequenceRunStatus(
+    bool IsRunning,
+    int CurrentIndex,
+    int TotalCount,
+    string? CurrentCommandId,
+    string? CurrentCommandName);
+
+public interface IQuickCommandSequenceRunner : IAsyncDisposable
+{
+    SequenceRunStatus Status { get; }
+    event EventHandler<SequenceRunStatus>? StatusChanged;
+
+    void Start(IPortSession session, IReadOnlyList<QuickCommand> commands, int defaultDelayMs = 100);
+    Task StopAsync();
 }
 
 // --- Periodic Sender ---

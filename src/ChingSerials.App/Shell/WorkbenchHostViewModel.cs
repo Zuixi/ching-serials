@@ -30,6 +30,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     IRecipient<OpenSettingsMessage>,
     IRecipient<CloseSettingsMessage>,
     IRecipient<TriggerQuickCommandSlotMessage>,
+    IRecipient<SaveToQuickCommandMessage>,
     IDisposable
 {
     private readonly ISessionWorkspace _workspace;
@@ -97,6 +98,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         WeakReferenceMessenger.Default.Register<OpenSettingsMessage>(this);
         WeakReferenceMessenger.Default.Register<CloseSettingsMessage>(this);
         WeakReferenceMessenger.Default.Register<TriggerQuickCommandSlotMessage>(this);
+        WeakReferenceMessenger.Default.Register<SaveToQuickCommandMessage>(this);
     }
 
     public ObservableCollection<ToolPanelTabItem> ToolPanels { get; }
@@ -197,6 +199,13 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 
     public void Receive(TriggerQuickCommandSlotMessage message) =>
         _ = SendQuickCommandSlotAsync(message.Slot);
+
+    public void Receive(SaveToQuickCommandMessage message) =>
+        _dispatcher.Enqueue(() =>
+        {
+            OpenPanel("quick-commands");
+            WeakReferenceMessenger.Default.Send(new CreateQuickCommandFromDraftMessage(message.Draft));
+        });
 
     private void OpenPanel(string panelId)
     {

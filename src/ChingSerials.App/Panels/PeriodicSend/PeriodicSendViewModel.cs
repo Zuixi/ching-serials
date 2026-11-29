@@ -81,7 +81,7 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
         SentCountText = string.Empty;
         ValidationError = string.Empty;
 
-        Formats = [PayloadFormat.Text, PayloadFormat.Hex];
+        Formats = [PayloadFormat.Text, PayloadFormat.Hex, PayloadFormat.Mixed];
         LineEndings = [LineEndingKind.None, LineEndingKind.Lf, LineEndingKind.Cr, LineEndingKind.CrLf];
         Checksums = new ObservableCollection<PeriodicChecksumOption>();
         RebuildChecksums();

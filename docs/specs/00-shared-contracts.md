@@ -73,7 +73,7 @@ public enum SessionState : byte
     Reconnecting
 }
 
-public enum PayloadFormat : byte { Text, Hex }
+public enum PayloadFormat : byte { Text, Hex, Mixed }
 public enum ReceiveViewMode : byte { Text, Hex, HexAscii }
 public enum TextEncodingKind : byte { Utf8, Gbk, Gb18030, Ascii }
 public enum LineEndingKind : byte { None, Lf, Cr, CrLf }
