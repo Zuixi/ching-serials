@@ -27,3 +27,5 @@ This file records third-party NuGet dependencies and open-source reference proje
 | [Comrade](https://github.com/antoniovazquezblanco/Comrade) | MIT | Architectural reference for Core/UI layering, device identity & hot-plug patterns, and unpackaged self-contained WinUI 3 deployment configuration. |
 | [COMDBG](https://github.com/wenhuix/COMDBG) | BSD-3-Clause | Feature workflow inspiration for hex send formatting, CRC16 append, timed send, and auto-reply concepts. |
 | [diSerial](https://github.com/dsdtech-official/diSerial) | Apache-2.0 | Feature workflow inspiration for send history, periodic send, explicit DTR/RTS controls, and localization. |
+| [llcom](https://github.com/chenxuuu/llcom) | Apache-2.0 | Competitive survey reference for mixed escape-sequence send mode, checksum breadth, and quick-command organization. |
+| [AtopSerial](https://github.com/Atop-Studio/AtopSerial) | Apache-2.0 | Competitive survey reference for modern Windows serial workbench layout and protocol debugging ergonomics. |

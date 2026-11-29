@@ -24,6 +24,10 @@ public sealed record CloseSettingsMessage;
 
 public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);
 
+public sealed record BufferCapacityChangedMessage(int MaxBufferedFrames);
+
+public sealed record SyncFramingOptionsMessage;
+
 public sealed record PopulateSendComposerMessage(
     string Payload,
     PayloadFormat Format,

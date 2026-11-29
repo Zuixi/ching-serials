@@ -24,10 +24,14 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
             Language: "zh-CN",
             Theme: "dark",
             ViewportFontSize: 99.0,
-            MaxBufferedFrames: 5));
+            MaxBufferedFrames: 5,
+            ShowTxFrames: false,
+            MainWindowBounds: new WindowBounds(120, 80, 1440, 900, IsMaximized: true)));
 
         Assert.Equal(24.0, store1.Current.ViewportFontSize);
         Assert.Equal(500, store1.Current.MaxBufferedFrames);
+        Assert.False(store1.Current.ShowTxFrames);
+        Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store1.Current.MainWindowBounds);
 
         var store2 = new AppSettingsStore(_paths, _jsonStore);
         await store2.LoadAsync();
@@ -35,6 +39,8 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal("dark", store2.Current.Theme);
         Assert.Equal(24.0, store2.Current.ViewportFontSize);
         Assert.Equal(500, store2.Current.MaxBufferedFrames);
+        Assert.False(store2.Current.ShowTxFrames);
+        Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store2.Current.MainWindowBounds);
     }
 
     [Fact]

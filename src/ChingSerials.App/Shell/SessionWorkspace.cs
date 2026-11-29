@@ -30,6 +30,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
         IFileRecorder recorder,
         IPeriodicSender periodicSender,
         IQuickCommandSequenceRunner sequenceRunner,
+        IAutoReplyEngine autoReply,
         SwitchableSerialTransportFactory transportFactory,
         IDeviceProfileStore profileStore)
     {
@@ -37,6 +38,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(recorder);
         ArgumentNullException.ThrowIfNull(periodicSender);
         ArgumentNullException.ThrowIfNull(sequenceRunner);
+        ArgumentNullException.ThrowIfNull(autoReply);
         ArgumentNullException.ThrowIfNull(transportFactory);
         ArgumentNullException.ThrowIfNull(profileStore);
 
@@ -44,10 +46,13 @@ public sealed class SessionWorkspace : ISessionWorkspace
         Recorder = recorder;
         PeriodicSender = periodicSender;
         SequenceRunner = sequenceRunner;
+        AutoReply = autoReply;
         _transportFactory = transportFactory;
         _profileStore = profileStore;
 
         Session.AttachTap(Recorder);
+        Session.AttachTap(AutoReply);
+        AutoReply.Attach(session);
     }
 
     public IPortSession Session { get; }
@@ -57,6 +62,8 @@ public sealed class SessionWorkspace : ISessionWorkspace
     public IPeriodicSender PeriodicSender { get; }
 
     public IQuickCommandSequenceRunner SequenceRunner { get; }
+
+    public IAutoReplyEngine AutoReply { get; }
 
     public DisplayOptions DisplayOptions
     {
@@ -219,6 +226,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
 
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
+        AutoReply.IsEnabled = false;
         await StopLoopbackFloodAsync();
         await PeriodicSender.StopAsync();
         await SequenceRunner.StopAsync();
@@ -344,6 +352,9 @@ public sealed class SessionWorkspace : ISessionWorkspace
         await StopLoopbackFloodAsync();
         await PeriodicSender.DisposeAsync();
         await SequenceRunner.DisposeAsync();
+        Session.DetachTap(AutoReply.Id);
+        AutoReply.Detach();
+        await AutoReply.DisposeAsync();
         Session.DetachTap(Recorder.Id);
         await Recorder.DisposeAsync();
         await Session.DisposeAsync();

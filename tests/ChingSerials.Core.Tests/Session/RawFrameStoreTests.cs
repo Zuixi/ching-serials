@@ -168,6 +168,65 @@ public sealed class RawFrameStoreTests
     }
 
     [Fact]
+    public void SetCapacity_ExpandAndShrink_PreservesNewestFramesAndTracksEvictions()
+    {
+        var store = new RawFrameStore(maxFrames: 4, maxTotalBytes: 1024);
+        for (var i = 1; i <= 5; i++)
+        {
+            store.Append(new DataFrame(i, _t0.AddMilliseconds(i), FrameDirection.Rx, new byte[] { (byte)i, 0 }));
+        }
+
+        // Wrapped ring currently holds [2, 3, 4, 5], EvictedFrameCount = 1.
+        Assert.Equal([2L, 3L, 4L, 5L], store.SnapshotAll().Select(static f => f.SequenceId).ToArray());
+
+        // Expand capacity: preserves order & all items, updates MaxFrames.
+        store.SetCapacity(maxFrames: 8, maxTotalBytes: 2048);
+        Assert.Equal(8, store.MaxFrames);
+        Assert.Equal(2048, store.MaxTotalBytes);
+        Assert.Equal(4, store.Count);
+        Assert.Equal(1, store.EvictedFrameCount);
+        Assert.Equal([2L, 3L, 4L, 5L], store.SnapshotAll().Select(static f => f.SequenceId).ToArray());
+
+        store.Append(new DataFrame(6, _t0.AddMilliseconds(6), FrameDirection.Rx, new byte[] { 6, 0 }));
+        Assert.Equal([2L, 3L, 4L, 5L, 6L], store.SnapshotAll().Select(static f => f.SequenceId).ToArray());
+
+        // Shrink capacity: retains newest 3 frames [4, 5, 6] and increments eviction count by 2.
+        store.SetCapacity(maxFrames: 3, maxTotalBytes: 1024);
+        Assert.Equal(3, store.MaxFrames);
+        Assert.Equal(3, store.Count);
+        Assert.Equal(6, store.TotalBytes);
+        Assert.Equal(3, store.EvictedFrameCount);
+        Assert.Equal(4, store.OldestSequenceId);
+        Assert.Equal(6, store.LatestSequenceId);
+        Assert.Equal([4L, 5L, 6L], store.SnapshotAll().Select(static f => f.SequenceId).ToArray());
+
+        // Shrink byte budget below total bytes: keeps at least the newest single frame.
+        store.SetCapacity(maxFrames: 3, maxTotalBytes: 1);
+        Assert.Equal(1, store.Count);
+        Assert.Equal(2, store.TotalBytes);
+        Assert.Equal(5, store.EvictedFrameCount);
+        Assert.Equal(6, store.OldestSequenceId);
+        Assert.Equal([6L], store.SnapshotAll().Select(static f => f.SequenceId).ToArray());
+    }
+
+    [Fact]
+    public void SetCapacity_AutoScalesByteBudgetAndRejectsNonPositiveArguments()
+    {
+        var store = new RawFrameStore(maxFrames: 10, maxTotalBytes: 1024);
+
+        store.SetCapacity(maxFrames: 50_000);
+        Assert.Equal(50_000, store.MaxFrames);
+        Assert.Equal(80_000_000L, store.MaxTotalBytes);
+
+        store.SetCapacity(maxFrames: 100_000);
+        Assert.Equal(100_000, store.MaxFrames);
+        Assert.Equal(128L * 1024 * 1024, store.MaxTotalBytes);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetCapacity(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetCapacity(10, 0));
+    }
+
+    [Fact]
     public void TrafficCounterTap_WithCustomTimeProvider_ComputesRollingWindowFromStartTimestamp()
     {
         var clock = new SteppingTimeProvider(initialTimestamp: 500_000);

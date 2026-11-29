@@ -27,6 +27,12 @@ public sealed partial class SettingsWindow : Window
 
         InitializeComponent();
 
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        if (File.Exists(iconPath))
+        {
+            AppWindow.SetIcon(iconPath);
+        }
+
         ConfigureFixedWindowChrome(ownerWindow: null);
         _themeService.AttachSecondaryWindow(this);
         UpdateWindowTitle();

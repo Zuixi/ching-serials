@@ -24,7 +24,7 @@ namespace ChingSerials.App.Shell;
 
 public interface IToolPanel
 {
-    string Id { get; }                // "quick-commands", "periodic-send", "line-signals"
+    string Id { get; }                // "quick-commands", "periodic-send", "line-signals", "auto-reply"
     string TitleResourceKey { get; }  // e.g. "Panel_QuickCommands"
     string Glyph { get; }             // Segoe Fluent Icons glyph
     int Order { get; }
@@ -44,6 +44,8 @@ public interface ISessionWorkspace : IAsyncDisposable
     IPortSession Session { get; }
     IFileRecorder Recorder { get; }
     IPeriodicSender PeriodicSender { get; }
+    IQuickCommandSequenceRunner SequenceRunner { get; }
+    IAutoReplyEngine AutoReply { get; }
     DisplayOptions DisplayOptions { get; }
     PortDescriptor? SelectedPort { get; set; }
     SerialConfig PendingConfig { get; set; }
@@ -98,12 +100,12 @@ public interface IUiDispatcher
 - **Format Toggle**: `Text` | `HEX` | `MIX` segmented toggle pills.
 - **Input Box (`Ctrl+E`)**:
   - Monospace font; supports `Enter` to send / `Shift+Enter` for newline (configurable in Settings).
-  - `Up` / `Down` cycles in-memory Send History (last 50 unique commands).
+  - `Up` / `Down` cycles persisted Send History (`ISendHistoryStore`, up to 100 unpinned + unlimited pinned commands), restoring format, line ending, and checksum.
   - In `HEX` and `MIX` modes: live inline validation via `HexCodec.TryParse` / `MixedPayloadCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Shows subtle byte count (`6 B`) when valid or concise localized inline error badge when invalid (disables Send button without modal popups).
 - **Bottom Micro-Bar**:
   - Line Ending pill (`None`, `\n`, `\r`, `\r\n`) — automatically muted/optional in HEX mode.
-  - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
-  - History dropdown button.
+  - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `CRC32`, `CRC8`, `LRC8`, `Fletcher-16`, `Adler-32`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
+  - Searchable History Flyout with format badges, pin/unpin toggle, per-item delete, and clear-unpinned action.
   - Quick toggle pill for Periodic Send status (clicks jump to/open `PeriodicSendPanel`).
   - Quick-save button ("Save to Quick Commands") posting `SaveToQuickCommandMessage` via `WeakReferenceMessenger` (opens `QuickCommandsPanel` and prefills the add dialog with zero direct coupling).
 
@@ -120,6 +122,11 @@ public interface IUiDispatcher
      - Interactive DTR / RTS switches (enabled when `Connected`; RTS disabled with tooltip if `FlowControl == RtsCts`) + **Send Break** action button (250 ms pulse).
      - Live LED indicators for `CTS`, `DSR`, `CD`, `RI` updated from `IPortSession.PinChanged`.
      - Helpful inline tip if connected to a USB CDC device with `DTR = false` and `RxBytes == 0`.
+  4. **`AutoReplyPanel` (`Order = 40`, v1.1)**:
+     - Master **Arm** toggle card with live `ARMED` / `DISARMED` indicator badge (auto-disarms on disconnect, defaults OFF on every launch) and throttled Sent / Suppressed / Last counters.
+     - Collapsible **Dry-run tester** (`Text`/`HEX`/`MIX` sample input) previewing matched enabled rules and exact wire + checksum bytes via `AutoReplyMatcher.EvaluateDryRun` with zero hardware side effects; overflow menu provides JSON rule Import/Export and Counter Reset.
+     - Drag-reorderable rule cards with inline enable checkbox, match-mode and reply-format (`TXT`/`HEX`/`MIX`) badges, metadata summary (delay/cooldown/max/EOL/checksum), double-tap edit, and overflow actions (Edit, Duplicate, Move Up/Down, Delete).
+     - `AutoReplyRuleEditDialog` adapts inputs by mode/format, renders live byte-count and checksum preview, and validates via `AutoReplyMatcher.Validate` with localized position-aware errors.
 
 ### 3.4 `StatusStrip` Block (Footer)
 - Left: Colored status dot + state text (`Connected · COM5` / `Reconnecting…` / `Disconnected`) + subtle **TX / RX Activity LEDs** (brief 150 ms pulse on traffic, updated on throttled UI timer) + inline non-blocking error banner trigger (`InfoBar` above viewport on errors like `PortBusy`).
@@ -133,7 +140,8 @@ public interface IUiDispatcher
 | Edge Case | Required Handling |
 |---|---|
 | **Port busy on Open** | Show non-blocking dismissible `InfoBar` with localized `Error_PortBusy` message and retry button; never crash or open blocking MessageBox loops. |
-| **User closes window while connected or recording** | `MainWindow.Closed` asynchronously stops `PeriodicSender`, flushes/closes `IFileRecorder`, disconnects `IPortSession`, saves `AppSettings` + active `DeviceProfile`, and disposes `IPortDiscoveryService`. |
+| **User closes window while connected or recording** | `MainWindow.Closed` asynchronously stops `PeriodicSender`, flushes/closes `IFileRecorder`, disconnects `IPortSession`, saves `AppSettings` (including multi-monitor-clamped `MainWindowBounds`) + active `DeviceProfile`, and disposes `IPortDiscoveryService`. |
+| **Saved window bounds point to a disconnected monitor** | `MainWindow` resolves the nearest active `DisplayArea.WorkArea` and clamps width, height, and `(X, Y)` before `MoveAndResize` (ignoring minimized `-32000` coordinates). |
 | **Selected COM port is unplugged while `Disconnected`** | Port list updates cleanly; ComboBox clears selection or selects next available port without crashing. |
 | **Invalid custom baud rate typed in Flyout** (e.g., `"abc"` or `"-1"`) | Inline validation message inside Flyout; prevents applying invalid value. |
 | **Narrow window (`720 px`) with ToolShelf open** | ToolShelf switches to compact overlay width (`280 px`) so `ReceiveViewport` stays readable. |

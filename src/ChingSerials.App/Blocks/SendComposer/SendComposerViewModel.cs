@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
+using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,6 +14,26 @@ using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.SendComposer;
+
+public sealed class SendHistoryItemViewModel(SendHistoryEntry entry)
+{
+    public SendHistoryEntry Entry { get; } = entry;
+
+    public string Id => Entry.Id;
+
+    public string Payload => Entry.Payload;
+
+    public bool IsPinned => Entry.IsPinned;
+
+    public string FormatBadge => Entry.Format switch
+    {
+        PayloadFormat.Hex => "HEX",
+        PayloadFormat.Mixed => "MIX",
+        _ => "TXT",
+    };
+
+    public string PinGlyph => Entry.IsPinned ? "\uE840" : "\uE718";
+}
 
 public sealed class ChecksumOptionItem
 {
@@ -36,18 +58,21 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     IRecipient<RequestComposerSnapshotMessage>,
     IDisposable
 {
-    private const int MaxHistoryEntries = 50;
-
     private readonly ISessionWorkspace _workspace;
     private readonly IChecksumRegistry _checksumRegistry;
+    private readonly ISendHistoryStore _historyStore;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
 
+    private IReadOnlyList<SendHistoryEntry> _allHistory = [];
     private int _historyCursor = -1;
     private readonly bool _isInitializing;
 
     [ObservableProperty]
     public partial string InputText { get; set; }
+
+    [ObservableProperty]
+    public partial string HistorySearchQuery { get; set; }
 
     [ObservableProperty]
     public partial PayloadFormat SelectedFormat { get; set; }
@@ -85,15 +110,17 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     public SendComposerViewModel(
         ISessionWorkspace workspace,
         IChecksumRegistry checksumRegistry,
+        ISendHistoryStore historyStore,
         ILocalizationService localization,
         IUiDispatcher dispatcher)
     {
         _workspace = workspace;
         _checksumRegistry = checksumRegistry;
+        _historyStore = historyStore;
         _localization = localization;
         _dispatcher = dispatcher;
 
-        History = new ObservableCollection<string>();
+        FilteredHistory = new ObservableCollection<SendHistoryItemViewModel>();
         LineEndingOptions = new ObservableCollection<LineEndingOptionItem>();
         ChecksumOptions = new ObservableCollection<ChecksumOptionItem>();
 
@@ -101,6 +128,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         try
         {
             InputText = string.Empty;
+            HistorySearchQuery = string.Empty;
             IsInputValid = true;
             ByteCountBadge = string.Empty;
             ChecksumPreviewTooltip = string.Empty;
@@ -119,18 +147,20 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged += OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged += OnDisplayOptionsChanged;
+        _historyStore.Changed += OnHistoryStoreChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
         WeakReferenceMessenger.Default.Register<PopulateSendComposerMessage>(this);
         WeakReferenceMessenger.Default.Register<RequestComposerSnapshotMessage>(this);
 
         IsConnected = _workspace.Session.State == SessionState.Connected;
+        RebuildFilteredHistory();
         UpdatePeriodicStatus(_workspace.PeriodicSender.Status);
         UpdatePlaceholder();
         ValidateAndComputePreview();
     }
 
-    public ObservableCollection<string> History { get; }
+    public ObservableCollection<SendHistoryItemViewModel> FilteredHistory { get; }
 
     public ObservableCollection<LineEndingOptionItem> LineEndingOptions { get; }
 
@@ -150,7 +180,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public bool IsLineEndingActive => SelectedFormat != PayloadFormat.Hex;
 
-    public bool IsHistoryEmpty => History.Count == 0;
+    public bool IsHistoryEmpty => FilteredHistory.Count == 0;
+
+    public bool HasUnpinnedHistory => _allHistory.Any(static e => !e.IsPinned);
 
     [RelayCommand]
     public void SetTextMode() => SelectedFormat = PayloadFormat.Text;
@@ -184,8 +216,8 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         try
         {
             await _workspace.Session.SendAsync(request);
-            RecordHistory(InputText);
             _historyCursor = -1;
+            _ = RecordHistorySafeAsync(request);
         }
         catch (SerialTransportException ex)
         {
@@ -211,33 +243,83 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 #pragma warning restore CA1822
 
     [RelayCommand]
-    public void SelectHistoryItem(string? item)
+    public void SelectHistoryItem(SendHistoryItemViewModel? item)
     {
         if (item is null)
         {
             return;
         }
 
-        InputText = item;
-        _historyCursor = History.IndexOf(item);
+        ApplyHistoryEntry(item.Entry);
+        _historyCursor = FindHistoryIndex(item.Id);
+    }
+
+    [RelayCommand]
+    public async Task TogglePinHistoryItemAsync(SendHistoryItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _historyStore.TogglePinAsync(item.Id);
+        }
+        catch (StorageException ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed toggling history pin: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeleteHistoryItemAsync(SendHistoryItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _historyStore.DeleteAsync(item.Id);
+        }
+        catch (StorageException ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed deleting history item: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ClearUnpinnedHistoryAsync()
+    {
+        try
+        {
+            await _historyStore.ClearUnpinnedAsync();
+            _historyCursor = -1;
+        }
+        catch (StorageException ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed clearing unpinned history: {ex.Message}");
+        }
     }
 
     public void NavigateHistory(bool older)
     {
-        if (History.Count == 0)
+        if (_allHistory.Count == 0)
         {
             return;
         }
 
         if (older)
         {
-            _historyCursor = Math.Min(History.Count - 1, _historyCursor + 1);
-            InputText = History[_historyCursor];
+            _historyCursor = Math.Min(_allHistory.Count - 1, _historyCursor + 1);
+            ApplyHistoryEntry(_allHistory[_historyCursor]);
         }
         else if (_historyCursor > 0)
         {
             _historyCursor--;
-            InputText = History[_historyCursor];
+            ApplyHistoryEntry(_allHistory[_historyCursor]);
         }
         else
         {
@@ -289,6 +371,14 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         message.Reply(BuildSendRequest());
 
     partial void OnInputTextChanged(string value) => ValidateAndComputePreview();
+
+    partial void OnHistorySearchQueryChanged(string value)
+    {
+        if (!_isInitializing)
+        {
+            RebuildFilteredHistory();
+        }
+    }
 
     partial void OnSelectedFormatChanged(PayloadFormat value)
     {
@@ -393,27 +483,76 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         OnPropertyChanged(nameof(CanSaveQuickCommand));
     }
 
-    private void RecordHistory(string text)
+    private async Task RecordHistorySafeAsync(SendRequest request)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        try
         {
-            return;
+            await _historyStore.RecordAsync(request);
+        }
+        catch (StorageException ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed persisting send history: {ex.Message}");
+        }
+    }
+
+    private void ApplyHistoryEntry(SendHistoryEntry entry)
+    {
+        SelectedFormat = entry.Format;
+        InputText = entry.Payload;
+
+        if (entry.Format != PayloadFormat.Hex)
+        {
+            var lineEndingMatch = LineEndingOptions.FirstOrDefault(o => o.Kind == entry.LineEnding);
+            if (lineEndingMatch is not null)
+            {
+                SelectedLineEnding = lineEndingMatch;
+            }
         }
 
-        var existing = History.IndexOf(text);
-        if (existing >= 0)
+        var checksumId = string.IsNullOrWhiteSpace(entry.ChecksumProviderId) ? "none" : entry.ChecksumProviderId;
+        var checksumMatch = ChecksumOptions.FirstOrDefault(c => c.Id.Equals(checksumId, StringComparison.OrdinalIgnoreCase));
+        if (checksumMatch is not null)
         {
-            History.RemoveAt(existing);
+            SelectedChecksum = checksumMatch;
+        }
+    }
+
+    private int FindHistoryIndex(string id)
+    {
+        for (var i = 0; i < _allHistory.Count; i++)
+        {
+            if (_allHistory[i].Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
         }
 
-        History.Insert(0, text);
-        while (History.Count > MaxHistoryEntries)
+        return -1;
+    }
+
+    private void RebuildFilteredHistory()
+    {
+        _allHistory = _historyStore.GetAll();
+        var query = HistorySearchQuery?.Trim() ?? string.Empty;
+
+        FilteredHistory.Clear();
+        for (var i = 0; i < _allHistory.Count; i++)
         {
-            History.RemoveAt(History.Count - 1);
+            var entry = _allHistory[i];
+            if (query.Length > 0 && !entry.Payload.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            FilteredHistory.Add(new SendHistoryItemViewModel(entry));
         }
 
         OnPropertyChanged(nameof(IsHistoryEmpty));
+        OnPropertyChanged(nameof(HasUnpinnedHistory));
     }
+
+    private void OnHistoryStoreChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(RebuildFilteredHistory);
 
     private void UpdatePlaceholder() =>
         PlaceholderText = SelectedFormat switch
@@ -484,6 +623,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged -= OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged -= OnDisplayOptionsChanged;
+        _historyStore.Changed -= OnHistoryStoreChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         WeakReferenceMessenger.Default.UnregisterAll(this);
     }

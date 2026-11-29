@@ -26,6 +26,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Clean Settings Title (no redundant back button; Esc or top-right X closes) -->
@@ -88,6 +89,13 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
+
+                <TextBlock
+                    Grid.Row="2"
+                    Margin="10,0,0,0"
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Text="{x:Bind ViewModel.AppVersionText}" />
             </Grid>
         </Border>
 

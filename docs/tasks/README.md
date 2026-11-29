@@ -18,6 +18,7 @@ flowchart LR
     M2 --> M4B["M4.2: Automation Core"]
     M3 & M4A & M4B --> M4C["M4.3: Tool Panels & Recording UI"]
     M4C --> M5["M5: Polish, i18n, Release & Manual Matrix"]
+    M5 --> M6["M6: v1.1 Auto-Reply, Survey & Distribution"]
 ```
 
 - **Parallelizable lanes**:
@@ -36,6 +37,7 @@ flowchart LR
 | **M3** | [M3-workbench-mvp.md](M3-workbench-mvp.md) | `[x] Completed` | WinUI 3 Shell, `ConnectionBar`, `ReceiveViewport` (33 ms batcher + `ItemsRepeater` + Search), `SendComposer`, `StatusStrip`, 921600 UI benchmark |
 | **M4** | [M4-debug-tools-and-storage.md](M4-debug-tools-and-storage.md) | `[x] Completed` | `AtomicJsonStore`, Portable mode, Per-Device profiles, `FileRecorderTap`, Exporters, `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel` |
 | **M5** | [M5-polish-i18n-and-release.md](M5-polish-i18n-and-release.md) | `[x] Completed` | Full `zh-CN`/`en-US` audit, themes/DPI/shortcuts polish, `THIRD-PARTY-NOTICES.md`, GitHub Actions CI/release, portable ZIP packaging & pre-release matrix |
+| **M6** | [M6-v1.1-auto-reply-and-release.md](M6-v1.1-auto-reply-and-release.md) | `[x] Complete` | v1.1: `AutoReplyTap` engine + `AutoReplyPanel` (OFF-by-default safety), extra checksums, competitive survey, Inno installer + opt-in winget automation |
 
 ---
 

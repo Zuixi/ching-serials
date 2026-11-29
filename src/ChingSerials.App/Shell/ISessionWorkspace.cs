@@ -16,6 +16,8 @@ public interface ISessionWorkspace : IAsyncDisposable
 
     IQuickCommandSequenceRunner SequenceRunner { get; }
 
+    IAutoReplyEngine AutoReply { get; }
+
     DisplayOptions DisplayOptions { get; }
 
     bool EnterSends { get; set; }

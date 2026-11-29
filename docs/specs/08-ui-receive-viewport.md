@@ -8,7 +8,7 @@
 ## 1. Scope & Non-Goals
 
 - **Owns**:
-  - Top Receive Toolbar: View Mode switcher (`Text | HEX | HEX+ASCII`), Encoding dropdown (`UTF-8 | GBK | GB18030 | ASCII`), Framing Mode pill (`Auto` / `Timeout` / `Delimiter` / `Immediate`), Timestamps toggle, ANSI Colors toggle, Pause Auto-Scroll toggle (`Ctrl+P`, **freezes UI only — never stops capture or disk recording**), Clear (`Ctrl+L`), Search toggle (`Ctrl+F`).
+  - Top Receive Toolbar: View Mode switcher (`Text | HEX | HEX+ASCII`), Encoding dropdown (`UTF-8 | GBK | GB18030 | ASCII`), Framing Mode pill (`Auto` / `Timeout` / `Delimiter` with custom byte parser `\n`, `\r`, `\0`, `\t`, `0xHH`, ASCII char + quick presets / `Immediate`), Timestamps toggle, Show TX Frames toggle (persisted in `AppSettings.ShowTxFrames`), ANSI Colors toggle, Pause Auto-Scroll toggle (`Ctrl+P`, **freezes UI only — never stops capture or disk recording**), Clear (`Ctrl+L`), Search toggle (`Ctrl+F`).
   - Proactive Inline Hints (`InfoBar`, dismissible):
     - **Baud-Mismatch Hint**: Triggered via `GarbledDataDetector` when `Text` mode receives a high ratio of un-decodable / non-printable bytes (*"Seeing garbled data? Check baud rate, try UTF-8/GBK/GB18030, or switch to HEX+ASCII."*).
     - **Backpressure / Trimmed-View Pill**: Displayed subtly when `IRawFrameStore.EvictedFrameCount > 0` (*"Older frames trimmed from display — disk recording stays lossless"*).

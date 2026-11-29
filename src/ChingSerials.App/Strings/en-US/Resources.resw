@@ -297,6 +297,21 @@
   <data name="Checksum_Sum8" xml:space="preserve">
     <value>Sum-8</value>
   </data>
+  <data name="Checksum_Crc32IsoHdlc" xml:space="preserve">
+    <value>CRC-32/ISO-HDLC (LE)</value>
+  </data>
+  <data name="Checksum_Crc8Smbus" xml:space="preserve">
+    <value>CRC-8/SMBUS</value>
+  </data>
+  <data name="Checksum_Lrc8" xml:space="preserve">
+    <value>LRC-8</value>
+  </data>
+  <data name="Checksum_Fletcher16" xml:space="preserve">
+    <value>Fletcher-16 (BE)</value>
+  </data>
+  <data name="Checksum_Adler32" xml:space="preserve">
+    <value>Adler-32 (BE)</value>
+  </data>
   <data name="Status_Disconnected" xml:space="preserve">
     <value>Disconnected</value>
   </data>
@@ -788,5 +803,242 @@
   </data>
   <data name="Error_UnknownDetail" xml:space="preserve">
     <value>Unexpected error: {0}</value>
+  </data>
+  <data name="Panel_AutoReply" xml:space="preserve">
+    <value>Auto-Reply</value>
+  </data>
+  <data name="AutoReply_MasterSwitch.Header" xml:space="preserve">
+    <value>Arm auto-reply</value>
+  </data>
+  <data name="AutoReply_AddButton.Content" xml:space="preserve">
+    <value>Add rule</value>
+  </data>
+  <data name="AutoReply_ResetButton.Content" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="AutoReply_EmptyState.Text" xml:space="preserve">
+    <value>No rules yet. Add a rule to reply automatically when matching data arrives.</value>
+  </data>
+  <data name="AutoReply_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Edit rule</value>
+  </data>
+  <data name="AutoReply_DeleteTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Delete rule</value>
+  </data>
+  <data name="AutoReply_DialogAddTitle" xml:space="preserve">
+    <value>Add auto-reply rule</value>
+  </data>
+  <data name="AutoReply_DialogEditTitle" xml:space="preserve">
+    <value>Edit auto-reply rule</value>
+  </data>
+  <data name="AutoReply_NameLabel" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AutoReply_MatchModeLabel" xml:space="preserve">
+    <value>Match mode</value>
+  </data>
+  <data name="AutoReply_MatchEncodingLabel" xml:space="preserve">
+    <value>Match encoding</value>
+  </data>
+  <data name="AutoReply_MatchPatternLabel" xml:space="preserve">
+    <value>Match pattern</value>
+  </data>
+  <data name="AutoReply_CaseSensitiveLabel" xml:space="preserve">
+    <value>Case sensitive</value>
+  </data>
+  <data name="AutoReply_ReplyFormatLabel" xml:space="preserve">
+    <value>Reply format</value>
+  </data>
+  <data name="AutoReply_ReplyEncodingLabel" xml:space="preserve">
+    <value>Reply encoding</value>
+  </data>
+  <data name="AutoReply_ReplyPayloadLabel" xml:space="preserve">
+    <value>Reply payload</value>
+  </data>
+  <data name="AutoReply_ReplyLineEndingLabel" xml:space="preserve">
+    <value>Reply line ending</value>
+  </data>
+  <data name="AutoReply_ReplyChecksumLabel" xml:space="preserve">
+    <value>Reply checksum</value>
+  </data>
+  <data name="AutoReply_DelayLabel" xml:space="preserve">
+    <value>Delay before reply (ms)</value>
+  </data>
+  <data name="AutoReply_CooldownLabel" xml:space="preserve">
+    <value>Cooldown between replies (ms)</value>
+  </data>
+  <data name="AutoReply_MaxFiresLabel" xml:space="preserve">
+    <value>Max replies (0 = unlimited)</value>
+  </data>
+  <data name="AutoReply_RuleEnabledLabel" xml:space="preserve">
+    <value>Rule enabled</value>
+  </data>
+  <data name="AutoReply_ArmedHint" xml:space="preserve">
+    <value>Armed: matching RX data triggers a reply. Echo and rate limits protect against loops.</value>
+  </data>
+  <data name="AutoReply_DisarmedHint" xml:space="preserve">
+    <value>Disarmed. Auto-reply only runs while this switch is on and a port is connected.</value>
+  </data>
+  <data name="AutoReply_SentCountFormat" xml:space="preserve">
+    <value>Sent: {0}</value>
+  </data>
+  <data name="AutoReply_SuppressedCountFormat" xml:space="preserve">
+    <value>Suppressed: {0}</value>
+  </data>
+  <data name="AutoReply_LastReplyFormat" xml:space="preserve">
+    <value>Last: {0}</value>
+  </data>
+  <data name="AutoReply_MatchContains" xml:space="preserve">
+    <value>Contains</value>
+  </data>
+  <data name="AutoReply_MatchEquals" xml:space="preserve">
+    <value>Equals</value>
+  </data>
+  <data name="AutoReply_MatchStartsWith" xml:space="preserve">
+    <value>Starts with</value>
+  </data>
+  <data name="AutoReply_MatchRegex" xml:space="preserve">
+    <value>Regex</value>
+  </data>
+  <data name="AutoReply_MatchHexPrefix" xml:space="preserve">
+    <value>HEX prefix</value>
+  </data>
+  <data name="AutoReply_ErrorPatternRequired" xml:space="preserve">
+    <value>A match pattern is required.</value>
+  </data>
+  <data name="AutoReply_ErrorInvalidRegex" xml:space="preserve">
+    <value>The regular expression is invalid.</value>
+  </data>
+  <data name="AutoReply_ErrorReplyRequired" xml:space="preserve">
+    <value>A reply payload is required.</value>
+  </data>
+  <data name="AutoReply_ErrorDelayRange" xml:space="preserve">
+    <value>Delay must be between 0 and 60000 ms.</value>
+  </data>
+  <data name="AutoReply_ErrorCooldownRange" xml:space="preserve">
+    <value>Cooldown must be between 0 and 3600000 ms.</value>
+  </data>
+  <data name="AutoReply_ErrorMaxFiresRange" xml:space="preserve">
+    <value>Max replies must be zero or greater.</value>
+  </data>
+  <data name="AutoReply_ErrorGeneric" xml:space="preserve">
+    <value>The rule is invalid. Check its pattern and reply.</value>
+  </data>
+  <data name="AutoReply_RuleToggleTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Enable or disable this rule</value>
+  </data>
+  <data name="AutoReply_MoreTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>More actions</value>
+  </data>
+  <data name="AutoReply_ActionEdit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="AutoReply_ActionDuplicate" xml:space="preserve">
+    <value>Duplicate</value>
+  </data>
+  <data name="AutoReply_ActionMoveUp" xml:space="preserve">
+    <value>Move up</value>
+  </data>
+  <data name="AutoReply_ActionMoveDown" xml:space="preserve">
+    <value>Move down</value>
+  </data>
+  <data name="AutoReply_ActionDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="AutoReply_CopySuffix" xml:space="preserve">
+    <value> (copy)</value>
+  </data>
+  <data name="AutoReply_DelayShortLabel" xml:space="preserve">
+    <value>Delay (ms)</value>
+  </data>
+  <data name="AutoReply_CooldownShortLabel" xml:space="preserve">
+    <value>Cooldown (ms)</value>
+  </data>
+  <data name="AutoReply_MaxFiresShortLabel" xml:space="preserve">
+    <value>Max (0 = ∞)</value>
+  </data>
+  <data name="AutoReply_NamePlaceholder" xml:space="preserve">
+    <value>Optional friendly name</value>
+  </data>
+  <data name="AutoReply_MatchPatternPlaceholder" xml:space="preserve">
+    <value>e.g. PING or 01 03</value>
+  </data>
+  <data name="AutoReply_ReplyPayloadPlaceholder" xml:space="preserve">
+    <value>e.g. PONG or 01 03 00 01</value>
+  </data>
+  <data name="AutoReply_ArmedBadge" xml:space="preserve">
+    <value>ARMED</value>
+  </data>
+  <data name="AutoReply_DisarmedBadge" xml:space="preserve">
+    <value>DISARMED</value>
+  </data>
+  <data name="AutoReply_PreviewBytesFormat" xml:space="preserve">
+    <value>Reply preview: {0} B</value>
+  </data>
+  <data name="AutoReply_PreviewBytesWithCrcFormat" xml:space="preserve">
+    <value>Reply preview: {0} B · {1}: {2}</value>
+  </data>
+  <data name="SendComposer_HistorySearchBox.PlaceholderText" xml:space="preserve">
+    <value>Filter history...</value>
+  </data>
+  <data name="SendComposer_HistoryClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Clear unpinned history</value>
+  </data>
+  <data name="SendComposer_HistoryPinButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pin or unpin</value>
+  </data>
+  <data name="SendComposer_HistoryDeleteButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Remove from history</value>
+  </data>
+  <data name="ReceiveViewport_FramingDelimiterLabel.Text" xml:space="preserve">
+    <value>Delimiter byte</value>
+  </data>
+  <data name="ReceiveViewport_FramingDelimiterBox.PlaceholderText" xml:space="preserve">
+    <value>\n, \r, \0, 0x7E, or ASCII char</value>
+  </data>
+  <data name="ReceiveViewport_InvalidDelimiterError" xml:space="preserve">
+    <value>Enter \n, \r, \0, \t, 0xHH, or a single ASCII character.</value>
+  </data>
+  <data name="ReceiveViewport_ShowTxButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show transmitted (TX) frames</value>
+  </data>
+  <data name="AutoReply_DryRunButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Test rules (dry-run without hardware)</value>
+  </data>
+  <data name="AutoReply_PanelMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Import, export, and counters</value>
+  </data>
+  <data name="AutoReply_DryRunTitle.Text" xml:space="preserve">
+    <value>Dry-run tester</value>
+  </data>
+  <data name="AutoReply_DryRunInputBox.PlaceholderText" xml:space="preserve">
+    <value>Simulated RX payload...</value>
+  </data>
+  <data name="AutoReply_DryRunPrompt" xml:space="preserve">
+    <value>Type a sample RX frame to preview matching rules and wire bytes.</value>
+  </data>
+  <data name="AutoReply_DryRunNoMatch" xml:space="preserve">
+    <value>No enabled rules match this sample.</value>
+  </data>
+  <data name="AutoReply_DryRunMatchCountFormat" xml:space="preserve">
+    <value>Matched {0} enabled rule(s):</value>
+  </data>
+  <data name="AutoReply_ActionImport" xml:space="preserve">
+    <value>Import rules (JSON)...</value>
+  </data>
+  <data name="AutoReply_ActionExport" xml:space="preserve">
+    <value>Export rules (JSON)...</value>
+  </data>
+  <data name="AutoReply_ActionReset" xml:space="preserve">
+    <value>Reset counters</value>
+  </data>
+  <data name="AutoReply_ExportFileTypeLabel" xml:space="preserve">
+    <value>JSON rule set</value>
+  </data>
+  <data name="AutoReply_ImportSuccessFormat" xml:space="preserve">
+    <value>Imported {0} auto-reply rule(s).</value>
+  </data>
+  <data name="AutoReply_ExportSuccessFormat" xml:space="preserve">
+    <value>Exported {0} auto-reply rule(s).</value>
   </data>
 </root>

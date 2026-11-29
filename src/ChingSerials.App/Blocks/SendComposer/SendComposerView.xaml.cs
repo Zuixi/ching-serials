@@ -69,12 +69,28 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
 
     private void OnHistoryItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is string item)
+        if (e.ClickedItem is SendHistoryItemViewModel item)
         {
             ViewModel.SelectHistoryItem(item);
             HistoryFlyout.Hide();
             ComposerInputBox.Focus(FocusState.Programmatic);
             ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
+        }
+    }
+
+    private void OnPinHistoryItemClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SendHistoryItemViewModel item })
+        {
+            _ = ViewModel.TogglePinHistoryItemCommand.ExecuteAsync(item);
+        }
+    }
+
+    private void OnDeleteHistoryItemClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SendHistoryItemViewModel item })
+        {
+            _ = ViewModel.DeleteHistoryItemCommand.ExecuteAsync(item);
         }
     }
 }

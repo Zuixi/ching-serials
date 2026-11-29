@@ -4,11 +4,13 @@ public sealed class RawFrameStore : IRawFrameStore
 {
     public const int DefaultMaxFrames = 10_000;
     public const long DefaultMaxTotalBytes = 16L * 1024 * 1024;
+    private const long DefaultBytesPerFrameBudget = 1_600L;
+    private const long MaxAutoTotalBytes = 128L * 1024 * 1024;
 
     private readonly Lock _lock = new();
-    private readonly DataFrame[] _ring;
-    private readonly int _maxFrames;
-    private readonly long _maxTotalBytes;
+    private DataFrame[] _ring;
+    private int _maxFrames;
+    private long _maxTotalBytes;
 
     private int _head;
     private int _count;
@@ -26,9 +28,27 @@ public sealed class RawFrameStore : IRawFrameStore
         _ring = new DataFrame[maxFrames];
     }
 
-    public int MaxFrames => _maxFrames;
+    public int MaxFrames
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _maxFrames;
+            }
+        }
+    }
 
-    public long MaxTotalBytes => _maxTotalBytes;
+    public long MaxTotalBytes
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _maxTotalBytes;
+            }
+        }
+    }
 
     public int Count
     {
@@ -170,6 +190,51 @@ public sealed class RawFrameStore : IRawFrameStore
             }
 
             return snapshot;
+        }
+    }
+
+    public void SetCapacity(int maxFrames, long? maxTotalBytes = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxFrames);
+        if (maxTotalBytes.HasValue)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTotalBytes.Value);
+        }
+
+        var resolvedMaxBytes = maxTotalBytes
+            ?? Math.Clamp((long)maxFrames * DefaultBytesPerFrameBudget, DefaultMaxTotalBytes, MaxAutoTotalBytes);
+
+        lock (_lock)
+        {
+            if (maxFrames == _maxFrames && resolvedMaxBytes == _maxTotalBytes)
+            {
+                return;
+            }
+
+            var keepCount = Math.Min(_count, maxFrames);
+            var droppedByCount = _count - keepCount;
+            var nextRing = new DataFrame[maxFrames];
+            long nextTotalBytes = 0;
+
+            for (var i = 0; i < keepCount; i++)
+            {
+                var frame = _ring[(_head + droppedByCount + i) % _maxFrames];
+                nextRing[i] = frame;
+                nextTotalBytes += frame.Payload.Length;
+            }
+
+            _ring = nextRing;
+            _maxFrames = maxFrames;
+            _maxTotalBytes = resolvedMaxBytes;
+            _head = 0;
+            _count = keepCount;
+            _totalBytes = nextTotalBytes;
+            _evictedFrameCount += droppedByCount;
+
+            while (_count > 1 && _totalBytes > _maxTotalBytes)
+            {
+                EvictOldestLocked();
+            }
         }
     }
 

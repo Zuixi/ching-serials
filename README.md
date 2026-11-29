@@ -37,7 +37,8 @@ timed send, streaming recording, and per-device memory of your settings.
   (debug two ports side-by-side), Chinese & English UI, survives device unplug without crashing,
   clear "port busy" messages.
 - **Zero install friction** — unpackaged, self-contained portable ZIP (extract and run; no admin
-  rights or runtime prerequisites), with installer & `winget` distribution planned.
+  rights or runtime prerequisites), plus an optional per-user installer and opt-in `winget` release
+  automation.
 
 ## Tech stack
 
@@ -89,7 +90,7 @@ pwsh scripts/verify.ps1 -Release -Version 1.0.0
 - [x] Workbench UI: connection bar + config flyout, virtualized receive view + `Ctrl+F` search/filter, send composer
 - [x] Tool panels & storage: Quick Commands, Periodic Send, Line Signals, streaming recording & export, per-device profiles + Portable mode
 - [x] zh-CN / en-US localization, Settings dialog, theme/DPI polish, and GitHub Actions portable ZIP release workflow
-- [ ] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`), `winget` packaging
+- [x] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`, safe OFF-by-default), extra checksums (CRC-32, CRC-8, LRC, Fletcher-16, Adler-32), optional installer + opt-in `winget` release automation
 - [ ] v2 ideas: multi-port tabs, waveform plotting, scripting, dual-port bus monitoring
 
 ## Contributing

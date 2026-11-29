@@ -36,8 +36,13 @@ public static class CoreServiceCollectionExtensions
 
         // Automation block
         services.AddSingleton<IQuickCommandStore, QuickCommandStore>();
+        services.AddSingleton<ISendHistoryStore, SendHistoryStore>();
         services.AddTransient<IPeriodicSender, PeriodicSender>();
         services.AddTransient<IQuickCommandSequenceRunner, QuickCommandSequenceRunner>();
+
+        // v1.1 Auto-Reply: rules persist; the engine master switch always starts OFF.
+        services.AddSingleton<IAutoReplyRuleStore, AutoReplyRuleStore>();
+        services.AddTransient<IAutoReplyEngine, AutoReplyTap>();
 
         // PortSession is intentionally instantiable (Transient), never a global singleton.
         services.AddTransient<IPortSession, PortSession>();

@@ -41,6 +41,7 @@ public interface IRawFrameStore
     void Append(in DataFrame frame);
     int CopySince(long afterSequenceId, List<DataFrame> destination, int maxCount = 2000);
     IReadOnlyList<DataFrame> SnapshotAll();
+    void SetCapacity(int maxFrames, long? maxTotalBytes = null);
     void Clear();
 }
 

@@ -46,6 +46,8 @@ public interface IStoragePaths
     string SettingsFilePath { get; }
     string DeviceProfilesFilePath { get; }
     string QuickCommandsFilePath { get; }
+    string AutoReplyRulesFilePath { get; }
+    string SendHistoryFilePath { get; }
 }
 
 public interface IAtomicJsonStore
@@ -53,6 +55,13 @@ public interface IAtomicJsonStore
     Task<T> ReadOrDefaultAsync<T>(string filePath, Func<T> defaultFactory, CancellationToken ct = default);
     Task WriteAsync<T>(string filePath, T value, CancellationToken ct = default);
 }
+
+public sealed record WindowBounds(
+    int X,
+    int Y,
+    int Width,
+    int Height,
+    bool IsMaximized = false);
 
 public sealed record AppSettings(
     string Language = "system",              // "system", "en-US", "zh-CN"
@@ -66,7 +75,9 @@ public sealed record AppSettings(
     string? ActiveToolPanelId = null,
     int MaxBufferedFrames = 10_000,
     string? LastDeviceFingerprint = null,
-    int[]? RecentBaudRates = null);          // most-recent-first, sanitized to <= 5 valid rates
+    int[]? RecentBaudRates = null,           // most-recent-first, sanitized to <= 5 valid rates
+    bool ShowTxFrames = true,
+    WindowBounds? MainWindowBounds = null);  // multi-monitor-clamped window bounds + maximized state
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

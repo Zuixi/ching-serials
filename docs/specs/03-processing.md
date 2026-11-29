@@ -10,7 +10,7 @@
 - **Owns**: Pure, deterministic, 100% unit-testable byte transformation building blocks:
   1. **Framing** (`IPacketFramer`, `PacketFramerFactory`): Smart default framing (`Auto`), `IdleTimeout`, `Delimiter`, `Immediate`.
   2. **Codecs** (`HexCodec`, `TextCodec`, `LineEndingHelper`): Forgiving Hex parsing/formatting, `HEX+ASCII` Wireshark-style dump formatting, lossless UTF-8 / GBK / GB18030 / ASCII decoding with escaped `\xHH` fallback for un-decodable bytes (never ugly `U+FFFD`), plus a baud-mismatch / garbled-data heuristic detector.
-  3. **Checksums** (`IChecksumProvider`, `ChecksumRegistry`): `None`, `CRC-16/MODBUS` (little-endian append), `CRC-16/CCITT-FALSE` (big-endian append), `XOR-8`, `Sum-8`.
+  3. **Checksums** (`IChecksumProvider`, `ChecksumRegistry`): `None`, `CRC-16/MODBUS` (LE), `CRC-16/CCITT-FALSE` (BE), `XOR-8`, `Sum-8`, `CRC-32/ISO-HDLC` (LE, 4 bytes), `CRC-8/SMBUS`, `LRC-8`, `Fletcher-16` (BE, 2 bytes), `Adler-32` (BE, 4 bytes). All CRC providers use static 256-entry lookup tables and Fletcher-16 / Adler-32 use deferred block reductions for high throughput; multi-byte display names state byte order (`LE`/`BE`) explicitly.
   4. **ANSI SGR Parser** (`AnsiSgrParser`): Parses standard 16-color/bright SGR codes (`\x1b[...m`) into styled text spans and supports strip mode.
 - **Does NOT own**: I/O, timers (timers live in `Session` which calls `Framer.Flush()`), WinUI brushes (returns abstract `AnsiColor` enum/RGB values, not `Windows.UI.Color`).
 
@@ -63,7 +63,7 @@ public static class GarbledDataDetector
 // --- Checksums ---
 public interface IChecksumProvider
 {
-    string Id { get; }               // "none", "crc16-modbus", "crc16-ccitt", "xor8", "sum8"
+    string Id { get; }               // "none", "crc16-modbus", "crc16-ccitt", "xor8", "sum8", "crc32-iso-hdlc", "crc8-smbus", "lrc8", "fletcher16", "adler32"
     string DisplayNameKey { get; }   // Localization resource key
     ReadOnlyMemory<byte> Compute(ReadOnlySpan<byte> payload);
 }
@@ -119,6 +119,11 @@ Must comfortably accept every format embedded engineers paste from datasheets/lo
 - `crc16-ccitt`: CRC-16/CCITT-FALSE, Poly `0x1021`, Init `0xFFFF`, output **High byte first, Low byte second** (ASCII `"123456789"` -> `29 B1`).
 - `xor8`: XOR of all payload bytes (`b0 ^ b1 ^ ... ^ bn`).
 - `sum8`: `(byte)(sum of all payload bytes & 0xFF)`.
+- `crc32-iso-hdlc`: Poly `0xEDB88320` reflected, Init/XorOut `0xFFFFFFFF`, output **Low byte first** (`"123456789"` -> `26 39 F4 CB`).
+- `crc8-smbus`: Poly `0x07`, Init `0x00`, no reflection, no final XOR (`"123456789"` -> `F4`).
+- `lrc8`: Two's complement of the byte sum (`01 03 00 00 00 02` -> `FA`).
+- `fletcher16`: Mod-255 sums, output **Sum2 then Sum1** (`"abcde"` -> `C8 F0`).
+- `adler32`: Mod-65521 A/B sums, output **High byte first** (`"Wikipedia"` -> `11 E6 03 98`).
 
 ---
 
@@ -153,5 +158,5 @@ Must comfortably accept every format embedded engineers paste from datasheets/lo
   - `ImmediatePacketFramer`: emits every non-empty chunk immediately.
 - `HexCodecTests`: spaced, contiguous, `0x`-prefixed, comma/hyphen-separated, mixed case, odd length error, invalid char position, full `0x00..0xFF` round-trip, `FormatHexAscii` alignment on `<16`, `=16`, `>16` bytes.
 - `EncodingRegistryTests`: UTF-8, GBK, and GB18030 (`你好串口`) round-trip encode/decode; invalid byte sequences decode cleanly as `\xHH` (never `U+FFFD`) and never throw; `GarbledDataDetector` triggers on simulated wrong-baud noise and stays quiet on valid UTF-8/GBK text.
-- `ChecksumTests`: verified against standard Modbus (`01 03 00 00 00 02` -> `C4 0B`), CCITT-FALSE (`"123456789"` -> `29 B1`), XOR-8, Sum-8.
+- `ChecksumTests`: verified against standard Modbus (`01 03 00 00 00 02` -> `C4 0B`), CCITT-FALSE (`"123456789"` -> `29 B1`), XOR-8, Sum-8, and published CRC-32/SMBUS/Fletcher-16/Adler-32/LRC-8 vectors.
 - `AnsiSgrParserTests`: 16-color foreground/background, combined codes (`\x1b[1;32m`), reset (`\x1b[0m` and `\x1b[m`), `Strip()` removes all SGR codes, malformed ESC does not crash.

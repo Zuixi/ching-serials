@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Imperative quality gate runner for Ching Serials.
     Shared by local developers, AI coding agents, Git hooks, and GitHub Actions CI.
@@ -20,9 +20,9 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6')]
     [string]$Milestone = '',
-    [string]$Version = '0.1.0-dev'
+    [string]$Version = '1.1.0-dev'
 )
 
 Set-StrictMode -Version Latest
@@ -244,15 +244,18 @@ function Invoke-FullExtraGates {
         $publishDir = Join-Path $RepoRoot 'publish\win-x64'
         if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 
-        & dotnet publish $AppProj -c Release -r win-x64 --self-contained -p:Platform=x64 -o $publishDir --nologo
+        $numericVersion = if ($Version -match '^(\d+\.\d+\.\d+(?:\.\d+)?)') { $Matches[1] } else { '1.1.0' }
+        & dotnet publish $AppProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $publishDir --nologo
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)." }
 
         $exe = Join-Path $publishDir 'ChingSerials.App.exe'
         $pri = Join-Path $publishDir 'resources.pri'
+        $icon = Join-Path $publishDir 'Assets\AppIcon.ico'
         $xbf = Get-ChildItem $publishDir -Recurse -Filter '*.xbf' -ErrorAction SilentlyContinue
 
         if (-not (Test-Path $exe)) { throw "Missing published executable: $exe" }
         if (-not (Test-Path $pri)) { throw "Missing resources.pri (is EnableMsixTooling=true set?)" }
+        if (-not (Test-Path $icon)) { throw "Missing published application icon: $icon" }
 
         $priAscii = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($pri))
         $hasEmbeddedXbf = $priAscii.Contains('App.xbf') -and $priAscii.Contains('MainWindow.xbf')
@@ -308,10 +311,11 @@ if ($Milestone) {
         'M3' = 'FullyQualifiedName~Viewport|FullyQualifiedName~ArchitectureGuard'
         'M4' = 'FullyQualifiedName~Storage|FullyQualifiedName~Automation'
         'M5' = ''
+        'M6' = 'FullyQualifiedName~AutoReply|FullyQualifiedName~Checksum'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]
-    if ($Milestone -in @('M0', 'M5')) {
+    if ($Milestone -in @('M0', 'M5', 'M6')) {
         Invoke-FullExtraGates
     }
 }

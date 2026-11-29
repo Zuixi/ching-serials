@@ -41,6 +41,10 @@ public interface IStoragePaths
     string DeviceProfilesFilePath { get; }
 
     string QuickCommandsFilePath { get; }
+
+    string AutoReplyRulesFilePath { get; }
+
+    string SendHistoryFilePath { get; }
 }
 
 public interface IAtomicJsonStore
@@ -49,6 +53,13 @@ public interface IAtomicJsonStore
 
     Task WriteAsync<T>(string filePath, T value, CancellationToken ct = default);
 }
+
+public sealed record WindowBounds(
+    int X,
+    int Y,
+    int Width,
+    int Height,
+    bool IsMaximized = false);
 
 public sealed record AppSettings(
     string Language = "system",
@@ -62,7 +73,9 @@ public sealed record AppSettings(
     string? ActiveToolPanelId = null,
     int MaxBufferedFrames = 10_000,
     string? LastDeviceFingerprint = null,
-    int[]? RecentBaudRates = null);
+    int[]? RecentBaudRates = null,
+    bool ShowTxFrames = true,
+    WindowBounds? MainWindowBounds = null);
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

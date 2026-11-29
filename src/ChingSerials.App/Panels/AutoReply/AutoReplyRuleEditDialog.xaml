@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ChingSerials.App.Panels.AutoReply.AutoReplyRuleEditDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <ScrollViewer MaxHeight="560" MinWidth="420" Padding="0,0,8,0">
+        <StackPanel Spacing="10">
+            <TextBox x:Name="NameBox" />
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Name="MatchModeCombo"
+                    Grid.Column="0"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnRuleInputChanged" />
+
+                <ComboBox
+                    x:Name="MatchEncodingCombo"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnRuleInputChanged" />
+            </Grid>
+
+            <TextBox
+                x:Name="MatchPatternBox"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                TextChanged="OnTextInputChanged" />
+
+            <CheckBox x:Name="CaseSensitiveCheck" />
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Name="ReplyFormatCombo"
+                    Grid.Column="0"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnRuleInputChanged" />
+
+                <ComboBox
+                    x:Name="ReplyEncodingCombo"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnRuleInputChanged" />
+            </Grid>
+
+            <TextBox
+                x:Name="ReplyPayloadBox"
+                MinHeight="64"
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                TextChanged="OnTextInputChanged"
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                x:Name="MixedHintText"
+                FontSize="11"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Name="ReplyLineEndingCombo"
+                    Grid.Column="0"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnRuleInputChanged" />
+
+                <ComboBox
+                    x:Name="ReplyChecksumCombo"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                    DisplayMemberPath="Value"
+                    SelectedValuePath="Key"
+                    SelectionChanged="OnRuleInputChanged" />
+            </Grid>
+
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <NumberBox
+                    x:Name="DelayBox"
+                    Grid.Column="0"
+                    Minimum="0"
+                    Maximum="60000"
+                    SmallChange="50"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+
+                <NumberBox
+                    x:Name="CooldownBox"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="3600000"
+                    SmallChange="100"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+
+                <NumberBox
+                    x:Name="MaxFiresBox"
+                    Grid.Column="2"
+                    Minimum="0"
+                    Maximum="1000000"
+                    SmallChange="1"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+            </Grid>
+
+            <CheckBox x:Name="RuleEnabledCheck" />
+
+            <TextBlock
+                x:Name="PreviewText"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="11"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <TextBlock
+                x:Name="ErrorText"
+                FontSize="12"
+                Foreground="{ThemeResource ErrorStatusBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

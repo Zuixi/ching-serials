@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Reflection;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core.Storage;
@@ -199,6 +200,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsDeveloperSection => ActiveSection == SettingsSectionKind.Developer;
 
+    public string AppVersionText { get; } = FormatAppVersion();
+
     public void RefreshFromCurrentState()
     {
         _isSyncing = true;
@@ -287,6 +290,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         SyncSelection(HistoryLimitOptions, normalizedKey);
+        _workspace.Session.Frames.SetCapacity(normalized);
+        WeakReferenceMessenger.Default.Send(new BufferCapacityChangedMessage(normalized));
         _ = PersistSettingsAsync(s => s with { MaxBufferedFrames = normalized });
     }
 
@@ -512,6 +517,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             items[i].IsSelected = string.Equals(items[i].Key, selectedKey, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    private static string FormatAppVersion()
+    {
+        var assembly = typeof(SettingsViewModel).Assembly;
+        var infoVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            var plusIndex = infoVersion.IndexOf('+', StringComparison.Ordinal);
+            var clean = plusIndex >= 0 ? infoVersion[..plusIndex] : infoVersion;
+            if (!string.IsNullOrWhiteSpace(clean))
+            {
+                return $"v{clean}";
+            }
+        }
+
+        var version = assembly.GetName().Version;
+        return version is not null ? $"v{version.Major}.{version.Minor}.{version.Build}" : "v1.1.0";
     }
 
     private static int NormalizeHistoryLimit(int value) => value switch

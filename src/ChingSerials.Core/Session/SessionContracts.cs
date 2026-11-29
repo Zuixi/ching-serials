@@ -33,6 +33,8 @@ public interface IRawFrameStore
 
     IReadOnlyList<DataFrame> SnapshotAll();
 
+    void SetCapacity(int maxFrames, long? maxTotalBytes = null);
+
     void Clear();
 }
 

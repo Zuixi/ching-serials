@@ -1,7 +1,7 @@
 # Spec 05: Automation Block (`ChingSerials.Core.Automation`)
 
 - **Owned Directory**: `src/ChingSerials.Core/Automation/`
-- **Scope Milestone**: v1.0 (`QuickCommandStore`, `PeriodicSender`); v1.1 (`AutoReplyTap` slot reserved only — do not implement Auto-Reply in v1.0).
+- **Scope Milestone**: v1.0 (`QuickCommandStore`, `PeriodicSender`); v1.1 (`AutoReplyTap`, `AutoReplyRule`, `IAutoReplyRuleStore`, `AutoReplyPanel`).
 
 ---
 
@@ -11,7 +11,9 @@
   - **Quick Commands (`QuickCommandGroup`, `QuickCommand`, `QuickCommandsDocument`, `IQuickCommandStore`, `SscomQuickCommandParser`)**: Two-level group + command data model persisted as schema v2 JSON (with automatic lossless migration from v1 arrays). Supports group creation/rename/reorder/deletion, aliases, payload formats (`Text`/`Hex`/`Mixed`), per-command line ending/checksum/delay, optional shortcut slot (`1..9`), single-group and full JSON export, and JSON / SSCOM `.ini` import.
   - **Sequential Runner (`IQuickCommandSequenceRunner`, `SequenceRunStatus`)**: Executes an ordered sequence of quick commands with per-command or group-default inter-command delays, live step progress, and strict stop-on-disconnect/error safety.
   - **Periodic Sender (`IPeriodicSender`, `PeriodicSendOptions`)**: High-reliability timed transmission bound to an `IPortSession`, with strict stop-on-disconnect/error safety and optional repeat count limit.
-- **Owns (v1.1 — Deferred)**: `AutoReplyTap : ISessionTap` and `AutoReplyRule` (contract placeholder noted below for clean future extension; do NOT build UI or engine in v1.0. **Safety rule for v1.1**: Auto-Reply MUST always default to **OFF** on every app launch so forgotten rules never spam attached hardware unexpectedly).
+- **Owns (v1.1 — Implemented)**:
+  - **Send History (`SendHistoryEntry`, `ISendHistoryStore`, `SendHistoryStore`)**: Atomic-JSON persisted command history (`send-history.json`) supporting deduplication by `(Payload, Format)`, pin-to-top ordering, format/EOL/checksum restoration, deletion, and clear-unpinned while capping unpinned entries at 100.
+  - **Auto-Reply (`AutoReplyTap`, `AutoReplyRule`, `AutoReplyDryRunMatch`, `IAutoReplyRuleStore`, `IAutoReplyEngine`)**: Declarative "when this RX arrives, send that" rules with text/regex/HEX matching, an independent reply encoding/format/checksum, optional delay, per-rule cooldown, optional lifetime fire cap, echo/rate loop guards, JSON rule import/export, and side-effect-free `EvaluateDryRun` testing. **Safety rule (binding)**: the engine master switch MUST default to **OFF** on every app launch and is never persisted as ON, so forgotten rules can never spam attached hardware unexpectedly.
 - **Does NOT own**: Persisting JSON directly (delegates to `IAtomicJsonStore` in `Storage`), or UI panel rendering (lives in `App/Panels/`).
 
 ---
@@ -113,6 +115,104 @@ public interface IPeriodicSender : IAsyncDisposable
     void Start(IPortSession session, PeriodicSendOptions options);
     Task StopAsync();
 }
+
+// --- Auto-Reply (v1.1) ---
+public enum AutoReplyMatchMode : byte
+{
+    Contains = 0, Equals = 1, StartsWith = 2, Regex = 3, HexPrefix = 4,
+}
+
+public sealed record AutoReplyRule(
+    string Id,
+    string Name,
+    string MatchPattern,
+    AutoReplyMatchMode MatchMode = AutoReplyMatchMode.Contains,
+    bool CaseSensitive = false,
+    TextEncodingKind MatchEncoding = TextEncodingKind.Utf8,
+    string ReplyPayload = "",
+    PayloadFormat ReplyFormat = PayloadFormat.Text,
+    TextEncodingKind ReplyEncoding = TextEncodingKind.Utf8,
+    LineEndingKind ReplyLineEnding = LineEndingKind.None,
+    string? ReplyChecksumProviderId = null,
+    int DelayMs = 0,
+    int CooldownMs = 1000,
+    int? MaxFires = null,
+    bool IsEnabled = true)
+{
+    public SendRequest ToSendRequest(); // Hex replies force LineEnding=None
+}
+
+public sealed record AutoReplyDryRunMatch(
+    AutoReplyRule Rule, byte[] ReplyBytes, byte[] ChecksumBytes);
+
+public readonly record struct AutoReplyStatus(
+    bool IsEnabled, long RepliesSent, long SuppressedReplies,
+    string? LastRuleName, DateTimeOffset? LastReplyUtc);
+
+public readonly record struct AutoReplyValidationResult(
+    bool IsValid, string? ErrorKey = null, int? ErrorPosition = null);
+
+public interface IAutoReplyEngine : ISessionTap, IAsyncDisposable
+{
+    AutoReplyStatus Status { get; }
+    event EventHandler<AutoReplyStatus>? StatusChanged;
+
+    void Attach(IPortSession session);
+    void Detach();
+    void SetRules(IReadOnlyList<AutoReplyRule> rules);
+    void ResetCounters();
+}
+
+public interface IAutoReplyRuleStore
+{
+    IReadOnlyList<AutoReplyRule> GetAll();
+    event EventHandler? Changed;
+
+    Task LoadAsync(CancellationToken ct = default);
+    Task UpsertAsync(AutoReplyRule rule, CancellationToken ct = default);
+    Task DeleteAsync(string id, CancellationToken ct = default);
+    Task ReorderAsync(IReadOnlyList<string> orderedIds, CancellationToken ct = default);
+    Task<int> ImportAsync(string filePath, bool merge = true, CancellationToken ct = default);
+    Task ExportAsync(string filePath, CancellationToken ct = default);
+}
+
+// --- Send History (v1.1) ---
+public sealed record SendHistoryEntry(
+    string Id,
+    string Payload,
+    PayloadFormat Format = PayloadFormat.Text,
+    LineEndingKind LineEnding = LineEndingKind.CrLf,
+    string? ChecksumProviderId = null,
+    bool IsPinned = false,
+    DateTimeOffset LastUsedUtc = default);
+
+public interface ISendHistoryStore
+{
+    IReadOnlyList<SendHistoryEntry> GetAll();
+    event EventHandler? Changed;
+
+    Task LoadAsync(CancellationToken ct = default);
+    Task RecordAsync(SendRequest request, CancellationToken ct = default);
+    Task TogglePinAsync(string id, CancellationToken ct = default);
+    Task DeleteAsync(string id, CancellationToken ct = default);
+    Task ClearUnpinnedAsync(CancellationToken ct = default);
+}
+
+// Pure, side-effect-free matcher (unit-tested without a session)
+public static class AutoReplyMatcher
+{
+    public const int MaxDelayMs = 60_000;
+    public const int MaxCooldownMs = 3_600_000;
+    public static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
+    public static bool Matches(AutoReplyRule rule, ReadOnlySpan<byte> payload);
+    public static string Decode(AutoReplyRule rule, ReadOnlySpan<byte> payload);
+    public static AutoReplyValidationResult Validate(AutoReplyRule rule, IChecksumRegistry? checksumRegistry = null);
+    public static bool IsValid(AutoReplyRule rule, out string? errorKey);
+    public static IReadOnlyList<AutoReplyDryRunMatch> EvaluateDryRun(
+        IReadOnlyList<AutoReplyRule> rules,
+        ReadOnlySpan<byte> payload,
+        IChecksumRegistry? checksumRegistry = null);
+}
 ```
 
 ---
@@ -128,6 +228,16 @@ public interface IPeriodicSender : IAsyncDisposable
    - Increment `SentCount`, raise `StatusChanged`, and auto-stop once `MaxCount` is reached.
 4. Also subscribe to `session.StateChanged`: leaving `Connected` immediately stops the periodic sender and notifies UI.
 
+### Auto-Reply Loop (`AutoReplyTap`)
+`AutoReplyTap` implements `IAutoReplyEngine` (which inherits `ISessionTap`) and is attached to the session fan-out via DI.
+
+1. **Zero-blocking `OnFrame` & armed gate**: `OnFrame` checks a volatile fast-path flag and returns immediately when disarmed or disposed. When armed, `Tx` payloads are recorded zero-copy (`ReadOnlyMemory<byte>`) into a bounded 32-entry recent-send ring, and `Rx` frames are handoff-enqueued (`TryWrite`, O(1)) into a bounded RX channel (`Capacity = 512`, `DropOldest`) so regex or decoding work never stalls `PortSession` or `FileRecorderTap`.
+2. **Disconnect auto-disarm**: `Attach(session)` subscribes to `session.StateChanged`; leaving `SessionState.Connected` (disconnect, unplug, or auto-reconnect) immediately disarms `IsEnabled = false`, cancels all in-flight delayed replies via a per-arm `CancellationTokenSource`, and drains pending queues.
+3. **Precompiled RX matching & echo suppression**: `SetRules` pre-parses `HexPrefix` byte arrays and pre-compiles `Regex` instances once. The background matcher decodes each frame at most once per encoding (`FrameDecodeCache`) and evaluates enabled rules (`Contains`/`Equals`/`StartsWith`/`Regex`/`HexPrefix`, supporting `Text`/`Hex`/`Mixed` replies). Only when at least one enabled rule matches is the 500 ms echo suppression window checked — preventing unrelated manual TX echoes from inflating `SuppressedReplies`.
+4. **Enqueue guards & quota refund**: an enqueue is rejected (counting `SuppressedReplies`) when the rule's `MaxFires` cap is reached, its `CooldownMs` has not elapsed, or the global sliding window exceeds 50 replies / 1 s (using monotonic `TimeProvider` timestamps). If a reserved reply is later cancelled by disarm/disconnect or fails during `SendAsync`, its `MaxFires` slot is refunded (guarded by a counter generation so `ResetCounters()` is never corrupted).
+5. **Non-blocking delayed scheduling & background send**: rules with `DelayMs == 0` enqueue directly into the bounded send channel (`Capacity = 256`); rules with `DelayMs > 0` schedule independently (bounded by `MaxPendingDelayed = 256`) using `Task.Delay(..., TimeProvider, linkedArmToken)` so a slow delayed rule never head-of-line blocks immediate rules, and disarming cancels pending delays instantly. One single-reader send worker calls `session.SendAsync(rule.ToSendRequest())` (which applies line ending first, then checksum).
+6. **Counters**: successful sends increment `RepliesSent` and set `LastRuleName`/`LastReplyUtc`; both counters and `IsEnabled` surface through `StatusChanged`.
+
 ---
 
 ## 4. Edge Cases & Defensive Matrix
@@ -140,6 +250,11 @@ public interface IPeriodicSender : IAsyncDisposable
 | **Duplicate `ShortcutSlot` (`Ctrl+1..9`)** | `UpsertAsync` clears the conflicting slot on the previous command so at most one command owns each hotkey. |
 | **Corrupted quick-commands JSON file** | `LoadAsync` logs diagnostic warning, backs up corrupted file as `.corrupt`, and falls back to an empty list without crashing startup. |
 | **Importing quick commands from another machine** | Validates JSON schema, regenerates colliding IDs when `merge == true`. |
+| **Auto-Reply left armed from a previous session** | Master switch always resets to OFF on launch; rules persist but never fire until explicitly re-armed. |
+| **Reply payload is echoed back as RX (loopback / device echo)** | Recent-send echo window suppresses identical RX within 500 ms; plus per-rule cooldown, optional fire cap, and a 50/s global rate window bound any residual loop. |
+| **Replies chain across multiple rules** | RX-only matching plus echo suppression caps chain depth; rate window throttles bursts; counters expose suppression volume. |
+| **Port disconnects with replies queued** | Worker re-checks `Connected` before sending and silently drops; disabling the switch drains the queue immediately. |
+| **Pathological regex pattern** | Regex executes with a 100 ms timeout and fails closed (no match), never stalling the RX pipeline. |
 
 ---
 
@@ -161,3 +276,13 @@ public interface IPeriodicSender : IAsyncDisposable
   - CRUD + reorder + persistence round-trip via temp folder.
   - Assigning an existing `ShortcutSlot` cleanly reassigns it from the previous command.
   - Export + Import (merge & replace modes).
+- `AutoReplyMatcherTests`:
+  - Contains/Equals/StartsWith/Regex/HexPrefix matching, case sensitivity, empty-payload and invalid-pattern fail-closed.
+  - `ToSendRequest` forces `LineEnding=None` for HEX replies.
+  - `IsValid` rejects empty pattern, invalid regex/HEX, empty text reply, out-of-range delay/cooldown/fires.
+- `AutoReplyTapTests` (fake `IPortSession`):
+  - Disabled-by-default ignores frames; enabled matching rule sends via `SendAsync`.
+  - Echo of a just-sent payload is suppressed; per-rule cooldown and `MaxFires` throttle; disabled rule ignored.
+  - Disable/detach drop replies; reset clears counters.
+- `AutoReplyRuleStoreTests`:
+  - CRUD + reorder + persistence round-trip; missing file loads empty; upsert normalizes defaults.

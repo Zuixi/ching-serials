@@ -7,7 +7,7 @@ Guidance for AI coding agents working in this repository.
 **Ching Serials** — a Windows-only serial port debugging tool: enumerate/inspect COM ports,
 configure port settings, send commands, and inspect received data (Text / HEX / HEX+ASCII).
 
-**Current status: M5 complete (v1.0 release-ready)** — M0 scaffold, M1 core foundation (`Discovery`/`Transport`/`Processing`), M2 session pipeline, M3 WinUI 3 workbench MVP + 921600 viewport gate, M4 storage/automation/lazy tool panels, and M5 polish, i18n parity audit, XAML Settings/QuickCommand dialogs, and GitHub Actions portable ZIP release packaging verified (`verify.ps1 -Release` exit 0). Follow the decisions and specs below — they are settled, do not re-litigate them.
+**Current status: M6 complete (v1.1 release-ready)** — M0 scaffold, M1 core foundation (`Discovery`/`Transport`/`Processing`), M2 session pipeline, M3 WinUI 3 workbench MVP + 921600 viewport gate, M4 storage/automation/lazy tool panels, M5 polish/i18n/portable ZIP release, and M6 v1.1 Auto-Reply (plus JSON import/export & dry-run tester), expanded checksums, dynamic `RawFrameStore` capacity, persisted searchable Send History, custom delimiter & Show-TX controls, multi-monitor window bounds, multi-res app icon + version stamping, and Inno Setup / winget distribution verified (`verify.ps1 -Release` exit 0). Follow the decisions and specs below — they are settled, do not re-litigate them.
 
 ## Documentation Routing Table (Read Only What Your Task Needs)
 

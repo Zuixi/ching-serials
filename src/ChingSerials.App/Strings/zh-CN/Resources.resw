@@ -297,6 +297,21 @@
   <data name="Checksum_Sum8" xml:space="preserve">
     <value>Sum-8</value>
   </data>
+  <data name="Checksum_Crc32IsoHdlc" xml:space="preserve">
+    <value>CRC-32/ISO-HDLC (LE)</value>
+  </data>
+  <data name="Checksum_Crc8Smbus" xml:space="preserve">
+    <value>CRC-8/SMBUS</value>
+  </data>
+  <data name="Checksum_Lrc8" xml:space="preserve">
+    <value>LRC-8</value>
+  </data>
+  <data name="Checksum_Fletcher16" xml:space="preserve">
+    <value>Fletcher-16 (BE)</value>
+  </data>
+  <data name="Checksum_Adler32" xml:space="preserve">
+    <value>Adler-32 (BE)</value>
+  </data>
   <data name="Status_Disconnected" xml:space="preserve">
     <value>未连接</value>
   </data>
@@ -788,5 +803,242 @@
   </data>
   <data name="Error_UnknownDetail" xml:space="preserve">
     <value>未知错误：{0}</value>
+  </data>
+  <data name="Panel_AutoReply" xml:space="preserve">
+    <value>自动应答</value>
+  </data>
+  <data name="AutoReply_MasterSwitch.Header" xml:space="preserve">
+    <value>启用自动应答</value>
+  </data>
+  <data name="AutoReply_AddButton.Content" xml:space="preserve">
+    <value>添加规则</value>
+  </data>
+  <data name="AutoReply_ResetButton.Content" xml:space="preserve">
+    <value>重置</value>
+  </data>
+  <data name="AutoReply_EmptyState.Text" xml:space="preserve">
+    <value>还没有规则。添加规则后，收到匹配数据时将自动回复。</value>
+  </data>
+  <data name="AutoReply_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>编辑规则</value>
+  </data>
+  <data name="AutoReply_DeleteTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除规则</value>
+  </data>
+  <data name="AutoReply_DialogAddTitle" xml:space="preserve">
+    <value>添加自动应答规则</value>
+  </data>
+  <data name="AutoReply_DialogEditTitle" xml:space="preserve">
+    <value>编辑自动应答规则</value>
+  </data>
+  <data name="AutoReply_NameLabel" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="AutoReply_MatchModeLabel" xml:space="preserve">
+    <value>匹配方式</value>
+  </data>
+  <data name="AutoReply_MatchEncodingLabel" xml:space="preserve">
+    <value>匹配编码</value>
+  </data>
+  <data name="AutoReply_MatchPatternLabel" xml:space="preserve">
+    <value>匹配内容</value>
+  </data>
+  <data name="AutoReply_CaseSensitiveLabel" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
+  <data name="AutoReply_ReplyFormatLabel" xml:space="preserve">
+    <value>回复格式</value>
+  </data>
+  <data name="AutoReply_ReplyEncodingLabel" xml:space="preserve">
+    <value>回复编码</value>
+  </data>
+  <data name="AutoReply_ReplyPayloadLabel" xml:space="preserve">
+    <value>回复内容</value>
+  </data>
+  <data name="AutoReply_ReplyLineEndingLabel" xml:space="preserve">
+    <value>回复行尾</value>
+  </data>
+  <data name="AutoReply_ReplyChecksumLabel" xml:space="preserve">
+    <value>回复校验</value>
+  </data>
+  <data name="AutoReply_DelayLabel" xml:space="preserve">
+    <value>回复前延时 (ms)</value>
+  </data>
+  <data name="AutoReply_CooldownLabel" xml:space="preserve">
+    <value>回复冷却时间 (ms)</value>
+  </data>
+  <data name="AutoReply_MaxFiresLabel" xml:space="preserve">
+    <value>最大回复次数 (0 = 不限制)</value>
+  </data>
+  <data name="AutoReply_RuleEnabledLabel" xml:space="preserve">
+    <value>启用此规则</value>
+  </data>
+  <data name="AutoReply_ArmedHint" xml:space="preserve">
+    <value>已启用：收到匹配的接收数据时会自动回复。回声与速率限制可防止死循环。</value>
+  </data>
+  <data name="AutoReply_DisarmedHint" xml:space="preserve">
+    <value>未启用。仅在开关打开且端口已连接时才会自动回复。</value>
+  </data>
+  <data name="AutoReply_SentCountFormat" xml:space="preserve">
+    <value>已发送：{0}</value>
+  </data>
+  <data name="AutoReply_SuppressedCountFormat" xml:space="preserve">
+    <value>已抑制：{0}</value>
+  </data>
+  <data name="AutoReply_LastReplyFormat" xml:space="preserve">
+    <value>最近：{0}</value>
+  </data>
+  <data name="AutoReply_MatchContains" xml:space="preserve">
+    <value>包含</value>
+  </data>
+  <data name="AutoReply_MatchEquals" xml:space="preserve">
+    <value>等于</value>
+  </data>
+  <data name="AutoReply_MatchStartsWith" xml:space="preserve">
+    <value>开头为</value>
+  </data>
+  <data name="AutoReply_MatchRegex" xml:space="preserve">
+    <value>正则表达式</value>
+  </data>
+  <data name="AutoReply_MatchHexPrefix" xml:space="preserve">
+    <value>HEX 前缀</value>
+  </data>
+  <data name="AutoReply_ErrorPatternRequired" xml:space="preserve">
+    <value>请填写匹配内容。</value>
+  </data>
+  <data name="AutoReply_ErrorInvalidRegex" xml:space="preserve">
+    <value>正则表达式无效。</value>
+  </data>
+  <data name="AutoReply_ErrorReplyRequired" xml:space="preserve">
+    <value>请填写回复内容。</value>
+  </data>
+  <data name="AutoReply_ErrorDelayRange" xml:space="preserve">
+    <value>延时必须在 0 到 60000 ms 之间。</value>
+  </data>
+  <data name="AutoReply_ErrorCooldownRange" xml:space="preserve">
+    <value>冷却时间必须在 0 到 3600000 ms 之间。</value>
+  </data>
+  <data name="AutoReply_ErrorMaxFiresRange" xml:space="preserve">
+    <value>最大回复次数必须大于等于 0。</value>
+  </data>
+  <data name="AutoReply_ErrorGeneric" xml:space="preserve">
+    <value>规则无效，请检查匹配内容和回复内容。</value>
+  </data>
+  <data name="AutoReply_RuleToggleTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>启用或停用此规则</value>
+  </data>
+  <data name="AutoReply_MoreTooltip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>更多操作</value>
+  </data>
+  <data name="AutoReply_ActionEdit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="AutoReply_ActionDuplicate" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="AutoReply_ActionMoveUp" xml:space="preserve">
+    <value>上移</value>
+  </data>
+  <data name="AutoReply_ActionMoveDown" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="AutoReply_ActionDelete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="AutoReply_CopySuffix" xml:space="preserve">
+    <value>（副本）</value>
+  </data>
+  <data name="AutoReply_DelayShortLabel" xml:space="preserve">
+    <value>延时 (ms)</value>
+  </data>
+  <data name="AutoReply_CooldownShortLabel" xml:space="preserve">
+    <value>冷却 (ms)</value>
+  </data>
+  <data name="AutoReply_MaxFiresShortLabel" xml:space="preserve">
+    <value>上限 (0=无限)</value>
+  </data>
+  <data name="AutoReply_NamePlaceholder" xml:space="preserve">
+    <value>可选规则名称</value>
+  </data>
+  <data name="AutoReply_MatchPatternPlaceholder" xml:space="preserve">
+    <value>例如 PING 或 01 03</value>
+  </data>
+  <data name="AutoReply_ReplyPayloadPlaceholder" xml:space="preserve">
+    <value>例如 PONG 或 01 03 00 01</value>
+  </data>
+  <data name="AutoReply_ArmedBadge" xml:space="preserve">
+    <value>已武装</value>
+  </data>
+  <data name="AutoReply_DisarmedBadge" xml:space="preserve">
+    <value>未启用</value>
+  </data>
+  <data name="AutoReply_PreviewBytesFormat" xml:space="preserve">
+    <value>回复预览：{0} B</value>
+  </data>
+  <data name="AutoReply_PreviewBytesWithCrcFormat" xml:space="preserve">
+    <value>回复预览：{0} B · {1}：{2}</value>
+  </data>
+  <data name="SendComposer_HistorySearchBox.PlaceholderText" xml:space="preserve">
+    <value>搜索发送历史...</value>
+  </data>
+  <data name="SendComposer_HistoryClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>清空未置顶的历史记录</value>
+  </data>
+  <data name="SendComposer_HistoryPinButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>置顶或取消置顶</value>
+  </data>
+  <data name="SendComposer_HistoryDeleteButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除此条历史</value>
+  </data>
+  <data name="ReceiveViewport_FramingDelimiterLabel.Text" xml:space="preserve">
+    <value>分隔字节</value>
+  </data>
+  <data name="ReceiveViewport_FramingDelimiterBox.PlaceholderText" xml:space="preserve">
+    <value>\n、\r、\0、0x7E 或单个 ASCII 字符</value>
+  </data>
+  <data name="ReceiveViewport_InvalidDelimiterError" xml:space="preserve">
+    <value>请输入 \n、\r、\0、\t、0xHH 或单个 ASCII 字符。</value>
+  </data>
+  <data name="ReceiveViewport_ShowTxButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>显示本地发送 (TX) 帧</value>
+  </data>
+  <data name="AutoReply_DryRunButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>无硬件试运行（规则匹配预览）</value>
+  </data>
+  <data name="AutoReply_PanelMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>导入、导出与计数管理</value>
+  </data>
+  <data name="AutoReply_DryRunTitle.Text" xml:space="preserve">
+    <value>规则试运行</value>
+  </data>
+  <data name="AutoReply_DryRunInputBox.PlaceholderText" xml:space="preserve">
+    <value>输入模拟接收 (RX) 数据...</value>
+  </data>
+  <data name="AutoReply_DryRunPrompt" xml:space="preserve">
+    <value>输入模拟接收帧，即时预览命中的规则与实际发送字节。</value>
+  </data>
+  <data name="AutoReply_DryRunNoMatch" xml:space="preserve">
+    <value>没有已启用的规则命中当前输入。</value>
+  </data>
+  <data name="AutoReply_DryRunMatchCountFormat" xml:space="preserve">
+    <value>命中 {0} 条已启用规则：</value>
+  </data>
+  <data name="AutoReply_ActionImport" xml:space="preserve">
+    <value>导入规则 (JSON)...</value>
+  </data>
+  <data name="AutoReply_ActionExport" xml:space="preserve">
+    <value>导出规则 (JSON)...</value>
+  </data>
+  <data name="AutoReply_ActionReset" xml:space="preserve">
+    <value>重置计数</value>
+  </data>
+  <data name="AutoReply_ExportFileTypeLabel" xml:space="preserve">
+    <value>JSON 规则文件</value>
+  </data>
+  <data name="AutoReply_ImportSuccessFormat" xml:space="preserve">
+    <value>已导入 {0} 条自动应答规则。</value>
+  </data>
+  <data name="AutoReply_ExportSuccessFormat" xml:space="preserve">
+    <value>已导出 {0} 条自动应答规则。</value>
   </data>
 </root>

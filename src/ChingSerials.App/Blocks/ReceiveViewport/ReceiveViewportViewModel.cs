@@ -37,6 +37,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     IRecipient<TogglePauseScrollMessage>,
     IRecipient<FocusSearchMessage>,
     IRecipient<ZoomViewportMessage>,
+    IRecipient<BufferCapacityChangedMessage>,
+    IRecipient<SyncFramingOptionsMessage>,
     IDisposable
 {
     private const int BatchIntervalMs = 33;
@@ -78,7 +80,16 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     public partial double FramingTimeoutMs { get; set; }
 
     [ObservableProperty]
+    public partial string FramingDelimiterText { get; set; }
+
+    [ObservableProperty]
+    public partial string FramingDelimiterError { get; set; }
+
+    [ObservableProperty]
     public partial bool ShowTimestamps { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowTxFrames { get; set; }
 
     [ObservableProperty]
     public partial bool ParseAnsiColors { get; set; }
@@ -171,7 +182,10 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             SelectedEncoding = EncodingOptions[0];
             SelectedFramingMode = FramingModeOptions[0];
             FramingTimeoutMs = 20.0;
+            FramingDelimiterText = DelimiterParser.FormatDelimiterByte(_workspace.Session.FramingOptions.DelimiterByte);
+            FramingDelimiterError = string.Empty;
             ShowTimestamps = true;
+            ShowTxFrames = true;
             ParseAnsiColors = true;
             ViewportFontSize = 13.0;
             JumpToBottomText = string.Empty;
@@ -197,6 +211,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         WeakReferenceMessenger.Default.Register<TogglePauseScrollMessage>(this);
         WeakReferenceMessenger.Default.Register<FocusSearchMessage>(this);
         WeakReferenceMessenger.Default.Register<ZoomViewportMessage>(this);
+        WeakReferenceMessenger.Default.Register<BufferCapacityChangedMessage>(this);
+        WeakReferenceMessenger.Default.Register<SyncFramingOptionsMessage>(this);
 
         SyncFromDisplayOptions(_workspace.DisplayOptions);
         RefreshLocalizedStrings();
@@ -213,6 +229,12 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     public bool IsHexMode => ViewMode == ReceiveViewMode.Hex;
 
     public bool IsHexAsciiMode => ViewMode == ReceiveViewMode.HexAscii;
+
+    public bool IsDelimiterMode => SelectedFramingMode?.Mode == FramingMode.Delimiter;
+
+    public bool IsFramingTimeoutVisible => SelectedFramingMode?.Mode != FramingMode.Immediate;
+
+    public bool HasFramingDelimiterError => !string.IsNullOrEmpty(FramingDelimiterError);
 
     public bool ShowJumpToBottomPill => (IsScrollPaused || IsUserScrolledUp) && Items.Count > 0;
 
@@ -480,6 +502,15 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         ShowGarbledHint = false;
     }
 
+    [RelayCommand]
+    public void SetDelimiterPreset(string? preset)
+    {
+        if (!string.IsNullOrEmpty(preset))
+        {
+            FramingDelimiterText = preset;
+        }
+    }
+
     public void Receive(ClearViewportMessage message) => _dispatcher.Enqueue(ClearViewport);
 
     public void Receive(TogglePauseScrollMessage message) => _dispatcher.Enqueue(TogglePauseScroll);
@@ -500,6 +531,18 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             });
         });
 
+    public void Receive(BufferCapacityChangedMessage message) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (Items.Count > message.MaxBufferedFrames)
+            {
+                _ = ReprojectAllInBackgroundAsync();
+            }
+        });
+
+    public void Receive(SyncFramingOptionsMessage message) =>
+        _dispatcher.Enqueue(SyncFromSessionFraming);
+
     partial void OnSelectedEncodingChanged(EncodingOptionItem value)
     {
         if (!_isInitializing && value is not null && _workspace.DisplayOptions.Encoding != value.Kind)
@@ -510,8 +553,25 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     partial void OnSelectedFramingModeChanged(FramingModeOptionItem value)
     {
+        OnPropertyChanged(nameof(IsDelimiterMode));
+        OnPropertyChanged(nameof(IsFramingTimeoutVisible));
+
         if (!_isInitializing && value is not null)
         {
+            var current = _workspace.Session.FramingOptions;
+            var prevInit = _isInitializing;
+            _isInitializing = true;
+            try
+            {
+                FramingTimeoutMs = value.Mode == FramingMode.Delimiter
+                    ? current.TextFallbackTimeoutMs
+                    : current.IdleTimeoutMs;
+            }
+            finally
+            {
+                _isInitializing = prevInit;
+            }
+
             ApplyFramingOptions();
         }
     }
@@ -524,11 +584,39 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
     }
 
+    partial void OnFramingDelimiterTextChanged(string value)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        if (DelimiterParser.TryParseDelimiterByte(value, out _))
+        {
+            FramingDelimiterError = string.Empty;
+            OnPropertyChanged(nameof(HasFramingDelimiterError));
+            ApplyFramingOptions();
+        }
+        else
+        {
+            FramingDelimiterError = _localization.GetString("ReceiveViewport_InvalidDelimiterError");
+            OnPropertyChanged(nameof(HasFramingDelimiterError));
+        }
+    }
+
     partial void OnShowTimestampsChanged(bool value)
     {
         if (!_isInitializing && _workspace.DisplayOptions.ShowTimestamps != value)
         {
             _workspace.UpdateDisplayOptions(d => d with { ShowTimestamps = value });
+        }
+    }
+
+    partial void OnShowTxFramesChanged(bool value)
+    {
+        if (!_isInitializing && _workspace.DisplayOptions.ShowTxFrames != value)
+        {
+            _workspace.UpdateDisplayOptions(d => d with { ShowTxFrames = value });
         }
     }
 
@@ -579,14 +667,49 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             return;
         }
 
+        var current = _workspace.Session.FramingOptions;
         var rawMs = double.IsNaN(FramingTimeoutMs) ? 20.0 : FramingTimeoutMs;
         var clampedTimeout = Math.Clamp((int)Math.Round(rawMs), 5, 5000);
-        var updated = _workspace.Session.FramingOptions with
-        {
-            Mode = SelectedFramingMode.Mode,
-            IdleTimeoutMs = clampedTimeout,
-        };
+        var updated = SelectedFramingMode.Mode == FramingMode.Delimiter
+            ? current with
+            {
+                Mode = FramingMode.Delimiter,
+                TextFallbackTimeoutMs = clampedTimeout,
+                DelimiterByte = DelimiterParser.TryParseDelimiterByte(FramingDelimiterText, out var parsedByte)
+                    ? parsedByte
+                    : current.DelimiterByte,
+            }
+            : current with
+            {
+                Mode = SelectedFramingMode.Mode,
+                IdleTimeoutMs = clampedTimeout,
+            };
+
         _workspace.Session.UpdateFraming(updated, _workspace.DisplayOptions.ViewMode);
+    }
+
+    private void SyncFromSessionFraming()
+    {
+        var current = _workspace.Session.FramingOptions;
+        var prevInit = _isInitializing;
+        _isInitializing = true;
+        try
+        {
+            SelectedFramingMode = FramingModeOptions.FirstOrDefault(o => o.Mode == current.Mode) ?? FramingModeOptions[0];
+            FramingTimeoutMs = current.Mode == FramingMode.Delimiter
+                ? current.TextFallbackTimeoutMs
+                : current.IdleTimeoutMs;
+            FramingDelimiterText = DelimiterParser.FormatDelimiterByte(current.DelimiterByte);
+            FramingDelimiterError = string.Empty;
+        }
+        finally
+        {
+            _isInitializing = prevInit;
+        }
+
+        OnPropertyChanged(nameof(IsDelimiterMode));
+        OnPropertyChanged(nameof(IsFramingTimeoutVisible));
+        OnPropertyChanged(nameof(HasFramingDelimiterError));
     }
 
     private void OnBatchTick(DispatcherQueueTimer sender, object args)
@@ -847,6 +970,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         ShowTimestamps = options.ShowTimestamps;
+        ShowTxFrames = options.ShowTxFrames;
         ParseAnsiColors = options.ParseAnsiColors;
         ViewportFontSize = options.FontSize;
 
@@ -862,6 +986,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             var needsReproject = ViewMode != options.ViewMode
                 || SelectedEncoding.Kind != options.Encoding
                 || ShowTimestamps != options.ShowTimestamps
+                || ShowTxFrames != options.ShowTxFrames
                 || ParseAnsiColors != options.ParseAnsiColors;
 
             SyncFromDisplayOptions(options);

@@ -35,6 +35,8 @@ public sealed class StoragePaths : IStoragePaths
         SettingsFilePath = Path.Combine(DataDirectory, "settings.json");
         DeviceProfilesFilePath = Path.Combine(DataDirectory, "device-profiles.json");
         QuickCommandsFilePath = Path.Combine(DataDirectory, "quick-commands.json");
+        AutoReplyRulesFilePath = Path.Combine(DataDirectory, "auto-reply-rules.json");
+        SendHistoryFilePath = Path.Combine(DataDirectory, "send-history.json");
     }
 
     public bool IsPortableMode { get; }
@@ -46,4 +48,8 @@ public sealed class StoragePaths : IStoragePaths
     public string DeviceProfilesFilePath { get; }
 
     public string QuickCommandsFilePath { get; }
+
+    public string AutoReplyRulesFilePath { get; }
+
+    public string SendHistoryFilePath { get; }
 }

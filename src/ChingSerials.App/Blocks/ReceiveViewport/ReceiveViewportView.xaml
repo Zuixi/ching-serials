@@ -64,14 +64,61 @@
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="True">
-                            <StackPanel Width="220" Spacing="8">
+                            <StackPanel Width="248" Spacing="8">
                                 <TextBlock x:Uid="ReceiveViewport_FramingTitle" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                 <ComboBox
                                     HorizontalAlignment="Stretch"
                                     controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
                                     ItemsSource="{x:Bind ViewModel.FramingModeOptions, Mode=OneWay}"
                                     SelectedItem="{x:Bind ViewModel.SelectedFramingMode, Mode=TwoWay}" />
-                                <StackPanel Spacing="4">
+                                <StackPanel
+                                    Spacing="4"
+                                    Visibility="{x:Bind ViewModel.IsDelimiterMode, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock x:Uid="ReceiveViewport_FramingDelimiterLabel" FontSize="12" />
+                                    <TextBox
+                                        x:Uid="ReceiveViewport_FramingDelimiterBox"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        Text="{x:Bind ViewModel.FramingDelimiterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock
+                                        FontSize="11"
+                                        Foreground="{ThemeResource ErrorStatusBrush}"
+                                        Text="{x:Bind ViewModel.FramingDelimiterError, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind ViewModel.HasFramingDelimiterError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Button
+                                            Command="{x:Bind ViewModel.SetDelimiterPresetCommand}"
+                                            CommandParameter="\n"
+                                            Content="\n"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            Padding="7,2" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.SetDelimiterPresetCommand}"
+                                            CommandParameter="\r"
+                                            Content="\r"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            Padding="7,2" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.SetDelimiterPresetCommand}"
+                                            CommandParameter="\0"
+                                            Content="\0"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            Padding="7,2" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.SetDelimiterPresetCommand}"
+                                            CommandParameter="0x7E"
+                                            Content="0x7E"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            Padding="7,2" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel
+                                    Spacing="4"
+                                    Visibility="{x:Bind ViewModel.IsFramingTimeoutVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock x:Uid="ReceiveViewport_FramingTimeoutMsLabel" FontSize="12" />
                                     <NumberBox
                                         Minimum="5"
@@ -106,6 +153,12 @@
                         IsChecked="{x:Bind ViewModel.ShowTimestamps, Mode=TwoWay}"
                         Padding="7,5">
                         <FontIcon FontSize="13" Glyph="&#xE823;" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Uid="ReceiveViewport_ShowTxButton"
+                        IsChecked="{x:Bind ViewModel.ShowTxFrames, Mode=TwoWay}"
+                        Padding="7,5">
+                        <FontIcon FontSize="13" Glyph="&#xE724;" />
                     </ToggleButton>
                     <ToggleButton
                         x:Uid="ReceiveViewport_AnsiButton"

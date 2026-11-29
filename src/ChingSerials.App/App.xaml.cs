@@ -4,6 +4,7 @@ using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Blocks.StatusStrip;
+using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
 using ChingSerials.App.Panels.PeriodicSend;
 using ChingSerials.App.Panels.QuickCommands;
@@ -93,6 +94,7 @@ public sealed partial class App : Application
         services.AddSingleton<IToolPanel, QuickCommandsPanel>();
         services.AddSingleton<IToolPanel, PeriodicSendPanel>();
         services.AddSingleton<IToolPanel, LineSignalsPanel>();
+        services.AddSingleton<IToolPanel, AutoReplyPanel>();
 
         services.AddSingleton<QuickCommandsViewModel>();
         services.AddTransient<QuickCommandsView>();
@@ -100,6 +102,8 @@ public sealed partial class App : Application
         services.AddTransient<PeriodicSendView>();
         services.AddSingleton<LineSignalsViewModel>();
         services.AddTransient<LineSignalsView>();
+        services.AddSingleton<AutoReplyViewModel>();
+        services.AddTransient<AutoReplyView>();
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
