@@ -127,12 +127,12 @@
                                 <Border
                                     Padding="6,1"
                                     VerticalAlignment="Center"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                     CornerRadius="4"
                                     Opacity="0.85">
                                     <TextBlock
                                         FontSize="{StaticResource FontMicro}"
-                                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Text="{x:Bind ViewModel.ConfigPresetBadge, Mode=OneWay}" />
                                 </Border>
                             </StackPanel>
@@ -268,12 +268,11 @@
                 VerticalAlignment="Center"
                 Padding="9,3"
                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                CornerRadius="10"
-                Visibility="{x:Bind ViewModel.IsSessionActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                CornerRadius="10">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Grid Width="7" Height="7" VerticalAlignment="Center">
                         <Ellipse
-                            Fill="{ThemeResource ConnectedStatusBrush}"
+                            Fill="{ThemeResource LedActiveBrush}"
                             Visibility="{x:Bind ViewModel.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <Ellipse
                             Fill="{ThemeResource ReconnectingStatusBrush}"
@@ -281,6 +280,9 @@
                         <Ellipse
                             Fill="{ThemeResource ReconnectingStatusBrush}"
                             Visibility="{x:Bind ViewModel.IsReconnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <Ellipse
+                            Fill="{ThemeResource LedInactiveBrush}"
+                            Visibility="{x:Bind ViewModel.IsSessionActive, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
                     </Grid>
                     <TextBlock
                         FontSize="{StaticResource FontCaption}"

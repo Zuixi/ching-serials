@@ -94,7 +94,7 @@ public interface IUiDispatcher
   - `Disconnected` -> Accent primary button **"Open (F5)"**.
   - `Connected` -> Tinted/clear button **"Close (F5)"** (fast release for firmware flashing).
   - `Reconnecting` -> Amber spinning indicator **"Reconnecting (#N)… (Cancel)"** showing live retry attempt count.
-- **Live State Capsule**: a compact LED + label sits beside the primary action (`Connected · COM5` / `Connecting…` / `Reconnecting (#N)…`) so the session state stays in the top strip; the label truncates before the primary action or right controls are squeezed.
+- **Live State Capsule**: a compact LED + label sits beside the primary action and is **always visible** (`Connected · COM5` / `Connecting…` / `Reconnecting (#N)…` / `Disconnected`), so session state is single-sourced in the top strip; the LED uses `LedActiveBrush` / `ReconnectingStatusBrush` / `LedInactiveBrush` and the label truncates before the primary action or right controls are squeezed.
 - **Right Controls**: ToolShelf toggle button, Settings gear button (Theme, Language, Font size, Enter-to-send behavior, Portable status, Demo/Loopback mode).
 
 ### 3.2 `SendComposer` Block (Bottom)
@@ -134,7 +134,7 @@ public interface IUiDispatcher
      - `AutoReplyRuleEditDialog` adapts inputs by mode/format, renders live byte-count and checksum preview, and validates via `AutoReplyMatcher.Validate` with localized position-aware errors.
 
 ### 3.4 `StatusStrip` Block (Footer)
-- Left: Colored status dot + state text (`Connected · COM5` / `Reconnecting…` / `Disconnected`) + subtle **TX / RX Activity LEDs** (brief 150 ms pulse on traffic, updated on throttled UI timer) + inline non-blocking error banner trigger (`InfoBar` above viewport on errors like `PortBusy`).
+- Left: subtle **TX / RX Activity LEDs** (brief 150 ms pulse on traffic, updated on throttled UI timer). Session state lives only in the ConnectionBar capsule (single source); the strip carries rates, counters, recording, export, and portable badge + inline non-blocking error banner trigger (`InfoBar` above viewport on errors like `PortBusy`).
 - Center: `RX: 12.4 KB (1.2 KB/s)` · `TX: 240 B` + Reset Counters button.
 - Right: Active **Streaming Record** toggle pill (`● REC 4.2 MB` with click-to-stop, or `Record` button to pick file & format) + `Export` button + subtle `Portable` badge when `IStoragePaths.IsPortableMode == true`.
 

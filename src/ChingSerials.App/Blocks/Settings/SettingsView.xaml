@@ -62,7 +62,7 @@
                                         Height="16"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center"
-                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                        Background="{ThemeResource TextFillColorPrimaryBrush}"
                                         CornerRadius="1.5"
                                         IsHitTestVisible="False"
                                         Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -201,7 +201,7 @@
                                         <DataTemplate x:DataType="local:SettingsOptionItem">
                                             <Grid>
                                                 <Border
-                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    Background="{ThemeResource SurfaceToggleOnBrush}"
                                                     CornerRadius="5"
                                                     IsHitTestVisible="False"
                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -233,12 +233,12 @@
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                                                             <FontIcon
                                                                 FontSize="{StaticResource IconSizeToolbar}"
-                                                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                                 Glyph="{x:Bind Glyph}" />
                                                             <TextBlock
                                                                 FontSize="{StaticResource FontBody}"
                                                                 FontWeight="SemiBold"
-                                                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                                 Text="{x:Bind Label, Mode=OneWay}" />
                                                         </StackPanel>
                                                     </Grid>
@@ -288,7 +288,7 @@
                                             <DataTemplate x:DataType="local:SettingsOptionItem">
                                                 <Grid>
                                                     <Border
-                                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                        Background="{ThemeResource SurfaceToggleOnBrush}"
                                                         CornerRadius="5"
                                                         IsHitTestVisible="False"
                                                         Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -309,7 +309,7 @@
                                                             <TextBlock
                                                                 FontSize="{StaticResource FontBody}"
                                                                 FontWeight="SemiBold"
-                                                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                                 Text="{x:Bind Label, Mode=OneWay}"
                                                                 Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                         </Grid>
@@ -360,7 +360,7 @@
                                                 <DataTemplate x:DataType="local:SettingsOptionItem">
                                                     <Grid>
                                                         <Border
-                                                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                            Background="{ThemeResource SurfaceToggleOnBrush}"
                                                             CornerRadius="4"
                                                             IsHitTestVisible="False"
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -386,7 +386,7 @@
                                                                     FontFamily="{StaticResource MonospaceFontFamily}"
                                                                     FontSize="{StaticResource FontBody}"
                                                                     FontWeight="SemiBold"
-                                                                    Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                                     Text="{x:Bind Label, Mode=OneWay}"
                                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                             </Grid>
@@ -621,7 +621,7 @@
                                         <DataTemplate x:DataType="local:SettingsOptionItem">
                                             <Grid>
                                                 <Border
-                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    Background="{ThemeResource SurfaceToggleOnBrush}"
                                                     CornerRadius="5"
                                                     IsHitTestVisible="False"
                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -644,7 +644,7 @@
                                                             FontFamily="{StaticResource MonospaceFontFamily}"
                                                             FontSize="{StaticResource FontBody}"
                                                             FontWeight="SemiBold"
-                                                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                             Text="{x:Bind Label, Mode=OneWay}"
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                     </Grid>

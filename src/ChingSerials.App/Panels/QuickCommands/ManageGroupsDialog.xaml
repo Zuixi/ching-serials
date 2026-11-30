@@ -50,7 +50,8 @@
                     <Button
                         x:Name="DeleteMoveCommandsButton"
                         Click="OnDeleteMoveCommandsClicked"
-                        Style="{ThemeResource AccentButtonStyle}" />
+                        Foreground="{ThemeResource ErrorStatusBrush}"
+                        Style="{ThemeResource DefaultButtonStyle}" />
                     <Button
                         x:Name="DeleteAllCommandsButton"
                         Click="OnDeleteAllCommandsClicked" />

@@ -20,6 +20,9 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
     private static readonly PropertyChangedEventArgs _isSearchMatchChangedArgs = new(nameof(IsSearchMatch));
     private static readonly PropertyChangedEventArgs _isSelectedChangedArgs = new(nameof(IsSelected));
     private static readonly PropertyChangedEventArgs _showRowActionsChangedArgs = new(nameof(ShowRowActions));
+    private static readonly PropertyChangedEventArgs _rxRuleChangedArgs = new(nameof(ShowRxSelectionRule));
+    private static readonly PropertyChangedEventArgs _txRuleChangedArgs = new(nameof(ShowTxSelectionRule));
+    private static readonly PropertyChangedEventArgs _markerRuleChangedArgs = new(nameof(ShowMarkerSelectionRule));
 
     private bool _isSearchMatch;
     private bool _isSelected;
@@ -48,6 +51,15 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }
 
     public bool ShowRowActions => _isHovered || _isSelected;
+
+    /// <summary>
+    /// Selection reads as "what direction", not "act": the 2 px rule takes the direction signal color.
+    /// </summary>
+    public bool ShowRxSelectionRule => _isSelected && Direction == FrameDirection.Rx;
+
+    public bool ShowTxSelectionRule => _isSelected && Direction == FrameDirection.Tx;
+
+    public bool ShowMarkerSelectionRule => _isSelected && Direction == FrameDirection.Marker;
 
     public bool IsHovered
     {
@@ -85,6 +97,9 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
                 _isSelected = value;
                 PropertyChanged?.Invoke(this, _isSelectedChangedArgs);
                 PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
+                PropertyChanged?.Invoke(this, _rxRuleChangedArgs);
+                PropertyChanged?.Invoke(this, _txRuleChangedArgs);
+                PropertyChanged?.Invoke(this, _markerRuleChangedArgs);
             }
         }
     }

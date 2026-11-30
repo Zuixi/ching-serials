@@ -128,7 +128,7 @@
 
     <Style
         x:Key="CardActionButtonStyle"
-        BasedOn="{StaticResource AccentButtonStyle}"
+        BasedOn="{StaticResource DefaultButtonStyle}"
         TargetType="Button">
         <Setter Property="Height" Value="{StaticResource HeightCardAction}" />
         <Setter Property="MinWidth" Value="{StaticResource HeightCardAction}" />

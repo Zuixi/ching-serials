@@ -994,18 +994,8 @@ and what must change to match. Nothing here is implied to be done.
 
 | # | Gap | Today | Target |
 | --- | --- | --- | --- |
-| 1 | No accent pinning | No `Accent*` overrides in the theme dictionaries; the app follows the OS accent color in every view. | Override the six accent resource keys described in "The fixed accent". |
-| 2 | Accent overuse | Roughly twenty accent-colored elements: nine filled accent buttons (connect, send, jump-to-latest, dialog primaries, quick-command actions), five solid accent selected-option chips and one accent section rule in Settings, an accent preset badge in the connection bar, accent left rules for selection/execution/active tab, and accent text in Auto-reply. `ToolbarAccentButtonStyle`, `CardActionButtonStyle`, and `FloatingPillButtonStyle` all derive from `AccentButtonStyle`. | Filled accent only for: connect/disconnect, send, and one view-level primary. Jump-to-latest becomes a 32 px accent circle with an icon only; the preset badge, card actions, and toolbar actions become neutral; the selection/execution left rules use signal colors or `on-surface`. |
-| 3 | Selected options read as filled primary buttons | Settings renders the selected theme, language, font preset, and history limit as solid accent-filled chips. | `surface-toggle-on` fill + `on-surface` text at `chip`/`control` radius, matching segments and toggles. |
+| 2 | Jump-to-latest is a text pill | The floating control is an accent pill with a label. | 32 px accent circle with an icon only, `space-5` from the viewport's bottom-right. |
 | 4 | Quick commands are cards | A card grid consumes the shelf and truncates payloads. | 32 px row list with name, payload preview, and hover send icon. |
-| 5 | Selection color is hardcoded | `SelectedRowBackgroundBrush` is `#1A0078D4` (light) / `#2E38BDF8` (dark) — Windows blue, not a theme plane. | `surface-selected` (`#F0F1F2` / `#292929`). |
-| 6 | Light-theme marker fails AA | `#64748B` on the selected row measures 4.21:1. | `#5C6C82` (5.12:1 on data, 4.73:1 on selected). |
-| 7 | Light-theme recording red fails AA | `#DC2626` on the status strip measures 4.43:1. | `#C81E1E` (5.26:1 on the strip, 5.07:1 on selected). |
-| 8 | Light-theme LED at 3.18:1 | `#16A34A` clears the 3:1 non-text floor but is thin for a 9 px dot. | `#15803D` (4.85:1 on chrome). |
-| 9 | Light-theme timestamps use tertiary text | `on-surface-tertiary` in light measures 3.05–3.33:1 on data planes. | `on-surface-secondary` (5.65:1 minimum); tertiary stays prose-only. |
-| 10 | Accent text used for prose-adjacent labels | Auto-reply labels use `AccentTextFillColorPrimaryBrush` decoratively. | Accent text only for live status and the unfilled primary label. |
-| 11 | Selected frame row is marked with the accent | The selected row's 2 px left rule uses `AccentFillColorDefaultBrush`. | Signal-colored rule by direction (`signal-rx` / `signal-tx`), so selection reads as "what" and not "act". |
-| 12 | Connection state sits at the bottom | The 9 px LED and the "Connected / Reconnecting / Disconnected" label live in the status strip, below the data. | LED and state label move into the connection bar beside the port readout; the status strip keeps only rates, counters, and mode indicators. |
 
 When an item above is implemented, delete its row. When a new value is needed, add it to
 the front matter and the reference tables together so the file stays lintable.

@@ -101,7 +101,7 @@
                     Command="{x:Bind ViewModel.ToggleStartStopCommand}"
                     Content="{x:Bind ViewModel.ToggleButtonLabel, Mode=OneWay}"
                     IsEnabled="{x:Bind ViewModel.CanToggle, Mode=OneWay}"
-                    Style="{ThemeResource AccentButtonStyle}" />
+                    Style="{ThemeResource DefaultButtonStyle}" />
                 <TextBlock
                     HorizontalAlignment="Center"
                     FontFamily="{StaticResource MonospaceFontFamily}"

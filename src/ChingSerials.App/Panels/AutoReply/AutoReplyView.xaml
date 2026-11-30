@@ -109,7 +109,7 @@
                         Grid.Column="0"
                         HorizontalAlignment="Stretch"
                         Command="{x:Bind ViewModel.AddRuleCommand}"
-                        Style="{ThemeResource AccentButtonStyle}" />
+                        Style="{ThemeResource DefaultButtonStyle}" />
 
                     <ToggleButton
                         res:Res.Key="AutoReply_DryRunButton"
@@ -226,7 +226,7 @@
                                                 Grid.Column="2"
                                                 FontFamily="{StaticResource MonospaceFontFamily}"
                                                 FontSize="{StaticResource FontMicro}"
-                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                Foreground="{ThemeResource MarkerBadgeBrush}"
                                                 Text="{x:Bind ChecksumBadge}"
                                                 Visibility="{x:Bind HasChecksum, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </Grid>

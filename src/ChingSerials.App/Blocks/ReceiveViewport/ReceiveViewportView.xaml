@@ -318,11 +318,29 @@
                                 <!-- Selected row highlight layer (theme-aware) -->
                                 <Border
                                     Background="{ThemeResource SelectedRowBackgroundBrush}"
-                                    BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
-                                    BorderThickness="2,0,0,0"
                                     CornerRadius="3"
                                     IsHitTestVisible="False"
                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <!-- Directional selection rule: RX / TX / marker signal hues -->
+                                <Border
+                                    Width="2"
+                                    HorizontalAlignment="Left"
+                                    Background="{ThemeResource RxBadgeBrush}"
+                                    IsHitTestVisible="False"
+                                    Visibility="{x:Bind ShowRxSelectionRule, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Border
+                                    Width="2"
+                                    HorizontalAlignment="Left"
+                                    Background="{ThemeResource TxBadgeBrush}"
+                                    IsHitTestVisible="False"
+                                    Visibility="{x:Bind ShowTxSelectionRule, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Border
+                                    Width="2"
+                                    HorizontalAlignment="Left"
+                                    Background="{ThemeResource MarkerBadgeBrush}"
+                                    IsHitTestVisible="False"
+                                    Visibility="{x:Bind ShowMarkerSelectionRule, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                 <Grid
                                     Padding="6,1"
@@ -339,7 +357,7 @@
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource MonospaceFontFamily}"
                                         FontSize="{StaticResource FontBody}"
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Text="{x:Bind TimestampText}"
                                         Visibility="{x:Bind ShowTimestamp, Converter={StaticResource BoolToVisibilityConverter}}" />
 

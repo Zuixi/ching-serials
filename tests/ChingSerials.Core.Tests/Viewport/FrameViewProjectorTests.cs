@@ -139,6 +139,9 @@ public sealed class FrameViewProjectorTests
             [
                 nameof(RenderedFrameItem.IsSelected),
                 nameof(RenderedFrameItem.ShowRowActions),
+                nameof(RenderedFrameItem.ShowRxSelectionRule),
+                nameof(RenderedFrameItem.ShowTxSelectionRule),
+                nameof(RenderedFrameItem.ShowMarkerSelectionRule),
                 nameof(RenderedFrameItem.IsSearchMatch),
             ],
             raised);

@@ -36,7 +36,7 @@
                     res:Res.Key="QuickCommands_AddButton"
                     Grid.Column="1"
                     Command="{x:Bind ViewModel.AddCommandCommand}"
-                    Style="{StaticResource ToolbarAccentButtonStyle}" />
+                    Style="{StaticResource ToolbarPillButtonStyle}" />
 
                 <Button
                     res:Res.Key="QuickCommands_MoreMenuButton"
@@ -150,7 +150,7 @@
                                 <Border
                                     Grid.Column="0"
                                     Width="3"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                    Background="{ThemeResource TxBadgeBrush}"
                                     CornerRadius="{StaticResource RadiusSegmentLeft}"
                                     Visibility="{x:Bind IsExecuting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
@@ -291,7 +291,7 @@
                     AutomationProperties.Name="{x:Bind ViewModel.SequenceButtonLabel, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleSequenceSendCommand}"
                     IsEnabled="{x:Bind ViewModel.CanToggleSequence, Mode=OneWay}"
-                    Style="{StaticResource ToolbarAccentButtonStyle}">
+                    Style="{StaticResource ToolbarPillButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
                         <FontIcon
                             FontSize="{StaticResource IconSizeChip}"

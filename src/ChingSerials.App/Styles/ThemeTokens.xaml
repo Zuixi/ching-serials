@@ -15,34 +15,50 @@
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+            <!-- Fixed green accent (DESIGN.md "The fixed accent"): state legibility beats OS accent. -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#0F7B0F" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#0C6B0C" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#0A5C0A" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#0F7B0F" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="RxBadgeBrush" Color="#0E7490" />
             <SolidColorBrush x:Key="TxBadgeBrush" Color="#C2410C" />
-            <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#64748B" />
+            <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#5C6C82" />
             <SolidColorBrush x:Key="ErrorStatusBrush" Color="#C42B1C" />
             <SolidColorBrush x:Key="ConnectedStatusBrush" Color="#0F7B0F" />
             <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="#9D5D00" />
-            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#6B7280" />
-            <SolidColorBrush x:Key="RecordingBrush" Color="#DC2626" />
-            <SolidColorBrush x:Key="LedActiveBrush" Color="#16A34A" />
+            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#8A8A8B" />
+            <SolidColorBrush x:Key="RecordingBrush" Color="#C81E1E" />
+            <SolidColorBrush x:Key="LedActiveBrush" Color="#15803D" />
             <SolidColorBrush x:Key="LedInactiveBrush" Color="#CBD5E1" />
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#FEF08A" />
-            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#1A0078D4" />
+            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#F0F1F2" />
+            <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#ECECEC" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F9FAFB" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Default">
+            <!-- Fixed green accent (DESIGN.md "The fixed accent"): state legibility beats OS accent. -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#6CCB5F" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#7ED172" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#56A24C" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#6CCB5F" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#000000" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#000000" />
             <SolidColorBrush x:Key="RxBadgeBrush" Color="#38BDF8" />
             <SolidColorBrush x:Key="TxBadgeBrush" Color="#FB923C" />
             <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#94A3B8" />
             <SolidColorBrush x:Key="ErrorStatusBrush" Color="#FF99A4" />
             <SolidColorBrush x:Key="ConnectedStatusBrush" Color="#6CCB5F" />
             <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="#FCE100" />
-            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#9CA3AF" />
+            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#949494" />
             <SolidColorBrush x:Key="RecordingBrush" Color="#F87171" />
             <SolidColorBrush x:Key="LedActiveBrush" Color="#4ADE80" />
             <SolidColorBrush x:Key="LedInactiveBrush" Color="#3F3F46" />
-            <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#665C2D00" />
-            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#2E38BDF8" />
+            <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#362311" />
+            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#292929" />
+            <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#343434" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#1C1C1C" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
