@@ -204,6 +204,24 @@
   <data name="ReceiveViewport_FilterMode.AutomationProperties.Name" xml:space="preserve">
     <value>Filter mode</value>
   </data>
+  <data name="ReceiveViewport_FindPreviousButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Previous match (Shift+Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindPreviousButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Previous match</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Next match (Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Next match</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close search (Esc)</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Close search</value>
+  </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
     <value>↓ Jump to bottom ({0} new)</value>
   </data>

@@ -12,6 +12,9 @@ namespace ChingSerials.App.Blocks.SendComposer;
 
 public sealed partial class SendComposerView : UserControl, IRecipient<FocusSendComposerMessage>
 {
+    private const double TrailingInsetDefault = 60;
+    private const double TrailingInsetGap = 20;
+
     public SendComposerView()
     {
         ViewModel = App.CurrentApp.Services.GetRequiredService<SendComposerViewModel>();
@@ -28,11 +31,34 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
         ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) =>
+    // The byte-count / validation chips overlay the input's trailing edge; keep the text caret
+    // clear of them by mirroring the widest visible chip into the input's right padding.
+    private void OnOverlayChipSizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateInputTrailingInset();
+
+    private void UpdateInputTrailingInset()
+    {
+        var inset = TrailingInsetDefault;
+        foreach (var chip in new[] { ByteCountChip, ValidationErrorChip })
+        {
+            if (chip is { Visibility: Visibility.Visible, ActualWidth: > 0 })
+            {
+                inset = Math.Max(inset, chip.ActualWidth + TrailingInsetGap);
+            }
+        }
+
+        ComposerInputBox.Padding = new Thickness(8, 5, inset, 5);
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
         WeakReferenceMessenger.Default.Register(this);
+        UpdateInputTrailingInset();
+    }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
         WeakReferenceMessenger.Default.UnregisterAll(this);
+
 
     private void OnInputPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {

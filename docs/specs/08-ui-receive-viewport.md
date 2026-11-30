@@ -12,11 +12,12 @@
   - Proactive Inline Hints (`InfoBar`, dismissible):
     - **Baud-Mismatch Hint**: Triggered via `GarbledDataDetector` when `Text` mode receives a high ratio of un-decodable / non-printable bytes (*"Seeing garbled data? Check baud rate, try UTF-8/GBK/GB18030, or switch to HEX+ASCII."*).
     - **Backpressure / Trimmed-View Pill**: Displayed subtly when `IRawFrameStore.EvictedFrameCount > 0` (*"Older frames trimmed from display — disk recording stays lossless"*).
-  - Floating Search & Filter Bar (`Ctrl+F`): substring/regex match toggle, case-sensitivity toggle, **Filter Mode** (show matching frames only) vs **Highlight Mode** (jump Prev/Next with match count).
+  - Search & Filter Strip (`Ctrl+F`): a toolbar-plane row between the receive toolbar and the data surface (never a floating overlay, so nothing covers received bytes); substring/regex match toggle, case-sensitivity toggle, **Filter Mode** (show matching frames only) vs **Highlight Mode** (jump Prev/Next with match count).
   - `FrameViewProjector`: pure C# projector (unit-testable!) converting `DataFrame` + `DisplayOptions` -> `RenderedFrameItem` (using `EncodingRegistry.DecodeWithHexEscape` so invalid bytes render as `\xHH`, never `U+FFFD`).
   - `UiFrameBatcher`: 33 ms `DispatcherQueueTimer` polling delta frames from `IRawFrameStore`.
   - Virtualized `ItemsRepeater` + `ScrollViewer` with smart sticky-bottom auto-scroll + floating `"↓ Jump to bottom (N new)"` pill when scrolled up.
-  - Ergonomic copy support: per-row copy button, multi-row selection + `Ctrl+C`, and "Copy Visible" action.
+  - Row wrapping policy: `Text` mode wraps prose payloads; `HEX` / `HEX+ASCII` keep fixed byte columns (`NoWrap`) and hand overflow to horizontal scrolling so columns never shift. `RenderedFrameItem.WrapsPayload` carries the decision (UI-free, unit-testable) and `BoolToTextWrappingConverter` maps it in XAML.
+  - Ergonomic copy support: per-row copy button revealed on row hover, row selection, or keyboard focus (quiet by default), multi-row selection + `Ctrl+C`, and "Copy Visible" action.
 - **Does NOT own**: Raw frame buffering (owned by `RawFrameStore` in Core) or disk recording (owned by `FileRecorderTap`).
 
 ---
@@ -85,7 +86,7 @@ public sealed class RenderedFrameItem
 |---|---|
 | **921600 baud continuous flood (thousands of frames/sec)** | Batcher caps pull at 500 frames per 33 ms tick; if `RawFrameStore` jumps ahead of `_lastRenderedSeq`, skips already-evicted frames cleanly so UI never falls behind permanently. |
 | **Invalid Regex typed into Search box** | Catch `RegexParseException`, highlight Search box border subtly with inline error tooltip, keep previous valid results without crashing. |
-| **Single huge frame (4096 bytes) in HEX+ASCII mode** | Renders cleanly with monospace wrapping / 16-byte rows (`0000: 48 65 ... | He...`); `ItemsRepeater` virtualizes height smoothly. |
+| **Single huge frame (4096 bytes) in HEX+ASCII mode** | Renders cleanly with monospace 16-byte rows (`0000: 48 65 ... | He...`) without wrapping; the viewport scrolls horizontally and `ItemsRepeater` virtualizes height smoothly. |
 | **Copying selected rows in Text vs HEX mode** | Copies `PlainText` (or `[Timestamp] [Dir] PlainText` when timestamps are enabled) joined by `Environment.NewLine`; strips ANSI escape sequences on copy. |
 | **NUL bytes (`0x00`) in Text mode** | Projector replaces `0x00` with visible placeholder (`·` or `\0` per option) so `TextBlock` never truncates the rest of the frame. |
 | **Clear viewport while File Recording is active** | Clears `RawFrameStore` and UI rows, displays a subtle toast/status hint confirming recording continues uninterrupted. |

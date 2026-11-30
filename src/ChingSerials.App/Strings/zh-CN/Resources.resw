@@ -204,6 +204,24 @@
   <data name="ReceiveViewport_FilterMode.AutomationProperties.Name" xml:space="preserve">
     <value>过滤模式</value>
   </data>
+  <data name="ReceiveViewport_FindPreviousButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>上一个匹配 (Shift+Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindPreviousButton.AutomationProperties.Name" xml:space="preserve">
+    <value>上一个匹配</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>下一个匹配 (Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.AutomationProperties.Name" xml:space="preserve">
+    <value>下一个匹配</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>关闭搜索 (Esc)</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.AutomationProperties.Name" xml:space="preserve">
+    <value>关闭搜索</value>
+  </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
     <value>↓ 回到底部 ({0} 条新帧)</value>
   </data>

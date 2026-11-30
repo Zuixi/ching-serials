@@ -70,6 +70,7 @@
                                     <Button
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left"
+                                        AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Click="OnNavItemClicked"
@@ -205,6 +206,7 @@
                                                     IsHitTestVisible="False"
                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                 <Button
+                                                    AutomationProperties.Name="{x:Bind Label, Mode=OneWay}"
                                                     Background="Transparent"
                                                     BorderThickness="0"
                                                     Click="OnThemeOptionClicked"
@@ -291,6 +293,7 @@
                                                         IsHitTestVisible="False"
                                                         Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                     <Button
+                                                        AutomationProperties.Name="{x:Bind Label, Mode=OneWay}"
                                                         Background="Transparent"
                                                         BorderThickness="0"
                                                         Click="OnLanguageOptionClicked"
@@ -362,6 +365,7 @@
                                                             IsHitTestVisible="False"
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                         <Button
+                                                            AutomationProperties.Name="{x:Bind Label, Mode=OneWay}"
                                                             MinWidth="32"
                                                             Background="Transparent"
                                                             BorderThickness="0"
@@ -622,6 +626,7 @@
                                                     IsHitTestVisible="False"
                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                 <Button
+                                                    AutomationProperties.Name="{x:Bind Label, Mode=OneWay}"
                                                     Background="Transparent"
                                                     BorderThickness="0"
                                                     Click="OnHistoryLimitOptionClicked"

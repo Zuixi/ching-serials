@@ -288,6 +288,7 @@
                 <Button
                     Grid.Column="1"
                     HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind ViewModel.SequenceButtonLabel, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleSequenceSendCommand}"
                     IsEnabled="{x:Bind ViewModel.CanToggleSequence, Mode=OneWay}"
                     Style="{StaticResource ToolbarAccentButtonStyle}">

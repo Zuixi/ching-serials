@@ -187,6 +187,55 @@ public sealed partial class ReceiveViewportView : UserControl
         }
     }
 
+    private void OnRowPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
+        {
+            item.IsHovered = true;
+        }
+    }
+
+    private void OnRowPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        // Exited also bubbles when moving onto a child (the copy button); keep the row hovered
+        // while the pointer is still inside its bounds.
+        if (sender is FrameworkElement { DataContext: RenderedFrameItem item } row)
+        {
+            item.IsHovered = IsPointerInside(row, e);
+        }
+    }
+
+    private void OnRowCopyGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
+        {
+            item.IsHovered = true;
+        }
+    }
+
+    private void OnRowCopyLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: RenderedFrameItem item } button
+            && button.Parent is FrameworkElement row)
+        {
+            item.IsHovered = IsPointerInside(row, e);
+        }
+    }
+
+    private static bool IsPointerInside(FrameworkElement element, RoutedEventArgs e)
+    {
+        if (e is not PointerRoutedEventArgs pointerArgs)
+        {
+            return false;
+        }
+
+        var position = pointerArgs.GetCurrentPoint(element).Position;
+        return position.X >= 0
+            && position.Y >= 0
+            && position.X <= element.ActualWidth
+            && position.Y <= element.ActualHeight;
+    }
+
     private void OnCopyRowClicked(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: RenderedFrameItem item })

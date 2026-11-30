@@ -230,6 +230,15 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     public bool IsHexAsciiMode => ViewMode == ReceiveViewMode.HexAscii;
 
+    /// <summary>
+    /// HEX modes keep fixed byte columns, so overflow scrolls horizontally instead of wrapping.
+    /// </summary>
+    public ScrollBarVisibility ViewportHorizontalScrollBar =>
+        ViewMode == ReceiveViewMode.Text ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+
+    public ScrollMode ViewportHorizontalScrollMode =>
+        ViewMode == ReceiveViewMode.Text ? ScrollMode.Disabled : ScrollMode.Auto;
+
     public bool IsDelimiterMode => SelectedFramingMode?.Mode == FramingMode.Delimiter;
 
     public bool IsFramingTimeoutVisible => SelectedFramingMode?.Mode != FramingMode.Immediate;
@@ -946,6 +955,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         OnPropertyChanged(nameof(IsTextMode));
         OnPropertyChanged(nameof(IsHexMode));
         OnPropertyChanged(nameof(IsHexAsciiMode));
+        OnPropertyChanged(nameof(ViewportHorizontalScrollBar));
+        OnPropertyChanged(nameof(ViewportHorizontalScrollMode));
 
         var enc = EncodingOptions.FirstOrDefault(o => o.Kind == options.Encoding);
         if (enc is not null)

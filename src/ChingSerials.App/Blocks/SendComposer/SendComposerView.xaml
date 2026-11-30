@@ -92,6 +92,7 @@
                     TextWrapping="Wrap" />
 
                 <Border
+                    x:Name="ByteCountChip"
                     Margin="0,0,10,0"
                     Padding="{StaticResource PaddingChip}"
                     HorizontalAlignment="Right"
@@ -99,6 +100,7 @@
                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                     CornerRadius="{StaticResource RadiusChip}"
                     IsHitTestVisible="False"
+                    SizeChanged="OnOverlayChipSizeChanged"
                     ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <TextBlock
@@ -109,6 +111,7 @@
                 </Border>
 
                 <Border
+                    x:Name="ValidationErrorChip"
                     Margin="0,0,10,0"
                     Padding="{StaticResource PaddingChip}"
                     HorizontalAlignment="Right"
@@ -116,6 +119,7 @@
                     Background="{ThemeResource ErrorStatusBrush}"
                     CornerRadius="{StaticResource RadiusChip}"
                     IsHitTestVisible="False"
+                    SizeChanged="OnOverlayChipSizeChanged"
                     ToolTipService.ToolTip="{x:Bind ViewModel.ValidationErrorText, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                     <TextBlock

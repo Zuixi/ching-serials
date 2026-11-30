@@ -19,9 +19,11 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 {
     private static readonly PropertyChangedEventArgs _isSearchMatchChangedArgs = new(nameof(IsSearchMatch));
     private static readonly PropertyChangedEventArgs _isSelectedChangedArgs = new(nameof(IsSelected));
+    private static readonly PropertyChangedEventArgs _showRowActionsChangedArgs = new(nameof(ShowRowActions));
 
     private bool _isSearchMatch;
     private bool _isSelected;
+    private bool _isHovered;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -37,7 +39,28 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
     public string PlainText { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Text mode wraps prose payloads; HEX modes keep fixed columns and let the viewport scroll
+    /// horizontally instead, so byte columns never shift as data arrives.
+    /// </summary>
+    public bool WrapsPayload { get; init; } = true;
+
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }
+
+    public bool ShowRowActions => _isHovered || _isSelected;
+
+    public bool IsHovered
+    {
+        get => _isHovered;
+        set
+        {
+            if (_isHovered != value)
+            {
+                _isHovered = value;
+                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
+            }
+        }
+    }
 
     public bool IsSearchMatch
     {
@@ -61,6 +84,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
             {
                 _isSelected = value;
                 PropertyChanged?.Invoke(this, _isSelectedChangedArgs);
+                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
             }
         }
     }
@@ -247,6 +271,7 @@ public static class FrameViewProjector
             PlainText = plainText,
             AnsiRuns = ansiRuns,
             IsSearchMatch = isMatch,
+            WrapsPayload = display.ViewMode == ReceiveViewMode.Text,
         };
     }
 
