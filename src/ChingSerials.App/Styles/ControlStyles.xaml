@@ -31,25 +31,6 @@
     </Style>
 
     <Style
-        x:Key="ToolbarIconToggleButtonStyle"
-        BasedOn="{StaticResource DefaultToggleButtonStyle}"
-        TargetType="ToggleButton">
-        <Setter Property="Height" Value="{StaticResource HeightCompactControl}" />
-        <Setter Property="MinWidth" Value="{StaticResource HeightCompactControl}" />
-        <Setter Property="Padding" Value="{StaticResource PaddingToolbarIcon}" />
-        <Setter Property="FontSize" Value="{StaticResource FontBody}" />
-    </Style>
-
-    <Style
-        x:Key="ToolbarPillToggleStyle"
-        BasedOn="{StaticResource DefaultToggleButtonStyle}"
-        TargetType="ToggleButton">
-        <Setter Property="Height" Value="{StaticResource HeightCompactControl}" />
-        <Setter Property="Padding" Value="{StaticResource PaddingToolbarPill}" />
-        <Setter Property="FontSize" Value="{StaticResource FontBody}" />
-    </Style>
-
-    <Style
         x:Key="ToolbarPillButtonStyle"
         BasedOn="{StaticResource DefaultButtonStyle}"
         TargetType="Button">
@@ -108,7 +89,7 @@
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
                                         <Setter Target="Root.Background" Value="{ThemeResource SurfaceToggleOnBrush}" />
-                                        <Setter Target="Content.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <Setter Target="Content.Foreground" Value="{ThemeResource SurfaceToggleOnForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -119,7 +100,7 @@
                                 <VisualState x:Name="Checked">
                                     <VisualState.Setters>
                                         <Setter Target="Root.Background" Value="{ThemeResource SurfaceToggleOnBrush}" />
-                                        <Setter Target="Content.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <Setter Target="Content.Foreground" Value="{ThemeResource SurfaceToggleOnForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPointerOver">
@@ -131,7 +112,7 @@
                                 <VisualState x:Name="CheckedPressed">
                                     <VisualState.Setters>
                                         <Setter Target="Root.Background" Value="{ThemeResource SurfaceToggleOnBrush}" />
-                                        <Setter Target="Content.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <Setter Target="Content.Foreground" Value="{ThemeResource SurfaceToggleOnForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedDisabled">
@@ -156,6 +137,29 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Padding" Value="{StaticResource PaddingCardAction}" />
         <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
+    </Style>
+
+    <!--
+        Quiet icon/pill toggles (DESIGN.md "Toolbar strip"): checked state fills with
+        SurfaceToggleOnBrush instead of the green accent so view toggles never break the accent budget.
+    -->
+    <Style
+        x:Key="ToolbarIconToggleButtonStyle"
+        BasedOn="{StaticResource SegmentedToggleStyle}"
+        TargetType="ToggleButton">
+        <Setter Property="Height" Value="{StaticResource HeightCompactControl}" />
+        <Setter Property="MinWidth" Value="{StaticResource HeightCompactControl}" />
+        <Setter Property="Padding" Value="{StaticResource PaddingToolbarIcon}" />
+        <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+    </Style>
+
+    <Style
+        x:Key="ToolbarPillToggleStyle"
+        BasedOn="{StaticResource SegmentedToggleStyle}"
+        TargetType="ToggleButton">
+        <Setter Property="Height" Value="{StaticResource HeightCompactControl}" />
+        <Setter Property="Padding" Value="{StaticResource PaddingToolbarPill}" />
+        <Setter Property="FontSize" Value="{StaticResource FontBody}" />
     </Style>
 
     <Style

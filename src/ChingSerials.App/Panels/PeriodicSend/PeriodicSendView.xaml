@@ -29,7 +29,8 @@
                             res:Res.Key="PeriodicSend_UseComposerButton"
                             Grid.Column="1"
                             Command="{x:Bind ViewModel.UseComposerTextCommand}"
-                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}" />
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
                     </Grid>
 
                     <TextBox

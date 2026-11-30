@@ -18,7 +18,7 @@
 3. **Native Windows 11 Surface**:
    - Use **Mica** (`MicaBackdrop`) on Windows 11 with automatic graceful fallback to solid theme brush on Windows 10 (1809+).
    - Support **System / Light / Dark** themes via WinUI ThemeResources (`ApplicationPageBackgroundThemeBrush`, `CardBackgroundFillColorDefaultBrush`, `TextFillColorPrimaryBrush`). Never hardcode `#FFFFFF` or `#000000` in XAML.
-   - Respect custom title bar (`ExtendsContentIntoTitleBar = true`) with proper drag region and caption buttons, or clean standard title bar if layout is tighter.
+   - Use the **standard system title bar** (`ExtendsContentIntoTitleBar` stays off) so native caption buttons and snap layouts stay clean and never compete with `ConnectionBar` (see [DESIGN.md](../../DESIGN.md)).
 4. **Typography**:
    - UI chrome: `Segoe UI Variable` (WinUI default).
    - Receive viewport, Hex input, timestamps, byte counters: **Monospace font** (`Cascadia Mono`, fallback `Consolas`), with `Ctrl + MouseWheel` / `Ctrl + (+/-)` zoom (10pt–24pt) and `Ctrl + 0` reset.
@@ -66,6 +66,7 @@ Every high-frequency embedded debugging workflow must work without leaving the k
 | `Enter` | Send current payload (configurable: `Enter` sends, `Shift+Enter` inserts newline; or swapped in settings) | Send Composer |
 | `Up` / `Down` | Cycle Send History (when single-line or at first/last line) | Send Composer |
 | `Ctrl+1..9` | Trigger Quick Command #1–#9 (when enabled) | Window-wide |
+| `Ctrl+,` | Open / toggle Settings window | Window-wide |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom viewport font in / out / reset | Receive Viewport |
 
 ---

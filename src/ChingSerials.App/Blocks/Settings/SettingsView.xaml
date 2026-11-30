@@ -54,7 +54,7 @@
                                 <Grid>
                                     <Border
                                         Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                        CornerRadius="6"
+                                        CornerRadius="{StaticResource RadiusCard}"
                                         IsHitTestVisible="False"
                                         Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                     <Border
@@ -62,7 +62,7 @@
                                         Height="16"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center"
-                                        Background="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
                                         CornerRadius="1.5"
                                         IsHitTestVisible="False"
                                         Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -74,7 +74,7 @@
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Click="OnNavItemClicked"
-                                        CornerRadius="6"
+                                        CornerRadius="{StaticResource RadiusCard}"
                                         Padding="12,8"
                                         Tag="{x:Bind}">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -137,7 +137,7 @@
                         VerticalAlignment="Center"
                         Padding="10,4"
                         Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                        CornerRadius="12"
+                        CornerRadius="{StaticResource RadiusFloating}"
                         Visibility="{x:Bind ViewModel.ShowSavedFeedback, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <FontIcon
@@ -192,7 +192,7 @@
                                 Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
                                 BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                                 BorderThickness="1"
-                                CornerRadius="7">
+                                CornerRadius="{StaticResource RadiusCard}">
                                 <ItemsRepeater ItemsSource="{x:Bind ViewModel.ThemeOptions, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Orientation="Horizontal" Spacing="2" />
@@ -202,7 +202,7 @@
                                             <Grid>
                                                 <Border
                                                     Background="{ThemeResource SurfaceToggleOnBrush}"
-                                                    CornerRadius="5"
+                                                    CornerRadius="{StaticResource RadiusControl}"
                                                     IsHitTestVisible="False"
                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                 <Button
@@ -210,7 +210,7 @@
                                                     Background="Transparent"
                                                     BorderThickness="0"
                                                     Click="OnThemeOptionClicked"
-                                                    CornerRadius="5"
+                                                    CornerRadius="{StaticResource RadiusControl}"
                                                     Padding="11,6"
                                                     Tag="{x:Bind}">
                                                     <Grid>
@@ -233,12 +233,12 @@
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                                                             <FontIcon
                                                                 FontSize="{StaticResource IconSizeToolbar}"
-                                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                Foreground="{ThemeResource SurfaceToggleOnForegroundBrush}"
                                                                 Glyph="{x:Bind Glyph}" />
                                                             <TextBlock
                                                                 FontSize="{StaticResource FontBody}"
                                                                 FontWeight="SemiBold"
-                                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                Foreground="{ThemeResource SurfaceToggleOnForegroundBrush}"
                                                                 Text="{x:Bind Label, Mode=OneWay}" />
                                                         </StackPanel>
                                                     </Grid>
@@ -279,7 +279,7 @@
                                     Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
                                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="7">
+                                    CornerRadius="{StaticResource RadiusCard}">
                                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneWay}">
                                         <ItemsRepeater.Layout>
                                             <StackLayout Orientation="Horizontal" Spacing="2" />
@@ -289,7 +289,7 @@
                                                 <Grid>
                                                     <Border
                                                         Background="{ThemeResource SurfaceToggleOnBrush}"
-                                                        CornerRadius="5"
+                                                        CornerRadius="{StaticResource RadiusControl}"
                                                         IsHitTestVisible="False"
                                                         Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                     <Button
@@ -297,7 +297,7 @@
                                                         Background="Transparent"
                                                         BorderThickness="0"
                                                         Click="OnLanguageOptionClicked"
-                                                        CornerRadius="5"
+                                                        CornerRadius="{StaticResource RadiusControl}"
                                                         Padding="12,6"
                                                         Tag="{x:Bind}">
                                                         <Grid>
@@ -309,7 +309,7 @@
                                                             <TextBlock
                                                                 FontSize="{StaticResource FontBody}"
                                                                 FontWeight="SemiBold"
-                                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                Foreground="{ThemeResource SurfaceToggleOnForegroundBrush}"
                                                                 Text="{x:Bind Label, Mode=OneWay}"
                                                                 Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                         </Grid>
@@ -351,7 +351,7 @@
                                         Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
                                         BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="6">
+                                        CornerRadius="{StaticResource RadiusCard}">
                                         <ItemsRepeater ItemsSource="{x:Bind ViewModel.FontSizePresets, Mode=OneWay}">
                                             <ItemsRepeater.Layout>
                                                 <StackLayout Orientation="Horizontal" Spacing="2" />
@@ -361,7 +361,7 @@
                                                     <Grid>
                                                         <Border
                                                             Background="{ThemeResource SurfaceToggleOnBrush}"
-                                                            CornerRadius="4"
+                                                            CornerRadius="{StaticResource RadiusControl}"
                                                             IsHitTestVisible="False"
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                         <Button
@@ -370,7 +370,7 @@
                                                             Background="Transparent"
                                                             BorderThickness="0"
                                                             Click="OnFontPresetClicked"
-                                                            CornerRadius="4"
+                                                            CornerRadius="{StaticResource RadiusControl}"
                                                             Padding="8,4"
                                                             Tag="{x:Bind}">
                                                             <Grid>
@@ -386,7 +386,7 @@
                                                                     FontFamily="{StaticResource MonospaceFontFamily}"
                                                                     FontSize="{StaticResource FontBody}"
                                                                     FontWeight="SemiBold"
-                                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                    Foreground="{ThemeResource SurfaceToggleOnForegroundBrush}"
                                                                     Text="{x:Bind Label, Mode=OneWay}"
                                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                             </Grid>
@@ -401,7 +401,7 @@
                                         MinWidth="52"
                                         Padding="8,4"
                                         Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                        CornerRadius="6">
+                                        CornerRadius="{StaticResource RadiusCard}">
                                         <TextBlock
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
@@ -451,12 +451,11 @@
                                 Background="{ThemeResource WorkbenchSurfaceBrush}"
                                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8">
+                                CornerRadius="{StaticResource RadiusCard}">
                                 <StackPanel Spacing="6">
                                     <TextBlock
                                         res:Res.Key="Settings_FontPreviewLabel"
-                                        CharacterSpacing="60"
-                                        FontSize="{StaticResource FontMicro}"
+                                        FontSize="{StaticResource FontCaption}"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                     <StackPanel Spacing="3">
@@ -612,7 +611,7 @@
                                 Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
                                 BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                                 BorderThickness="1"
-                                CornerRadius="7">
+                                CornerRadius="{StaticResource RadiusCard}">
                                 <ItemsRepeater ItemsSource="{x:Bind ViewModel.HistoryLimitOptions, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <StackLayout Orientation="Horizontal" Spacing="2" />
@@ -622,7 +621,7 @@
                                             <Grid>
                                                 <Border
                                                     Background="{ThemeResource SurfaceToggleOnBrush}"
-                                                    CornerRadius="5"
+                                                    CornerRadius="{StaticResource RadiusControl}"
                                                     IsHitTestVisible="False"
                                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                 <Button
@@ -630,7 +629,7 @@
                                                     Background="Transparent"
                                                     BorderThickness="0"
                                                     Click="OnHistoryLimitOptionClicked"
-                                                    CornerRadius="5"
+                                                    CornerRadius="{StaticResource RadiusControl}"
                                                     Padding="10,6"
                                                     Tag="{x:Bind}">
                                                     <Grid>
@@ -644,7 +643,7 @@
                                                             FontFamily="{StaticResource MonospaceFontFamily}"
                                                             FontSize="{StaticResource FontBody}"
                                                             FontWeight="SemiBold"
-                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                            Foreground="{ThemeResource SurfaceToggleOnForegroundBrush}"
                                                             Text="{x:Bind Label, Mode=OneWay}"
                                                             Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                     </Grid>

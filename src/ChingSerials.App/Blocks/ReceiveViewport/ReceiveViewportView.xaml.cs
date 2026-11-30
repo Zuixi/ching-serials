@@ -18,6 +18,7 @@ public sealed partial class ReceiveViewportView : UserControl
     private const double JumpPillBottomInset = 42;
 
     private readonly AutoScrollController _autoScroll;
+    private RenderedFrameItem? _hoveredItem;
 
     public ReceiveViewportView()
     {
@@ -57,6 +58,7 @@ public sealed partial class ReceiveViewportView : UserControl
         ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
         ViewModel.FocusSearchBoxRequested -= OnFocusSearchBoxRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ClearHoveredItem();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -191,6 +193,12 @@ public sealed partial class ReceiveViewportView : UserControl
     {
         if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
         {
+            if (!ReferenceEquals(_hoveredItem, item))
+            {
+                ClearHoveredItem();
+                _hoveredItem = item;
+            }
+
             item.IsHovered = true;
         }
     }
@@ -201,7 +209,36 @@ public sealed partial class ReceiveViewportView : UserControl
         // while the pointer is still inside its bounds.
         if (sender is FrameworkElement { DataContext: RenderedFrameItem item } row)
         {
-            item.IsHovered = IsPointerInside(row, e);
+            var inside = IsPointerInside(row, e);
+            item.IsHovered = inside;
+            if (!inside && ReferenceEquals(_hoveredItem, item))
+            {
+                _hoveredItem = null;
+            }
+        }
+    }
+
+    private void OnScrollViewerPointerExited(object sender, PointerRoutedEventArgs e) =>
+        ClearHoveredItem();
+
+    private void OnFramesRepeaterElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (args.Element is FrameworkElement { DataContext: RenderedFrameItem item })
+        {
+            item.IsHovered = false;
+            if (ReferenceEquals(_hoveredItem, item))
+            {
+                _hoveredItem = null;
+            }
+        }
+    }
+
+    private void ClearHoveredItem()
+    {
+        if (_hoveredItem is not null)
+        {
+            _hoveredItem.IsHovered = false;
+            _hoveredItem = null;
         }
     }
 

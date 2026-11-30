@@ -19,6 +19,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 {
     private static readonly PropertyChangedEventArgs _isSearchMatchChangedArgs = new(nameof(IsSearchMatch));
     private static readonly PropertyChangedEventArgs _isSelectedChangedArgs = new(nameof(IsSelected));
+    private static readonly PropertyChangedEventArgs _isHoveredChangedArgs = new(nameof(IsHovered));
     private static readonly PropertyChangedEventArgs _showRowActionsChangedArgs = new(nameof(ShowRowActions));
     private static readonly PropertyChangedEventArgs _rxRuleChangedArgs = new(nameof(ShowRxSelectionRule));
     private static readonly PropertyChangedEventArgs _txRuleChangedArgs = new(nameof(ShowTxSelectionRule));
@@ -70,6 +71,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
             if (_isHovered != value)
             {
                 _isHovered = value;
+                PropertyChanged?.Invoke(this, _isHoveredChangedArgs);
                 PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
             }
         }

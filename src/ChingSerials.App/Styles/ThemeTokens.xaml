@@ -27,15 +27,18 @@
             <SolidColorBrush x:Key="TxBadgeBrush" Color="#C2410C" />
             <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#5C6C82" />
             <SolidColorBrush x:Key="ErrorStatusBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ErrorChipBackgroundBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="ErrorChipForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="ConnectedStatusBrush" Color="#0F7B0F" />
             <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="#9D5D00" />
-            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#8A8A8B" />
+            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#6E6E70" />
             <SolidColorBrush x:Key="RecordingBrush" Color="#C81E1E" />
             <SolidColorBrush x:Key="LedActiveBrush" Color="#15803D" />
             <SolidColorBrush x:Key="LedInactiveBrush" Color="#CBD5E1" />
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#FEF08A" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#F0F1F2" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#ECECEC" />
+            <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#1A1A1B" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F6F6F6" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F9FAFB" />
         </ResourceDictionary>
@@ -52,6 +55,8 @@
             <SolidColorBrush x:Key="TxBadgeBrush" Color="#FB923C" />
             <SolidColorBrush x:Key="MarkerBadgeBrush" Color="#94A3B8" />
             <SolidColorBrush x:Key="ErrorStatusBrush" Color="#FF99A4" />
+            <SolidColorBrush x:Key="ErrorChipBackgroundBrush" Color="#FF99A4" />
+            <SolidColorBrush x:Key="ErrorChipForegroundBrush" Color="#000000" />
             <SolidColorBrush x:Key="ConnectedStatusBrush" Color="#6CCB5F" />
             <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="#FCE100" />
             <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="#949494" />
@@ -61,8 +66,38 @@
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#362311" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#292929" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#343434" />
+            <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#323232" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#1C1C1C" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="HighContrast">
+            <!-- Map custom semantic and fixed-accent brushes to system colors in Windows High Contrast mode. -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="RxBadgeBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="TxBadgeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MarkerBadgeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ErrorStatusBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="ErrorChipBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ErrorChipForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="ConnectedStatusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ReconnectingStatusBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="DisconnectedStatusBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="RecordingBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="LedActiveBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="LedInactiveBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <!-- Keep row backdrops on ButtonFace so WindowText and signal badges stay readable over them. -->
+            <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

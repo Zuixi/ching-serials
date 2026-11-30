@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,11 +30,38 @@ public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPor
         }
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) =>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
         WeakReferenceMessenger.Default.Register(this);
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdatePrimaryActionStyle();
+    }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) =>
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
         WeakReferenceMessenger.Default.UnregisterAll(this);
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ConnectionBarViewModel.IsSessionActive) or nameof(ConnectionBarViewModel.SessionState))
+        {
+            UpdatePrimaryActionStyle();
+        }
+    }
+
+    private void UpdatePrimaryActionStyle()
+    {
+        // Accent fill marks the primary "Connect" action; once open or reconnecting, demote "Close"
+        // to the secondary button style so green never labels a disconnect action.
+        var styleKey = ViewModel.IsSessionActive ? "DefaultButtonStyle" : "AccentButtonStyle";
+        if (Application.Current.Resources.TryGetValue(styleKey, out var resource) && resource is Style style)
+        {
+            PrimaryActionButton.Style = style;
+        }
+    }
 
     private void OnToolShelfToggleClicked(object sender, RoutedEventArgs e) =>
         ToolShelfToggleRequested?.Invoke(this, EventArgs.Empty);

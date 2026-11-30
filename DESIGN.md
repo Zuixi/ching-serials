@@ -1,468 +1,236 @@
 ---
-version: alpha
+version: "1.0"
 name: Ching Serials
 description: >
   Design language for Ching Serials, a Windows serial-port bench instrument built
-  with WinUI 3. It describes an instrument-grade Fluent interface: opaque data
+  with WinUI 3. It defines an instrument-grade Fluent interface: opaque data
   surfaces, a single fixed green accent reserved for primary actions and live
   connection state, and monospaced, contrast-checked rendering of every byte that
-  crosses the wire. Tokens are expressed for both the dark (reference) and light
-  themes; the `-light` suffix marks the light-theme value.
-colors:
-  primary: "#6CCB5F"
-  primary-hover: "#7ED172"
-  primary-light: "#0F7B0F"
-  primary-light-hover: "#0C6B0C"
-  on-primary: "#000000"
-  on-primary-light: "#FFFFFF"
-  surface-data: "#1C1C1C"
-  surface-data-light: "#F9FAFB"
-  surface-low: "#272727"
-  surface-low-light: "#F5F5F5"
-  surface-chrome: "#2B2B2B"
-  surface-chrome-light: "#FBFBFB"
-  surface-control: "#2D2D2D"
-  surface-control-light: "#FBFBFB"
-  surface-selected: "#292929"
-  surface-selected-light: "#F0F1F2"
-  surface-hover: "#323232"
-  surface-hover-light: "#F6F6F6"
-  surface-toggle-on: "#343434"
-  surface-toggle-on-light: "#ECECEC"
-  surface-chip: "#373737"
-  surface-chip-light: "#F2F2F2"
-  surface-disabled: "#434343"
-  surface-disabled-light: "#BFBFBF"
-  on-surface: "#FFFFFF"
-  on-surface-light: "#1A1A1B"
-  on-surface-secondary: "#CBCBCB"
-  on-surface-secondary-light: "#5F5F5F"
-  on-surface-tertiary: "#949494"
-  on-surface-tertiary-light: "#8A8A8B"
-  outline-divider: "#393939"
-  outline-divider-light: "#E7E7E7"
-  outline-card: "#272727"
-  outline-card-light: "#ECECEC"
-  signal-rx: "#38BDF8"
-  signal-rx-light: "#0E7490"
-  signal-tx: "#FB923C"
-  signal-tx-light: "#C2410C"
-  signal-marker: "#94A3B8"
-  signal-marker-light: "#5C6C82"
-  signal-error: "#FF99A4"
-  signal-error-light: "#C42B1C"
-  signal-caution: "#FCE100"
-  signal-caution-light: "#9D5D00"
-  led-active: "#4ADE80"
-  led-active-light: "#15803D"
-  led-inactive: "#3F3F46"
-  led-inactive-light: "#CBD5E1"
-  recording: "#F87171"
-  recording-light: "#C81E1E"
-  search-highlight: "#362311"
-  search-highlight-light: "#FEF08A"
-  on-search-highlight: "#FFFFFF"
-  on-search-highlight-light: "#1A1A1B"
+  crosses the wire.
+themes:
+  dark: # Reference theme (WinUI ResourceDictionary x:Key="Default")
+    primary: "#6CCB5F"
+    primary-hover: "#7ED172"
+    primary-pressed: "#56A24C"
+    on-primary: "#000000"
+    surface-data: "#1C1C1C"
+    surface-low: "#272727"
+    surface-chrome: "#2B2B2B"
+    surface-control: "#2D2D2D"
+    surface-selected: "#292929"
+    surface-hover: "#323232"
+    surface-toggle-on: "#343434"
+    surface-chip: "#373737"
+    surface-disabled: "#434343"
+    on-surface: "#FFFFFF"
+    on-surface-secondary: "#CBCBCB"
+    on-surface-tertiary: "#949494"
+    outline-divider: "#393939"
+    outline-card: "#272727"
+    signal-rx: "#38BDF8"
+    signal-tx: "#FB923C"
+    signal-marker: "#94A3B8"
+    signal-error: "#FF99A4"
+    signal-caution: "#FCE100"
+    led-active: "#4ADE80"
+    led-inactive: "#3F3F46"
+    recording: "#F87171"
+    search-highlight: "#362311"
+    on-search-highlight: "#FFFFFF"
+  light: # First-class parity theme (WinUI ResourceDictionary x:Key="Light")
+    primary: "#0F7B0F"
+    primary-hover: "#0C6B0C"
+    primary-pressed: "#0A5C0A"
+    on-primary: "#FFFFFF"
+    surface-data: "#F9FAFB"
+    surface-low: "#F5F5F5"
+    surface-chrome: "#FBFBFB"
+    surface-control: "#FBFBFB"
+    surface-selected: "#F0F1F2"
+    surface-hover: "#F6F6F6"
+    surface-toggle-on: "#ECECEC"
+    surface-chip: "#F2F2F2"
+    surface-disabled: "#BFBFBF"
+    on-surface: "#1A1A1B"
+    on-surface-secondary: "#5F5F5F"
+    on-surface-tertiary: "#6E6E70"
+    outline-divider: "#E7E7E7"
+    outline-card: "#ECECEC"
+    signal-rx: "#0E7490"
+    signal-tx: "#C2410C"
+    signal-marker: "#5C6C82"
+    signal-error: "#C42B1C"
+    signal-caution: "#9D5D00"
+    led-active: "#15803D"
+    led-inactive: "#CBD5E1"
+    recording: "#C81E1E"
+    search-highlight: "#FEF08A"
+    on-search-highlight: "#1A1A1B"
 typography:
   chrome-micro:
+    xamlKey: FontMicro
     fontFamily: Segoe UI Variable Text
-    fontSize: 10px
+    fontSize: 10
     fontWeight: 600
     lineHeight: 1.2
-    letterSpacing: 0.3px
   chrome-caption:
+    xamlKey: FontCaption
     fontFamily: Segoe UI Variable Text
-    fontSize: 11px
+    fontSize: 11
     fontWeight: 400
     lineHeight: 1.27
   chrome-body:
+    xamlKey: FontBody
     fontFamily: Segoe UI Variable Text
-    fontSize: 12px
+    fontSize: 12
     fontWeight: 400
     lineHeight: 1.33
   chrome-subhead:
+    xamlKey: FontSubhead
     fontFamily: Segoe UI Variable Text
-    fontSize: 13px
+    fontSize: 13
     fontWeight: 600
     lineHeight: 1.23
   chrome-title:
+    xamlKey: FontTitle
     fontFamily: Segoe UI Variable Text
-    fontSize: 14px
+    fontSize: 14
     fontWeight: 600
     lineHeight: 1.29
   page-subtitle:
+    xamlKey: SubtitleTextBlockStyle
     fontFamily: Segoe UI Variable Text
-    fontSize: 20px
+    fontSize: 20
     fontWeight: 600
     lineHeight: 1.2
   page-title:
+    xamlKey: TitleTextBlockStyle
     fontFamily: Segoe UI Variable Text
-    fontSize: 28px
+    fontSize: 28
     fontWeight: 600
     lineHeight: 1.14
   data:
+    xamlKey: MonospaceFontFamily
     fontFamily: Cascadia Mono, Consolas, Courier New
-    fontSize: 13px
+    fontSize: 13 # Default viewport size; zoomable 10..24 DIP
     fontWeight: 400
     lineHeight: 1.38
   data-small:
+    xamlKey: FontCaption
     fontFamily: Cascadia Mono, Consolas, Courier New
-    fontSize: 11px
+    fontSize: 11
     fontWeight: 400
     lineHeight: 1.27
 rounded:
-  none: 0px
-  chip: 3px
-  control: 4px
-  card: 6px
-  flyout: 8px
-  pill: 16px
-  full: 9999px
+  none: 0       # RadiusNone
+  chip: 3       # RadiusChip
+  control: 4    # RadiusControl
+  card: 6       # RadiusCard
+  flyout: 8     # System OverlayCornerRadius (not re-declared)
+  floating: 16  # RadiusFloating (full circle on 32 DIP controls)
 spacing:
-  space-1: 2px
-  space-2: 4px
-  space-3: 6px
-  space-4: 8px
-  space-5: 10px
-  space-6: 12px
-  space-7: 14px
-  space-8: 16px
-components:
+  space-1: 2    # Space1
+  space-2: 4    # Space2
+  space-3: 6    # Space3
+  space-4: 8    # Space4
+  space-5: 10   # Space5
+  space-6: 12   # Space6
+  space-7: 14   # Space7
+  space-8: 16   # Space8
+metrics:
+  row: 22             # HeightRow
+  card-action: 24     # HeightCardAction
+  compact-control: 28 # HeightCompactControl
+  toolbar: 32         # HeightToolbar
+  input-line: 32      # HeightInputLine
+  input-max: 64       # HeightInputMax
+  shelf-row: 32       # MinHeight for dense shelf list rows
+  shelf-default: 320
+  shelf-docked-min: 240
+  shelf-docked-max: 560
+  shelf-overlay-min: 280
+  shelf-overlay-max: 380
+  responsive-breakpoint: 900
+  window-default: "1476x1000"
+  window-min: "720x480"
+components: # Theme-agnostic semantic bindings (resolve via active theme dictionary)
   button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
+    xamlStyle: ToolbarAccentButtonStyle / AccentButtonStyle
+    backgroundColor: "{theme.primary}"
+    hoverColor: "{theme.primary-hover}"
+    pressedColor: "{theme.primary-pressed}"
+    disabledColor: "{theme.surface-disabled}"
+    textColor: "{theme.on-primary}"
     typography: "{typography.chrome-body}"
     rounded: "{rounded.control}"
-    padding: "6px 12px"
-    height: 28px
-  button-primary-light:
-    backgroundColor: "{colors.primary-light}"
-    textColor: "{colors.on-primary-light}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    padding: "6px 12px"
-    height: 28px
-  button-primary-hover:
-    backgroundColor: "{colors.primary-hover}"
-    textColor: "{colors.on-primary}"
-    rounded: "{rounded.control}"
-    height: 28px
-  button-primary-hover-light:
-    backgroundColor: "{colors.primary-light-hover}"
-    textColor: "{colors.on-primary-light}"
-    rounded: "{rounded.control}"
-    height: 28px
-  button-primary-disabled:
-    backgroundColor: "{colors.surface-disabled}"
-    rounded: "{rounded.control}"
-    height: 28px
-  button-primary-disabled-light:
-    backgroundColor: "{colors.surface-disabled-light}"
-    rounded: "{rounded.control}"
-    height: 28px
+    height: "{metrics.compact-control}"
   button-secondary:
-    backgroundColor: "{colors.surface-control}"
-    textColor: "{colors.on-surface}"
+    xamlStyle: ToolbarPillButtonStyle / DefaultButtonStyle
+    backgroundColor: "{theme.surface-control}"
+    textColor: "{theme.on-surface}"
     typography: "{typography.chrome-body}"
     rounded: "{rounded.control}"
-    height: 28px
-  button-secondary-light:
-    backgroundColor: "{colors.surface-control-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    height: 28px
+    height: "{metrics.compact-control}"
   button-icon:
+    xamlStyle: ToolbarIconButtonStyle
     rounded: "{rounded.control}"
-    size: 28px
-    height: 28px
-  toggle-on:
-    backgroundColor: "{colors.surface-toggle-on}"
-    textColor: "{colors.on-surface}"
+    size: "{metrics.compact-control}"
+  segmented-toggle:
+    xamlStyle: SegmentedToggleStyle
+    checkedBackground: "{theme.surface-toggle-on}"
+    hoverBackground: "{theme.surface-hover}"
+    textColor: "{theme.on-surface}"
+    uncheckedTextColor: "{theme.on-surface-secondary}"
     typography: "{typography.chrome-body}"
     rounded: "{rounded.control}"
-    height: 28px
-  toggle-on-light:
-    backgroundColor: "{colors.surface-toggle-on-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    height: 28px
+    height: "{metrics.compact-control}"
   frame-row:
-    backgroundColor: "{colors.surface-data}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{theme.surface-data}"
+    selectedBackground: "{theme.surface-selected}"
+    hoverBackground: "{theme.surface-hover}"
+    searchMatchBackground: "{theme.search-highlight}"
+    textColor: "{theme.on-surface}"
     typography: "{typography.data}"
-    height: 22px
-  frame-row-light:
-    backgroundColor: "{colors.surface-data-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.data}"
-    height: 22px
-  frame-row-selected:
-    backgroundColor: "{colors.surface-selected}"
-    textColor: "{colors.on-surface}"
-    typography: "{typography.data}"
-    height: 22px
-  frame-row-selected-light:
-    backgroundColor: "{colors.surface-selected-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.data}"
-    height: 22px
-  row-hover:
-    backgroundColor: "{colors.surface-hover}"
-    textColor: "{colors.on-surface}"
-  row-hover-light:
-    backgroundColor: "{colors.surface-hover-light}"
-    textColor: "{colors.on-surface-light}"
-  timestamp:
-    textColor: "{colors.on-surface-secondary}"
+    minHeight: "{metrics.row}"
+  direction-badge:
+    rxColor: "{theme.signal-rx}"
+    txColor: "{theme.signal-tx}"
+    markerColor: "{theme.signal-marker}"
     typography: "{typography.data-small}"
-  timestamp-light:
-    textColor: "{colors.on-surface-secondary-light}"
-    typography: "{typography.data-small}"
-  badge-rx:
-    textColor: "{colors.signal-rx}"
-    typography: "{typography.data-small}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 18px
-  badge-rx-light:
-    textColor: "{colors.signal-rx-light}"
-    typography: "{typography.data-small}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 18px
-  badge-tx:
-    textColor: "{colors.signal-tx}"
-    typography: "{typography.data-small}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 18px
-  badge-tx-light:
-    textColor: "{colors.signal-tx-light}"
-    typography: "{typography.data-small}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 18px
-  badge-marker:
-    textColor: "{colors.signal-marker}"
-    typography: "{typography.data-small}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 18px
-  badge-marker-light:
-    textColor: "{colors.signal-marker-light}"
-    typography: "{typography.data-small}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 18px
-  config-pill:
-    backgroundColor: "{colors.surface-low}"
-    textColor: "{colors.on-surface-secondary}"
-    typography: "{typography.chrome-caption}"
-    rounded: "{rounded.full}"
-    padding: "2px 8px"
-    height: 22px
-  config-pill-light:
-    backgroundColor: "{colors.surface-low-light}"
-    textColor: "{colors.on-surface-secondary-light}"
-    typography: "{typography.chrome-caption}"
-    rounded: "{rounded.full}"
-    padding: "2px 8px"
-    height: 22px
-  connection-readout:
-    backgroundColor: "{colors.surface-chrome}"
-    textColor: "{colors.on-surface}"
-    typography: "{typography.data}"
-    height: 32px
-  connection-readout-light:
-    backgroundColor: "{colors.surface-chrome-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.data}"
-    height: 32px
-  status-strip:
-    backgroundColor: "{colors.surface-low}"
-    textColor: "{colors.on-surface-secondary}"
-    typography: "{typography.chrome-caption}"
-    height: 32px
-  status-strip-light:
-    backgroundColor: "{colors.surface-low-light}"
-    textColor: "{colors.on-surface-secondary-light}"
-    typography: "{typography.chrome-caption}"
-    height: 32px
-  status-led-active:
-    backgroundColor: "{colors.led-active}"
-    rounded: "{rounded.full}"
-    size: 9px
-  status-led-active-light:
-    backgroundColor: "{colors.led-active-light}"
-    rounded: "{rounded.full}"
-    size: 9px
-  status-led-inactive:
-    backgroundColor: "{colors.led-inactive}"
-    rounded: "{rounded.full}"
-    size: 9px
-  status-led-inactive-light:
-    backgroundColor: "{colors.led-inactive-light}"
-    rounded: "{rounded.full}"
-    size: 9px
-  recording-indicator:
-    backgroundColor: "{colors.surface-low}"
-    textColor: "{colors.recording}"
-    typography: "{typography.chrome-caption}"
-  recording-indicator-light:
-    backgroundColor: "{colors.surface-low-light}"
-    textColor: "{colors.recording-light}"
-    typography: "{typography.chrome-caption}"
-  alert-error:
-    backgroundColor: "{colors.surface-low}"
-    textColor: "{colors.signal-error}"
-    typography: "{typography.chrome-body}"
-  alert-error-light:
-    backgroundColor: "{colors.surface-low-light}"
-    textColor: "{colors.signal-error-light}"
-    typography: "{typography.chrome-body}"
-  alert-caution:
-    backgroundColor: "{colors.surface-low}"
-    textColor: "{colors.signal-caution}"
-    typography: "{typography.chrome-body}"
-  alert-caution-light:
-    backgroundColor: "{colors.surface-low-light}"
-    textColor: "{colors.signal-caution-light}"
-    typography: "{typography.chrome-body}"
-  toolbar-strip:
-    backgroundColor: "{colors.surface-chrome}"
-    rounded: "{rounded.none}"
-    height: 40px
-  toolbar-strip-light:
-    backgroundColor: "{colors.surface-chrome-light}"
-    rounded: "{rounded.none}"
-    height: 40px
-  toolbar-icon-button:
-    rounded: "{rounded.control}"
-    size: 28px
-  tool-shelf:
-    backgroundColor: "{colors.surface-low}"
-    textColor: "{colors.on-surface}"
-    rounded: "{rounded.card}"
-    width: 320px
-  tool-shelf-light:
-    backgroundColor: "{colors.surface-low-light}"
-    textColor: "{colors.on-surface-light}"
-    rounded: "{rounded.card}"
-    width: 320px
-  field-input:
-    backgroundColor: "{colors.surface-control}"
-    textColor: "{colors.on-surface}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    height: 32px
-  field-input-light:
-    backgroundColor: "{colors.surface-control-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    height: 32px
+    columnWidth: 34
   chip:
-    backgroundColor: "{colors.surface-chip}"
-    textColor: "{colors.on-surface-secondary}"
+    xamlStyle: ChipBorderStyle / ChipTextStyle
+    backgroundColor: "{theme.surface-chip}"
+    textColor: "{theme.on-surface-secondary}"
     typography: "{typography.chrome-micro}"
     rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 20px
-  chip-light:
-    backgroundColor: "{colors.surface-chip-light}"
-    textColor: "{colors.on-surface-secondary-light}"
-    typography: "{typography.chrome-micro}"
-    rounded: "{rounded.chip}"
-    padding: "1px 4px"
-    height: 20px
-  search-bar:
-    backgroundColor: "{colors.surface-control}"
-    textColor: "{colors.on-surface}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    height: 28px
-  search-bar-light:
-    backgroundColor: "{colors.surface-control-light}"
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.chrome-body}"
-    rounded: "{rounded.control}"
-    height: 28px
-  search-match:
-    backgroundColor: "{colors.search-highlight}"
-    textColor: "{colors.on-search-highlight}"
-  search-match-light:
-    backgroundColor: "{colors.search-highlight-light}"
-    textColor: "{colors.on-search-highlight-light}"
-  jump-to-bottom:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    rounded: "{rounded.full}"
-    width: 32px
-    height: 32px
-  jump-to-bottom-light:
-    backgroundColor: "{colors.primary-light}"
-    textColor: "{colors.on-primary-light}"
-    rounded: "{rounded.full}"
-    width: 32px
-    height: 32px
+    padding: "4,1"
   card:
-    backgroundColor: "{colors.surface-chrome}"
-    textColor: "{colors.on-surface}"
+    xamlStyle: CardBorderStyle
+    backgroundColor: "{theme.surface-chrome}"
+    borderColor: "{theme.outline-card}"
+    textColor: "{theme.on-surface}"
     rounded: "{rounded.card}"
-    padding: "8px 5px"
-  card-light:
-    backgroundColor: "{colors.surface-chrome-light}"
-    textColor: "{colors.on-surface-light}"
-    rounded: "{rounded.card}"
-    padding: "8px 5px"
-  card-title:
-    textColor: "{colors.on-surface}"
-    typography: "{typography.chrome-subhead}"
-  card-title-light:
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.chrome-subhead}"
-  panel-header:
-    textColor: "{colors.on-surface}"
-    typography: "{typography.chrome-title}"
-  panel-header-light:
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.chrome-title}"
-  page-header:
-    textColor: "{colors.on-surface}"
-    typography: "{typography.page-title}"
-  page-header-light:
-    textColor: "{colors.on-surface-light}"
-    typography: "{typography.page-title}"
-  empty-state:
-    textColor: "{colors.on-surface-tertiary}"
-    typography: "{typography.page-subtitle}"
-  empty-state-light:
-    textColor: "{colors.on-surface-tertiary-light}"
-    typography: "{typography.page-subtitle}"
-  flyout-surface:
-    backgroundColor: "{colors.surface-chrome}"
-    textColor: "{colors.on-surface}"
-    rounded: "{rounded.flyout}"
-    padding: "8px"
-  flyout-surface-light:
-    backgroundColor: "{colors.surface-chrome-light}"
-    textColor: "{colors.on-surface-light}"
-    rounded: "{rounded.flyout}"
-    padding: "8px"
-  hairline:
-    backgroundColor: "{colors.outline-divider}"
-    height: 1px
-  hairline-light:
-    backgroundColor: "{colors.outline-divider-light}"
-    height: 1px
-  card-outline:
-    backgroundColor: "{colors.outline-card}"
-    height: 1px
-  card-outline-light:
-    backgroundColor: "{colors.outline-card-light}"
-    height: 1px
+  jump-to-bottom:
+    xamlStyle: FloatingPillButtonStyle
+    backgroundColor: "{theme.primary}"
+    textColor: "{theme.on-primary}"
+    rounded: "{rounded.floating}"
+    size: 32
+  toolbar-strip:
+    xamlStyle: ToolbarStripStyle
+    backgroundColor: "{theme.surface-low}"
+    borderColor: "{theme.outline-divider}"
+    rounded: "{rounded.none}"
+  tool-shelf:
+    backgroundColor: "{theme.surface-low}"
+    borderColor: "{theme.outline-divider}"
+    width: "{metrics.shelf-default}"
+  status-strip:
+    backgroundColor: "{theme.surface-low}"
+    borderColor: "{theme.outline-divider}"
+    textColor: "{theme.on-surface-secondary}"
+    typography: "{typography.chrome-caption}"
 ---
 
 # Ching Serials Design Language
@@ -473,528 +241,647 @@ Ching Serials is a bench instrument for serial ports, not a dashboard. Someone u
 with a board on the desk, a cable in one hand and a protocol note in the other. The
 window has to answer three questions in the order they are asked:
 
-1. **Is it connected?** — port, chip, line settings, and link health, always visible.
+1. **Is it connected?** — port, line settings, and link health, always visible.
 2. **What is flowing?** — the received stream, dense, aligned, and searchable.
-3. **What do I send?** — one composer, one send action, history one keystroke away.
+3. **What do I send?** — one single-row composer, one send action, history one keystroke away.
 
 Everything in the interface serves those three questions. Anything that does not serve
 them is decoration and is removed.
 
 ### Personality
 
-**Instrument-grade Fluent.** Native Windows 11 material and typography, but arranged
-with the discipline of a logic analyser: flat opaque surfaces, hairline rules, tight
-data rows, a single lamp that means "live". The reference look is Windows Terminal
-plus the reliability cues of a hardware front panel — not a consumer dashboard, not a
-web console, not a chatbot.
+**Instrument-grade Fluent.** Native Windows 11 material and typography arranged with
+the discipline of a logic analyzer: flat opaque surfaces, 1 px hairline dividers, tight
+data rows, and a single status capsule that owns live connection state. The reference
+look is Windows Terminal plus the reliability cues of a hardware front panel — not a
+consumer dashboard, not a web console, not a chatbot.
 
 ### Principles
 
-1. **State is the loudest element.** Connection state outranks every feature on screen.
+1. **State is the loudest element.** Connection state outranks every feature on screen
+   and is single-sourced in the ConnectionBar capsule.
 2. **The data area is a surface, not a card.** Received bytes sit on the flattest,
-   most opaque region of the window. Nothing floats over it except the caret, the
-   selection, and the search highlight.
-3. **The accent means "act" or "live".** Green marks the primary action and the active
-   link. It never marks decoration, headings, or a second action in the same region.
+   most opaque region of the window. Nothing floats over it except selection, search
+   highlights, and the bottom-right jump-to-latest circle when scrolled away from the tail.
+3. **The accent means "act" or "live".** Fixed green marks primary actions and live
+   navigation/link indicators. It never marks decoration, headings, toggles, or a second
+   action in the same region.
 4. **Information is never carried by color alone.** Every signal color is paired with a
-   glyph, a label, or a position.
-5. **Density with rhythm.** Rows are 22 px and monospaced; the space between groups is
-   deliberate. Dense does not mean cramped.
-6. **No invention at the edges.** New UI reuses a token or a component from this file
-   before adding a value.
+   badge, glyph, text label, or fixed column position.
+5. **Density with rhythm.** Data rows sit on a 22 DIP rhythm; interactive shelf rows sit
+   on 32 DIP. Dense does not mean cramped.
+6. **No invention at the edges.** New UI reuses a token in `DesignTokens.xaml` /
+   `ThemeTokens.xaml` and a shared style in `ControlStyles.xaml` before adding a new value.
 
 ### Platform contract
 
-- WinUI 3 / Windows App SDK 1.7, standard system title bar, Mica backdrop on the window
-  frame only.
-- Follows the Windows theme by default; dark and light are both first-class. **Dark is
-  the reference theme** for this document: bench work happens in long sessions, and
+- WinUI 3 / Windows App SDK 1.7 (unpackaged, self-contained), standard system title bar
+  (`ExtendsContentIntoTitleBar` stays off), Mica backdrop on the window frame only.
+- Follows the Windows theme by default; Dark and Light are both first-class. **Dark is
+  the reference theme** (`Default` dictionary): bench work happens in long sessions, and
   the data surface must stay quieter than the chrome.
-- Values defined here are the source of truth for *values*; interaction rules remain in
-  `docs/standards/winui3-and-ux.md`. Where the two disagree, this file wins on color,
-  type, radius, and spacing, and the standard wins on behavior and keyboard.
+- Values defined here are the source of truth for *visual values*; interaction,
+  keyboard, and XAML engineering rules live in
+  [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md), and block behavior
+  lives in [Spec 07](docs/specs/07-ui-workbench.md) and
+  [Spec 08](docs/specs/08-ui-receive-viewport.md). Where documents disagree, this file
+  wins on color, type, radius, and spacing; the standards and specs win on behavior and
+  architecture.
 
 ### Deliberately absent
 
-This system has no gradients, no shadows inside the client area, no illustration or
-mascot artwork, no user-selectable accent hue, and no comfortable/compact density
-modes. If a proposal needs one of these, the proposal changes — not the tokens.
+This system has no gradients, no drop shadows inside the client area, no translucent
+acrylic/Mica over the data plane, no illustration or mascot artwork, no user-selectable
+accent hue, and no comfortable/compact density toggle. If a proposal needs one of these,
+the proposal changes — not the tokens.
+
+---
 
 ## Colors
 
 ### Structure
 
-Color comes from three groups, in ascending order of loudness:
+Color comes from three groups, in ascending order of visual loudness:
 
 | Group | Tokens | Job |
 | --- | --- | --- |
-| Surfaces | `surface-*` | Separate the data plane, the tool chrome, and the controls. |
-| Text | `on-surface*`, `on-primary*` | Three levels of reading emphasis, and text on a filled accent. |
-| Signals | `signal-*`, `led-*`, `recording`, `search-*` | Direction, markers, faults, and search hits. |
+| Surfaces | `surface-*` | Separate the data plane, tool chrome, and interactive controls. |
+| Text | `on-surface*`, `on-primary` | Three levels of reading emphasis, plus text on filled accent. |
+| Signals | `signal-*`, `led-*`, `recording`, `search-*`, ANSI 16 | Direction, markers, faults, live capture, search hits, and terminal SGR spans. |
 
-Surfaces are flat and opaque by design. The three plane values are deliberately close
-(≈2% luminance in dark, ≈1% in light): the separation should be felt, not looked at.
-The data surface is the darkest plane in dark theme and the lightest-cold plane in light
-theme, so the stream reads as recessed.
+Surfaces are flat and opaque by design. The plane steps are deliberately close (≈2%
+luminance in dark, ≈1% in light): separation is felt rather than shouted. The data
+surface is the darkest plane in Dark theme and the coolest-recessed plane in Light
+theme so the byte stream reads as recessed behind chrome.
 
-| Token | Dark | Light | Contrast floor |
-| --- | --- | --- | --- |
-| `surface-data` | `#1C1C1C` | `#F9FAFB` | Base plane for the receive viewport. |
-| `surface-low` | `#272727` | `#F5F5F5` | Status strip, pills, alert rows. |
-| `surface-chrome` | `#2B2B2B` | `#FBFBFB` | Toolbar, shelf, cards, flyouts. |
-| `surface-control` | `#2D2D2D` | `#FBFBFB` | Inputs, secondary buttons, search. |
-| `surface-selected` | `#292929` | `#F0F1F2` | Selected frame row. |
-| `surface-hover` | `#323232` | `#F6F6F6` | Pointer hover on interactive rows. |
-| `surface-toggle-on` | `#343434` | `#ECECEC` | Subtle "on" fill for toggles and segments. |
-| `surface-chip` | `#373737` | `#F2F2F2` | Badges and metadata chips. |
-| `surface-disabled` | `#434343` | `#BFBFBF` | Disabled filled action. |
-| `on-surface` | `#FFFFFF` | `#1A1A1B` | 13.8:1 / 15.4:1 minimum. |
-| `on-surface-secondary` | `#CBCBCB` | `#5F5F5F` | 8.5:1 / 5.7:1 minimum. |
-| `on-surface-tertiary` | `#949494` | `#8A8A8B` | 4.5:1 dark; **3.0–3.3:1 in light, so prose-only** (see Known Gaps). |
-| `outline-divider` | `#393939` | `#E7E7E7` | Hairline between chrome regions. |
-| `outline-card` | `#272727` | `#ECECEC` | 1 px card and shelf outline. |
+| Token | Dark (`Default`) | Light (`Light`) | WinUI XAML Resource Key | Role / Contrast Floor |
+| --- | --- | --- | --- | --- |
+| `surface-data` | `#1C1C1C` | `#F9FAFB` | `WorkbenchSurfaceBrush` | Base plane for the receive viewport. |
+| `surface-low` | `#272727` | `#F5F5F5` | `CardBackgroundFillColorSecondaryBrush` | Toolbar strip, search strip, shelf body, status strip. |
+| `surface-chrome` | `#2B2B2B` | `#FBFBFB` | `CardBackgroundFillColorDefaultBrush` | ConnectionBar, SendComposer, cards, shelf header, flyouts. |
+| `surface-control` | `#2D2D2D` | `#FBFBFB` | `ControlFillColorDefaultBrush` | Inputs, secondary buttons, dropdowns. |
+| `surface-selected` | `#292929` | `#F0F1F2` | `SelectedRowBackgroundBrush` | Selected frame row in viewport. |
+| `surface-hover` | `#323232` | `#F6F6F6` | `SurfaceHoverBrush` | Pointer hover on rows and segmented toggles. |
+| `surface-toggle-on` | `#343434` | `#ECECEC` | `SurfaceToggleOnBrush` | Checked fill for segmented and icon toggles (never accent). |
+| `surface-chip` | `#373737` | `#F2F2F2` | `SubtleFillColorSecondaryBrush` | Metadata chips, state capsule, trimmed-view pill. |
+| `surface-disabled` | `#434343` | `#BFBFBF` | `ControlFillColorDisabledBrush` | Disabled filled action. |
+| `on-surface` | `#FFFFFF` | `#1A1A1B` | `TextFillColorPrimaryBrush` | Primary text (13.8:1 / 15.4:1 min). |
+| `on-surface-secondary` | `#CBCBCB` | `#5F5F5F` | `TextFillColorSecondaryBrush` | Secondary labels, timestamps, counters (8.5:1 / 5.7:1 min). |
+| `on-surface-tertiary` | `#949494` | `#6E6E70` | `TextFillColorTertiaryBrush` / `DisconnectedStatusBrush` | 4.5:1 dark; 4.7:1–5.0:1 light (clears WCAG AA). |
+| `outline-divider` | `#393939` | `#E7E7E7` | `DividerStrokeColorDefaultBrush` | 1 px hairline between chrome regions. |
+| `outline-card` | `#272727` | `#ECECEC` | `CardStrokeColorDefaultBrush` | 1 px card outline. |
 
 ### The fixed accent
 
 The accent is **green**, and it does not follow the operating-system accent color. The
-reason is legibility of state, not branding: on a tool whose whole job is "is the link
-up", the color that means "go" must be constant across machines and screenshots.
+reason is state legibility, not branding: on a bench tool whose primary question is "is
+the link up", the hue that means "go" must stay constant across machines and screenshots.
 
-- Dark: `primary` `#6CCB5F`, black text on it (10.35:1).
-- Light: `primary-light` `#0F7B0F`, white text on it (5.44:1).
-- Hover: `primary-hover` `#7ED172` / `primary-light-hover` `#0C6B0C`.
+- **Dark (`Default`)**: rest `#6CCB5F`, hover `#7ED172`, pressed `#56A24C`, text `#000000` (10.35:1).
+- **Light (`Light`)**: rest `#0F7B0F`, hover `#0C6B0C`, pressed `#0A5C0A`, text `#FFFFFF` (5.44:1).
 
-Pin it in the theme dictionaries next to `ThemeTokens.xaml` (dark = the `Default`
-dictionary, light = `Light`) by overriding:
+Pinned in `src/ChingSerials.App/Styles/ThemeTokens.xaml` (`Default` and `Light` theme
+dictionaries) by overriding:
 
-```
-AccentFillColorDefaultBrush      -> primary surface
-AccentFillColorSecondaryBrush    -> primary at 90% (hover/secondary emphasis)
-AccentFillColorTertiaryBrush     -> primary at 80% (pressed)
-AccentTextFillColorPrimaryBrush  -> primary (accent-colored text and glyphs)
-TextOnAccentFillColorPrimaryBrush-> on-primary
+```text
+AccentFillColorDefaultBrush         -> primary (rest)
+AccentFillColorSecondaryBrush       -> primary-hover
+AccentFillColorTertiaryBrush        -> primary-pressed
+AccentTextFillColorPrimaryBrush     -> primary
+TextOnAccentFillColorPrimaryBrush   -> on-primary
 TextOnAccentFillColorSecondaryBrush -> on-primary
 ```
 
+> **WinUI & High Contrast note:** Controls that read `SystemAccentColor*` directly (such
+> as native `TextBox` selection highlights or `ToggleSwitch` tracks) keep system behavior
+> unless explicitly templated. Windows High Contrast mode is supported via the
+> `HighContrast` dictionary in `Styles/ThemeTokens.xaml`, which maps all custom surface,
+> accent, and signal brushes to `SystemColor*` resources (guarded by
+> `UiStyleGuardTests.ThemeTokens_DefinesHighContrastDictionary`).
+
 ### Accent budget
 
-- At most **one** filled-primary element per region (header bar, composer, toolbar,
-  dialog, card).
-- At most **two or three** accent-colored elements visible at once, and only where they
-  mean "act" or "live": connect/disconnect, send, the link lamp, the active panel tab.
-- Accent-colored text is limited to the live-status readout and the primary action's
-  label when it is not filled. Links do not exist in this app; do not invent an accent
-  text role for prose.
-- Never use the accent as a background wash, a hover tint, or a selection color.
+Enforced by `UiStyleGuardTests.AppXaml_AccentUsageStaysWithinBudget`:
+
+- At most **one** filled-primary element per region:
+  - `ConnectionBar`: Open button while disconnected (`1`; demotes to secondary `DefaultButtonStyle` when connected/connecting/reconnecting)
+  - `SendComposer`: Send button (`1`)
+  - `ReceiveViewport`: Jump-to-latest circle (`1`, visible only when scrolled up)
+  - `WorkbenchHost`: Active ToolShelf tab 2 px indicator rule (`1`)
+  - `Settings`: Active left-nav 3 px vertical indicator pill (`1`)
+  - Dialogs (`ManageGroupsDialog`, etc.): at most one primary button (`1`)
+- The `ToolShelf` body itself has **zero** filled primary buttons.
+- Never use the accent as a background wash, hover tint, row selection fill, or checked
+  toggle fill (guarded by `UiStyleGuardTests.AppXaml_ToggleButtonsUseQuietCheckedStyle`).
 
 ### Signals
 
-| Token | Dark | Light | Meaning |
-| --- | --- | --- | --- |
-| `signal-rx` | `#38BDF8` | `#0E7490` | Received direction (badge, left rule, legend). |
-| `signal-tx` | `#FB923C` | `#C2410C` | Transmitted direction. |
-| `signal-marker` | `#94A3B8` | `#5C6C82` | Protocol markers and system notes in the stream. |
-| `signal-error` | `#FF99A4` | `#C42B1C` | Errors, failed writes, parity/framing faults. |
-| `signal-caution` | `#FCE100` | `#9D5D00` | Reconnecting, buffer near limit, unverified settings. |
-| `recording` | `#F87171` | `#C81E1E` | Capture in progress (distinct from error: it is a live mode). |
-| `led-active` | `#4ADE80` | `#15803D` | Link lamp on. |
-| `led-inactive` | `#3F3F46` | `#CBD5E1` | Link lamp off (hollow or flat; always accompanied by a text state). |
-| `search-highlight` | `#362311` | `#FEF08A` | Current search match, painted under the glyphs. |
-| `on-search-highlight` | `#FFFFFF` | `#1A1A1B` | Text over a search match. |
+| Token | Dark (`Default`) | Light (`Light`) | WinUI XAML Resource Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `signal-rx` | `#38BDF8` | `#0E7490` | `RxBadgeBrush` | Received direction (badge, 2 px left selection rule, RX LED). |
+| `signal-tx` | `#FB923C` | `#C2410C` | `TxBadgeBrush` | Transmitted direction (badge, 2 px left rule, TX LED, active sequence bar). |
+| `signal-marker` | `#94A3B8` | `#5C6C82` | `MarkerBadgeBrush` | Protocol markers and system notes (`SYS`). |
+| `signal-error` | `#FF99A4` | `#C42B1C` | `ErrorStatusBrush` | Errors, failed writes, regex/hex validation errors. |
+| `signal-caution` | `#FCE100` | `#9D5D00` | `ReconnectingStatusBrush` | Connecting, reconnecting, buffer warning, unverified state. |
+| `recording` | `#F87171` | `#C81E1E` | `RecordingBrush` | Active file capture (distinct from error: it is a live mode). |
+| `led-active` | `#4ADE80` | `#15803D` | `LedActiveBrush` | Link lamp on (connected). |
+| `led-inactive` | `#3F3F46` | `#CBD5E1` | `LedInactiveBrush` | Link lamp off (always paired with text state). |
+| `search-highlight` | `#362311` | `#FEF08A` | `SearchMatchHighlightBrush` | Search match row fill painted behind glyphs. |
+| `on-search-highlight` | `#FFFFFF` | `#1A1A1B` | `TextFillColorPrimaryBrush` | Text over a search match. |
 
-Measured text contrast of every signal token against all five surfaces: **5.0:1 –
-12.9:1 in dark, 4.6:1 – 5.5:1 in light.** Any new signal color must clear 4.5:1 against
-`surface-data`, `surface-low`, `surface-chrome`, and `surface-selected` in both themes,
-and 3:1 for non-text marks.
+Measured text contrast of every signal token against the data and chrome surfaces clears
+**5.0:1–12.9:1 in Dark** and **4.6:1–5.5:1 in Light**. Any new signal color must clear
+4.5:1 for text and 3.0:1 for non-text marks in both themes.
+
+### ANSI 16-color stream palette
+
+Owned by `src/ChingSerials.App/Blocks/ReceiveViewport/AnsiTextBlockBehavior.cs` and
+resolved live on `ActualThemeChanged`. Standard terminal white/yellow are intentionally
+darkened in Light theme so embedded device logs remain legible on `#F9FAFB`:
+
+| ANSI SGR Color | Dark (`#1C1C1C`) | Light (`#F9FAFB`) |
+| --- | --- | --- |
+| Black / BrightBlack | `#52525B` / `#A1A1AA` | `#0F172A` / `#64748B` |
+| Red / BrightRed | `#F87171` / `#FCA5A5` | `#B91C1C` / `#DC2626` |
+| Green / BrightGreen | `#4ADE80` / `#86EFAC` | `#15803D` / `#16A34A` |
+| Yellow / BrightYellow | `#FACC15` / `#FEF08A` | `#A16207` / `#CA8A04` |
+| Blue / BrightBlue | `#60A5FA` / `#93C5FD` | `#1D4ED8` / `#2563EB` |
+| Magenta / BrightMagenta | `#E879F9` / `#F0ABFC` | `#A21CAF` / `#C026D3` |
+| Cyan / BrightCyan | `#22D3EE` / `#67E8F9` | `#0E7490` / `#0891B2` |
+| White / BrightWhite | `#E5E7EB` / `#FFFFFF` | `#475569` / `#334155` |
+
+---
 
 ## Typography
 
 Two families, one job each:
 
-- **Segoe UI Variable Text** — all chrome: labels, buttons, status, settings.
-- **Cascadia Mono** — every byte, every timestamp, every port name, every hex value.
+- **Segoe UI Variable Text** (WinUI default; falls back to `Microsoft YaHei UI` for `zh-CN`) — all chrome: labels, buttons, status, settings.
+- **Cascadia Mono** (`MonospaceFontFamily`: `Cascadia Mono, Consolas, Courier New`) — every byte, timestamp, hex/mixed payload, config summary (`115200 · 8N1`), and live traffic counter.
 
-The split is absolute. If a character could appear on the wire, it is mono. If it is
-something a person wrote for another person, it is Segoe.
+The split is absolute: if a character could travel on the wire or measure wire traffic,
+it is monospace; if it is UI copy written for a human, it is Segoe UI Variable.
 
-| Role | Size / weight | Use |
-| --- | --- | --- |
-| `chrome-micro` | 10 / 600, +0.3 tracking | Metadata chips, uppercase overlines, unit suffixes. |
-| `chrome-caption` | 11 / 400 | Status strip, pills, timestamps in chrome, helper text. |
-| `chrome-body` | 12 / 400 | Buttons, fields, menu items, body copy — the default. |
-| `chrome-subhead` | 13 / 600 | Card titles, group labels inside panels. |
-| `chrome-title` | 14 / 600 | Panel headers, dialog titles, section headers. |
-| `page-subtitle` | 20 / 600 | Empty-state headline. |
-| `page-title` | 28 / 600 | Settings page title, welcome heading. |
-| `data` | 13 / 400 mono | Frame rows, connection readout. |
-| `data-small` | 11 / 400 mono | Badges, timestamps in the stream, dense metadata. |
+| Role | XAML Token / Style | Size / Weight | Use |
+| --- | --- | --- | --- |
+| `chrome-micro` | `FontMicro` | 10 / 600 | Terse ASCII chips (`TXT`, `HEX`, `MIX`, `Ctrl+1`, `6 B`), compact metadata badges. |
+| `chrome-caption` | `FontCaption` | 11 / 400 | State capsule, helper text, direction badges (`RX`/`TX`/`SYS`), muted chips. |
+| `chrome-body` | `FontBody` | 12 / 400 | Default UI copy: buttons, segmented toggles, inputs, labels, traffic readout. |
+| `chrome-subhead` | `FontSubhead` | 13 / 600 | Shelf panel titles, empty-state titles, section subheads. |
+| `chrome-title` | `FontTitle` | 14 / 600 | Dialog titles, primary section headers. |
+| `page-subtitle` | `SubtitleTextBlockStyle` | 20 / 600 | Viewport empty-state headline. |
+| `page-title` | `TitleTextBlockStyle` | 28 / 600 | Settings window page heading. |
+| `data` | `MonospaceFontFamily` | 13 / 400 (zoom 10–24 DIP) | Receive viewport payload rows (`Ctrl+Wheel` / `Ctrl+=` / `Ctrl+-` / `Ctrl+0`). |
+| `data-small` | `MonospaceFontFamily` + `FontCaption` | 11 / 400 | Direction badges, compact payload previews in shelf rows. |
 
-Rules:
+### Rules
 
-- **No font size may be written in XAML.** Sizes come from `DesignTokens.xaml`; the
-  guard test `UiStyleGuardTests.AppXaml_FontSizes_ComeFromDesignTokens` enforces it.
-- Row content is a single line by default. Wrapping only in the details drawer.
-- Hex mode renders fixed-width uppercased pairs (`0A FF 3C`), separated by one space;
-  ASCII mode renders a fixed-width column. Column positions never shift as data arrives.
-- Never use bold to emphasize a value inside the data stream. Use color (signal
-  tokens), selection, or a badge. Bold in mono destroys the column rhythm.
-- Numbers in chrome that change rapidly (rates, counters) use tabular figures.
+- **No numeric `FontSize` literals in XAML.** All sizes come from `DesignTokens.xaml`;
+  enforced by `UiStyleGuardTests.AppXaml_FontSizes_ComeFromDesignTokens`.
+- **Wrapping policy (aligned with [Spec 08](docs/specs/08-ui-receive-viewport.md)):**
+  - `Text` mode wraps prose payloads (`TextWrapping="Wrap"`).
+  - `HEX` and `HEX+ASCII` keep fixed-width byte columns (`TextWrapping="NoWrap"`) with
+    horizontal scrolling so columns never shift as frames arrive.
+- Hex renders uppercase pairs separated by one space (`0A FF 3C`); `HEX+ASCII` uses
+  fixed 16-byte rows (`0000: 48 65 ... | He...`).
+- Never use bold for app chrome emphasis inside the byte stream; ANSI SGR bold maps to
+  `SemiBold` only in `Text` mode when ANSI parsing is enabled.
+- **CJK (`zh-CN`) readability:** Reserve `FontMicro` (10 DIP) for short ASCII tokens
+  (format chips, shortcuts, byte counts). Interactive Chinese labels and descriptions
+  must use at least `FontCaption` (11 DIP) or `FontBody` (12 DIP), and never apply
+  positive `letterSpacing` or uppercase casing to localized strings.
+
+---
 
 ## Layout
 
 ### Window anatomy
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│ system title bar                                             │
-├──────────────────────────────────────────────────────────────┤
-│ connection bar   ● COM7 · CH340 · 115200 8N1      [Connect]  │  status + primary action
-├──────────────────────────────────────────────────────────────┤
-│ toolbar   [mode][encoding] [filters] [tools] [search]        │  view controls
-├───────────────────────────────────────────────────┬──────────┤
-│                                                   │          │
-│  data viewport (opaque, 22 px rows, 34 px gutter) │  shelf   │  tool panel, collapsible
-│                                                   │          │
-├───────────────────────────────────────────────────┴──────────┤
-│ composer   [text or hex input                    ] [Send]    │
-├──────────────────────────────────────────────────────────────┤
-│ status strip  RX 12.4 KB/s · TX 0 B/s · 2,431 frames · ...   │
-└──────────────────────────────────────────────────────────────┘
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│ system title bar                                                        │
+├─────────────────────────────────────────────────────────────────────────┤
+│ ConnectionBar  [Port ▼][↻][115200 · 8N1 ▼][Open] (● State)       [▤][⚙] │
+├─────────────────────────────────────────────────────┬───────────────────┤
+│ Receive Toolbar [Text|HEX|HEX+ASCII][UTF-8][Auto] … │ ToolShelf (lazy   │
+│ (optional Search & Filter strip — toolbar plane)    │  IToolPanel tabs) │
+│ (optional InfoBar — error / garbled-data hint)      │                   │
+│                                                     │ [QC][Per][Sig][AR]│
+│ Data Viewport (opaque surface-data, 22 DIP rows,    │ ToolPanelChrome   │
+│  auto timestamp + 34 DIP dir + payload + copy)      │  Header / Filter  │
+│                                        [↓] (if up)  │  Body / Footer    │
+├─────────────────────────────────────────────────────┴───────────────────┤
+│ SendComposer  [Text|HEX|MIX][ Input     (6 B) ][EOL][CRC][⏱][⟳][★][Send]│
+├─────────────────────────────────────────────────────────────────────────┤
+│ StatusStrip   ●RX ●TX   RX 12.4 KB/s · TX 0 B/s · 2,431 frames [↺]  [Rec][Exp]│
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-The order is fixed. Connection above data; data above composer; counters at the bottom.
-A user never has to hunt for the port they are on or the box they type into.
+The vertical order is fixed: Connection above Data; Data above Composer; Counters at the
+bottom; `ToolShelf` docked on the right (collapsed by default on first launch).
 
 ### Spacing scale
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `space-1` | 2px | Baseline of a chip; hairline offsets. |
-| `space-2` | 4px | Icon-to-label gap, badge padding. |
-| `space-3` | 6px | Inner padding of compact controls. |
-| `space-4` | 8px | Standard control padding, gap between chrome groups. |
-| `space-5` | 10px | Card padding, viewport inset. |
-| `space-6` | 12px | Gap between panels, dialog padding. |
-| `space-7` | 14px | Section rhythm. |
-| `space-8` | 16px | Page margins in settings. |
+Declared in `src/ChingSerials.App/Styles/DesignTokens.xaml` (`Panels/**` numeric literal
+guard enforced by `UiStyleGuardTests.PanelsXaml_SpacingComesFromDesignTokens`):
 
-Spacing values may only appear as literals in `Panels/` via these tokens; the guard
-test `PanelsXaml_SpacingComesFromDesignTokens` enforces it.
+| Token | XAML Key | Value (DIP) | Use |
+| --- | --- | --- | --- |
+| `space-1` | `Space1` | 2 | Segmented button gap, chip baseline offset. |
+| `space-2` | `Space2` | 4 | Icon-to-label gap, toolbar item gap, filter stack gap. |
+| `space-3` | `Space3` | 6 | Compact control inner gap, composer column spacing. |
+| `space-4` | `Space4` | 8 | Standard group gap, panel root padding, viewport column gap. |
+| `space-5` | `Space5` | 10 | Jump-to-latest inset (`MarginJumpControl`), card block inset. |
+| `space-6` | `Space6` | 12 | Major chrome horizontal padding, status strip column spacing. |
+| `space-7` | `Space7` | 14 | Section rhythm. |
+| `space-8` | `Space8` | 16 | Settings page margins. |
 
 ### Metrics
 
-| Metric | Value |
-| --- | --- |
-| Frame row height | 22 px, row padding 6 × 1, column gap 8 |
-| Timestamp column | Auto width, mono, `on-surface-secondary` |
-| Direction column | Fixed 34 px, badge inside as text |
-| Compact control | 28 px (toolbar buttons, toggles, pills) |
-| Standard input | 32 px |
-| Composer input | 32–64 px (grows to two lines, then scrolls) |
-| Toolbar strip | 40 px |
-| Status strip | padding 12 × 4 (≈26 px tall) |
-| Tool shelf | 320 px default, resizable 240–560 px |
-| Window default | 1476 × 1000 DIP |
-| Window minimum | 720 × 480 DIP |
+| Metric | XAML Token | Value (DIP) |
+| --- | --- | --- |
+| Frame row baseline | `HeightRow` | 22 (padding `6 × 1`, column gap `8`) |
+| Timestamp column | — | Auto width, mono, `TextFillColorSecondaryBrush` |
+| Direction column | — | Fixed 34, text-only signal badge |
+| Card / row action button | `HeightCardAction` | 24 (also `SegmentedChipToggleStyle`) |
+| Compact control | `HeightCompactControl` | 28 (toolbar buttons, toggles, search box) |
+| Standard input / toolbar | `HeightInputLine` / `HeightToolbar` | 32 |
+| Composer input | `HeightInputLine`..`HeightInputMax` | 32–64 (auto-grows to 2 lines, then scrolls) |
+| Dense shelf row (Quick Commands) | `HeightInputLine` | 32 min height |
+| ToolShelf width (docked) | — | 320 default, resizable 240–560 (clamped to keep viewport wide) |
+| ToolShelf width (overlay `< 900`) | — | 280–380 (leaves `>= 440` viewport visible) |
+| Window default | — | 1476 × 1000 |
+| Window minimum | — | 720 × 480 |
 
 ### Responsive behavior
 
-- **≤ 900 DIP:** the tool shelf collapses into a flyout opened from the toolbar; the
-  connection bar drops the chip name (keeps port and baud); the status strip keeps only
-  RX/TX rates and the frame count.
-- **≤ 720 DIP wide:** the toolbar's view-mode control becomes icon-only; search collapses
-  to an icon that expands inline.
-- The data viewport is always the element that keeps its size. Chrome yields first.
-- Never introduce horizontal scrolling in chrome; the viewport owns all horizontal
-  overflow (and wraps in text mode when wrap is on).
+Aligned with `WorkbenchHost.xaml.cs`, `SendComposerView.xaml`, and [Spec 07](docs/specs/07-ui-workbench.md):
+
+- **`< 900 DIP` width:**
+  - `ToolShelf` switches from docked split to a compact right-edge overlay (`280–380` DIP,
+    `8,0,0,8` corner radius) with a click-to-dismiss scrim (`SmokeFillColorDefaultBrush`),
+    always leaving at least `440` DIP of viewport visible.
+  - `SendComposer` collapses inline Line Ending and Checksum dropdowns into a top-aligned
+    **Send Options** flyout behind an ellipsis button (`ComposerOptionsButton`), keeping
+    the payload input wide and single-row.
+- **Down to `720 DIP` minimum width:**
+  - `ConnectionBar` stays one line: Port Picker (`180–300` DIP) and the Live State
+    Capsule (`MaxWidth 230`) ellipsize before squeezing the primary Open/Close button or
+    right controls.
+  - `StatusStrip` shows live rates + frame count only (cumulative byte totals live in its
+    tooltip).
+- The data viewport always retains priority; chrome yields first and never scrolls
+  horizontally (except the ToolShelf tab strip if many panels exist).
+
+---
 
 ## Elevation & Depth
 
-There is no shadow inside the client area. Depth is expressed by three things only:
+There are no drop shadows inside the client area. Depth is communicated by three
+mechanisms only:
 
-1. **Plane value** — data (darkest/lightest-cold) < low < chrome < control. Adjacent
-   planes may differ by as little as 2%; do not "help" them with borders or shadows.
-2. **Hairlines** — `outline-divider` (1 px) separates chrome regions: under the
-   connection bar, above the status strip, between the viewport and the shelf.
-3. **Outlines** — `outline-card` (1 px) around cards and the shelf when they sit on a
-   matching plane.
+1. **Plane value** — `surface-data` < `surface-low` < `surface-chrome` < `surface-control`.
+   Adjacent planes stay quiet; do not add shadows or heavy borders to exaggerate them.
+2. **Hairlines** — `DividerStrokeColorDefaultBrush` (1 px) separates ConnectionBar,
+   Receive Toolbar, Search Strip, ToolShelf, SendComposer, and StatusStrip.
+3. **Card outlines** — `CardStrokeColorDefaultBrush` (1 px) frames secondary cards inside
+   panels (`CardBorderStyle`).
 
-True overlays are the only exception: flyouts, menus, combobox popups, and dialogs get
-the system's overlay elevation (WinUI `OverlayCornerRadius` 8 px + system shadow) because
-they can appear over any plane. Mica belongs to the window frame and the title bar area
-only; it never appears behind the data viewport or under cards.
+True overlays (flyouts, menus, combobox popups, dialogs, and the narrow-mode ToolShelf
+overlay) are the only elevated layers, using WinUI's system `OverlayCornerRadius` (8 DIP)
+and elevation. `MicaBackdrop` belongs to the window frame only and never appears behind
+`Blocks/**` data planes (enforced by `UiStyleGuardTests.BlocksXaml_DataPlaneStaysOpaque`).
 
-The floating "jump to latest" control is not elevated. It is a filled accent circle
-sitting on the data plane at `space-5` from the bottom-right of the viewport, and it
-disappears entirely when the view is already at the tail.
+The floating jump-to-latest button is a flat 32 DIP accent circle pinned at
+`MarginJumpControl` (`0,0,10,10`) inside the bottom-right corner of the viewport,
+disappearing entirely while `AutoScrollController` is `Following`.
+
+---
 
 ## Shapes
 
-| Radius | Token | Applied to |
+Every `CornerRadius` token declared in `DesignTokens.xaml` must have at least one active
+consumer (enforced by `UiStyleGuardTests.DesignTokens_RadiusTokensAreConsumed`):
+
+| Radius | XAML Token | Applied to |
 | --- | --- | --- |
-| 0 | `none` | Data viewport, toolbar strip, status strip, search highlight, selection rule. |
-| 3px | `chip` | Badges, metadata chips. |
-| 4px | `control` | Buttons, toggles, inputs, icon buttons. |
-| 6px | `card` | Cards, shelf panel, empty-state panel. |
-| 8px | `flyout` | Flyouts, menus, dialogs — supplied by the system `OverlayCornerRadius`, so it is not re-declared as a XAML token. |
-| 16px | `pill` | `RadiusFloating`; on a 32 px control this is the `full` circle. |
-| full | `full` | Config pills, status LED, jump-to-latest circle, icon buttons when circular. |
+| `0` | `RadiusNone` | Data viewport, search match & row selection layers, toolbar/status strips, docked shelf. |
+| `3` | `RadiusChip` | Metadata chips (`ChipBorderStyle`), byte-count & validation overlay chips, active tab backing. |
+| `4` | `RadiusControl` | Buttons, segmented toggles, inputs, dense shelf row hover surface. |
+| `6` | `RadiusCard` | Secondary setting/rule cards (`CardBorderStyle`). |
+| `8` | *(system `OverlayCornerRadius`)* | Flyouts, menus, dialogs, and left edge of narrow-mode overlay shelf (`8,0,0,8`). |
+| `16` | `RadiusFloating` | Floating jump-to-latest circle (`FloatingPillButtonStyle` on 32 DIP button). |
 
 Rules:
+- The data viewport is square (`RadiusNone`). Rounding it weakens the wire-instrument
+  metaphor.
+- Circles are reserved for status/traffic LEDs and the 32 DIP jump-to-latest control.
+- Borders are 1 px theme resources, except the 2 px left directional selection/execution
+  rule and the 2 px active shelf-tab indicator rule.
 
-- The viewport is square. Rounding the data surface would read as a card and weaken the
-  "this is the wire" metaphor.
-- Circles are reserved for the status LED and the floating jump control. Everything else
-  is a rounded rectangle.
-- Strokes are always exactly 1 px and always a theme resource. No 2 px borders, no
-  colored outlines except the 2 px directional rule on a selected row (below).
+---
 
 ## Components
 
 ### Connection bar
 
-The most important strip in the window. Left to right: status LED, connection readout,
-config pills, primary action.
+Single-line top strip (`ConnectionBarView.xaml`, [Spec 07 §3.1](docs/specs/07-ui-workbench.md#31-connectionbar-block-top)):
 
-- Readout format: `● COM7 · CH340 · 115200 8N1` in `data` on `surface-chrome`.
-  The port is `on-surface`; chip and line settings are `on-surface-secondary`.
-- The LED is a 9 px circle using `led-active` / `led-inactive`; the text next to it
-  always states the condition ("Connected", "Reconnecting…", "Disconnected"). The LED
-  never carries information alone.
-- Exactly one filled primary button lives here: **Connect**, which becomes **Disconnect**
-  (secondary style) while a link is open, and a compact "closing…" state that disables
-  the button rather than removing it.
-- Reconnecting uses `signal-caution` text plus a slow pulse on the LED; it is not an
-  error state and must not use `signal-error`.
-- The bar is one line at any width. If space runs out, drop the chip name, then the
-  line settings — never the port, never the button.
+- **Left to right:** Port Picker `DropDownButton` (`Ctrl+K`, `COM5 · USB-SERIAL CH340`,
+  `VID:PID` secondary line in dropdown), Refresh icon button, Compact Config Pill
+  (`115200 · 8N1` mono + chevron opening config Flyout), Open/Close action button (`F5`,
+  filled `AccentButtonStyle` for `Open` when disconnected, demoted to secondary
+  `DefaultButtonStyle` for `Close` / `Connecting…` / `Reconnecting (#N)…`), left-aligned
+  **Live State Capsule** right beside the action button, ToolShelf toggle, Settings button
+  (`Ctrl+,`).
+- **Live State Capsule** is the single source of session connection state across the
+  entire window: a 7–9 DIP LED (`LedActiveBrush` / `ReconnectingStatusBrush` /
+  `LedInactiveBrush`) paired with status text (`Connected · COM5`, `Connecting…`,
+  `Reconnecting (#N)…`, `Disconnected`). The LED never appears without text.
+- Reconnecting uses `ReconnectingStatusBrush` (`signal-caution`) plus a compact
+  `ProgressRing` on the primary button — never `ErrorStatusBrush`.
+- Config Flyout holds editable Baud Rate (top-5 recent + standard presets + custom
+  `110–4,000,000` with inline validation), Data Bits, Parity, Stop Bits, Flow Control,
+  explicit Initial DTR/RTS switches (never toggled implicitly), and Auto-Reconnect.
+  Port-level fields disable while connected with an inline locked hint.
 
 ### Toolbar strip
 
-- Flat `surface-chrome` with a bottom hairline; 40 px tall.
-- Groups are separated by `space-6` and one hairline; items inside a group by `space-2`.
-- A group holds a segmented control (`Text | HEX | HEX+ASCII`) where one segment is
-  always selected. Selected segment: `surface-toggle-on` fill + `on-surface` text,
-  24 px tall, `chip` radius. Unselected segments are `on-surface-secondary` text with no
-  fill.
-- Icons are 13 px, centered in 28 px hit targets, `on-surface-secondary`, becoming
-  `on-surface` on hover. Tooltips are mandatory for every icon-only control.
-- At most one accent element may appear in this strip, and only if it is the view's
-  primary action (e.g. "Record" while capturing, which uses `recording` rather than the
-  accent).
+Two toolbar-plane rows owned by `ReceiveViewportView.xaml` ([Spec 08 §1](docs/specs/08-ui-receive-viewport.md#1-scope--non-goals)):
+
+- **Receive Toolbar:** `surface-low` with 1 px bottom hairline.
+  - Left: segmented view-mode switcher (`Text | HEX | HEX+ASCII`) using
+    `SegmentedToggleStyle` (checked segment fills `SurfaceToggleOnBrush` + primary text,
+    never accent), Encoding dropdown (`UTF-8 | GBK | GB18030 | ASCII`), Framing Mode
+    button + Flyout (`Auto` / `Timeout` / `Delimiter` / `Immediate`).
+  - Center: subtle Trimmed-View pill when `EvictedFrameCount > 0`.
+  - Right: 28 DIP icon controls (`IconSizeToolbar` = 13 DIP) for Timestamps, Show TX,
+    ANSI Colors, Pause Auto-Scroll (`Ctrl+P`), Search (`Ctrl+F`), Copy Visible, and Clear
+    (`Ctrl+L`). Icon toggles use `ToolbarIconToggleButtonStyle` (quiet `SurfaceToggleOnBrush`
+    checked fill; Pause tints its glyph with `ReconnectingStatusBrush` while paused). Every
+    icon button carries a localized tooltip and accessible name (enforced by
+    `UiStyleGuardTests.AppXaml_ButtonsCarryAccessibleNames`).
+- **Search & Filter Strip (`Ctrl+F`):** Renders on the toolbar plane directly beneath
+  the Receive Toolbar — **never floats over received bytes**. Contains query `TextBox`
+  with inline regex error outline/icon, Case / Regex / Filter segmented toggles, mono
+  match counter, and Previous / Next / Close icon buttons.
 
 ### Data viewport
 
-- Opaque `surface-data`, square, no padding on the left so the timestamp gutter can sit
-  flush.
-- Each frame is a 22 px row: timestamp (auto, mono) → direction column (fixed 34 px,
-  badge inside) → payload.
-- Direction is shown twice: a badge (`Rx` / `Tx`) and, on the selected row only, a 2 px
-  rule on the side it came from — left for RX (`signal-rx`), left for TX as well but in
-  `signal-tx`. Do not use a left rule in one direction and a right rule in the other;
-  left rules stay predictable when the panel narrows.
-- Selection: `surface-selected` fills the row; the 2 px directional rule sits at x = 0.
-  Text selection inside a row uses the system text-selection brush.
-- Hover: `surface-hover`, only when the pointer is over the row and no text is selected.
-- New frames are appended without animation. Auto-scroll is the default; when the user
-  scrolls up, a pin state is set and the jump-to-latest control appears.
-- Search matches paint `search-highlight` under the glyphs; the current match additionally
-  gets a 1 px `signal-caution` outline. Non-current matches keep the fill only.
-- Markers (user-inserted and protocol notes) render as a full-width row with a hairline
-  above and below, marker text in `signal-marker`, left-aligned at the timestamp column.
-- The viewport never shows a table header, sort affordance, or column borders.
+Opaque `WorkbenchSurfaceBrush` (`ReceiveViewportView.xaml`, [Spec 08](docs/specs/08-ui-receive-viewport.md)):
 
-### Composer
+- Each frame renders in a minimal virtualized `ItemsRepeater` row:
+  `Timestamp` (auto, mono, `FontBody`, `TextFillColorSecondaryBrush`) →
+  `Direction` (fixed 34 DIP column, text-only `RX` / `TX` / `SYS` in `RxBadgeBrush` /
+  `TxBadgeBrush` / `MarkerBadgeBrush`, `FontCaption` SemiBold) →
+  `Payload` (mono, `AnsiTextBlockBehavior` fast-path with zero `Run` allocations when no
+  ANSI spans exist; wraps in `Text`, `NoWrap` + horizontal scroll in `HEX` / `HEX+ASCII`) →
+  per-row Copy icon button.
+- **Hover/focus-revealed Copy button** fades via `Opacity` (`BoolToOpacityConverter`),
+  never `Visibility=Collapsed`, preserving keyboard tab order and preventing row reflow
+  (enforced by `UiStyleGuardTests.AppXaml_HoverRevealedRowActionsStayFocusable`).
+- **Hover guide:** Pointer hover paints a full-width `SurfaceHoverBrush` layer
+  (`RadiusNone`) behind the row to aid horizontal scanning across timestamp, badge, and
+  payload without shifting text.
+- **Selection:** `SelectedRowBackgroundBrush` fills the row (`RadiusNone`) with a 2 px
+  left directional rule (`x = 0`) colored by `RxBadgeBrush`, `TxBadgeBrush`, or
+  `MarkerBadgeBrush`.
+- **Search matches:** `SearchMatchHighlightBrush` paints under matching rows (`RadiusNone`).
+- **Auto-scroll:** Owned by `Controls/AutoScrollController` (`Following` / `Anchored` /
+  `Frozen`). When `Anchored` or `Frozen`, the 32 DIP accent jump-to-latest circle
+  appears at bottom-right (`MarginJumpControl`) with unread count in its tooltip and
+  accessible name.
+- No table headers, sort affordances, column borders, or frame-arrival animations.
 
-- One input, one send button. Input is `field-input`; the send button is the region's
-  single filled primary.
-- Mode indicator ("Text" / "HEX") is a `chip` at the left inside the field, not a
-  separate control.
-- History is a flyout (`flyout-surface`) anchored to the field, opened with `Ctrl+↑`/`↓`
-  in the field or a chevron button. History rows are `chrome-body`, timestamps
-  `data-small`/`on-surface-secondary`.
-- Timing options (line ending, repeat, interval) live in a "Send options" flyout opened
-  from a secondary icon button, never inline.
-- Enter sends (configurable in settings, but the default is send and keep focus).
-- While disconnected, the field stays enabled and the send button becomes disabled with
-  a tooltip that says why. Fields are never hidden as a lock.
+### Send composer
 
-### Tool shelf
+Single-row bottom command bar (`SendComposerView.xaml`, [Spec 07 §3.2](docs/specs/07-ui-workbench.md#32-sendcomposer-block-bottom)):
 
-- 320 px panel on `surface-low` (resizable 240–560 px), `card` radius, 1 px
-  `outline-card` when it sits on a matching plane; a single hairline on its left edge
-  separates it from the viewport.
-- Sections are stacking, not tabs: Quick Commands → Auto Reply → Macros/Checks.
-- Section headers are `chrome-title`; a section's own add/action is an icon button on the
-  header line, hidden until hover.
-- The shelf has no primary button of its own. Actions inside it are secondary or, at
-  most, accent-text.
+- **Left to right:** `Text | HEX | MIX` segmented toggles (`SegmentedToggleStyle`) →
+  monospace input (`HeightInputLine` 32 to `HeightInputMax` 64, wraps up to 2 lines then
+  scrolls) → inline Line Ending & Checksum dropdowns (`>= 900` DIP; collapsed into top
+  **Send Options** flyout `< 900` DIP) → Searchable History flyout (`Up`/`Down` in input
+  cycles history; pin/delete/clear-unpinned in flyout) → Periodic Send quick pill (green
+  dot + interval badge while running) → Save to Quick Commands star button → single filled
+  primary **Send** button (`ToolbarAccentButtonStyle`).
+- **Overlay status chip inside input:** Right-aligned, non-hit-testable chip (`RadiusChip`)
+  showing mutually exclusive byte count (`6 B`, muted chip) when valid or concise error
+  chip (`ErrorStatusBrush`, full message in tooltip) when invalid; invalid input disables
+  Send without modal popups or adding a second composer row.
+- While disconnected, the input stays editable and Send disables cleanly.
+
+### Tool shelf & lazy `IToolPanel` drawers
+
+Collapsible right drawer (`WorkbenchHost.xaml`, [Spec 07 §3.3](docs/specs/07-ui-workbench.md#33-toolshelf--lazy-itoolpanel-plugins-collapsible-right-drawer)):
+
+- **Lazy tabbed plugin architecture** (never stacked): panels implement `IToolPanel` and
+  instantiate only on first selection:
+  1. `QuickCommands` (`Order = 10`)
+  2. `PeriodicSend` (`Order = 20`)
+  3. `LineSignals` (`Order = 30`)
+  4. `AutoReply` (`Order = 40`)
+- Active tab uses `SubtleFillColorSecondaryBrush` (`RadiusChip`) plus a 2 px bottom
+  `AccentFillColorDefaultBrush` indicator rule.
+- **Shared chrome:** Every drawer MUST be hosted in `Controls/ToolPanelChrome` using its
+  `Header` / `Filter` / `Body` / `EmptyState` / `Footer` slots.
+- **No filled primary buttons** inside shelf panels; actions use secondary pill/icon
+  buttons (`ToolbarPillButtonStyle`, `ToolbarIconButtonStyle`).
 
 ### Quick commands
 
-- A vertical list, one 32 px row per command: name (`chrome-body`, `on-surface`), payload
-  preview (`data-small`, `on-surface-secondary`, truncated), and a send icon that appears
-  on hover or keyboard focus.
-- Clicking the row's name loads it into the composer; clicking the send icon transmits
-  immediately (with the confirmation rule in the settings).
-- **Suggested migration:** replace the card grid with this row list. Cards make ten
-  commands consume the whole shelf and hide the payload; rows scan faster and align with
-  the rest of the instrument.
+Reference dense-list drawer (`QuickCommandsView.xaml`):
 
-### Cards
+- Hosted in `ToolPanelChrome`: `Header` (group switcher + Add + `...` menu), `Filter`
+  (search box + 4-way `All | TXT | HEX | MIX` `SegmentedChipToggleStyle`), `Body`
+  (drag-reorderable 32 DIP rows), `EmptyState`, and `Footer` (sequential group send bar
+  with Delay `ms` + Send Group / Stop toggle, visible when a single group is selected).
+- **Single 32 DIP row hierarchy:** drag grip + Alias (`CardTitleStyle`) + format chip
+  (`TXT`/`HEX`/`MIX`) + optional shortcut chip (`Ctrl+1..9`) + truncated monospace
+  payload preview (`CardPayloadStyle`) + optional group tag (All Groups view only) +
+  Send & `...` overflow buttons revealed via `Opacity` on hover or keyboard focus.
+  Active sequential-send row shows a 2 px left `TxBadgeBrush` bar.
+- Clicking a row loads it into the composer; checksum and line-ending metadata stay in
+  the row tooltip and edit dialog so rows stay clean.
 
-- Cards group secondary settings and reference content only. Never wrap the viewport or
-  the composer in a card.
-- `card` radius, `surface-chrome`, `card` padding (8 × 5 px), optional 1 px `outline-card`.
-- Title `card-title`; description `chrome-caption`/`on-surface-secondary`; the card's own
-  action is a text button at the bottom-right, or an icon in the header.
-- A card gets at most one filled button. If it needs two actions of equal weight, the
-  design is wrong — split it.
+### Status strip
 
-### Badges, chips, pills
+Compact bottom footer (`StatusStripView.xaml`, [Spec 07 §3.4](docs/specs/07-ui-workbench.md#34-statusstrip-block-footer)):
 
-- Badges (RX/TX/marker) are text-only labels in the signal hue, in a fixed-width column
-  of the row so the payload never shifts. They never get a filled background or a border:
-  a chip fill on every row would stripe the stream and compete with selection.
-- Metadata chips (encoding, line ending, frame count) are `chip` at 20 px, `chrome-micro`,
-  uppercase only for the unit suffix.
-- Config pills in the connection bar are `pill` at 22 px with `on-surface-secondary`
-  text — quiet enough to sit beside the readout.
-- Never let a badge or chip become a button. If it can be clicked, it becomes a control.
+- **Left:** RX and TX 8 DIP traffic activity LEDs (`RxBadgeBrush` / `TxBadgeBrush` over
+  `LedInactiveBrush`) with mono labels. Session connection state is never duplicated here.
+- **Center:** Mono traffic readout (`RX 12.4 KB/s · TX 0 B/s · 2,431 frames`; cumulative
+  byte totals live in tooltip) + Reset Counters icon button.
+- **Right:** Streaming Record button (`Record` / `● REC 4.2 MB`, with active recording
+  text tinted `RecordingBrush` + `SemiBold`), Export button, and subtle `Portable` badge
+  when portable mode is active.
 
-### Empty states
+### Cards, badges, chips, and pills
 
-- One icon (22–32 px, `on-surface-tertiary`), one `page-subtitle` headline, one
-  `chrome-caption` hint, and at most one primary action.
-- Empty states live inside the region they describe (viewport, shelf). They are never
-  full-window overlays.
-- Copy is a next step, not an apology: "No data yet. Connect a port or press F5 to start
-  the demo feed." Never "Oops" or "Nothing here".
+- **Cards (`CardBorderStyle`):** Group secondary settings, reference controls (Line
+  Signals, Periodic Send, Auto-Reply arm/rule cards) — never wrap the data viewport,
+  composer, or dense quick-command lists in cards.
+- **Direction badges (`RX` / `TX` / `SYS`):** Text-only signal color in a fixed 34 DIP
+  column. No background fill or border — filled row badges stripe the stream and compete
+  with selection.
+- **Metadata chips (`ChipBorderStyle`):** `RadiusChip`, `PaddingChip` (`4,1`),
+  `SubtleFillColorSecondaryBrush`, non-interactive. If it is clickable, make it a button
+  or toggle.
 
-### Flyouts and dialogs
+### Empty states, flyouts, and dialogs
 
-- Flyouts anchor to their trigger, use `flyout` radius, `surface-chrome`, and system
-  elevation. 8 px padding; rows 28 px.
-- Dialogs are used only for destructive or blocking decisions (clear buffer, overwrite
-  capture file, burst duration). Everything else is a flyout or inline.
-- Dialog buttons: primary on the right, cancel to its left; the destructive action uses
-  `signal-error` text on a secondary button, not a filled red button.
+- **Empty states (`EmptyState*Style`):** Live inside the region they describe (viewport
+  or `ToolPanelChrome.EmptyState`), never full-window overlays. Use one quiet icon
+  (`IconSizeEmptyState` 22 or `IconSizeHero` 32), one clear headline/hint, and actionable
+  next-step copy (e.g. reset filters or connect/demo), never apologies.
+- **Flyouts:** Anchor to their trigger with `ShouldConstrainToRootBounds="True"` and
+  system `OverlayCornerRadius` (8 DIP).
+- **Dialogs (`ContentDialog`):** Reserved for structured editing (Quick Command,
+  Manage Groups, Auto-Reply Rule) or destructive/blocking confirmations. Primary action on
+  the right, cancel on the left; at most one filled accent button per dialog.
+
+---
 
 ## Do's and Don'ts
 
 **Do**
-
-- Do put connection state at the top and counters at the bottom, always in that order.
-- Do use Cascadia Mono for anything that could travel over the wire.
-- Do keep exactly one filled primary action per region and let everything else be
-  secondary or icon-level.
-- Do pair every signal color with a badge, glyph, or text label.
-- Do use hairlines and plane changes to separate regions; both are already enough.
-- Do keep the viewport opaque, square, and free of overlays except selection, search,
-  and the jump-to-latest control.
-- Do verify new colors against all five surfaces in both themes (text ≥ 4.5:1).
-- Do add a tooltip to every icon-only control and a keyboard path to every action.
+- Do keep ConnectionBar at the top, Data Viewport in the middle, SendComposer below it,
+  and StatusStrip at the bottom.
+- Do use `MonospaceFontFamily` for wire bytes, hex, timestamps, config summaries, and
+  live counters.
+- Do keep at most one filled primary action per region and use `SurfaceToggleOnBrush`
+  for checked segmented toggles.
+- Do pair every signal color with text, a badge, or a glyph.
+- Do reveal per-row actions via `Opacity` (`BoolToOpacityConverter`), never `Visibility`.
+- Do use `DesignTokens.xaml` and `ControlStyles.xaml` tokens and host every `IToolPanel`
+  in `Controls/ToolPanelChrome`.
+- Do verify new signal or text colors against both Dark and Light planes (>= 4.5:1 text,
+  >= 3:1 marks).
+- Do provide accessible names (`res:Res.Key`, `AutomationProperties.Name`, or `Content`)
+  and tooltips on every icon-only control.
 
 **Don't**
+- Don't let the accent follow the OS accent color or introduce a second accent hue.
+- Don't fill toggles, segments, or stream direction badges with the accent or signal hue.
+- Don't use gradients, client-area shadows, acrylic/Mica on `Blocks/**`, or table headers
+  in the data viewport.
+- Don't animate incoming frames or high-frequency counters.
+- Don't hardcode numeric `FontSize` in App XAML or numeric `Padding`/`Spacing`/`CornerRadius`
+  in `Panels/**` XAML.
+- Don't use `x:Uid`; use `res:Res.Key` (`Services/Res.cs`, [ADR-0006](docs/adr/0006-live-localization-via-res-key.md)).
+- Don't hide disabled controls to convey state; disable them cleanly with a hint/tooltip.
+- Don't float search bars or banners on top of received bytes.
 
-- Don't let the accent follow the OS accent color, and don't introduce a second accent
-  hue.
-- Don't fill toggles, segments, or badges with the accent or a signal color.
-- Don't use gradients, glows, inner shadows, or colored focus rings.
-- Don't wrap dense content in cards or add table headers to the data viewport.
-- Don't animate incoming frames, counters, or anything that updates more than once a
-  second.
-- Don't set font sizes, paddings, or corner radii as literals in XAML — use the tokens.
-- Don't use `x:Uid`; use `res:Res.*` keys so the file stays readable and localizable.
-- Don't hide controls to convey a disabled state; disable them with a tooltip reason.
-- Don't put a second primary-colored button in the composer, toolbar, or a card.
+---
 
 ## Window & Responsive Behavior
 
-- Standard title bar. `ExtendsContentIntoTitleBar` stays off: the tool needs the system
-  caption buttons and snap layouts to look native, and custom chrome would compete with
-  the connection bar for the top edge.
-- Mica (`MicaBackdrop`) is applied when `MicaController.IsSupported()`; on Windows 10 the
-  window falls back to `SolidBackgroundFillColorBase`. The fallback is a supported state,
-  not a broken one: verify both themes with Mica off.
-- Theme: system by default, with explicit Light/Dark overrides in Settings. Theme changes
-  apply live without relaunching and without losing buffer content.
-- Minimum size 720 × 480 keeps the connection bar on one line and the composer usable.
-- The app restores window size and position, panel widths, and the last tool shelf state.
-- Snap layouts and full-screen must not break the anatomy: the composer stays at the
-  bottom, the status strip stays visible, and the shelf remains docked (never floating
-  into the viewport).
+- **Standard system title bar:** `ExtendsContentIntoTitleBar` stays off so native caption
+  buttons, snap layouts, and window dragging stay crisp and never compete with
+  `ConnectionBar`.
+- **Backdrop:** `MicaBackdrop` on Windows 11 when supported; graceful fallback to solid
+  theme background on Windows 10 (verify both themes with Mica off).
+- **Live Theme & Language Switching:** Both theme (`System` / `Light` / `Dark`) and
+  language (`System` / `en-US` / `zh-CN`) apply live in-place without relaunching,
+  rebuilding the visual tree, or dropping an open serial connection.
+- **Bounds Persistence:** `MainWindow` persists and restores size, position, maximize
+  state, and ToolShelf state, clamping restored bounds to the nearest active
+  `DisplayArea.WorkArea` so disconnected monitors never trap the window off-screen.
+
+---
 
 ## Motion
 
-Motion confirms a state change; it never decorates. Budget: 120 ms for chrome, 180 ms
-for flyouts, 0 ms for data.
+Motion confirms state changes; it never decorates. Budget: **<= 120 ms** chrome,
+**system default (~180 ms)** flyouts, **0 ms** data stream.
 
-- Theme and accent changes: instant.
-- Toggle, tab, and segment changes: 120 ms ease-out on fill and text color.
-- Flyout open/close: system default (about 180 ms).
-- The link LED pulse while reconnecting: 1.2 s period, opacity 1.0 → 0.4, stopped the
-  moment the link settles.
-- Recording indicator: steady, no pulse (a blinking record dot is a distraction next to
-  live data).
-- New frames: no animation, no fade-in, no slide. Scrolling is the only motion in the
-  viewport.
-- Honor "Animation effects: off" — replace all non-essential transitions with cuts.
+- Theme and language switches: instant.
+- Segmented toggles, hover transitions, and opacity-faded row actions: fast subtle state
+  transitions (<= 120 ms) or immediate cuts when Windows "Animation effects" is off.
+- Reconnecting indicator: compact `ProgressRing` while retrying; stops immediately once
+  settled.
+- Recording indicator: steady (no blinking dot beside live wire traffic).
+- Incoming frames: zero animation — scrolling is the only motion in the viewport.
+
+---
 
 ## Accessibility & Input
 
-- Target size: 28 px for toolbar controls, 32 px for primary actions and inputs, 22 px
-  only for rows that are read, not pressed (rows become 32 px if they gain a click
-  target).
-- Focus is visible and rectangular: a 2 px system focus ring inset by 1 px on controls;
-  never remove it, never recolor it.
-- Keyboard: the binding map lives in `docs/standards/winui3-and-ux.md` (it wins on
-  behavior): `F5` connect/disconnect, `Ctrl+K` focus port picker, `Ctrl+L` clear
-  viewport, `Ctrl+F` search, `Ctrl+P` pause/resume stream, `Ctrl+E` focus composer,
-  `Enter` send, `Up`/`Down` send history, `Ctrl+1..9` quick commands,
-  `Ctrl+=`/`Ctrl+-`/`Ctrl+0` viewport font scale, `Esc` close flyout/clear search.
-- Screen readers: the viewport exposes rows as list items with direction, timestamp, and
-  payload as text; live appends are announced only in a slow "announce" mode (off by
-  default) so a fast link does not flood the reader.
-- Contrast floors: 4.5:1 for text, 3:1 for marks and boundaries. The only intentional
-  exceptions are the inactive LED (paired with text) and disabled controls.
-- Support 100–200% text scale: chrome grows, row height may grow to 26 px, and the
-  viewport keeps horizontal scroll rather than clipping payloads.
+- **Target sizes:** 28 DIP (`HeightCompactControl`) for toolbar controls, 32 DIP
+  (`HeightInputLine`) for primary inputs and interactive shelf rows, 24 DIP
+  (`HeightCardAction`) for secondary row/card icon buttons, 22 DIP (`HeightRow`) for
+  read-only data rows.
+- **Focus visibility:** Never remove or recolor the WinUI system focus visual. Hover-
+  revealed row actions stay in the tab order (`Opacity` fade) and track hover and focus
+  independently (`IsHovered` / `IsActionFocused`).
+- **Keyboard map** (canonical behavior owned by [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md)):
+  `F5` open/close port, `Ctrl+K` focus port picker, `Ctrl+L` clear viewport, `Ctrl+F`
+  search/filter (`Esc` closes), `Ctrl+P` pause/resume auto-scroll, `Ctrl+E` focus
+  composer, `Enter` send (`Shift+Enter` newline; swappable in Settings), `Up`/`Down`
+  cycle send history, `Ctrl+1..9` quick command slots, `Ctrl+=` / `Ctrl+-` / `Ctrl+0`
+  viewport font zoom, `Ctrl+,` open Settings.
+- **Contrast floors:** 4.5:1 for text, 3:1 for non-text marks/boundaries. Only
+  documented exceptions are `LedInactiveBrush` (always paired with text) and disabled
+  controls.
+- **Text scaling:** Support 100–200% Windows text scale; chrome grows cleanly and the
+  viewport preserves wrapping (`Text`) or horizontal scroll (`HEX` / `HEX+ASCII`).
+
+---
 
 ## Content & Localization
 
-- UI copy is English in source and goes through `res:Res.*`; no string is hardcoded in
-  XAML.
-- Tone: terse, factual, present tense. "Connected", not "Successfully connected!".
-  "Send failed", not "Oops, something went wrong".
-- Numbers: thousands separators for frame counts and byte totals; binary units
-  (`KB`, `MB`) for buffers; `8N1`-style setting strings are never translated or spaced.
-- Hex is uppercase, byte-aligned, one space between bytes. Timestamps use
-  `HH:mm:ss.fff` with a monospaced font so columns never jitter.
-- Error messages state the cause and the fix: "Access denied on COM7. Close the other
-  application using this port, then reconnect."
+- **Single-track live localization ([ADR-0006](docs/adr/0006-live-localization-via-res-key.md)):**
+  All XAML copy uses `res:Res.Key` (`Services/Res.cs`); ViewModels use
+  `ILocalizationService.GetString` / `Format`. `x:Uid` is forbidden and guarded by
+  `UiStyleGuardTests.AppXaml_UsesResKeyInsteadOfXamlUid`. Full parity between
+  `en-US/Resources.resw` and `zh-CN/Resources.resw` is enforced by
+  `LocalizationGuardTests` and `LocalizationParityTests`.
+- **Tone:** Terse, factual, present tense. *"Connected"*, not *"Successfully connected!"*.
+  *"Port COM5 is in use by another app. Close it and retry."*, never *"Oops"*.
+- **Protocol tokens:** Keep technical tokens untranslated across locales (`COM5`,
+  `115200`, `8N1`, `HEX`, `ASCII`, `UTF-8`, `GBK`, `CRC16`, `DTR`, `RTS`, `CTS`, `DSR`,
+  `RX`, `TX`).
+- **Numbers & timestamps:** Monospace tabular rhythm, `HH:mm:ss.fff` timestamps, binary
+  byte units (`B`, `KB`, `MB`), uppercase space-separated hex pairs.
+
+---
 
 ## Implementation Map
 
 | Concern | Owner |
 | --- | --- |
-| Color, theme dictionaries, mono family | `src/ChingSerials.App/Styles/ThemeTokens.xaml` |
-| Spacing, heights, radii, icon sizes | `src/ChingSerials.App/Styles/DesignTokens.xaml` |
-| Shared control and panel styles | `src/ChingSerials.App/Styles/ControlStyles.xaml` |
-| Accent pinning | Theme dictionaries (dark = `Default`, light = `Light`) overriding the `Accent*` / `TextOnAccent*` brush keys |
-| Enforcement | `tests/ChingSerials.Core.Tests/UiStyleGuardTests.cs` |
-| Interaction and keyboard rules | `docs/standards/winui3-and-ux.md` |
+| Theme colors, fixed green accent, mono font | `src/ChingSerials.App/Styles/ThemeTokens.xaml` |
+| Spacing, type scale, heights, radii, icon & padding presets | `src/ChingSerials.App/Styles/DesignTokens.xaml` |
+| Shared toolbar, toggle, chip, card, empty-state & floating styles | `src/ChingSerials.App/Styles/ControlStyles.xaml` |
+| ANSI 16-color Dark/Light palettes & fast-path text rendering | `src/ChingSerials.App/Blocks/ReceiveViewport/AnsiTextBlockBehavior.cs` |
+| Shared `IToolPanel` slot chrome | `src/ChingSerials.App/Controls/ToolPanelChrome.xaml` |
+| Intent-driven log auto-scroll state machine | `src/ChingSerials.App/Controls/AutoScrollController.cs` |
+| Live XAML localization (`res:Res.Key`) | `src/ChingSerials.App/Services/Res.cs` + [ADR-0006](docs/adr/0006-live-localization-via-res-key.md) |
+| Automated anti-drift style guards (11 tests) | `tests/ChingSerials.Core.Tests/UiStyleGuardTests.cs` |
+| Interaction, keyboard & startup budget standards | [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md) |
+| Workbench & Viewport behavioral specs | [Spec 07](docs/specs/07-ui-workbench.md), [Spec 08](docs/specs/08-ui-receive-viewport.md) |
 
-Every value proposed here either already exists as a resource or is an alias of one.
-When a component needs a value that is not a token, add the token first, then the style.
+### Active Automated Guards (`UiStyleGuardTests`)
+
+1. `AppXaml_FontSizes_ComeFromDesignTokens` — zero numeric `FontSize` in App XAML.
+2. `AppXaml_UsesResKeyInsteadOfXamlUid` — zero `x:Uid` in App XAML.
+3. `PanelsXaml_SpacingComesFromDesignTokens` — zero numeric spacing/padding/radius in `Panels/**`.
+4. `AppXaml_ButtonsCarryAccessibleNames` — every button exposes an accessible name.
+5. `ThemeTokens_MatchDesignLanguageValues` — pins accent and contrast-checked colors against `DESIGN.md`.
+6. `AppXaml_AccentUsageStaysWithinBudget` — enforces per-region accent budget.
+7. `BlocksXaml_DataPlaneStaysOpaque` — forbids `AcrylicBackgroundFillColor` / `MicaBackdrop` in `Blocks/**`.
+8. `AppXaml_HoverRevealedRowActionsStayFocusable` — enforces `Opacity` reveal over `Visibility`.
+9. `DesignTokens_RadiusTokensAreConsumed` — prevents orphan `CornerRadius` tokens.
+10. `ThemeTokens_DefinesHighContrastDictionary` — ensures `HighContrast` dictionary maps custom brushes to `SystemColor*` resources.
+11. `AppXaml_ToggleButtonsUseQuietCheckedStyle` — ensures every `<ToggleButton>` uses a quiet checked style instead of WinUI's default accent fill.
+
+---
 
 ## Known Gaps & Migration Status
 
-This file describes the target system. The list below is what the code does **today**
-and what must change to match. Nothing here is implied to be done.
+This document describes the target design system while staying honest about what the code
+currently does. Delete rows as each gap is closed.
 
 | # | Gap | Today | Target |
 | --- | --- | --- | --- |
-
-When an item above is implemented, delete its row. When a new value is needed, add it to
-the front matter and the reference tables together so the file stays lintable.
+| 1 | `Blocks/**` spacing & padding literals | `Panels/**` spacing is hard-guarded; some numeric `Padding`/`Spacing` literals remain in `Blocks/**` (primarily `SettingsView` and flyouts). | Migrate remaining `Blocks/**` literals to `DesignTokens.xaml` presets and extend the guard. |
+| 2 | Shared segmented control in Settings | `SettingsView.xaml` repeats its custom `ItemsRepeater` segmented-control template across 4 preference rows. | Extract a lightweight reusable control or unify with `SegmentedToggleStyle`. |

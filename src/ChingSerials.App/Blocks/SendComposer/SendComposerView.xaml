@@ -116,7 +116,7 @@
                     Padding="{StaticResource PaddingChip}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
-                    Background="{ThemeResource ErrorStatusBrush}"
+                    Background="{ThemeResource ErrorChipBackgroundBrush}"
                     CornerRadius="{StaticResource RadiusChip}"
                     IsHitTestVisible="False"
                     SizeChanged="OnOverlayChipSizeChanged"
@@ -125,7 +125,7 @@
                     <TextBlock
                         MaxWidth="220"
                         FontSize="{StaticResource FontMicro}"
-                        Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                        Foreground="{ThemeResource ErrorChipForegroundBrush}"
                         Text="{x:Bind ViewModel.ValidationErrorText, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis" />
                 </Border>

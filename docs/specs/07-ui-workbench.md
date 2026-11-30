@@ -10,9 +10,9 @@
 - **Owns**:
   - `MainWindow` & `WorkbenchHost` (thin WinUI 3 layout shell hosting 4 fixed blocks + 1 collapsible `ToolShelf`).
   - `ISessionWorkspace` (shared App-level facade exposing active `IPortSession`, active `IFileRecorder`, `IPeriodicSender`, and reactive `DisplayOptions` so UI blocks never reference each other directly).
-  - `IToolPanel` plugin registry (lazy-loaded panels: `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`).
-  - `ConnectionBar`, `SendComposer`, `StatusStrip`, and App `Settings` dialog/flyout.
-  - Window-wide keyboard shortcuts (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`, `Ctrl+1..9`).
+  - `IToolPanel` plugin registry (lazy-loaded panels: `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`, `AutoReplyPanel`).
+  - `ConnectionBar`, `SendComposer`, `StatusStrip`, and App `Settings` window (`Ctrl+,`).
+  - Window-wide keyboard shortcuts (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`, `Ctrl+,`, `Ctrl+1..9`).
 - **Does NOT own**: Serial I/O, framing, codecs, or `ReceiveViewport` internals (see [Spec 08](08-ui-receive-viewport.md)).
 
 ---

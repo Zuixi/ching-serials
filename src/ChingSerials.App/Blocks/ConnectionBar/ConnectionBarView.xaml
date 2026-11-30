@@ -8,11 +8,11 @@
     xmlns:local="using:ChingSerials.App.Blocks.ConnectionBar">
 
     <Border
-        Padding="12,8"
+        Padding="{StaticResource PaddingComposerRoot}"
         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,0,0,1">
-        <Grid ColumnSpacing="8">
+        <Grid ColumnSpacing="{StaticResource Space4}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -26,6 +26,7 @@
             <DropDownButton
                 x:Name="PortPickerButton"
                 Grid.Column="0"
+                Height="{StaticResource HeightToolbar}"
                 AutomationProperties.Name="{x:Bind ViewModel.SelectedPortTooltip, Mode=OneWay}"
                 MinWidth="180"
                 MaxWidth="300"
@@ -99,17 +100,22 @@
             <Button
                 res:Res.Key="ConnectionBar_RefreshButton"
                 Grid.Column="1"
+                Width="{StaticResource HeightToolbar}"
+                Height="{StaticResource HeightToolbar}"
+                VerticalAlignment="Center"
                 Command="{x:Bind ViewModel.RefreshPortsCommand}"
-                Padding="8">
-                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE72C;" />
+                Style="{StaticResource ToolbarIconButtonStyle}">
+                <FontIcon Glyph="&#xE72C;" Style="{StaticResource ToolbarGlyphStyle}" />
             </Button>
 
             <Button
                 res:Res.Key="ConnectionBar_ConfigPill"
                 Grid.Column="2"
+                Height="{StaticResource HeightToolbar}"
+                VerticalAlignment="Center"
                 AutomationProperties.Name="{x:Bind ViewModel.ConfigSummary, Mode=OneWay}"
-                Padding="12,6">
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                Padding="{StaticResource PaddingToolbarPill}">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
                     <TextBlock
                         FontFamily="{StaticResource MonospaceFontFamily}"
                         FontWeight="SemiBold"
@@ -118,17 +124,17 @@
                 </StackPanel>
                 <Button.Flyout>
                     <Flyout Placement="Bottom" ShouldConstrainToRootBounds="True">
-                        <StackPanel Width="320" Spacing="10">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                        <StackPanel Width="320" Spacing="{StaticResource Space5}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
                                 <TextBlock
                                     res:Res.Key="ConnectionBar_FlyoutTitle"
                                     VerticalAlignment="Center"
                                     Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                 <Border
-                                    Padding="6,1"
+                                    Padding="{StaticResource PaddingChip}"
                                     VerticalAlignment="Center"
                                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                    CornerRadius="4"
+                                    CornerRadius="{StaticResource RadiusChip}"
                                     Opacity="0.85">
                                     <TextBlock
                                         FontSize="{StaticResource FontMicro}"
@@ -245,13 +251,16 @@
             </Button>
 
             <Button
+                x:Name="PrimaryActionButton"
                 Grid.Column="3"
+                Height="{StaticResource HeightToolbar}"
+                VerticalAlignment="Center"
                 AutomationProperties.Name="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
                 MinWidth="96"
                 Command="{x:Bind ViewModel.ToggleConnectCommand}"
                 IsEnabled="{x:Bind ViewModel.CanToggleConnection, Mode=OneWay}"
                 Style="{ThemeResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
                     <ProgressRing
                         Width="14"
                         Height="14"
@@ -263,14 +272,14 @@
 
             <Border
                 Grid.Column="4"
-                MaxWidth="230"
-                HorizontalAlignment="Center"
+                MaxWidth="240"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Center"
-                Padding="9,3"
+                Padding="{StaticResource PaddingToolbarPill}"
                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                CornerRadius="10">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Grid Width="7" Height="7" VerticalAlignment="Center">
+                CornerRadius="{StaticResource RadiusFloating}">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
+                    <Grid Width="8" Height="8" VerticalAlignment="Center">
                         <Ellipse
                             Fill="{ThemeResource LedActiveBrush}"
                             Visibility="{x:Bind ViewModel.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -295,17 +304,23 @@
             <Button
                 res:Res.Key="ConnectionBar_ToolShelfButton"
                 Grid.Column="5"
+                Width="{StaticResource HeightToolbar}"
+                Height="{StaticResource HeightToolbar}"
+                VerticalAlignment="Center"
                 Click="OnToolShelfToggleClicked"
-                Padding="8">
-                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE8A0;" />
+                Style="{StaticResource ToolbarIconButtonStyle}">
+                <FontIcon Glyph="&#xE8A0;" Style="{StaticResource ToolbarGlyphStyle}" />
             </Button>
 
             <Button
                 res:Res.Key="ConnectionBar_SettingsButton"
                 Grid.Column="6"
+                Width="{StaticResource HeightToolbar}"
+                Height="{StaticResource HeightToolbar}"
+                VerticalAlignment="Center"
                 Command="{x:Bind ViewModel.OpenSettingsDialogCommand}"
-                Padding="8">
-                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE713;" />
+                Style="{StaticResource ToolbarIconButtonStyle}">
+                <FontIcon Glyph="&#xE713;" Style="{StaticResource ToolbarGlyphStyle}" />
             </Button>
         </Grid>
     </Border>

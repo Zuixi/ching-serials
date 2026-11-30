@@ -32,6 +32,17 @@ public sealed partial class UiStyleGuardTests
     [GeneratedRegex(@"<(?:Button|ToggleButton|DropDownButton)(?=[\s/>])[^>]*>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex ButtonOpeningTagRegex();
 
+    [GeneratedRegex(@"<ToggleButton(?=[\s/>])[^>]*>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex ToggleButtonOpeningTagRegex();
+
+    private static readonly string[] _quietToggleStyles =
+    [
+        "SegmentedToggleStyle",
+        "SegmentedChipToggleStyle",
+        "ToolbarIconToggleButtonStyle",
+        "ToolbarPillToggleStyle",
+    ];
+
     [GeneratedRegex(@"AccentButtonStyle|AccentFillColorDefaultBrush|AccentTextFillColorPrimaryBrush|ToolbarAccentButtonStyle", RegexOptions.CultureInvariant)]
     private static partial Regex AccentUsageRegex();
 
@@ -55,6 +66,7 @@ public sealed partial class UiStyleGuardTests
         ("Light", "SelectedRowBackgroundBrush", "#F0F1F2"),
         ("Default", "SelectedRowBackgroundBrush", "#292929"),
         ("Light", "MarkerBadgeBrush", "#5C6C82"),
+        ("Light", "DisconnectedStatusBrush", "#6E6E70"),
         ("Light", "RecordingBrush", "#C81E1E"),
         ("Light", "LedActiveBrush", "#15803D"),
         ("Default", "SearchMatchHighlightBrush", "#362311"),
@@ -62,8 +74,8 @@ public sealed partial class UiStyleGuardTests
         ("Light", "SurfaceHoverBrush", "#F6F6F6"),
     ];
 
-    // Filled accent is a budget: connect, send, jump-to-latest, the shelf's active-tab rule, one
-    // dialog primary, plus the pinned brushes and the two accent-based style definitions.
+    // Filled accent is a budget: connect, send, jump-to-latest, the shelf's active-tab rule,
+    // Settings' active-nav indicator, one dialog primary, plus the pinned brushes and styles.
     private static readonly Dictionary<string, int> _accentBudget = new(StringComparer.Ordinal)
     {
         ["Styles/ControlStyles.xaml"] = 3,
@@ -71,6 +83,7 @@ public sealed partial class UiStyleGuardTests
         ["Blocks/ConnectionBar/ConnectionBarView.xaml"] = 1,
         ["Blocks/SendComposer/SendComposerView.xaml"] = 1,
         ["Blocks/ReceiveViewport/ReceiveViewportView.xaml"] = 1,
+        ["Blocks/Settings/SettingsView.xaml"] = 1,
         ["Shell/WorkbenchHost.xaml"] = 1,
         ["Panels/QuickCommands/ManageGroupsDialog.xaml"] = 1,
     };
@@ -289,6 +302,71 @@ public sealed partial class UiStyleGuardTests
         Assert.True(
             orphans.Length == 0,
             $"Every corner-radius token needs a consumer; delete the ones nothing references (DESIGN.md shapes): [{string.Join(", ", orphans)}]");
+    }
+
+    [Fact]
+    public void ThemeTokens_DefinesHighContrastDictionary()
+    {
+        var content = File.ReadAllText(Path.Combine(GetAppDir(), "Styles", "ThemeTokens.xaml"));
+        var highContrast = ExtractThemeDictionary(content, "HighContrast");
+
+        string[] requiredKeys =
+        [
+            "AccentFillColorDefaultBrush",
+            "WorkbenchSurfaceBrush",
+            "SurfaceHoverBrush",
+            "SurfaceToggleOnBrush",
+            "SurfaceToggleOnForegroundBrush",
+            "ErrorChipBackgroundBrush",
+            "ErrorChipForegroundBrush",
+            "DisconnectedStatusBrush",
+            "RecordingBrush",
+        ];
+
+        var missing = requiredKeys
+            .Where(key => !highContrast.Contains($"x:Key=\"{key}\"", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.True(
+            missing.Length == 0,
+            $"HighContrast dictionary in ThemeTokens.xaml is missing required brushes: [{string.Join(", ", missing)}]");
+        Assert.Contains("SystemColorHighlightColor", highContrast, StringComparison.Ordinal);
+        Assert.Contains("SystemColorHighlightTextColor", highContrast, StringComparison.Ordinal);
+        Assert.Contains("SystemColorWindowColor", highContrast, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "x:Key=\"SelectedRowBackgroundBrush\" Color=\"{ThemeResource SystemColorHighlightColor}\"",
+            highContrast,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "x:Key=\"SearchMatchHighlightBrush\" Color=\"{ThemeResource SystemColorHighlightColor}\"",
+            highContrast,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AppXaml_ToggleButtonsUseQuietCheckedStyle()
+    {
+        var violations = new List<string>();
+
+        foreach (var file in EnumerateUiXamlFiles(_uiDirectories))
+        {
+            var content = File.ReadAllText(file);
+            foreach (Match match in ToggleButtonOpeningTagRegex().Matches(content))
+            {
+                var tag = match.Value;
+                if (_quietToggleStyles.Any(style => tag.Contains(style, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                var line = content.AsSpan(0, match.Index).Count('\n') + 1;
+                violations.Add($"{RelativePath(file)}:{line}");
+            }
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            $"ToggleButtons must use a quiet checked style ({string.Join(", ", _quietToggleStyles)}) instead of default WinUI accent fill (DESIGN.md accent budget):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
     }
 
     private static string ExtractThemeDictionary(string content, string key)

@@ -109,22 +109,22 @@
                         Grid.Column="0"
                         HorizontalAlignment="Stretch"
                         Command="{x:Bind ViewModel.AddRuleCommand}"
-                        Style="{ThemeResource DefaultButtonStyle}" />
+                        Style="{StaticResource ToolbarPillButtonStyle}" />
 
                     <ToggleButton
                         res:Res.Key="AutoReply_DryRunButton"
                         Grid.Column="1"
                         IsChecked="{x:Bind ViewModel.IsDryRunOpen, Mode=TwoWay}"
-                        Padding="{StaticResource PaddingCard}">
-                        <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE9D9;" />
+                        Style="{StaticResource ToolbarIconToggleButtonStyle}">
+                        <FontIcon Glyph="&#xE9D9;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </ToggleButton>
 
                     <Button
                         res:Res.Key="AutoReply_PanelMenuButton"
                         Grid.Column="2"
                         Click="OnPanelMenuClicked"
-                        Padding="{StaticResource PaddingCard}">
-                        <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE712;" />
+                        Style="{StaticResource ToolbarIconButtonStyle}">
+                        <FontIcon Glyph="&#xE712;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </Button>
                 </Grid>
             </StackPanel>
@@ -155,21 +155,18 @@
                             <ToggleButton
                                 res:Res.Key="SendComposer_ModeText"
                                 Command="{x:Bind ViewModel.SetDryRunTextCommand}"
-                                FontSize="{StaticResource FontMicro}"
                                 IsChecked="{x:Bind ViewModel.IsDryRunText, Mode=OneWay}"
-                                Padding="{StaticResource PaddingCardAction}" />
+                                Style="{StaticResource SegmentedChipToggleStyle}" />
                             <ToggleButton
                                 res:Res.Key="SendComposer_ModeHex"
                                 Command="{x:Bind ViewModel.SetDryRunHexCommand}"
-                                FontSize="{StaticResource FontMicro}"
                                 IsChecked="{x:Bind ViewModel.IsDryRunHex, Mode=OneWay}"
-                                Padding="{StaticResource PaddingCardAction}" />
+                                Style="{StaticResource SegmentedChipToggleStyle}" />
                             <ToggleButton
                                 res:Res.Key="SendComposer_ModeMixed"
                                 Command="{x:Bind ViewModel.SetDryRunMixedCommand}"
-                                FontSize="{StaticResource FontMicro}"
                                 IsChecked="{x:Bind ViewModel.IsDryRunMixed, Mode=OneWay}"
-                                Padding="{StaticResource PaddingCardAction}" />
+                                Style="{StaticResource SegmentedChipToggleStyle}" />
                         </StackPanel>
                     </Grid>
 
@@ -356,16 +353,16 @@
                                             <Button
                                                 res:Res.Key="AutoReply_EditTooltip"
                                                 Click="OnEditItemClicked"
-                                                Padding="{StaticResource PaddingToolbarIcon}"
+                                                Style="{StaticResource ToolbarIconButtonStyle}"
                                                 Tag="{x:Bind}">
-                                                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE70F;" />
+                                                <FontIcon Glyph="&#xE70F;" Style="{StaticResource ToolbarGlyphStyle}" />
                                             </Button>
                                             <Button
                                                 res:Res.Key="AutoReply_MoreTooltip"
                                                 Click="OnMoreItemClicked"
-                                                Padding="{StaticResource PaddingToolbarIcon}"
+                                                Style="{StaticResource ToolbarIconButtonStyle}"
                                                 Tag="{x:Bind}">
-                                                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE712;" />
+                                                <FontIcon Glyph="&#xE712;" Style="{StaticResource ToolbarGlyphStyle}" />
                                             </Button>
                                         </StackPanel>
                                     </Grid>
