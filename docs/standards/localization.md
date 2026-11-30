@@ -21,8 +21,14 @@ src/ChingSerials.App/Strings/
 
 ## 2. Key Naming Conventions
 
-### XAML `x:Uid` Keys (Direct Control Binding)
-Format: `<BlockOrPanel>_<ControlName>.<Property>`
+### XAML `res:Res.Key` Keys (Direct Control Binding)
+Format: `<BlockOrPanel>_<ControlName>.<Property>` — identical to the legacy `x:Uid` convention, so no
+`.resw` keys were renamed when [ADR-0006](../adr/0006-live-localization-via-res-key.md) replaced
+`x:Uid` with `res:Res.Key`.
+
+Supported `<Property>` suffixes (closed list, enforced by `src/ChingSerials.App/Services/Res.cs`):
+`Content`, `Text`, `PlaceholderText`, `Header`, `OffContent`, `OnContent`, `Message`,
+`ToolTipService.ToolTip`. Adding a newly localizable property means adding its suffix to that list.
 
 | Example Key | `en-US` Value | `zh-CN` Value |
 |---|---|---|
@@ -32,7 +38,7 @@ Format: `<BlockOrPanel>_<ControlName>.<Property>`
 | `ReceiveViewport_SearchBox.PlaceholderText` | `Search or filter frames (Ctrl+F)` | `搜索或过滤帧 (Ctrl+F)` |
 
 ### Code / ViewModel Lookup Keys (via `ILocalizationService`)
-Format: `<Area>_<Identifier>` (no dot suffix unless bound via `x:Uid`)
+Format: `<Area>_<Identifier>` (no dot suffix unless bound via `res:Res.Key`)
 
 | Prefix | Usage | Example |
 |---|---|---|
@@ -55,6 +61,7 @@ public interface ILocalizationService
 {
     string CurrentLanguage { get; }          // "system", "en-US", "zh-CN"
     string GetString(string key);
+    bool TryGetString(string key, out string value);  // no key-echo fallback; used by Res.Key binder
     string Format(string key, params object[] args);
     void SetLanguage(string languageTag);
 }
@@ -65,6 +72,12 @@ public interface ILocalizationService
 ## 4. Runtime Language Switching & Quality Rules
 
 - Support three user choices in Settings: **Follow System**, **English (en-US)**, **简体中文 (zh-CN)**.
-- Changing language either reloads live bindings via `ResourceLoader` / `ResourceManager` or prompts a clean instant restart (prefer live reload where feasible; if WinUI `x:Uid` requires restart, show an inline `InfoBar` with a "Restart now" button).
+- Changing language is **live, in-place, and mandatory**: every XAML string uses `res:Res.Key`
+  (`Services/Res.cs`), which re-applies all live targets on `LanguageChanged`. No restart prompt, no
+  visual-tree rebuild, and no interruption of an open port / active capture. `x:Uid` is forbidden
+  because MRT Core resolves it once at load and cannot hot-swap (see
+  [ADR-0006](../adr/0006-live-localization-via-res-key.md)).
+- ViewModel-side strings (composed status text, dropdown option labels, dialog messages) keep using
+  `GetString` / `Format` and refresh from the same `LanguageChanged` event.
 - **Formatting**: Never concatenate fragments like `GetString("Port") + " " + name + " " + GetString("Busy")`. Always use composite format strings (`"Port {0} is already in use by another application."`) so word order translates naturally between English and Chinese.
 - **Technical terms**: Keep standard protocol tokens untranslated in both locales (`COM5`, `115200`, `8N1`, `HEX`, `ASCII`, `UTF-8`, `GBK`, `CRC16`, `DTR`, `RTS`, `CTS`, `DSR`, `TX`, `RX`).

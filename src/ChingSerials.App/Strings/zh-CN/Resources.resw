@@ -258,11 +258,8 @@
   <data name="SendComposer_SendButton.Content" xml:space="preserve">
     <value>发送</value>
   </data>
-  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
-    <value>换行</value>
-  </data>
-  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
-    <value>校验</value>
+  <data name="SendComposer_LineEndingLabel.ToolTipService.ToolTip" xml:space="preserve">
+    <value>文本 / 混合格式发送时附加的换行符</value>
   </data>
   <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>发送历史 (方向键 ↑/↓)</value>
@@ -471,6 +468,9 @@
   <data name="QuickCommands_SequenceDelayBox.ToolTipService.ToolTip" xml:space="preserve">
     <value>组内指令默认发送间隔 (ms)</value>
   </data>
+  <data name="QuickCommands_SequenceDelayLabel.Text" xml:space="preserve">
+    <value>间隔</value>
+  </data>
   <data name="QuickCommands_ActionLoadComposer" xml:space="preserve">
     <value>载入发送框</value>
   </data>
@@ -635,9 +635,6 @@
   </data>
   <data name="Settings_LanguageSystem" xml:space="preserve">
     <value>跟随系统</value>
-  </data>
-  <data name="Settings_LanguageRestartInfoBar.Message" xml:space="preserve">
-    <value>语言已切换，重启 Ching Serials 后所有静态工具栏标签将完全生效。</value>
   </data>
   <data name="Settings_FontSizeTitle.Text" xml:space="preserve">
     <value>接收区字号</value>
@@ -815,9 +812,6 @@
   </data>
   <data name="AutoReply_ResetButton.Content" xml:space="preserve">
     <value>重置</value>
-  </data>
-  <data name="AutoReply_EmptyState.Text" xml:space="preserve">
-    <value>还没有规则。添加规则后，收到匹配数据时将自动回复。</value>
   </data>
   <data name="AutoReply_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
     <value>编辑规则</value>
@@ -1040,5 +1034,11 @@
   </data>
   <data name="AutoReply_ExportSuccessFormat" xml:space="preserve">
     <value>已导出 {0} 条自动应答规则。</value>
+  </data>
+  <data name="AutoReply_EmptyStateTitle.Text" xml:space="preserve">
+    <value>暂无自动应答规则</value>
+  </data>
+  <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
+    <value>添加规则并启用总开关后，工具会自动回复设备的查询报文。</value>
   </data>
 </root>

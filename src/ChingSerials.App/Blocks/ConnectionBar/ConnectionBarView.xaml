@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ChingSerials.App.Controls"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:local="using:ChingSerials.App.Blocks.ConnectionBar">
 
     <Border
@@ -75,7 +76,7 @@
                                                 Text="{x:Bind PrimaryLabel}"
                                                 TextTrimming="CharacterEllipsis" />
                                             <TextBlock
-                                                FontSize="11"
+                                                FontSize="{StaticResource FontCaption}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="{x:Bind SecondaryLabel}"
                                                 TextTrimming="CharacterEllipsis" />
@@ -95,15 +96,15 @@
             </DropDownButton>
 
             <Button
-                x:Uid="ConnectionBar_RefreshButton"
+                res:Res.Key="ConnectionBar_RefreshButton"
                 Grid.Column="1"
                 Command="{x:Bind ViewModel.RefreshPortsCommand}"
                 Padding="8">
-                <FontIcon FontSize="14" Glyph="&#xE72C;" />
+                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE72C;" />
             </Button>
 
             <Button
-                x:Uid="ConnectionBar_ConfigPill"
+                res:Res.Key="ConnectionBar_ConfigPill"
                 Grid.Column="2"
                 Padding="12,6">
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -111,14 +112,14 @@
                         FontFamily="{StaticResource MonospaceFontFamily}"
                         FontWeight="SemiBold"
                         Text="{x:Bind ViewModel.ConfigSummary, Mode=OneWay}" />
-                    <FontIcon FontSize="10" Glyph="&#xE70D;" />
+                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE70D;" />
                 </StackPanel>
                 <Button.Flyout>
                     <Flyout Placement="Bottom" ShouldConstrainToRootBounds="True">
                         <StackPanel Width="320" Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock
-                                    x:Uid="ConnectionBar_FlyoutTitle"
+                                    res:Res.Key="ConnectionBar_FlyoutTitle"
                                     VerticalAlignment="Center"
                                     Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                 <Border
@@ -128,20 +129,20 @@
                                     CornerRadius="4"
                                     Opacity="0.85">
                                     <TextBlock
-                                        FontSize="10"
+                                        FontSize="{StaticResource FontMicro}"
                                         Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                         Text="{x:Bind ViewModel.ConfigPresetBadge, Mode=OneWay}" />
                                 </Border>
                             </StackPanel>
 
                             <TextBlock
-                                x:Uid="ConnectionBar_LockedHint"
-                                FontSize="12"
+                                res:Res.Key="ConnectionBar_LockedHint"
+                                FontSize="{StaticResource FontBody}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Visibility="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
 
                             <StackPanel Spacing="4">
-                                <TextBlock x:Uid="ConnectionBar_BaudRateLabel" FontSize="12" />
+                                <TextBlock res:Res.Key="ConnectionBar_BaudRateLabel" FontSize="{StaticResource FontBody}" />
                                 <ComboBox
                                     HorizontalAlignment="Stretch"
                                     controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
@@ -151,7 +152,7 @@
                                     PlaceholderText="{x:Bind ViewModel.BaudRatePlaceholder, Mode=OneWay}"
                                     Text="{x:Bind ViewModel.BaudRateText, Mode=TwoWay}" />
                                 <TextBlock
-                                    FontSize="11"
+                                    FontSize="{StaticResource FontCaption}"
                                     Foreground="{ThemeResource ErrorStatusBrush}"
                                     Text="{x:Bind ViewModel.BaudValidationError, Mode=OneWay}"
                                     TextWrapping="Wrap"
@@ -164,7 +165,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="4">
-                                    <TextBlock x:Uid="ConnectionBar_DataBitsLabel" FontSize="12" />
+                                    <TextBlock res:Res.Key="ConnectionBar_DataBitsLabel" FontSize="{StaticResource FontBody}" />
                                     <ComboBox
                                         HorizontalAlignment="Stretch"
                                         controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
@@ -173,7 +174,7 @@
                                         SelectedItem="{x:Bind ViewModel.DataBits, Mode=TwoWay}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="4">
-                                    <TextBlock x:Uid="ConnectionBar_ParityLabel" FontSize="12" />
+                                    <TextBlock res:Res.Key="ConnectionBar_ParityLabel" FontSize="{StaticResource FontBody}" />
                                     <ComboBox
                                         HorizontalAlignment="Stretch"
                                         controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
@@ -189,7 +190,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="4">
-                                    <TextBlock x:Uid="ConnectionBar_StopBitsLabel" FontSize="12" />
+                                    <TextBlock res:Res.Key="ConnectionBar_StopBitsLabel" FontSize="{StaticResource FontBody}" />
                                     <ComboBox
                                         HorizontalAlignment="Stretch"
                                         controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
@@ -198,7 +199,7 @@
                                         SelectedItem="{x:Bind ViewModel.StopBits, Mode=TwoWay}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="4">
-                                    <TextBlock x:Uid="ConnectionBar_FlowControlLabel" FontSize="12" />
+                                    <TextBlock res:Res.Key="ConnectionBar_FlowControlLabel" FontSize="{StaticResource FontBody}" />
                                     <ComboBox
                                         HorizontalAlignment="Stretch"
                                         controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
@@ -216,25 +217,25 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <ToggleSwitch
-                                    x:Uid="ConnectionBar_InitialDtr"
+                                    res:Res.Key="ConnectionBar_InitialDtr"
                                     Grid.Column="0"
                                     IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
                                     IsOn="{x:Bind ViewModel.InitialDtr, Mode=TwoWay}" />
                                 <ToggleSwitch
-                                    x:Uid="ConnectionBar_InitialRts"
+                                    res:Res.Key="ConnectionBar_InitialRts"
                                     Grid.Column="1"
                                     IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
                                     IsOn="{x:Bind ViewModel.InitialRts, Mode=TwoWay}" />
                             </Grid>
 
                             <TextBlock
-                                x:Uid="ConnectionBar_DtrRtsHint"
-                                FontSize="11"
+                                res:Res.Key="ConnectionBar_DtrRtsHint"
+                                FontSize="{StaticResource FontCaption}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
                             <ToggleSwitch
-                                x:Uid="ConnectionBar_AutoReconnect"
+                                res:Res.Key="ConnectionBar_AutoReconnect"
                                 IsOn="{x:Bind ViewModel.AutoReconnect, Mode=TwoWay}" />
                         </StackPanel>
                     </Flyout>
@@ -258,19 +259,19 @@
             </Button>
 
             <Button
-                x:Uid="ConnectionBar_ToolShelfButton"
+                res:Res.Key="ConnectionBar_ToolShelfButton"
                 Grid.Column="5"
                 Click="OnToolShelfToggleClicked"
                 Padding="8">
-                <FontIcon FontSize="14" Glyph="&#xE8A0;" />
+                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE8A0;" />
             </Button>
 
             <Button
-                x:Uid="ConnectionBar_SettingsButton"
+                res:Res.Key="ConnectionBar_SettingsButton"
                 Grid.Column="6"
                 Command="{x:Bind ViewModel.OpenSettingsDialogCommand}"
                 Padding="8">
-                <FontIcon FontSize="14" Glyph="&#xE713;" />
+                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE713;" />
             </Button>
         </Grid>
     </Border>

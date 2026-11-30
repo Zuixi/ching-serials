@@ -60,8 +60,11 @@ public sealed class RenderedFrameItem
 3. Project each delta frame via `FrameViewProjector.Project(frame, displayOptions, searchOptions)`.
 4. Append matching `RenderedFrameItem`s to a batch-friendly `ObservableCollection` (or `BulkObservableCollection` firing minimal `CollectionChanged` notifications), and trim head items when count exceeds `MaxBufferedFrames` (e.g., 10,000).
 5. **Auto-Scroll**:
-   - If `!IsScrollPaused` and user is at bottom (`VerticalOffset >= ScrollableHeight - 24`), scroll to bottom once at the end of the 33 ms batch.
-   - If user manually scrolls upward, automatically enter soft-paused state and show floating pill `"↓ Jump to bottom (N new)"`. Clicking the pill or scrolling back to bottom resumes auto-scroll.
+   - Owned by `Controls/AutoScrollController`, an **intent-driven** three-state machine: `Following` (pinned to the newest frame), `Anchored` (user parked elsewhere, pill visible), `Frozen` (explicit Pause). Distance-to-bottom geometry alone MUST NOT drive the state, because a batch append grows `ScrollableHeight` under a stationary viewport and would otherwise read as "the user scrolled up" — that race is what silently disabled auto-follow at high throughput.
+   - While `Following`, the only way `VerticalOffset` can decrease is a user scrolling upward (wheel, key, scrollbar thumb, or touch); content growth leaves the offset untouched and programmatic pins only move it down. Layout-induced offset changes (ring-buffer eviction, window resize, font zoom) always shrink `ScrollableHeight` first and are filtered out by that check. On user-upward intent -> `Anchored`.
+   - While `Anchored`, returning within the sticky threshold of the bottom (`max(24, ViewportFontSize * 2.5)` DIPs, evaluated at the end of the gesture) -> `Following` and an immediate pin. Clicking the pill also pins.
+   - While `Following`, each 33 ms batch that appended frames pins to the bottom once, coalesced onto a low-priority `DispatcherQueue` pass (no forced `UpdateLayout()` at 30 Hz).
+   - `Anchored` and `Frozen` both show the floating pill `"↓ Jump to bottom (N new)"`; `Frozen` accumulates `N` without rendering new frames into view. Pause freezes UI only — capture and disk recording continue (see ADR-0005). Resuming Pause -> `Following` + pin.
 
 ### 3.2 Lossless Mode / Encoding / Filter Switch
 - Whenever `DisplayOptions` or `SearchFilterOptions` changes (debounced 150 ms for search typing):

@@ -97,12 +97,13 @@ public interface IUiDispatcher
 - **Right Controls**: ToolShelf toggle button, Settings gear button (Theme, Language, Font size, Enter-to-send behavior, Portable status, Demo/Loopback mode).
 
 ### 3.2 `SendComposer` Block (Bottom)
+- **Layout**: a **single-row command bar** (`~56` DIP tall including padding): format pills, input box, then the inline options cluster and `Send`. The composer never grows a second row; the input auto-grows from one line (`HeightInputLine` = 32) to at most two (`HeightInputMax` = 64) and scrolls internally beyond that.
 - **Format Toggle**: `Text` | `HEX` | `MIX` segmented toggle pills.
 - **Input Box (`Ctrl+E`)**:
   - Monospace font; supports `Enter` to send / `Shift+Enter` for newline (configurable in Settings).
   - `Up` / `Down` cycles persisted Send History (`ISendHistoryStore`, up to 100 unpinned + unlimited pinned commands), restoring format, line ending, and checksum.
-  - In `HEX` and `MIX` modes: live inline validation via `HexCodec.TryParse` / `MixedPayloadCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Shows subtle byte count (`6 B`) when valid or concise localized inline error badge when invalid (disables Send button without modal popups).
-- **Bottom Micro-Bar**:
+  - In `HEX` and `MIX` modes: live inline validation via `HexCodec.TryParse` / `MixedPayloadCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Validation state renders as an **overlay chip inside the input's right edge** (non-hit-testable, with the input's right padding reserving room for it): subtle byte count (`6 B`) when valid, or a concise localized error chip (full text in its tooltip) when invalid, which disables Send without modal popups. The two states are mutually exclusive and share the same slot.
+- **Inline Options Cluster** (same row, right of the input; icon-first with labels moved to tooltips so the row stays narrow):
   - Line Ending pill (`None`, `\n`, `\r`, `\r\n`) — automatically muted/optional in HEX mode.
   - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `CRC32`, `CRC8`, `LRC8`, `Fletcher-16`, `Adler-32`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
   - Searchable History Flyout with format badges, pin/unpin toggle, per-item delete, and clear-unpinned action.
@@ -110,10 +111,12 @@ public interface IUiDispatcher
   - Quick-save button ("Save to Quick Commands") posting `SaveToQuickCommandMessage` via `WeakReferenceMessenger` (opens `QuickCommandsPanel` and prefills the add dialog with zero direct coupling).
 
 ### 3.3 `ToolShelf` & Lazy `IToolPanel` Plugins (Collapsible Right Drawer)
+- **Shared chrome**: every panel view is hosted in `Controls/ToolPanelChrome` and fills its `Header` / `Filter` / `Body` / `EmptyState` / `Footer` slots. Panels must not re-implement panel scaffolding, spacing, empty states, or footer dividers — that is what keeps the drawers visually identical.
 - **v1.0 Panels**:
   1. **`QuickCommandsPanel` (`Order = 10`)**:
-     - Four-layer layout: top bar (group switcher dropdown with item counts, `+ Add`, and `...` menu for Manage Groups, Import JSON / SSCOM `.ini`, Export Current Group, Export All), search + format filter pills (`All` / `TXT` / `HEX` / `MIX`), virtualized card list supporting drag-and-drop reorder within a group, and bottom sequential group send bar (configurable delay + `Send Group (N)` / `Stop (i/N)` with active-item indicator).
-     - Each card displays Alias, compact metadata badges (`Ctrl+1..9`, `TXT`/`HEX`/`MIX`, `CRC`, line ending, and group tag in All Groups view), monospace payload preview with full details tooltip, one-click primary Send button, and `...` / right-click context menu (`Load into Composer`, `Edit`, `Duplicate`, `Move to Group`, `Delete`).
+     - Slot layout: `Header` = group switcher dropdown with item counts + `+ Add` + `...` menu (Manage Groups, Import JSON / SSCOM `.ini`, Export Current Group, Export All); `Filter` = search box over a four-way segmented format filter (`All` / `TXT` / `HEX` / `MIX`); `Body` = virtualized card list supporting drag-and-drop reorder within a group; `EmptyState` = icon + hint + `Reset filters`; `Footer` = sequential group send bar (localized `Delay` label + `ms`, configurable delay, `Send Group (N)` / `Stop (i/N)` with active-item indicator), visible only while a single group is selected.
+     - **Card hierarchy (two rows, at most two inline chips per row)**: row 1 = drag grip (when reorderable) + Alias + format chip (`TXT`/`HEX`/`MIX`) + shortcut chip (`Ctrl+1..9`, when assigned) + primary Send button + `...` overflow; row 2 = monospace payload preview + group tag chip (only in the All Groups view). Checksum and line-ending details live in the card's full-details tooltip and the edit dialog rather than competing badges; the active sequential item keeps its left accent bar.
+     - `...` / right-click context menu: `Load into Composer`, `Edit`, `Duplicate`, `Move to Group`, `Delete`.
      - Clicking "Load into Composer" posts `PopulateSendComposerMessage` via `WeakReferenceMessenger` (no direct coupling to `SendComposer`).
      - Dedicated `ManageGroupsDialog` for creating, inline renaming, setting default sequence delay, reordering, and deleting groups (with choice to move commands to Default or delete them).
   2. **`PeriodicSendPanel` (`Order = 20`)**:

@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:conn="using:ChingSerials.App.Blocks.ConnectionBar"
     xmlns:recv="using:ChingSerials.App.Blocks.ReceiveViewport"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:send="using:ChingSerials.App.Blocks.SendComposer"
     xmlns:status="using:ChingSerials.App.Blocks.StatusStrip"
     xmlns:shell="using:ChingSerials.App.Shell"
@@ -54,7 +55,7 @@
             Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}">
             <InfoBar.ActionButton>
                 <Button
-                    x:Uid="Banner_RetryButton"
+                    res:Res.Key="Banner_RetryButton"
                     Command="{x:Bind ViewModel.RetryConnectCommand}"
                     Visibility="{x:Bind ViewModel.BannerCanRetry, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
             </InfoBar.ActionButton>
@@ -127,8 +128,8 @@
                                                 Tag="{x:Bind Id}"
                                                 ToolTipService.ToolTip="{x:Bind Title}">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <FontIcon FontSize="12" Glyph="{x:Bind Glyph}" />
-                                                    <TextBlock FontSize="12" Text="{x:Bind Title}" />
+                                                    <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="{x:Bind Glyph}" />
+                                                    <TextBlock FontSize="{StaticResource FontBody}" Text="{x:Bind Title}" />
                                                 </StackPanel>
                                             </Button>
                                             <Border
@@ -151,7 +152,7 @@
                                 BorderThickness="0"
                                 Command="{x:Bind ViewModel.ToggleToolShelfCommand}"
                                 Padding="6,4">
-                                <FontIcon FontSize="11" Glyph="&#xE711;" />
+                                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE711;" />
                             </Button>
                         </Grid>
                     </Border>

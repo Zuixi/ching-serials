@@ -11,6 +11,12 @@ public interface ILocalizationService
 
     string GetString(string key);
 
+    /// <summary>
+    /// Resolves <paramref name="key"/> without falling back to the key itself, so callers such as
+    /// <c>Controls.Res</c> can tell "resource exists" from "resource missing".
+    /// </summary>
+    bool TryGetString(string key, out string value);
+
     string Format(string key, params object[] args);
 
     void SetLanguage(string languageTag);
@@ -48,9 +54,15 @@ public sealed class MrtLocalizationService : ILocalizationService
 
     public string GetString(string key)
     {
+        return TryGetString(key, out var value) ? value : key;
+    }
+
+    public bool TryGetString(string key, out string value)
+    {
+        value = key;
         if (string.IsNullOrWhiteSpace(key))
         {
-            return string.Empty;
+            return false;
         }
 
         ResourceContext active;
@@ -67,7 +79,14 @@ public sealed class MrtLocalizationService : ILocalizationService
             ?? _resourceManager.MainResourceMap.TryGetValue($"Resources/{normalizedKey}", fallback)
             ?? _resourceManager.MainResourceMap.TryGetValue($"Resources/{key}", fallback);
 
-        return candidate?.ValueAsString ?? key;
+        var resolved = candidate?.ValueAsString;
+        if (string.IsNullOrEmpty(resolved))
+        {
+            return false;
+        }
+
+        value = resolved;
+        return true;
     }
 
     public string Format(string key, params object[] args)

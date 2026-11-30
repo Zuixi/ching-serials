@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using ChingSerials.App.Controls;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,13 +14,19 @@ namespace ChingSerials.App.Blocks.ReceiveViewport;
 
 public sealed partial class ReceiveViewportView : UserControl
 {
-    private const double BottomStickyThreshold = 24.0;
-    private bool _scrollToBottomQueued;
+    private const double StickyThresholdLineFactor = 2.5;
+
+    private readonly AutoScrollController _autoScroll;
 
     public ReceiveViewportView()
     {
         ViewModel = App.CurrentApp.Services.GetRequiredService<ReceiveViewportViewModel>();
         InitializeComponent();
+
+        // Lifetime is bound to this view: the controller only subscribes to FramesScrollViewer.
+        _autoScroll = new AutoScrollController(FramesScrollViewer);
+        _autoScroll.StateChanged += OnScrollFollowStateChanged;
+        ApplyViewportMetrics(ViewModel.ViewportFontSize);
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -34,7 +41,7 @@ public sealed partial class ReceiveViewportView : UserControl
         ViewModel.FocusSearchBoxRequested += OnFocusSearchBoxRequested;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
-        FramesScrollViewer.FontSize = ViewModel.ViewportFontSize;
+        _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
 
         if (DispatcherQueue is not null)
         {
@@ -54,30 +61,17 @@ public sealed partial class ReceiveViewportView : UserControl
     {
         if (e.PropertyName == nameof(ReceiveViewportViewModel.ViewportFontSize))
         {
-            FramesScrollViewer.FontSize = ViewModel.ViewportFontSize;
+            ApplyViewportMetrics(ViewModel.ViewportFontSize);
+        }
+        else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
+        {
+            _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
         }
     }
 
     private void OnScrollToBottomRequested(object? sender, EventArgs e)
     {
-        if (_scrollToBottomQueued)
-        {
-            return;
-        }
-
-        _scrollToBottomQueued = true;
-        // Coalesce onto low-priority UI pass so WinUI completes layout naturally without 30 Hz forced UpdateLayout().
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            _scrollToBottomQueued = false;
-            if (!ViewModel.IsScrollPaused && !ViewModel.IsUserScrolledUp)
-            {
-                FramesScrollViewer.ChangeView(null, FramesScrollViewer.ScrollableHeight, null, disableAnimation: true);
-            }
-        }))
-        {
-            _scrollToBottomQueued = false;
-        }
+        _autoScroll.NotifyContentAppended();
     }
 
     private void OnScrollToIndexRequested(object? sender, int index)
@@ -97,10 +91,13 @@ public sealed partial class ReceiveViewportView : UserControl
         SearchQueryBox.SelectAll();
     }
 
-    private void OnScrollViewerViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+    private void OnScrollFollowStateChanged(object? sender, EventArgs e) =>
+        ViewModel.IsAnchored = _autoScroll.State == ScrollFollowState.Anchored;
+
+    private void ApplyViewportMetrics(double fontSize)
     {
-        var distanceFromBottom = FramesScrollViewer.ScrollableHeight - FramesScrollViewer.VerticalOffset;
-        ViewModel.NotifyUserScrollPosition(distanceFromBottom <= BottomStickyThreshold);
+        FramesScrollViewer.FontSize = fontSize;
+        _autoScroll.StickyThreshold = fontSize * StickyThresholdLineFactor;
     }
 
     private void OnScrollViewerPointerWheelChanged(object sender, PointerRoutedEventArgs e)

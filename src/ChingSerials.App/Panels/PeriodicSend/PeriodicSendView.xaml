@@ -3,100 +3,112 @@
     x:Class="ChingSerials.App.Panels.PeriodicSend.PeriodicSendView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:controls="using:ChingSerials.App.Controls">
 
-    <ScrollViewer Padding="10">
-        <StackPanel Spacing="10">
-            <Grid ColumnSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <controls:StableDropdown
-                    Grid.Column="0"
-                    HorizontalAlignment="Stretch"
-                    IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
-                    ItemsSource="{x:Bind ViewModel.Formats}"
-                    SelectedItem="{x:Bind ViewModel.SelectedFormat, Mode=TwoWay}" />
+    <!--
+        Form drawer hosted in the shared chrome: the payload form scrolls in the Body slot while
+        the start/stop action and send counter stay pinned in the Footer slot.
+    -->
+    <controls:ToolPanelChrome IsFooterVisible="True">
+        <controls:ToolPanelChrome.Body>
+            <ScrollViewer>
+                <StackPanel Spacing="{StaticResource Space5}">
+                    <Grid ColumnSpacing="{StaticResource Space3}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <controls:StableDropdown
+                            Grid.Column="0"
+                            HorizontalAlignment="Stretch"
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.Formats}"
+                            SelectedItem="{x:Bind ViewModel.SelectedFormat, Mode=TwoWay}" />
+                        <Button
+                            res:Res.Key="PeriodicSend_UseComposerButton"
+                            Grid.Column="1"
+                            Command="{x:Bind ViewModel.UseComposerTextCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}" />
+                    </Grid>
+
+                    <TextBox
+                        res:Res.Key="PeriodicSend_PayloadBox"
+                        MinHeight="{StaticResource HeightInputMax}"
+                        AcceptsReturn="True"
+                        FontFamily="{StaticResource MonospaceFontFamily}"
+                        IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                        Text="{x:Bind ViewModel.PayloadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        TextWrapping="Wrap" />
+
+                    <Grid ColumnSpacing="{StaticResource Space4}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <controls:StableDropdown
+                            res:Res.Key="PeriodicSend_LineEndingCombo"
+                            Grid.Column="0"
+                            HorizontalAlignment="Stretch"
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.LineEndings}"
+                            SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
+                        <controls:StableDropdown
+                            res:Res.Key="PeriodicSend_ChecksumCombo"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.Checksums, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.SelectedChecksum, Mode=TwoWay}" />
+                    </Grid>
+
+                    <StackPanel Spacing="{StaticResource Space2}">
+                        <TextBlock res:Res.Key="PeriodicSend_IntervalLabel" FontSize="{StaticResource FontBody}" />
+                        <NumberBox
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                            Minimum="10"
+                            Maximum="3600000"
+                            SmallChange="50"
+                            SpinButtonPlacementMode="Inline"
+                            Value="{x:Bind ViewModel.IntervalMs, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="{StaticResource Space2}">
+                        <TextBlock res:Res.Key="PeriodicSend_MaxCountLabel" FontSize="{StaticResource FontBody}" />
+                        <NumberBox
+                            IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
+                            Minimum="0"
+                            Maximum="1000000"
+                            SmallChange="1"
+                            SpinButtonPlacementMode="Inline"
+                            Value="{x:Bind ViewModel.MaxCount, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <TextBlock
+                        FontSize="{StaticResource FontBody}"
+                        Foreground="{ThemeResource ErrorStatusBrush}"
+                        Text="{x:Bind ViewModel.ValidationError, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ViewModel.ValidationError, Mode=OneWay, Converter={StaticResource StringVisibilityConverter}}" />
+                </StackPanel>
+            </ScrollViewer>
+        </controls:ToolPanelChrome.Body>
+
+        <controls:ToolPanelChrome.Footer>
+            <StackPanel Spacing="{StaticResource Space2}">
                 <Button
-                    x:Uid="PeriodicSend_UseComposerButton"
-                    Grid.Column="1"
-                    Command="{x:Bind ViewModel.UseComposerTextCommand}"
-                    IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}" />
-            </Grid>
-
-            <TextBox
-                x:Uid="PeriodicSend_PayloadBox"
-                MinHeight="68"
-                AcceptsReturn="True"
-                FontFamily="{StaticResource MonospaceFontFamily}"
-                IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
-                Text="{x:Bind ViewModel.PayloadText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                TextWrapping="Wrap" />
-
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <controls:StableDropdown
-                    x:Uid="PeriodicSend_LineEndingCombo"
-                    Grid.Column="0"
                     HorizontalAlignment="Stretch"
-                    IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
-                    ItemsSource="{x:Bind ViewModel.LineEndings}"
-                    SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
-                <controls:StableDropdown
-                    x:Uid="PeriodicSend_ChecksumCombo"
-                    Grid.Column="1"
-                    HorizontalAlignment="Stretch"
-                    IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
-                    ItemsSource="{x:Bind ViewModel.Checksums, Mode=OneWay}"
-                    SelectedItem="{x:Bind ViewModel.SelectedChecksum, Mode=TwoWay}" />
-            </Grid>
-
-            <StackPanel Spacing="4">
-                <TextBlock x:Uid="PeriodicSend_IntervalLabel" FontSize="12" />
-                <NumberBox
-                    IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
-                    Minimum="10"
-                    Maximum="3600000"
-                    SmallChange="50"
-                    SpinButtonPlacementMode="Inline"
-                    Value="{x:Bind ViewModel.IntervalMs, Mode=TwoWay}" />
+                    Command="{x:Bind ViewModel.ToggleStartStopCommand}"
+                    Content="{x:Bind ViewModel.ToggleButtonLabel, Mode=OneWay}"
+                    IsEnabled="{x:Bind ViewModel.CanToggle, Mode=OneWay}"
+                    Style="{ThemeResource AccentButtonStyle}" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.SentCountText, Mode=OneWay}" />
             </StackPanel>
-
-            <StackPanel Spacing="4">
-                <TextBlock x:Uid="PeriodicSend_MaxCountLabel" FontSize="12" />
-                <NumberBox
-                    IsEnabled="{x:Bind ViewModel.CanEditOptions, Mode=OneWay}"
-                    Minimum="0"
-                    Maximum="1000000"
-                    SmallChange="1"
-                    SpinButtonPlacementMode="Inline"
-                    Value="{x:Bind ViewModel.MaxCount, Mode=TwoWay}" />
-            </StackPanel>
-
-            <TextBlock
-                FontSize="12"
-                Foreground="{ThemeResource ErrorStatusBrush}"
-                Text="{x:Bind ViewModel.ValidationError, Mode=OneWay}"
-                TextWrapping="Wrap"
-                Visibility="{x:Bind ViewModel.ValidationError, Mode=OneWay, Converter={StaticResource StringVisibilityConverter}}" />
-
-            <Button
-                HorizontalAlignment="Stretch"
-                Command="{x:Bind ViewModel.ToggleStartStopCommand}"
-                Content="{x:Bind ViewModel.ToggleButtonLabel, Mode=OneWay}"
-                IsEnabled="{x:Bind ViewModel.CanToggle, Mode=OneWay}"
-                Style="{ThemeResource AccentButtonStyle}" />
-
-            <TextBlock
-                HorizontalAlignment="Center"
-                FontFamily="{StaticResource MonospaceFontFamily}"
-                FontSize="12"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="{x:Bind ViewModel.SentCountText, Mode=OneWay}" />
-        </StackPanel>
-    </ScrollViewer>
+        </controls:ToolPanelChrome.Footer>
+    </controls:ToolPanelChrome>
 </UserControl>

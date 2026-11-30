@@ -258,11 +258,8 @@
   <data name="SendComposer_SendButton.Content" xml:space="preserve">
     <value>Send</value>
   </data>
-  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
-    <value>EOL</value>
-  </data>
-  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
-    <value>CRC</value>
+  <data name="SendComposer_LineEndingLabel.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Line ending appended to Text/Mixed payloads</value>
   </data>
   <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Send history (Up/Down)</value>
@@ -471,6 +468,9 @@
   <data name="QuickCommands_SequenceDelayBox.ToolTipService.ToolTip" xml:space="preserve">
     <value>Default delay between commands (ms)</value>
   </data>
+  <data name="QuickCommands_SequenceDelayLabel.Text" xml:space="preserve">
+    <value>Delay</value>
+  </data>
   <data name="QuickCommands_ActionLoadComposer" xml:space="preserve">
     <value>Load into Composer</value>
   </data>
@@ -635,9 +635,6 @@
   </data>
   <data name="Settings_LanguageSystem" xml:space="preserve">
     <value>System</value>
-  </data>
-  <data name="Settings_LanguageRestartInfoBar.Message" xml:space="preserve">
-    <value>Language updated. Restart Ching Serials to refresh all static toolbar labels.</value>
   </data>
   <data name="Settings_FontSizeTitle.Text" xml:space="preserve">
     <value>Receive font size</value>
@@ -815,9 +812,6 @@
   </data>
   <data name="AutoReply_ResetButton.Content" xml:space="preserve">
     <value>Reset</value>
-  </data>
-  <data name="AutoReply_EmptyState.Text" xml:space="preserve">
-    <value>No rules yet. Add a rule to reply automatically when matching data arrives.</value>
   </data>
   <data name="AutoReply_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
     <value>Edit rule</value>
@@ -1040,5 +1034,11 @@
   </data>
   <data name="AutoReply_ExportSuccessFormat" xml:space="preserve">
     <value>Exported {0} auto-reply rule(s).</value>
+  </data>
+  <data name="AutoReply_EmptyStateTitle.Text" xml:space="preserve">
+    <value>No auto-reply rules</value>
+  </data>
+  <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
+    <value>Add a rule and arm the switch to answer device queries automatically.</value>
   </data>
 </root>

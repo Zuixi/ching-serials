@@ -62,16 +62,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
 
-    private readonly string _initialLanguage;
     private bool _isSyncing;
     private CancellationTokenSource? _savedFeedbackCts;
     private CancellationTokenSource? _fontPersistCts;
 
     [ObservableProperty]
     public partial SettingsSectionKind ActiveSection { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowLanguageRestartNotice { get; set; }
 
     [ObservableProperty]
     public partial double FontSize { get; set; }
@@ -131,7 +127,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
-        _initialLanguage = _localization.CurrentLanguage;
 
         NavItems =
         [
@@ -270,7 +265,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         SyncSelection(LanguageOptions, languageKey);
         _localization.SetLanguage(languageKey);
-        ShowLanguageRestartNotice = !string.Equals(languageKey, _initialLanguage, StringComparison.OrdinalIgnoreCase);
         _ = PersistSettingsAsync(s => s with { Language = languageKey });
     }
 
