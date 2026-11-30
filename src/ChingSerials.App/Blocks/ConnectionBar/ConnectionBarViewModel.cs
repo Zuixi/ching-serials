@@ -38,8 +38,8 @@ public sealed class PortPickerItem
             }
 
             // The COM name is the only reliable disambiguator between identical devices.
-            // DisplayName normally has it stripped; avoid duplicating it when it is present.
-            if (!Descriptor.DisplayName.Contains(Descriptor.PortName, StringComparison.OrdinalIgnoreCase))
+            // Prefer showing it once, even when the friendly name already carries it.
+            if (!detail.Contains(Descriptor.PortName, StringComparison.OrdinalIgnoreCase))
             {
                 detail = string.IsNullOrWhiteSpace(detail)
                     ? Descriptor.PortName
@@ -167,7 +167,24 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
+    public partial bool IsConnecting { get; set; }
+
+    [ObservableProperty]
     public partial bool IsReconnecting { get; set; }
+
+    public bool IsSessionActive => SessionState is SessionState.Connected or SessionState.Connecting or SessionState.Reconnecting;
+
+    public string SessionStatusText => SessionState switch
+    {
+        SessionState.Connected => _localization.Format(
+            "Status_ConnectedFormat",
+            _workspace.Session.CurrentPort?.PortName ?? SelectedPortItem?.Descriptor.PortName ?? string.Empty),
+        SessionState.Connecting => _localization.GetString("Status_Connecting"),
+        SessionState.Reconnecting => _localization.Format(
+            "Status_ReconnectingFormat",
+            Math.Max(1, ReconnectAttempt)),
+        _ => _localization.GetString("Status_Disconnected"),
+    };
 
     [ObservableProperty]
     public partial bool HasValidBaud { get; set; }
@@ -623,10 +640,13 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             SessionState = e.NewState;
             ReconnectAttempt = e.ReconnectAttempt;
             IsConnected = e.NewState == SessionState.Connected;
+            IsConnecting = e.NewState == SessionState.Connecting;
             IsReconnecting = e.NewState == SessionState.Reconnecting;
             IsConfigEditable = e.NewState == SessionState.Disconnected;
             RefreshActionText();
             OnPropertyChanged(nameof(CanToggleConnection));
+            OnPropertyChanged(nameof(IsSessionActive));
+            OnPropertyChanged(nameof(SessionStatusText));
 
             if (e.Port is not null)
             {
@@ -654,6 +674,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             RebuildConfigSummary();
             UpdateSelectedPortDisplay(SelectedPortItem);
             RefreshActionText();
+            OnPropertyChanged(nameof(IsSessionActive));
+            OnPropertyChanged(nameof(SessionStatusText));
         });
 
     private void UpdateSelectedPortDisplay(PortPickerItem? item)
@@ -666,7 +688,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             return;
         }
 
-        SelectedPortPrimaryLabel = item.PrimaryLabel;
+        SelectedPortPrimaryLabel = item.PrimaryLabel.Contains(item.Descriptor.PortName, StringComparison.OrdinalIgnoreCase)
+            ? item.PrimaryLabel
+            : $"{item.Descriptor.PortName} · {item.PrimaryLabel}";
         SelectedPortTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
             ? item.PrimaryLabel
             : $"{item.PrimaryLabel}\n{item.SecondaryLabel}";

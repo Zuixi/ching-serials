@@ -87,6 +87,9 @@
   <data name="ConnectionBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>应用设置</value>
   </data>
+  <data name="ToolShelf_CloseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>关闭工具面板</value>
+  </data>
   <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
     <value>串口参数配置</value>
   </data>
@@ -177,11 +180,29 @@
   <data name="ReceiveViewport_CaseSensitive.Content" xml:space="preserve">
     <value>Aa</value>
   </data>
+  <data name="ReceiveViewport_CaseSensitive.ToolTipService.ToolTip" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
+  <data name="ReceiveViewport_CaseSensitive.AutomationProperties.Name" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
   <data name="ReceiveViewport_UseRegex.Content" xml:space="preserve">
     <value>.*</value>
   </data>
+  <data name="ReceiveViewport_UseRegex.ToolTipService.ToolTip" xml:space="preserve">
+    <value>使用正则表达式</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.AutomationProperties.Name" xml:space="preserve">
+    <value>使用正则表达式</value>
+  </data>
   <data name="ReceiveViewport_FilterMode.Content" xml:space="preserve">
     <value>过滤</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.ToolTipService.ToolTip" xml:space="preserve">
+    <value>只显示匹配的帧</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.AutomationProperties.Name" xml:space="preserve">
+    <value>过滤模式</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
     <value>↓ 回到底部 ({0} 条新帧)</value>
@@ -252,6 +273,15 @@
   <data name="SendComposer_ModeMixed.Content" xml:space="preserve">
     <value>混合</value>
   </data>
+  <data name="SendComposer_OptionsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>发送选项（行尾与校验）</value>
+  </data>
+  <data name="SendComposer_OptionsHeader.Text" xml:space="preserve">
+    <value>发送选项</value>
+  </data>
+  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
+    <value>校验</value>
+  </data>
   <data name="SendComposer_SaveQuickButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>保存为快捷指令</value>
   </data>
@@ -260,6 +290,9 @@
   </data>
   <data name="SendComposer_LineEndingLabel.ToolTipService.ToolTip" xml:space="preserve">
     <value>文本 / 混合格式发送时附加的换行符</value>
+  </data>
+  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
+    <value>行尾</value>
   </data>
   <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>发送历史 (方向键 ↑/↓)</value>
@@ -343,7 +376,7 @@
     <value>定时发送</value>
   </data>
   <data name="Panel_LineSignals" xml:space="preserve">
-    <value>流控信号</value>
+    <value>线路信号</value>
   </data>
   <data name="QuickCommands_AllGroups" xml:space="preserve">
     <value>全部分组</value>

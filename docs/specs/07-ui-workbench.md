@@ -94,6 +94,7 @@ public interface IUiDispatcher
   - `Disconnected` -> Accent primary button **"Open (F5)"**.
   - `Connected` -> Tinted/clear button **"Close (F5)"** (fast release for firmware flashing).
   - `Reconnecting` -> Amber spinning indicator **"Reconnecting (#N)… (Cancel)"** showing live retry attempt count.
+- **Live State Capsule**: a compact LED + label sits beside the primary action (`Connected · COM5` / `Connecting…` / `Reconnecting (#N)…`) so the session state stays in the top strip; the label truncates before the primary action or right controls are squeezed.
 - **Right Controls**: ToolShelf toggle button, Settings gear button (Theme, Language, Font size, Enter-to-send behavior, Portable status, Demo/Loopback mode).
 
 ### 3.2 `SendComposer` Block (Bottom)
@@ -106,6 +107,7 @@ public interface IUiDispatcher
 - **Inline Options Cluster** (same row, right of the input; icon-first with labels moved to tooltips so the row stays narrow):
   - Line Ending pill (`None`, `\n`, `\r`, `\r\n`) — automatically muted/optional in HEX mode.
   - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `CRC32`, `CRC8`, `LRC8`, `Fletcher-16`, `Adler-32`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
+  - Below `900` DIP, both pills collapse into a top-aligned **Send Options** flyout behind an ellipsis button so the input keeps a usable width.
   - Searchable History Flyout with format badges, pin/unpin toggle, per-item delete, and clear-unpinned action.
   - Quick toggle pill for Periodic Send status (clicks jump to/open `PeriodicSendPanel`).
   - Quick-save button ("Save to Quick Commands") posting `SaveToQuickCommandMessage` via `WeakReferenceMessenger` (opens `QuickCommandsPanel` and prefills the add dialog with zero direct coupling).
@@ -147,7 +149,7 @@ public interface IUiDispatcher
 | **Saved window bounds point to a disconnected monitor** | `MainWindow` resolves the nearest active `DisplayArea.WorkArea` and clamps width, height, and `(X, Y)` before `MoveAndResize` (ignoring minimized `-32000` coordinates). |
 | **Selected COM port is unplugged while `Disconnected`** | Port list updates cleanly; ComboBox clears selection or selects next available port without crashing. |
 | **Invalid custom baud rate typed in Flyout** (e.g., `"abc"` or `"-1"`) | Inline validation message inside Flyout; prevents applying invalid value. |
-| **Narrow window (`720 px`) with ToolShelf open** | ToolShelf switches to compact overlay width (`280 px`) so `ReceiveViewport` stays readable. |
+| **Narrow window (`720 px`) with ToolShelf open** | ToolShelf switches to a compact 280 px overlay and leaves at least 440 px of viewport visible; the scrim closes the drawer on click. |
 
 ---
 

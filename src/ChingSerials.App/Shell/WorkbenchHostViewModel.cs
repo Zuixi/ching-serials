@@ -48,6 +48,9 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public partial string? ActiveToolPanelId { get; set; }
 
     [ObservableProperty]
+    public partial string ActiveToolPanelTitle { get; set; }
+
+    [ObservableProperty]
     public partial UIElement? ActiveToolPanelView { get; set; }
 
     [ObservableProperty]
@@ -85,6 +88,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         BannerTitle = string.Empty;
         BannerMessage = string.Empty;
         BannerSeverity = InfoBarSeverity.Error;
+        ActiveToolPanelTitle = string.Empty;
 
         ToolPanels = new ObservableCollection<ToolPanelTabItem>();
         RebuildToolPanelTabs();
@@ -219,6 +223,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         // Lazy view creation: panel views are only instantiated on first open.
         ActiveToolPanelView = _panelRegistry.GetOrCreateView(panel.Id);
         ActiveToolPanelId = panel.Id;
+        ActiveToolPanelTitle = _localization.GetString(panel.TitleResourceKey);
         IsToolShelfOpen = true;
         UpdateActiveTabFlags();
         _ = PersistShelfStateAsync();
@@ -319,6 +324,11 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
                 IsActive = IsToolShelfOpen && string.Equals(panel.Id, ActiveToolPanelId, StringComparison.OrdinalIgnoreCase),
             });
         }
+
+        ActiveToolPanelTitle = ToolPanels
+            .FirstOrDefault(tab => string.Equals(tab.Id, ActiveToolPanelId, StringComparison.OrdinalIgnoreCase))
+            ?.Title
+            ?? string.Empty;
     }
 
     public void Dispose()

@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -98,6 +99,7 @@ public sealed partial class StableDropdown : UserControl
             control.HeaderTextBlock.Visibility = string.IsNullOrEmpty(text)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
+            control.UpdateDisplayText();
         }
     }
 
@@ -132,12 +134,25 @@ public sealed partial class StableDropdown : UserControl
             PlaceholderTextBlock.Visibility = string.IsNullOrEmpty(PlaceholderText)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
+            UpdateAccessibleName(PlaceholderText);
             return;
         }
 
         SelectedTextBlock.Text = selected.ToString() ?? string.Empty;
         SelectedTextBlock.Visibility = Visibility.Visible;
         PlaceholderTextBlock.Visibility = Visibility.Collapsed;
+        UpdateAccessibleName(SelectedTextBlock.Text);
+    }
+
+    private void UpdateAccessibleName(string selectedText)
+    {
+        var name = string.IsNullOrWhiteSpace(Header)
+            ? selectedText
+            : string.IsNullOrWhiteSpace(selectedText)
+                ? Header
+                : $"{Header}: {selectedText}";
+
+        AutomationProperties.SetName(TriggerButton, name);
     }
 
     private void OnFlyoutOpening(object? sender, object e)

@@ -26,6 +26,7 @@
             <DropDownButton
                 x:Name="PortPickerButton"
                 Grid.Column="0"
+                AutomationProperties.Name="{x:Bind ViewModel.SelectedPortTooltip, Mode=OneWay}"
                 MinWidth="180"
                 MaxWidth="300"
                 HorizontalAlignment="Left"
@@ -106,6 +107,7 @@
             <Button
                 res:Res.Key="ConnectionBar_ConfigPill"
                 Grid.Column="2"
+                AutomationProperties.Name="{x:Bind ViewModel.ConfigSummary, Mode=OneWay}"
                 Padding="12,6">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock
@@ -244,6 +246,7 @@
 
             <Button
                 Grid.Column="3"
+                AutomationProperties.Name="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
                 MinWidth="96"
                 Command="{x:Bind ViewModel.ToggleConnectCommand}"
                 IsEnabled="{x:Bind ViewModel.CanToggleConnection, Mode=OneWay}"
@@ -257,6 +260,35 @@
                     <TextBlock Text="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}" />
                 </StackPanel>
             </Button>
+
+            <Border
+                Grid.Column="4"
+                MaxWidth="230"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="9,3"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                CornerRadius="10"
+                Visibility="{x:Bind ViewModel.IsSessionActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Grid Width="7" Height="7" VerticalAlignment="Center">
+                        <Ellipse
+                            Fill="{ThemeResource ConnectedStatusBrush}"
+                            Visibility="{x:Bind ViewModel.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <Ellipse
+                            Fill="{ThemeResource ReconnectingStatusBrush}"
+                            Visibility="{x:Bind ViewModel.IsConnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <Ellipse
+                            Fill="{ThemeResource ReconnectingStatusBrush}"
+                            Visibility="{x:Bind ViewModel.IsReconnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                    <TextBlock
+                        FontSize="{StaticResource FontCaption}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.SessionStatusText, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
 
             <Button
                 res:Res.Key="ConnectionBar_ToolShelfButton"

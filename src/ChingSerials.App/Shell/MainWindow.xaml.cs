@@ -136,7 +136,10 @@ public sealed partial class MainWindow : Window
             AppWindow.SetIcon(iconPath);
         }
 
-        AppWindow.Resize(new SizeInt32(DefaultWindowWidth, DefaultWindowHeight));
+        var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var initialWidth = Math.Min(DefaultWindowWidth, Math.Max(MinWindowWidth, workArea.Width - 80));
+        var initialHeight = Math.Min(DefaultWindowHeight, Math.Max(MinWindowHeight, workArea.Height - 80));
+        AppWindow.Resize(new SizeInt32(initialWidth, initialHeight));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = MinWindowWidth;

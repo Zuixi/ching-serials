@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,17 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class WorkbenchHost : UserControl
 {
+    private const double OverlayThreshold = 900;
+    private const double MinShelfWidth = 240;
+    private const double MaxShelfWidth = 560;
+    private const double DefaultShelfWidth = 320;
+    private const double MinOverlayShelfWidth = 280;
+    private const double MaxOverlayShelfWidth = 380;
+    private const double MinOverlayViewportWidth = 440;
+
+    private double _dockedShelfWidth = DefaultShelfWidth;
+    private bool _isOverlayMode;
+
     public WorkbenchHost()
     {
         ViewModel = App.CurrentApp.Services.GetRequiredService<WorkbenchHostViewModel>();
@@ -23,6 +35,9 @@ public sealed partial class WorkbenchHost : UserControl
         };
         settingsAccelerator.Invoked += OnToggleSettingsAccelerator;
         RootLayout.KeyboardAccelerators.Add(settingsAccelerator);
+
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     public WorkbenchHostViewModel ViewModel { get; }
@@ -45,11 +60,97 @@ public sealed partial class WorkbenchHost : UserControl
     }
 
     private void OnHostSizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateShelfLayout();
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (e.NewSize.Width < 900 && ToolShelfContainer.Width > 280)
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateShelfLayout();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) =>
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(WorkbenchHostViewModel.IsToolShelfOpen))
         {
-            ToolShelfContainer.Width = 280;
+            return;
         }
+
+        if (DispatcherQueue is null || DispatcherQueue.HasThreadAccess)
+        {
+            UpdateShelfLayout();
+        }
+        else
+        {
+            DispatcherQueue.TryEnqueue(UpdateShelfLayout);
+        }
+    }
+
+    private void OnShelfScrimTapped(object sender, TappedRoutedEventArgs e) =>
+        ViewModel.ToggleToolShelf();
+
+    private void OnToolShelfSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_isOverlayMode || !ViewModel.IsToolShelfOpen || e.NewSize.Width < MinShelfWidth)
+        {
+            return;
+        }
+
+        _dockedShelfWidth = Math.Clamp(e.NewSize.Width, MinShelfWidth, MaxShelfWidth);
+        ReceiveViewport.Margin = new Thickness(0, 0, _dockedShelfWidth, 0);
+        ShelfSizer.Margin = new Thickness(0, 0, _dockedShelfWidth, 0);
+    }
+
+    private void UpdateShelfLayout()
+    {
+        var width = ActualWidth;
+        if (width <= 0)
+        {
+            return;
+        }
+
+        var isOpen = ViewModel.IsToolShelfOpen;
+        var isOverlay = width < OverlayThreshold;
+        var maxDockedWidth = Math.Max(MinShelfWidth, Math.Min(MaxShelfWidth, width - 700));
+
+        ToolShelfContainer.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
+        ShelfSizer.Visibility = isOpen && !isOverlay ? Visibility.Visible : Visibility.Collapsed;
+        ShelfScrim.Visibility = isOpen && isOverlay ? Visibility.Visible : Visibility.Collapsed;
+
+        if (isOverlay)
+        {
+            if (!_isOverlayMode)
+            {
+                _dockedShelfWidth = Math.Clamp(ToolShelfContainer.Width, MinShelfWidth, MaxShelfWidth);
+            }
+
+            ToolShelfContainer.Width = Math.Clamp(
+                width - MinOverlayViewportWidth,
+                MinOverlayShelfWidth,
+                MaxOverlayShelfWidth);
+            ToolShelfContainer.MaxWidth = MaxOverlayShelfWidth;
+            ToolShelfContainer.BorderThickness = new Thickness(1);
+            ToolShelfContainer.CornerRadius = new CornerRadius(8, 0, 0, 8);
+            ReceiveViewport.Margin = new Thickness(0);
+            ShelfSizer.Margin = new Thickness(0);
+        }
+        else
+        {
+            _dockedShelfWidth = Math.Clamp(_dockedShelfWidth, MinShelfWidth, maxDockedWidth);
+            ToolShelfContainer.Width = _dockedShelfWidth;
+            ToolShelfContainer.MaxWidth = maxDockedWidth;
+            ToolShelfContainer.BorderThickness = new Thickness(1, 0, 0, 0);
+            ToolShelfContainer.CornerRadius = new CornerRadius(0);
+            ReceiveViewport.Margin = isOpen ? new Thickness(0, 0, _dockedShelfWidth, 0) : new Thickness(0);
+            ShelfSizer.Margin = isOpen ? new Thickness(0, 0, _dockedShelfWidth, 0) : new Thickness(0);
+        }
+
+        ToolShelfContainer.HorizontalAlignment = HorizontalAlignment.Right;
+        ToolShelfContainer.Margin = new Thickness(0);
+        _isOverlayMode = isOverlay;
     }
 
     private void OnToggleSettingsAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

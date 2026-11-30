@@ -87,6 +87,9 @@
   <data name="ConnectionBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Application settings</value>
   </data>
+  <data name="ToolShelf_CloseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close tool panel</value>
+  </data>
   <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
     <value>Serial Port Configuration</value>
   </data>
@@ -177,11 +180,29 @@
   <data name="ReceiveViewport_CaseSensitive.Content" xml:space="preserve">
     <value>Aa</value>
   </data>
+  <data name="ReceiveViewport_CaseSensitive.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Match case</value>
+  </data>
+  <data name="ReceiveViewport_CaseSensitive.AutomationProperties.Name" xml:space="preserve">
+    <value>Match case</value>
+  </data>
   <data name="ReceiveViewport_UseRegex.Content" xml:space="preserve">
     <value>.*</value>
   </data>
+  <data name="ReceiveViewport_UseRegex.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Use regular expression</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.AutomationProperties.Name" xml:space="preserve">
+    <value>Use regular expression</value>
+  </data>
   <data name="ReceiveViewport_FilterMode.Content" xml:space="preserve">
     <value>Filter</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show only matching frames</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.AutomationProperties.Name" xml:space="preserve">
+    <value>Filter mode</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
     <value>↓ Jump to bottom ({0} new)</value>
@@ -252,6 +273,15 @@
   <data name="SendComposer_ModeMixed.Content" xml:space="preserve">
     <value>MIX</value>
   </data>
+  <data name="SendComposer_OptionsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Send options (line ending and checksum)</value>
+  </data>
+  <data name="SendComposer_OptionsHeader.Text" xml:space="preserve">
+    <value>Send options</value>
+  </data>
+  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
+    <value>Checksum</value>
+  </data>
   <data name="SendComposer_SaveQuickButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Save to Quick Commands</value>
   </data>
@@ -260,6 +290,9 @@
   </data>
   <data name="SendComposer_LineEndingLabel.ToolTipService.ToolTip" xml:space="preserve">
     <value>Line ending appended to Text/Mixed payloads</value>
+  </data>
+  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
+    <value>Line ending</value>
   </data>
   <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Send history (Up/Down)</value>

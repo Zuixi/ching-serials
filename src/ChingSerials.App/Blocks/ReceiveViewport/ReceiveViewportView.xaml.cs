@@ -15,6 +15,7 @@ namespace ChingSerials.App.Blocks.ReceiveViewport;
 public sealed partial class ReceiveViewportView : UserControl
 {
     private const double StickyThresholdLineFactor = 2.5;
+    private const double JumpPillBottomInset = 40;
 
     private readonly AutoScrollController _autoScroll;
 
@@ -42,6 +43,7 @@ public sealed partial class ReceiveViewportView : UserControl
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
+        UpdateBottomInset();
 
         if (DispatcherQueue is not null)
         {
@@ -66,6 +68,10 @@ public sealed partial class ReceiveViewportView : UserControl
         else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
         {
             _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
+        }
+        else if (e.PropertyName == nameof(ReceiveViewportViewModel.ShowJumpToBottomPill))
+        {
+            UpdateBottomInset();
         }
     }
 
@@ -99,6 +105,11 @@ public sealed partial class ReceiveViewportView : UserControl
         FramesScrollViewer.FontSize = fontSize;
         _autoScroll.StickyThreshold = fontSize * StickyThresholdLineFactor;
     }
+
+    private void UpdateBottomInset() =>
+        FramesRepeater.Margin = ViewModel.ShowJumpToBottomPill
+            ? new Thickness(0, 0, 0, JumpPillBottomInset)
+            : new Thickness(0);
 
     private void OnScrollViewerPointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {

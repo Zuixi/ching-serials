@@ -58,7 +58,10 @@
                     ItemsSource="{x:Bind ViewModel.EncodingOptions}"
                     SelectedItem="{x:Bind ViewModel.SelectedEncoding, Mode=TwoWay}" />
 
-                <Button Grid.Column="2" Padding="8,4">
+                <Button
+                    Grid.Column="2"
+                    AutomationProperties.Name="{x:Bind ViewModel.SelectedFramingMode.Label, Mode=OneWay}"
+                    Padding="8,4">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE8FD;" />
                         <TextBlock FontSize="{StaticResource FontBody}" Text="{x:Bind ViewModel.SelectedFramingMode.Label, Mode=OneWay}" />
@@ -317,7 +320,20 @@
                 VerticalAlignment="Center"
                 Spacing="6"
                 Visibility="{x:Bind ViewModel.IsEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                <FontIcon FontSize="{StaticResource IconSizeHero}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Glyph="&#xE756;" />
+                <Viewbox
+                    Width="{StaticResource IconSizeHero}"
+                    Height="{StaticResource IconSizeHero}"
+                    HorizontalAlignment="Center">
+                    <Canvas Width="32" Height="32">
+                        <Path
+                            Data="M2,16 L7,16 L10,8 L14,24 L18,12 L21,19 L24,16 L30,16"
+                            Stroke="{ThemeResource TextFillColorTertiaryBrush}"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            StrokeStartLineCap="Round"
+                            StrokeThickness="2" />
+                    </Canvas>
+                </Viewbox>
                 <TextBlock
                     res:Res.Key="ReceiveViewport_EmptyStateTitle"
                     HorizontalAlignment="Center"

@@ -17,10 +17,36 @@
         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="NarrowComposer">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="LineEndingDropdown.Visibility" Value="Collapsed" />
+                        <Setter Target="ChecksumDropdown.Visibility" Value="Collapsed" />
+                        <Setter Target="ComposerOptionsButton.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WideComposer">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="900" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="LineEndingDropdown.Visibility" Value="Visible" />
+                        <Setter Target="ChecksumDropdown.Visibility" Value="Visible" />
+                        <Setter Target="ComposerOptionsButton.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <Grid ColumnSpacing="{StaticResource Space3}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -58,7 +84,7 @@
                     AcceptsReturn="True"
                     FontFamily="{StaticResource MonospaceFontFamily}"
                     FontSize="{StaticResource FontBody}"
-                    Padding="8,5,96,5"
+                    Padding="8,5,60,5"
                     PlaceholderText="{x:Bind ViewModel.PlaceholderText, Mode=OneWay}"
                     PreviewKeyDown="OnInputPreviewKeyDown"
                     ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -102,6 +128,7 @@
             </Grid>
 
             <controls:StableDropdown
+                x:Name="LineEndingDropdown"
                 res:Res.Key="SendComposer_LineEndingLabel"
                 Grid.Column="2"
                 MinWidth="68"
@@ -112,6 +139,7 @@
                 SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
 
             <controls:StableDropdown
+                x:Name="ChecksumDropdown"
                 Grid.Column="3"
                 MinWidth="104"
                 FontSize="{StaticResource FontBody}"
@@ -121,8 +149,52 @@
                 ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}" />
 
             <Button
-                res:Res.Key="SendComposer_HistoryButton"
+                x:Name="ComposerOptionsButton"
+                res:Res.Key="SendComposer_OptionsButton"
                 Grid.Column="4"
+                Style="{StaticResource ToolbarIconButtonStyle}"
+                Visibility="Collapsed">
+                <FontIcon Glyph="&#xE712;" Style="{StaticResource ToolbarGlyphStyle}" />
+                <Button.Flyout>
+                    <Flyout
+                        Placement="TopEdgeAlignedLeft"
+                        ShouldConstrainToRootBounds="True">
+                        <StackPanel Width="260" Spacing="{StaticResource Space4}">
+                            <TextBlock
+                                res:Res.Key="SendComposer_OptionsHeader"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <StackPanel Spacing="{StaticResource Space2}">
+                                <TextBlock
+                                    res:Res.Key="SendComposer_LineEndingLabel"
+                                    FontSize="{StaticResource FontBody}" />
+                                <controls:StableDropdown
+                                    FontSize="{StaticResource FontBody}"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{x:Bind ViewModel.IsLineEndingActive, Mode=OneWay}"
+                                    ItemsSource="{x:Bind ViewModel.LineEndingOptions}"
+                                    Placement="TopEdgeAlignedLeft"
+                                    SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
+                            </StackPanel>
+                            <StackPanel Spacing="{StaticResource Space2}">
+                                <TextBlock
+                                    res:Res.Key="SendComposer_ChecksumLabel"
+                                    FontSize="{StaticResource FontBody}" />
+                                <controls:StableDropdown
+                                    FontSize="{StaticResource FontBody}"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.ChecksumOptions, Mode=OneWay}"
+                                    Placement="TopEdgeAlignedLeft"
+                                    SelectedItem="{x:Bind ViewModel.SelectedChecksum, Mode=TwoWay}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+
+            <Button
+                res:Res.Key="SendComposer_HistoryButton"
+                Grid.Column="5"
                 Style="{StaticResource ToolbarIconButtonStyle}">
                 <FontIcon Glyph="&#xE81C;" Style="{StaticResource ToolbarGlyphStyle}" />
                 <Button.Flyout>
@@ -213,7 +285,8 @@
 
             <Button
                 res:Res.Key="SendComposer_PeriodicButton"
-                Grid.Column="5"
+                Grid.Column="6"
+                AutomationProperties.Name="{x:Bind ViewModel.PeriodicBadgeText, Mode=OneWay}"
                 Command="{x:Bind ViewModel.OpenPeriodicPanelCommand}"
                 Style="{StaticResource ToolbarPillButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
@@ -222,17 +295,18 @@
                         Height="7"
                         Fill="{ThemeResource ConnectedStatusBrush}"
                         Visibility="{x:Bind ViewModel.IsPeriodicRunning, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                    <FontIcon Glyph="&#xE823;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    <FontIcon Glyph="&#xE916;" Style="{StaticResource ToolbarGlyphStyle}" />
                     <TextBlock
                         VerticalAlignment="Center"
                         FontSize="{StaticResource FontBody}"
-                        Text="{x:Bind ViewModel.PeriodicBadgeText, Mode=OneWay}" />
+                        Text="{x:Bind ViewModel.PeriodicBadgeText, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsPeriodicRunning, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
             </Button>
 
             <Button
                 res:Res.Key="SendComposer_SaveQuickButton"
-                Grid.Column="6"
+                Grid.Column="7"
                 Command="{x:Bind ViewModel.SaveAsQuickCommandCommand}"
                 IsEnabled="{x:Bind ViewModel.CanSaveQuickCommand, Mode=OneWay}"
                 Style="{StaticResource ToolbarIconButtonStyle}">
@@ -241,7 +315,7 @@
 
             <Button
                 res:Res.Key="SendComposer_SendButton"
-                Grid.Column="7"
+                Grid.Column="8"
                 MinWidth="76"
                 Command="{x:Bind ViewModel.SendCommand}"
                 IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"

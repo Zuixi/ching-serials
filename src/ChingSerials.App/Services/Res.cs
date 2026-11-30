@@ -1,6 +1,8 @@
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace ChingSerials.App.Services;
 
@@ -30,9 +32,11 @@ public static class Res
         "OnContent",
         "Message",
         "ToolTipService.ToolTip",
+        "AutomationProperties.Name",
     ];
 
     private const string ToolTipSuffix = "ToolTipService.ToolTip";
+    private const string AutomationNameSuffix = "AutomationProperties.Name";
     private const int SweepInterval = 512;
 
     private static readonly Lock _registryLock = new();
@@ -171,11 +175,25 @@ public static class Res
 
     private static void SetValue(DependencyObject target, string suffix, string value)
     {
+        if (suffix == AutomationNameSuffix)
+        {
+            AutomationProperties.SetName(target, value);
+            return;
+        }
+
         if (suffix == ToolTipSuffix)
         {
             if (target is FrameworkElement frameworkElement)
             {
                 ToolTipService.SetToolTip(frameworkElement, value);
+            }
+
+            // Icon-only buttons rely on their tooltip as the accessible name.
+            if (target is ButtonBase button
+                && string.IsNullOrEmpty(AutomationProperties.GetName(button))
+                && IsIconOnlyContent(button.Content))
+            {
+                AutomationProperties.SetName(button, value);
             }
 
             return;
@@ -186,6 +204,16 @@ public static class Res
             target.SetValue(property, value);
         }
     }
+
+    private static bool IsIconOnlyContent(object? content) => content switch
+    {
+        FontIcon or PathIcon => true,
+        Panel panel => panel.Children.Count > 0
+            && panel.Children.All(static child => IsIconOnlyContent(child)),
+        Border border => border.Child is null || IsIconOnlyContent(border.Child),
+        Viewbox viewbox => viewbox.Child is null || IsIconOnlyContent(viewbox.Child),
+        _ => false,
+    };
 
     private static DependencyProperty? ResolveDependencyProperty(Type type, string suffix)
     {
