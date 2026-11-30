@@ -19,7 +19,7 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
 
     <!-- Project metadata -->
-    <Version>1.1.0</Version>
+    <Version>0.0.1-alpha.1</Version>
     <Authors>Ching Serials Contributors</Authors>
     <Product>Ching Serials</Product>
     <RepositoryType>git</RepositoryType>
