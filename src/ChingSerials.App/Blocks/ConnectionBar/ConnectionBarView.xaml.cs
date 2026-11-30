@@ -40,7 +40,7 @@ public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPor
 
     private void OnPortPickerFlyoutOpening(object? sender, object e)
     {
-        var targetWidth = Math.Max(220, PortPickerButton.ActualWidth - 10);
+        var targetWidth = Math.Max(340, PortPickerButton.ActualWidth);
         PortPickerListContainer.Width = targetWidth;
     }
 

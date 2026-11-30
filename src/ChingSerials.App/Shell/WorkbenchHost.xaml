@@ -108,7 +108,13 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <ItemsRepeater Grid.Column="0" ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
+                            <ScrollViewer
+                                Grid.Column="0"
+                                HorizontalScrollBarVisibility="Auto"
+                                HorizontalScrollMode="Auto"
+                                VerticalScrollBarVisibility="Disabled"
+                                VerticalScrollMode="Disabled">
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
                                 <ItemsRepeater.Layout>
                                     <StackLayout Orientation="Horizontal" Spacing="4" />
                                 </ItemsRepeater.Layout>
@@ -137,6 +143,7 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
+                            </ScrollViewer>
 
                             <Button
                                 Grid.Column="1"

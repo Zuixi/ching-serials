@@ -218,7 +218,7 @@
                     x:Name="FramesRepeater"
                     ItemsSource="{x:Bind ViewModel.Items}">
                     <ItemsRepeater.Layout>
-                        <StackLayout Orientation="Vertical" Spacing="1" />
+                        <StackLayout Orientation="Vertical" Spacing="0" />
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="local:RenderedFrameItem">
@@ -243,7 +243,7 @@
                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                 <Grid
-                                    Padding="6,2"
+                                    Padding="6,1"
                                     ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />

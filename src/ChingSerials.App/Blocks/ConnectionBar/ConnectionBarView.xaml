@@ -13,10 +13,11 @@
         BorderThickness="0,0,0,1">
         <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="200" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -24,7 +25,9 @@
             <DropDownButton
                 x:Name="PortPickerButton"
                 Grid.Column="0"
-                HorizontalAlignment="Stretch"
+                MinWidth="180"
+                MaxWidth="300"
+                HorizontalAlignment="Left"
                 HorizontalContentAlignment="Stretch"
                 VerticalAlignment="Center"
                 IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
@@ -240,7 +243,7 @@
 
             <Button
                 Grid.Column="3"
-                MinWidth="112"
+                MinWidth="96"
                 Command="{x:Bind ViewModel.ToggleConnectCommand}"
                 IsEnabled="{x:Bind ViewModel.CanToggleConnection, Mode=OneWay}"
                 Style="{ThemeResource AccentButtonStyle}">
@@ -256,7 +259,7 @@
 
             <Button
                 x:Uid="ConnectionBar_ToolShelfButton"
-                Grid.Column="4"
+                Grid.Column="5"
                 Click="OnToolShelfToggleClicked"
                 Padding="8">
                 <FontIcon FontSize="14" Glyph="&#xE8A0;" />
@@ -264,7 +267,7 @@
 
             <Button
                 x:Uid="ConnectionBar_SettingsButton"
-                Grid.Column="5"
+                Grid.Column="6"
                 Command="{x:Bind ViewModel.OpenSettingsDialogCommand}"
                 Padding="8">
                 <FontIcon FontSize="14" Glyph="&#xE713;" />

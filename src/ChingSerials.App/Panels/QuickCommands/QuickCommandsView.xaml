@@ -6,7 +6,7 @@
     xmlns:controls="using:ChingSerials.App.Controls"
     xmlns:local="using:ChingSerials.App.Panels.QuickCommands">
 
-    <Grid Padding="10" RowSpacing="8">
+    <Grid Padding="8" RowSpacing="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -167,7 +167,7 @@
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="0,3" />
+                        <Setter Property="Padding" Value="0,2" />
                     </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
@@ -195,7 +195,7 @@
                                     CornerRadius="6,0,0,6"
                                     Visibility="{x:Bind IsExecuting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                <Grid Grid.Column="1" Padding="8,6" RowSpacing="4">
+                                <Grid Grid.Column="1" Padding="8,5" RowSpacing="2">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />

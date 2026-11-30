@@ -7,11 +7,11 @@
     xmlns:local="using:ChingSerials.App.Blocks.SendComposer">
 
     <Border
-        Padding="12,8"
+        Padding="12,6"
         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0">
-        <Grid RowSpacing="6">
+        <Grid RowSpacing="4">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -45,7 +45,7 @@
                 <TextBox
                     x:Name="ComposerInputBox"
                     Grid.Column="1"
-                    MinHeight="38"
+                    MinHeight="34"
                     MaxHeight="96"
                     AcceptsReturn="True"
                     FontFamily="{StaticResource MonospaceFontFamily}"
