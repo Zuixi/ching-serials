@@ -54,6 +54,13 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string TrafficText { get; set; }
 
+    /// <summary>
+    /// Session totals ride in the traffic tooltip: the strip itself stays short enough to fit the
+    /// 720 DIP minimum window (DESIGN.md anatomy shows rates + frame count only).
+    /// </summary>
+    [ObservableProperty]
+    public partial string TrafficTotalsText { get; set; }
+
     [ObservableProperty]
     public partial bool IsRecording { get; set; }
 
@@ -78,7 +85,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         SessionState = SessionState.Disconnected;
         StatusText = string.Empty;
         IsDisconnected = true;
-        TrafficText = "RX: 0 B · TX: 0 B";
+        TrafficText = FormatTraffic(0, 0, 0);
+        TrafficTotalsText = FormatTrafficTotals(0, 0);
         RecordButtonText = string.Empty;
 
         _workspace.Session.StateChanged += OnSessionStateChanged;
@@ -261,14 +269,22 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         IsRxLedActive = _rxLedDecayTicks > 0;
         IsTxLedActive = _txLedDecayTicks > 0;
 
-        var rxText = FormatBytes(snapshot.RxBytes);
-        var txText = FormatBytes(snapshot.TxBytes);
-        var rateSuffix = snapshot.RxBytesPerSecond >= 1.0
-            ? $" ({FormatBytes((long)snapshot.RxBytesPerSecond)}/s)"
-            : string.Empty;
-
-        TrafficText = $"RX: {rxText}{rateSuffix} · TX: {txText}";
+        TrafficText = FormatTraffic(
+            snapshot.RxBytesPerSecond,
+            snapshot.TxBytesPerSecond,
+            _workspace.Session.Frames.Count);
+        TrafficTotalsText = FormatTrafficTotals(snapshot.RxBytes, snapshot.TxBytes);
     }
+
+    private string FormatTraffic(double rxRate, double txRate, int frameCount) =>
+        _localization.Format(
+            "StatusStrip_TrafficFormat",
+            FormatBytes((long)rxRate),
+            FormatBytes((long)txRate),
+            frameCount.ToString("N0", CultureInfo.CurrentCulture));
+
+    private string FormatTrafficTotals(long rxBytes, long txBytes) =>
+        _localization.Format("StatusStrip_TrafficTotalsFormat", FormatBytes(rxBytes), FormatBytes(txBytes));
 
     private void UpdateStateLabels()
     {

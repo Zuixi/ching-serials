@@ -27,6 +27,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
     private bool _isSearchMatch;
     private bool _isSelected;
     private bool _isHovered;
+    private bool _isActionFocused;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -50,7 +51,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }
 
-    public bool ShowRowActions => _isHovered || _isSelected;
+    public bool ShowRowActions => _isHovered || _isSelected || _isActionFocused;
 
     /// <summary>
     /// Selection reads as "what direction", not "act": the 2 px rule takes the direction signal color.
@@ -69,6 +70,23 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
             if (_isHovered != value)
             {
                 _isHovered = value;
+                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracked apart from <see cref="IsHovered"/> so losing keyboard focus never clears a row the
+    /// pointer is still inside.
+    /// </summary>
+    public bool IsActionFocused
+    {
+        get => _isActionFocused;
+        set
+        {
+            if (_isActionFocused != value)
+            {
+                _isActionFocused = value;
                 PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
             }
         }

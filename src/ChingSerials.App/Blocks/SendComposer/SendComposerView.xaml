@@ -63,17 +63,17 @@
                     res:Res.Key="SendComposer_ModeText"
                     Command="{x:Bind ViewModel.SetTextModeCommand}"
                     IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
-                    Style="{StaticResource ToolbarPillToggleStyle}" />
+                    Style="{StaticResource SegmentedToggleStyle}" />
                 <ToggleButton
                     res:Res.Key="SendComposer_ModeHex"
                     Command="{x:Bind ViewModel.SetHexModeCommand}"
                     IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
-                    Style="{StaticResource ToolbarPillToggleStyle}" />
+                    Style="{StaticResource SegmentedToggleStyle}" />
                 <ToggleButton
                     res:Res.Key="SendComposer_ModeMixed"
                     Command="{x:Bind ViewModel.SetMixedModeCommand}"
                     IsChecked="{x:Bind ViewModel.IsMixedMode, Mode=OneWay}"
-                    Style="{StaticResource ToolbarPillToggleStyle}" />
+                    Style="{StaticResource SegmentedToggleStyle}" />
             </StackPanel>
 
             <Grid Grid.Column="1">

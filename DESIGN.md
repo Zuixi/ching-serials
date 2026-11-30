@@ -736,8 +736,8 @@ disappears entirely when the view is already at the tail.
 | 3px | `chip` | Badges, metadata chips. |
 | 4px | `control` | Buttons, toggles, inputs, icon buttons. |
 | 6px | `card` | Cards, shelf panel, empty-state panel. |
-| 8px | `flyout` | Flyouts, menus, dialogs. |
-| 16px | `pill` | Legacy floating pill (`RadiusFloating`); retires with Known-Gaps item 2. |
+| 8px | `flyout` | Flyouts, menus, dialogs — supplied by the system `OverlayCornerRadius`, so it is not re-declared as a XAML token. |
+| 16px | `pill` | `RadiusFloating`; on a 32 px control this is the `full` circle. |
 | full | `full` | Config pills, status LED, jump-to-latest circle, icon buttons when circular. |
 
 Rules:
@@ -948,10 +948,11 @@ for flyouts, 0 ms for data.
   target).
 - Focus is visible and rectangular: a 2 px system focus ring inset by 1 px on controls;
   never remove it, never recolor it.
-- Keyboard: `F5` connect/disconnect, `Ctrl+K` command palette, `Ctrl+L` clear viewport,
-  `Ctrl+F` search, `Ctrl+P` pause/resume stream, `Ctrl+E` export, `Ctrl+1..9` quick
-  commands, `Ctrl+=`/`Ctrl+-`/`Ctrl+0` font scale, `Ctrl+↑/↓` send history, `Esc` close
-  flyout/clear search.
+- Keyboard: the binding map lives in `docs/standards/winui3-and-ux.md` (it wins on
+  behavior): `F5` connect/disconnect, `Ctrl+K` focus port picker, `Ctrl+L` clear
+  viewport, `Ctrl+F` search, `Ctrl+P` pause/resume stream, `Ctrl+E` focus composer,
+  `Enter` send, `Up`/`Down` send history, `Ctrl+1..9` quick commands,
+  `Ctrl+=`/`Ctrl+-`/`Ctrl+0` viewport font scale, `Esc` close flyout/clear search.
 - Screen readers: the viewport exposes rows as list items with direction, timestamp, and
   payload as text; live appends are announced only in a slow "announce" mode (off by
   default) so a fast link does not flood the reader.
@@ -994,8 +995,6 @@ and what must change to match. Nothing here is implied to be done.
 
 | # | Gap | Today | Target |
 | --- | --- | --- | --- |
-| 2 | Jump-to-latest is a text pill | The floating control is an accent pill with a label. | 32 px accent circle with an icon only, `space-5` from the viewport's bottom-right. |
-| 4 | Quick commands are cards | A card grid consumes the shelf and truncates payloads. | 32 px row list with name, payload preview, and hover send icon. |
 
 When an item above is implemented, delete its row. When a new value is needed, add it to
 the front matter and the reference tables together so the file stays lintable.

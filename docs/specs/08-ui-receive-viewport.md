@@ -15,9 +15,9 @@
   - Search & Filter Strip (`Ctrl+F`): a toolbar-plane row between the receive toolbar and the data surface (never a floating overlay, so nothing covers received bytes); substring/regex match toggle, case-sensitivity toggle, **Filter Mode** (show matching frames only) vs **Highlight Mode** (jump Prev/Next with match count).
   - `FrameViewProjector`: pure C# projector (unit-testable!) converting `DataFrame` + `DisplayOptions` -> `RenderedFrameItem` (using `EncodingRegistry.DecodeWithHexEscape` so invalid bytes render as `\xHH`, never `U+FFFD`).
   - `UiFrameBatcher`: 33 ms `DispatcherQueueTimer` polling delta frames from `IRawFrameStore`.
-  - Virtualized `ItemsRepeater` + `ScrollViewer` with smart sticky-bottom auto-scroll + floating `"↓ Jump to bottom (N new)"` pill when scrolled up.
+   - Virtualized `ItemsRepeater` + `ScrollViewer` with smart sticky-bottom auto-scroll + a floating jump-to-latest control (32 px accent circle, icon only) when scrolled up; the unread count rides in its tooltip and accessible name so the data plane never grows a label.
   - Row wrapping policy: `Text` mode wraps prose payloads; `HEX` / `HEX+ASCII` keep fixed byte columns (`NoWrap`) and hand overflow to horizontal scrolling so columns never shift. `RenderedFrameItem.WrapsPayload` carries the decision (UI-free, unit-testable) and `BoolToTextWrappingConverter` maps it in XAML.
-  - Ergonomic copy support: per-row copy button revealed on row hover, row selection, or keyboard focus (quiet by default), multi-row selection + `Ctrl+C`, and "Copy Visible" action.
+   - Ergonomic copy support: per-row copy button revealed on row hover, row selection, or keyboard focus (quiet by default), multi-row selection + `Ctrl+C`, and "Copy Visible" action. The reveal is an opacity fade (`BoolToOpacityConverter`), never `Visibility`: collapsing the button would drop it out of the tab order and reflow the payload column on every hover. Enforced by `UiStyleGuardTests.AppXaml_HoverRevealedRowActionsStayFocusable`.
 - **Does NOT own**: Raw frame buffering (owned by `RawFrameStore` in Core) or disk recording (owned by `FileRecorderTap`).
 
 ---
@@ -61,11 +61,11 @@ public sealed class RenderedFrameItem
 3. Project each delta frame via `FrameViewProjector.Project(frame, displayOptions, searchOptions)`.
 4. Append matching `RenderedFrameItem`s to a batch-friendly `ObservableCollection` (or `BulkObservableCollection` firing minimal `CollectionChanged` notifications), and trim head items when count exceeds `MaxBufferedFrames` (e.g., 10,000).
 5. **Auto-Scroll**:
-   - Owned by `Controls/AutoScrollController`, an **intent-driven** three-state machine: `Following` (pinned to the newest frame), `Anchored` (user parked elsewhere, pill visible), `Frozen` (explicit Pause). Distance-to-bottom geometry alone MUST NOT drive the state, because a batch append grows `ScrollableHeight` under a stationary viewport and would otherwise read as "the user scrolled up" — that race is what silently disabled auto-follow at high throughput.
+   - Owned by `Controls/AutoScrollController`, an **intent-driven** three-state machine: `Following` (pinned to the newest frame), `Anchored` (user parked elsewhere, jump control visible), `Frozen` (explicit Pause). Distance-to-bottom geometry alone MUST NOT drive the state, because a batch append grows `ScrollableHeight` under a stationary viewport and would otherwise read as "the user scrolled up" — that race is what silently disabled auto-follow at high throughput.
    - While `Following`, the only way `VerticalOffset` can decrease is a user scrolling upward (wheel, key, scrollbar thumb, or touch); content growth leaves the offset untouched and programmatic pins only move it down. Layout-induced offset changes (ring-buffer eviction, window resize, font zoom) always shrink `ScrollableHeight` first and are filtered out by that check. On user-upward intent -> `Anchored`.
-   - While `Anchored`, returning within the sticky threshold of the bottom (`max(24, ViewportFontSize * 2.5)` DIPs, evaluated at the end of the gesture) -> `Following` and an immediate pin. Clicking the pill also pins.
+   - While `Anchored`, returning within the sticky threshold of the bottom (`max(24, ViewportFontSize * 2.5)` DIPs, evaluated at the end of the gesture) -> `Following` and an immediate pin. Clicking the jump control also pins.
    - While `Following`, each 33 ms batch that appended frames pins to the bottom once, coalesced onto a low-priority `DispatcherQueue` pass (no forced `UpdateLayout()` at 30 Hz).
-   - `Anchored` and `Frozen` both show the floating pill `"↓ Jump to bottom (N new)"`; `Frozen` accumulates `N` without rendering new frames into view. Pause freezes UI only — capture and disk recording continue (see ADR-0005). Resuming Pause -> `Following` + pin.
+   - `Anchored` and `Frozen` both show the floating jump-to-latest control, whose tooltip and accessible name read `"Jump to latest (N new frames)"`; `Frozen` accumulates `N` without rendering new frames into view. Pause freezes UI only — capture and disk recording continue (see ADR-0005). Resuming Pause -> `Following` + pin.
 
 ### 3.2 Lossless Mode / Encoding / Filter Switch
 - Whenever `DisplayOptions` or `SearchFilterOptions` changes (debounced 150 ms for search typing):

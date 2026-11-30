@@ -223,10 +223,10 @@
     <value>关闭搜索</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
-    <value>↓ 回到底部 ({0} 条新帧)</value>
+    <value>跳到最新 ({0} 条新帧)</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomSimple" xml:space="preserve">
-    <value>↓ 回到底部</value>
+    <value>跳到最新</value>
   </data>
   <data name="ReceiveViewport_GarbledHintTitle" xml:space="preserve">
     <value>收到乱码数据？</value>
@@ -374,6 +374,12 @@
   </data>
   <data name="StatusStrip_ResetCounters.ToolTipService.ToolTip" xml:space="preserve">
     <value>清零 RX/TX 计数</value>
+  </data>
+  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
+    <value>RX {0}/s · TX {1}/s · {2} 帧</value>
+  </data>
+  <data name="StatusStrip_TrafficTotalsFormat" xml:space="preserve">
+    <value>RX 累计 {0} · TX 累计 {1}</value>
   </data>
   <data name="StatusStrip_RecordStart" xml:space="preserve">
     <value>录制</value>

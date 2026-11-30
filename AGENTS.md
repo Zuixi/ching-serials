@@ -28,6 +28,7 @@ mapped to your task to keep context lean and accurate:
 | **App / Workbench & Panels** | [docs/specs/07-ui-workbench.md](docs/specs/07-ui-workbench.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md), [docs/standards/localization.md](docs/standards/localization.md) | `src/ChingSerials.Core/Discovery/**`, `Transport/**` |
 | **App / ReceiveViewport** | [docs/specs/08-ui-receive-viewport.md](docs/specs/08-ui-receive-viewport.md), [docs/adr/0005-itemsrepeater-over-richeditbox.md](docs/adr/0005-itemsrepeater-over-richeditbox.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md) | `src/ChingSerials.Core/Transport/**` |
 | **Testing & Release** | [docs/testing/test-strategy.md](docs/testing/test-strategy.md), [docs/tasks/M5-polish-i18n-and-release.md](docs/tasks/M5-polish-i18n-and-release.md) | — |
+| **Visual design language / tokens** | [DESIGN.md](DESIGN.md) (values), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md) (behavior) | — |
 
 ### Documentation Maintenance (Anti-Drift Rules)
 

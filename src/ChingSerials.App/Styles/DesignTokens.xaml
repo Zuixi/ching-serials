@@ -44,9 +44,10 @@
 
     <!-- ===== Corner radii ===== -->
     <CornerRadius x:Key="RadiusChip">3</CornerRadius>
+    <CornerRadius x:Key="RadiusControl">4</CornerRadius>
     <CornerRadius x:Key="RadiusCard">6</CornerRadius>
-    <CornerRadius x:Key="RadiusSegmentLeft">6,0,0,6</CornerRadius>
     <CornerRadius x:Key="RadiusFloating">16</CornerRadius>
+    <CornerRadius x:Key="RadiusNone">0</CornerRadius>
 
     <!-- ===== Padding presets ===== -->
     <Thickness x:Key="PaddingChip">4,1</Thickness>
@@ -67,4 +68,5 @@
 
     <!-- ===== Layout margins (Thickness cannot mix literals with StaticResource inline) ===== -->
     <Thickness x:Key="MarginSlotGap">0,6,0,0</Thickness>
+    <Thickness x:Key="MarginJumpControl">0,0,10,10</Thickness>
 </ResourceDictionary>

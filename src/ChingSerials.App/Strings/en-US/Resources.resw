@@ -223,10 +223,10 @@
     <value>Close search</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
-    <value>↓ Jump to bottom ({0} new)</value>
+    <value>Jump to latest ({0} new frames)</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomSimple" xml:space="preserve">
-    <value>↓ Jump to bottom</value>
+    <value>Jump to latest</value>
   </data>
   <data name="ReceiveViewport_GarbledHintTitle" xml:space="preserve">
     <value>Seeing garbled data?</value>
@@ -374,6 +374,12 @@
   </data>
   <data name="StatusStrip_ResetCounters.ToolTipService.ToolTip" xml:space="preserve">
     <value>Reset RX/TX counters</value>
+  </data>
+  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
+    <value>RX {0}/s · TX {1}/s · {2} frames</value>
+  </data>
+  <data name="StatusStrip_TrafficTotalsFormat" xml:space="preserve">
+    <value>RX total {0} · TX total {1}</value>
   </data>
   <data name="StatusStrip_RecordStart" xml:space="preserve">
     <value>Record</value>

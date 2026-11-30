@@ -12,6 +12,7 @@
     <converters:BoolNegationConverter x:Key="BoolNegationConverter" />
     <converters:StringVisibilityConverter x:Key="StringVisibilityConverter" />
     <controls:BoolToTextWrappingConverter x:Key="BoolToTextWrappingConverter" />
+    <controls:BoolToOpacityConverter x:Key="BoolToOpacityConverter" />
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
@@ -35,6 +36,7 @@
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#FEF08A" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#F0F1F2" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#ECECEC" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F6F6F6" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F9FAFB" />
         </ResourceDictionary>
 
@@ -59,6 +61,7 @@
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#362311" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#292929" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#343434" />
+            <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#323232" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#1C1C1C" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

@@ -135,113 +135,106 @@
                 SelectionMode="None">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:QuickCommandListItem">
-                        <Border
-                            DoubleTapped="OnCardDoubleTapped"
-                            RightTapped="OnCardRightTapped"
-                            Style="{StaticResource CardBorderStyle}"
+                        <Grid
+                            MinHeight="{StaticResource HeightInputLine}"
+                            Background="Transparent"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            PointerEntered="OnRowPointerEntered"
+                            PointerExited="OnRowPointerExited"
+                            RightTapped="OnRowRightTapped"
                             Tag="{x:Bind}"
+                            Tapped="OnRowTapped"
                             ToolTipService.ToolTip="{x:Bind FullTooltip}">
-                            <Grid>
+                            <Border
+                                Background="{ThemeResource SurfaceHoverBrush}"
+                                CornerRadius="{StaticResource RadiusControl}"
+                                IsHitTestVisible="False"
+                                Visibility="{x:Bind IsHovered, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Border
+                                Width="2"
+                                HorizontalAlignment="Left"
+                                Background="{ThemeResource TxBadgeBrush}"
+                                IsHitTestVisible="False"
+                                Visibility="{x:Bind IsExecuting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Grid Padding="{StaticResource PaddingInset}" ColumnSpacing="{StaticResource Space2}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <Border
+                                <FontIcon
+                                    res:Res.Key="QuickCommands_DragHandleTooltip"
                                     Grid.Column="0"
-                                    Width="3"
-                                    Background="{ThemeResource TxBadgeBrush}"
-                                    CornerRadius="{StaticResource RadiusSegmentLeft}"
-                                    Visibility="{x:Bind IsExecuting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    VerticalAlignment="Center"
+                                    FontSize="{StaticResource IconSizeChip}"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Glyph="&#xE76F;"
+                                    Visibility="{x:Bind ShowDragHandle, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                <Grid
+                                <TextBlock
                                     Grid.Column="1"
-                                    Padding="{StaticResource PaddingCard}"
-                                    RowSpacing="{StaticResource Space1}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource CardTitleStyle}"
+                                    Text="{x:Bind Name}" />
 
-                                    <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                                <Border Grid.Column="2" Style="{StaticResource ChipBorderStyle}">
+                                    <TextBlock Style="{StaticResource ChipTextStyle}" Text="{x:Bind FormatBadge}" />
+                                </Border>
 
-                                        <FontIcon
-                                            res:Res.Key="QuickCommands_DragHandleTooltip"
-                                            Grid.Column="0"
-                                            VerticalAlignment="Center"
-                                            FontSize="{StaticResource IconSizeChip}"
-                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                            Glyph="&#xE76F;"
-                                            Visibility="{x:Bind ShowDragHandle, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Border
+                                    Grid.Column="3"
+                                    Style="{StaticResource ChipBorderStyle}"
+                                    Visibility="{x:Bind HasShortcut, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource ChipTextStyle}" Text="{x:Bind ShortcutBadge}" />
+                                </Border>
 
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            Style="{StaticResource CardTitleStyle}"
-                                            Text="{x:Bind Name}" />
+                                <TextBlock
+                                    Grid.Column="4"
+                                    Style="{StaticResource CardPayloadStyle}"
+                                    Text="{x:Bind PayloadPreview}" />
 
-                                        <Border Grid.Column="2" Style="{StaticResource ChipBorderStyle}">
-                                            <TextBlock Style="{StaticResource ChipTextStyle}" Text="{x:Bind FormatBadge}" />
-                                        </Border>
+                                <Border
+                                    Grid.Column="5"
+                                    Style="{StaticResource ChipBorderStyle}"
+                                    Visibility="{x:Bind ShowGroupBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock
+                                        MaxWidth="72"
+                                        Style="{StaticResource ChipMutedTextStyle}"
+                                        Text="{x:Bind GroupName}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </Border>
 
-                                        <Border
-                                            Grid.Column="3"
-                                            Style="{StaticResource ChipBorderStyle}"
-                                            Visibility="{x:Bind HasShortcut, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <TextBlock Style="{StaticResource ChipTextStyle}" Text="{x:Bind ShortcutBadge}" />
-                                        </Border>
+                                <Button
+                                    res:Res.Key="QuickCommands_SendTooltip"
+                                    Grid.Column="6"
+                                    Click="OnSendItemClicked"
+                                    GotFocus="OnRowActionGotFocus"
+                                    LostFocus="OnRowActionLostFocus"
+                                    Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
+                                    Style="{StaticResource CardActionButtonStyle}"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE768;" />
+                                </Button>
 
-                                        <Button
-                                            res:Res.Key="QuickCommands_SendTooltip"
-                                            Grid.Column="4"
-                                            Click="OnSendItemClicked"
-                                            Style="{StaticResource CardActionButtonStyle}"
-                                            Tag="{x:Bind}">
-                                            <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE768;" />
-                                        </Button>
-
-                                        <Button
-                                            res:Res.Key="QuickCommands_ItemMoreTooltip"
-                                            Grid.Column="5"
-                                            Click="OnItemMoreClicked"
-                                            Style="{StaticResource CardOverflowButtonStyle}"
-                                            Tag="{x:Bind}">
-                                            <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE712;" />
-                                        </Button>
-                                    </Grid>
-
-                                    <Grid Grid.Row="1" ColumnSpacing="{StaticResource Space2}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <TextBlock
-                                            Grid.Column="0"
-                                            Style="{StaticResource CardPayloadStyle}"
-                                            Text="{x:Bind PayloadPreview}" />
-
-                                        <Border
-                                            Grid.Column="1"
-                                            Style="{StaticResource ChipBorderStyle}"
-                                            Visibility="{x:Bind ShowGroupBadge, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <TextBlock
-                                                MaxWidth="72"
-                                                Style="{StaticResource ChipMutedTextStyle}"
-                                                Text="{x:Bind GroupName}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </Border>
-                                    </Grid>
-                                </Grid>
+                                <Button
+                                    res:Res.Key="QuickCommands_ItemMoreTooltip"
+                                    Grid.Column="7"
+                                    Click="OnItemMoreClicked"
+                                    GotFocus="OnRowActionGotFocus"
+                                    LostFocus="OnRowActionLostFocus"
+                                    Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
+                                    Style="{StaticResource CardOverflowButtonStyle}"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE712;" />
+                                </Button>
                             </Grid>
-                        </Border>
+                        </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>

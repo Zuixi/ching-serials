@@ -38,6 +38,15 @@ public sealed partial class UiStyleGuardTests
     [GeneratedRegex(@"x:Key=""(?<key>[A-Za-z]+)""\s+Color=""(?<color>#[0-9A-Fa-f]{6})""", RegexOptions.CultureInvariant)]
     private static partial Regex ThemeBrushRegex();
 
+    [GeneratedRegex(@"AcrylicBackgroundFillColor|MicaBackdrop", RegexOptions.CultureInvariant)]
+    private static partial Regex TranslucentSurfaceRegex();
+
+    [GeneratedRegex(@"(?<attribute>Visibility|Opacity)\s*=\s*""\{x:Bind\s+ShowRowActions\b", RegexOptions.CultureInvariant)]
+    private static partial Regex RowActionRevealRegex();
+
+    [GeneratedRegex(@"<CornerRadius x:Key=""(?<key>[A-Za-z]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex RadiusTokenRegex();
+
     // DESIGN.md is the value source of truth; these pairs pin contrast-checked and accent values.
     private static readonly (string Dictionary, string Key, string Color)[] _designTokenValues =
     [
@@ -49,6 +58,8 @@ public sealed partial class UiStyleGuardTests
         ("Light", "RecordingBrush", "#C81E1E"),
         ("Light", "LedActiveBrush", "#15803D"),
         ("Default", "SearchMatchHighlightBrush", "#362311"),
+        ("Default", "SurfaceHoverBrush", "#323232"),
+        ("Light", "SurfaceHoverBrush", "#F6F6F6"),
     ];
 
     // Filled accent is a budget: connect, send, jump-to-latest, the shelf's active-tab rule, one
@@ -200,6 +211,84 @@ public sealed partial class UiStyleGuardTests
         Assert.True(
             violations.Count == 0,
             $"Filled accent is reserved for connect/send/jump/active-tab/one dialog primary (DESIGN.md accent budget):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    [Fact]
+    public void BlocksXaml_DataPlaneStaysOpaque()
+    {
+        var violations = new List<string>();
+
+        foreach (var file in EnumerateUiXamlFiles("Blocks"))
+        {
+            var relative = RelativePath(file);
+            foreach (Match match in TranslucentSurfaceRegex().Matches(File.ReadAllText(file)))
+            {
+                violations.Add($"{relative}: {match.Value}");
+            }
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            $"The data surface and chrome stay flat and opaque; translucency belongs to true overlays only (DESIGN.md elevation):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    [Fact]
+    public void AppXaml_HoverRevealedRowActionsStayFocusable()
+    {
+        var violations = new List<string>();
+        var reveals = 0;
+
+        foreach (var file in EnumerateUiXamlFiles(_uiDirectories))
+        {
+            var content = File.ReadAllText(file);
+            foreach (Match match in RowActionRevealRegex().Matches(content))
+            {
+                reveals++;
+                if (string.Equals(match.Groups["attribute"].Value, "Opacity", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var line = content.AsSpan(0, match.Index).Count('\n') + 1;
+                violations.Add($"{RelativePath(file)}:{line}");
+            }
+        }
+
+        Assert.True(
+            reveals > 0,
+            "No hover-revealed row action binding was found; if the reveal moved, retarget this guard instead of deleting it.");
+
+        Assert.True(
+            violations.Count == 0,
+            $"Hover-revealed row actions must fade via Opacity: collapsing them drops the button out of the tab order (no keyboard path) and reflows the row:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    [Fact]
+    public void DesignTokens_RadiusTokensAreConsumed()
+    {
+        var stylesDir = Path.Combine(GetAppDir(), "Styles");
+        var tokensPath = Path.Combine(stylesDir, "DesignTokens.xaml");
+        Assert.True(File.Exists(tokensPath), $"Missing design token file: {tokensPath}");
+
+        var declarations = RadiusTokenRegex()
+            .Matches(File.ReadAllText(tokensPath))
+            .Select(match => match.Groups["key"].Value)
+            .ToArray();
+        Assert.NotEmpty(declarations);
+
+        var references = string.Join(
+            Environment.NewLine,
+            EnumerateUiXamlFiles(_uiDirectories.Append("Styles").ToArray())
+                .Where(file => !string.Equals(file, tokensPath, StringComparison.OrdinalIgnoreCase))
+                .Select(File.ReadAllText));
+
+        var orphans = declarations
+            .Where(key => !references.Contains($"{{StaticResource {key}}}", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.True(
+            orphans.Length == 0,
+            $"Every corner-radius token needs a consumer; delete the ones nothing references (DESIGN.md shapes): [{string.Join(", ", orphans)}]");
     }
 
     private static string ExtractThemeDictionary(string content, string key)

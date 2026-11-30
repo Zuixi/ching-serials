@@ -15,7 +15,7 @@ namespace ChingSerials.App.Blocks.ReceiveViewport;
 public sealed partial class ReceiveViewportView : UserControl
 {
     private const double StickyThresholdLineFactor = 2.5;
-    private const double JumpPillBottomInset = 40;
+    private const double JumpPillBottomInset = 42;
 
     private readonly AutoScrollController _autoScroll;
 
@@ -207,18 +207,17 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnRowCopyGotFocus(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
+        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
         {
-            item.IsHovered = true;
+            item.IsActionFocused = true;
         }
     }
 
     private void OnRowCopyLostFocus(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: RenderedFrameItem item } button
-            && button.Parent is FrameworkElement row)
+        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
         {
-            item.IsHovered = IsPointerInside(row, e);
+            item.IsActionFocused = false;
         }
     }
 

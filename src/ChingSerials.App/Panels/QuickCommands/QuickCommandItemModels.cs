@@ -52,6 +52,21 @@ public sealed partial class QuickCommandListItem : ObservableObject
     [ObservableProperty]
     public partial bool ShowDragHandle { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsHovered { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsActionFocused { get; set; }
+
+    partial void OnIsHoveredChanged(bool value) => OnPropertyChanged(nameof(ShowRowActions));
+
+    partial void OnIsActionFocusedChanged(bool value) => OnPropertyChanged(nameof(ShowRowActions));
+
+    /// <summary>
+    /// Row actions (send / overflow) stay quiet until the row is hovered or keyboard-focused.
+    /// </summary>
+    public bool ShowRowActions => IsHovered || IsActionFocused;
+
     public string Name => Command.Name;
 
     public string GroupName => Command.GroupName;

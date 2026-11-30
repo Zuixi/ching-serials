@@ -44,7 +44,8 @@
                     FontFamily="{StaticResource MonospaceFontFamily}"
                     FontSize="{StaticResource FontBody}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.TrafficText, Mode=OneWay}" />
+                    Text="{x:Bind ViewModel.TrafficText, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.TrafficTotalsText, Mode=OneWay}" />
                 <Button
                     res:Res.Key="StatusStrip_ResetCounters"
                     Command="{x:Bind ViewModel.ResetCountersCommand}"

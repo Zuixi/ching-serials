@@ -35,21 +35,18 @@
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_ModeText"
                         Command="{x:Bind ViewModel.SetTextModeCommand}"
-                        FontSize="{StaticResource FontBody}"
                         IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
-                        Padding="8,4" />
+                        Style="{StaticResource SegmentedToggleStyle}" />
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_ModeHex"
                         Command="{x:Bind ViewModel.SetHexModeCommand}"
-                        FontSize="{StaticResource FontBody}"
                         IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
-                        Padding="8,4" />
+                        Style="{StaticResource SegmentedToggleStyle}" />
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_ModeHexAscii"
                         Command="{x:Bind ViewModel.SetHexAsciiModeCommand}"
-                        FontSize="{StaticResource FontBody}"
                         IsChecked="{x:Bind ViewModel.IsHexAsciiMode, Mode=OneWay}"
-                        Padding="8,4" />
+                        Style="{StaticResource SegmentedToggleStyle}" />
                 </StackPanel>
 
                 <controls:StableDropdown
@@ -234,19 +231,16 @@
                     Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                 <ToggleButton
                     res:Res.Key="ReceiveViewport_CaseSensitive"
-                    FontSize="{StaticResource FontCaption}"
                     IsChecked="{x:Bind ViewModel.SearchCaseSensitive, Mode=TwoWay}"
-                    Padding="6,4" />
+                    Style="{StaticResource SegmentedToggleStyle}" />
                 <ToggleButton
                     res:Res.Key="ReceiveViewport_UseRegex"
-                    FontSize="{StaticResource FontCaption}"
                     IsChecked="{x:Bind ViewModel.SearchUseRegex, Mode=TwoWay}"
-                    Padding="6,4" />
+                    Style="{StaticResource SegmentedToggleStyle}" />
                 <ToggleButton
                     res:Res.Key="ReceiveViewport_FilterMode"
-                    FontSize="{StaticResource FontCaption}"
                     IsChecked="{x:Bind ViewModel.SearchIsFilterMode, Mode=TwoWay}"
-                    Padding="7,4" />
+                    Style="{StaticResource SegmentedToggleStyle}" />
                 <TextBlock
                     MinWidth="38"
                     VerticalAlignment="Center"
@@ -304,21 +298,20 @@
                         <DataTemplate x:DataType="local:RenderedFrameItem">
                             <Grid
                                 Background="Transparent"
-                                CornerRadius="3"
                                 PointerEntered="OnRowPointerEntered"
                                 PointerExited="OnRowPointerExited"
                                 PointerPressed="OnRowPointerPressed">
                                 <!-- Search match highlight layer (theme-aware) -->
                                 <Border
                                     Background="{ThemeResource SearchMatchHighlightBrush}"
-                                    CornerRadius="3"
+                                    CornerRadius="{StaticResource RadiusNone}"
                                     IsHitTestVisible="False"
                                     Visibility="{x:Bind IsSearchMatch, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                 <!-- Selected row highlight layer (theme-aware) -->
                                 <Border
                                     Background="{ThemeResource SelectedRowBackgroundBrush}"
-                                    CornerRadius="3"
+                                    CornerRadius="{StaticResource RadiusNone}"
                                     IsHitTestVisible="False"
                                     Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
@@ -399,11 +392,11 @@
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Click="OnCopyRowClicked"
+                                        Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
                                         Padding="4,1"
                                         Tag="{x:Bind}"
                                         GotFocus="OnRowCopyGotFocus"
-                                        LostFocus="OnRowCopyLostFocus"
-                                        Visibility="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        LostFocus="OnRowCopyLostFocus">
                                         <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE8C8;" />
                                     </Button>
                                 </Grid>
@@ -445,18 +438,23 @@
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             </StackPanel>
 
-            <!-- Floating Jump-to-Bottom Pill -->
+            <!--
+                Jump-to-latest: an accent circle with an icon only. The unread count rides in the
+                tooltip and accessible name so the data plane never grows a label.
+            -->
             <Button
                 AutomationProperties.Name="{x:Bind ViewModel.JumpToBottomText, Mode=OneWay}"
-                Margin="0,0,18,14"
-                Padding="12,6"
+                ToolTipService.ToolTip="{x:Bind ViewModel.JumpToBottomText, Mode=OneWay}"
+                Width="{StaticResource HeightInputLine}"
+                Height="{StaticResource HeightInputLine}"
+                Margin="{StaticResource MarginJumpControl}"
+                Padding="{StaticResource PaddingNone}"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
                 Command="{x:Bind ViewModel.JumpToBottomCommand}"
-                CornerRadius="16"
-                Style="{ThemeResource AccentButtonStyle}"
+                Style="{StaticResource FloatingPillButtonStyle}"
                 Visibility="{x:Bind ViewModel.ShowJumpToBottomPill, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock FontSize="{StaticResource FontBody}" Text="{x:Bind ViewModel.JumpToBottomText, Mode=OneWay}" />
+                <FontIcon Glyph="&#xE74B;" Style="{StaticResource ToolbarGlyphStyle}" />
             </Button>
         </Grid>
     </Grid>
