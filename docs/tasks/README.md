@@ -48,7 +48,7 @@ flowchart LR
 | **M5** | [M5-polish-i18n-and-release.md](M5-polish-i18n-and-release.md) | `[x] Completed` | Full `zh-CN`/`en-US` audit, themes/DPI/shortcuts polish, `THIRD-PARTY-NOTICES.md`, GitHub Actions CI/release, portable ZIP packaging & pre-release matrix |
 | **M6** | [M6-v1.1-auto-reply-and-release.md](M6-v1.1-auto-reply-and-release.md) | `[x] Complete` | v1.1: `AutoReplyTap` engine + `AutoReplyPanel` (OFF-by-default safety), extra checksums, competitive survey, Inno installer + opt-in winget automation |
 | **M7** | [M7-multi-port-tabs.md](M7-multi-port-tabs.md) | `[x] Completed` | v2.0 P0: File splits, Title-bar `TabView`, per-tab `AsyncServiceScope` & `IMessenger`, `IPortLeaseRegistry`, `.Status` close guard |
-| **M8** | [M8-live-waveform.md](M8-live-waveform.md) | `[ ] Planned` | v2.0 P0: `ScottPlot.WinUI` publish probe, `WaveformTap` (`CsvFireWater` / `KeyValueRegex` / resyncing `JustFloat`), split `WaveformViewport` (`SignalXY` + per-channel `IYAxis`) |
+| **M8** | [M8-live-waveform.md](M8-live-waveform.md) | `[x] Completed` | v2.0 P0: `ScottPlot.WinUI` publish probe, `WaveformTap` (`CsvFireWater` / `KeyValueRegex` / resyncing `JustFloat`), split `WaveformViewport` (`SignalXY` + per-channel `IYAxis`) |
 | **M9** | [M9-bus-monitor.md](M9-bus-monitor.md) | `[ ] Planned` | v2.0 P1: Strictly-passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` arrival-order merger, Bus Monitor Tab) |
 | **M10** | [M10-sequence-runner.md](M10-sequence-runner.md) | `[ ] Planned` | v2.0 P1: Interactive `Send + Expect` `SequenceRunnerPanel` (`IInteractiveSequenceRunner` async matcher, AutoReply/TX mutual exclusion, single-step) & v2.0 release gate |
 
