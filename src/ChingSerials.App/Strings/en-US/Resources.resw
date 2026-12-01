@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1095,4 +1095,173 @@
   <data name="Dialog_CloseWindowConfirm" xml:space="preserve">
     <value>Exit</value>
   </data>
+  <data name="ConnectionBar_LayoutPillTooltip" xml:space="preserve">
+    <value>Center waveform layout: {0} (Alt+W cycles)</value>
+  </data>
+  <data name="ConnectionBar_LayoutLog" xml:space="preserve">
+    <value>Log</value>
+  </data>
+  <data name="ConnectionBar_LayoutSplit" xml:space="preserve">
+    <value>Split</value>
+  </data>
+  <data name="ConnectionBar_LayoutPlot" xml:space="preserve">
+    <value>Plot</value>
+  </data>
+  <data name="ConnectionBar_LayoutLogButton.Content" xml:space="preserve">
+    <value>Log</value>
+  </data>
+  <data name="ConnectionBar_LayoutSplitButton.Content" xml:space="preserve">
+    <value>Split</value>
+  </data>
+  <data name="ConnectionBar_LayoutPlotButton.Content" xml:space="preserve">
+    <value>Plot</value>
+  </data>
+  <data name="Waveform_PauseLabel" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Waveform_ResumeLabel" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Waveform_StatusFormat" xml:space="preserve">
+    <value>{0} rows · {1} ch · {2} resync · {3} dropped</value>
+  </data>
+  <data name="Waveform_RegexErrorFormat" xml:space="preserve">
+    <value>Parser error: {0}</value>
+  </data>
+  <data name="Waveform_CrosshairFormat" xml:space="preserve">
+    <value>X = {0:0.###}</value>
+  </data>
+  <data name="Waveform_ExportErrorFormat" xml:space="preserve">
+    <value>Export failed: {0}</value>
+  </data>
+  <data name="Waveform_CsvFileType" xml:space="preserve">
+    <value>CSV file</value>
+  </data>
+  <data name="Waveform_PngFileType" xml:space="preserve">
+    <value>PNG image</value>
+  </data>
+  <data name="Waveform_ProtocolCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Waveform protocol</value>
+  </data>
+  <data name="Waveform_ProtocolCsv.Content" xml:space="preserve">
+    <value>CSV / FireWater</value>
+  </data>
+  <data name="Waveform_ProtocolKeyValue.Content" xml:space="preserve">
+    <value>Key = Value</value>
+  </data>
+  <data name="Waveform_ProtocolJustFloat.Content" xml:space="preserve">
+    <value>JustFloat</value>
+  </data>
+  <data name="Waveform_ConfigButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Waveform parser settings</value>
+  </data>
+  <data name="Waveform_ConfigButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Waveform parser settings</value>
+  </data>
+  <data name="Waveform_ConfigTitle.Text" xml:space="preserve">
+    <value>Parser settings</value>
+  </data>
+  <data name="Waveform_CsvPrefixLabel.Text" xml:space="preserve">
+    <value>CSV prefix filter</value>
+  </data>
+  <data name="Waveform_CsvPrefixBox.PlaceholderText" xml:space="preserve">
+    <value>e.g. pid</value>
+  </data>
+  <data name="Waveform_CustomRegexLabel.Text" xml:space="preserve">
+    <value>Custom regex (named groups)</value>
+  </data>
+  <data name="Waveform_CustomRegexBox.PlaceholderText" xml:space="preserve">
+    <value>e.g. (?&lt;V&gt;-?\d+(\.\d+)?)</value>
+  </data>
+  <data name="Waveform_CapacityLabel.Text" xml:space="preserve">
+    <value>Samples per channel</value>
+  </data>
+  <data name="Waveform_ApplyButton.Content" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Waveform_XAxisCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>X axis mode</value>
+  </data>
+  <data name="Waveform_XAxisTime.Content" xml:space="preserve">
+    <value>Time (s)</value>
+  </data>
+  <data name="Waveform_XAxisSampleIndex.Content" xml:space="preserve">
+    <value>Sample #</value>
+  </data>
+  <data name="Waveform_YScaleCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Y scale mode</value>
+  </data>
+  <data name="Waveform_YScaleIndependent.Content" xml:space="preserve">
+    <value>Per-channel Y</value>
+  </data>
+  <data name="Waveform_YScaleShared.Content" xml:space="preserve">
+    <value>Shared Y</value>
+  </data>
+  <data name="Waveform_YScaleLocked.Content" xml:space="preserve">
+    <value>Locked Y</value>
+  </data>
+  <data name="Waveform_WindowCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Time window</value>
+  </data>
+  <data name="Waveform_Window5s.Content" xml:space="preserve">
+    <value>5 s</value>
+  </data>
+  <data name="Waveform_Window10s.Content" xml:space="preserve">
+    <value>10 s</value>
+  </data>
+  <data name="Waveform_Window30s.Content" xml:space="preserve">
+    <value>30 s</value>
+  </data>
+  <data name="Waveform_Window60s.Content" xml:space="preserve">
+    <value>60 s</value>
+  </data>
+  <data name="Waveform_WindowAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Waveform_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pause or resume (Space)</value>
+  </data>
+  <data name="Waveform_PauseButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Pause or resume waveform</value>
+  </data>
+  <data name="Waveform_AutoYButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Auto-scale Y and resume</value>
+  </data>
+  <data name="Waveform_AutoYButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Auto-scale Y and resume</value>
+  </data>
+  <data name="Waveform_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Clear waveform only (Ctrl+L clears the log)</value>
+  </data>
+  <data name="Waveform_ClearButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Clear waveform only</value>
+  </data>
+  <data name="Waveform_ExportCsvButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Export waveform CSV</value>
+  </data>
+  <data name="Waveform_ExportCsvButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Export waveform CSV</value>
+  </data>
+  <data name="Waveform_ExportPngButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Export waveform PNG</value>
+  </data>
+  <data name="Waveform_ExportPngButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Export waveform PNG</value>
+  </data>
+  <data name="Waveform_EmptyHint.Text" xml:space="preserve">
+    <value>Open a port and send comma-separated or key=value telemetry to plot it here.</value>
+  </data>
+  <data name="Waveform_LegendFocusButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Focus this channel Y axis</value>
+  </data>
+  <data name="Waveform_LegendFocusButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Focus this channel Y axis</value>
+  </data>
+  <data name="Waveform_LegendVisibilityButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show or hide this channel</value>
+  </data>
+  <data name="Waveform_LegendVisibilityButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Show or hide this channel</value>
+  </data>
 </root>
+

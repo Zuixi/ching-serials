@@ -185,6 +185,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _workspace.DemoModeChanged += OnDemoModeChanged;
         _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        _workspace.CenterLayoutChanged += OnWorkspaceCenterLayoutChanged;
+        CenterLayout = _workspace.CenterLayout;
         _messenger.Register(this);
 
         RefreshActionText();
@@ -582,6 +584,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _workspace.DemoModeChanged -= OnDemoModeChanged;
         _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        _workspace.CenterLayoutChanged -= OnWorkspaceCenterLayoutChanged;
         _messenger.UnregisterAll(this);
     }
 }

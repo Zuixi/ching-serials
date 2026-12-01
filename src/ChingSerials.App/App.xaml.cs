@@ -4,6 +4,7 @@ using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Blocks.StatusStrip;
+using ChingSerials.App.Blocks.Waveform;
 using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
 using ChingSerials.App.Panels.PeriodicSend;
@@ -13,6 +14,7 @@ using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
+using ChingSerials.Core.Waveform;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
@@ -65,6 +67,9 @@ public sealed partial class App : Application
     {
         services.AddChingSerialsCore();
 
+        // Per-tab waveform engine: one scoped instance shared by SessionWorkspace and the viewport VM.
+        services.AddScoped<IWaveformEngine, WaveformTap>();
+
         // Root singletons (process-wide shell, services, and Settings window)
         services.AddSingleton<IUiDispatcher, WinUiDispatcher>();
         services.AddSingleton<ILocalizationService, MrtLocalizationService>();
@@ -85,6 +90,7 @@ public sealed partial class App : Application
 
         // Per-tab scoped workbench shell & workspace
         services.AddScoped<ISessionWorkspace, SessionWorkspace>();
+        services.AddScoped<ITabWorkspaceBase>(static sp => sp.GetRequiredService<ISessionWorkspace>());
         services.AddScoped<IToolPanelRegistry, ToolPanelRegistry>();
         services.AddScoped<WorkbenchHostViewModel>();
 
@@ -93,6 +99,8 @@ public sealed partial class App : Application
         services.AddTransient<ConnectionBarView>();
         services.AddScoped<ReceiveViewportViewModel>();
         services.AddTransient<ReceiveViewportView>();
+        services.AddScoped<WaveformViewportViewModel>();
+        services.AddTransient<WaveformViewportView>();
         services.AddScoped<SendComposerViewModel>();
         services.AddTransient<SendComposerView>();
         services.AddScoped<StatusStripViewModel>();

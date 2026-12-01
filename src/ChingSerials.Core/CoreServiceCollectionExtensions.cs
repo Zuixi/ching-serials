@@ -4,6 +4,7 @@ using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
+using ChingSerials.Core.Waveform;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ChingSerials.Core;
@@ -39,6 +40,9 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<ISendHistoryStore, SendHistoryStore>();
         services.AddTransient<IPeriodicSender, PeriodicSender>();
         services.AddTransient<IQuickCommandSequenceRunner, QuickCommandSequenceRunner>();
+
+        // Waveform block (parser + ring buffer + WaveformTap engine)
+        services.AddWaveformCore();
 
         // v1.1 Auto-Reply: rules persist; the engine master switch always starts OFF.
         services.AddSingleton<IAutoReplyRuleStore, AutoReplyRuleStore>();

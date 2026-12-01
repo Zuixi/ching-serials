@@ -1,5 +1,6 @@
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Waveform;
 using CommunityToolkit.Mvvm.Messaging;
 
 namespace ChingSerials.App.Shell;
@@ -7,6 +8,13 @@ namespace ChingSerials.App.Shell;
 public enum TabKind : byte
 {
     SerialSession = 0,
+}
+
+public enum CenterLayoutMode : byte
+{
+    LogOnly = 0,
+    Split = 1,
+    PlotOnly = 2,
 }
 
 public interface ITabWorkspaceBase : IAsyncDisposable
@@ -24,6 +32,17 @@ public interface ITabWorkspaceBase : IAsyncDisposable
     DisplayOptions DisplayOptions { get; }
 
     bool HasActiveWorkForCloseConfirmation { get; }
+
+    // --- Added in M8.3 (Live Waveform) ---
+    IWaveformEngine Waveform { get; }
+
+    CenterLayoutMode CenterLayout { get; }
+
+    double WaveformSplitRatio { get; set; }
+
+    event EventHandler<CenterLayoutMode>? CenterLayoutChanged;
+
+    void SetCenterLayout(CenterLayoutMode mode);
 
     event EventHandler? TabMetadataChanged;
 

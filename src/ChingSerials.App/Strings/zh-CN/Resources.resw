@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1095,4 +1095,173 @@
   <data name="Dialog_CloseWindowConfirm" xml:space="preserve">
     <value>退出</value>
   </data>
+  <data name="ConnectionBar_LayoutPillTooltip" xml:space="preserve">
+    <value>中心波形布局：{0}（Alt+W 循环切换）</value>
+  </data>
+  <data name="ConnectionBar_LayoutLog" xml:space="preserve">
+    <value>日志</value>
+  </data>
+  <data name="ConnectionBar_LayoutSplit" xml:space="preserve">
+    <value>分屏</value>
+  </data>
+  <data name="ConnectionBar_LayoutPlot" xml:space="preserve">
+    <value>波形</value>
+  </data>
+  <data name="ConnectionBar_LayoutLogButton.Content" xml:space="preserve">
+    <value>日志</value>
+  </data>
+  <data name="ConnectionBar_LayoutSplitButton.Content" xml:space="preserve">
+    <value>分屏</value>
+  </data>
+  <data name="ConnectionBar_LayoutPlotButton.Content" xml:space="preserve">
+    <value>波形</value>
+  </data>
+  <data name="Waveform_PauseLabel" xml:space="preserve">
+    <value>暂停</value>
+  </data>
+  <data name="Waveform_ResumeLabel" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="Waveform_StatusFormat" xml:space="preserve">
+    <value>{0} 行 · {1} 通道 · {2} 重同步 · {3} 丢弃</value>
+  </data>
+  <data name="Waveform_RegexErrorFormat" xml:space="preserve">
+    <value>解析错误：{0}</value>
+  </data>
+  <data name="Waveform_CrosshairFormat" xml:space="preserve">
+    <value>X = {0:0.###}</value>
+  </data>
+  <data name="Waveform_ExportErrorFormat" xml:space="preserve">
+    <value>导出失败：{0}</value>
+  </data>
+  <data name="Waveform_CsvFileType" xml:space="preserve">
+    <value>CSV 文件</value>
+  </data>
+  <data name="Waveform_PngFileType" xml:space="preserve">
+    <value>PNG 图像</value>
+  </data>
+  <data name="Waveform_ProtocolCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>波形协议</value>
+  </data>
+  <data name="Waveform_ProtocolCsv.Content" xml:space="preserve">
+    <value>CSV / FireWater</value>
+  </data>
+  <data name="Waveform_ProtocolKeyValue.Content" xml:space="preserve">
+    <value>键 = 值</value>
+  </data>
+  <data name="Waveform_ProtocolJustFloat.Content" xml:space="preserve">
+    <value>JustFloat</value>
+  </data>
+  <data name="Waveform_ConfigButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>波形解析设置</value>
+  </data>
+  <data name="Waveform_ConfigButton.AutomationProperties.Name" xml:space="preserve">
+    <value>波形解析设置</value>
+  </data>
+  <data name="Waveform_ConfigTitle.Text" xml:space="preserve">
+    <value>解析设置</value>
+  </data>
+  <data name="Waveform_CsvPrefixLabel.Text" xml:space="preserve">
+    <value>CSV 前缀过滤</value>
+  </data>
+  <data name="Waveform_CsvPrefixBox.PlaceholderText" xml:space="preserve">
+    <value>例如 pid</value>
+  </data>
+  <data name="Waveform_CustomRegexLabel.Text" xml:space="preserve">
+    <value>自定义正则（命名分组）</value>
+  </data>
+  <data name="Waveform_CustomRegexBox.PlaceholderText" xml:space="preserve">
+    <value>例如 (?&lt;V&gt;-?\d+(\.\d+)?)</value>
+  </data>
+  <data name="Waveform_CapacityLabel.Text" xml:space="preserve">
+    <value>每通道采样点</value>
+  </data>
+  <data name="Waveform_ApplyButton.Content" xml:space="preserve">
+    <value>应用</value>
+  </data>
+  <data name="Waveform_XAxisCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>X 轴模式</value>
+  </data>
+  <data name="Waveform_XAxisTime.Content" xml:space="preserve">
+    <value>时间 (秒)</value>
+  </data>
+  <data name="Waveform_XAxisSampleIndex.Content" xml:space="preserve">
+    <value>采样序号</value>
+  </data>
+  <data name="Waveform_YScaleCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Y 轴缩放模式</value>
+  </data>
+  <data name="Waveform_YScaleIndependent.Content" xml:space="preserve">
+    <value>每通道独立 Y</value>
+  </data>
+  <data name="Waveform_YScaleShared.Content" xml:space="preserve">
+    <value>共享 Y</value>
+  </data>
+  <data name="Waveform_YScaleLocked.Content" xml:space="preserve">
+    <value>锁定 Y</value>
+  </data>
+  <data name="Waveform_WindowCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>时间窗口</value>
+  </data>
+  <data name="Waveform_Window5s.Content" xml:space="preserve">
+    <value>5 秒</value>
+  </data>
+  <data name="Waveform_Window10s.Content" xml:space="preserve">
+    <value>10 秒</value>
+  </data>
+  <data name="Waveform_Window30s.Content" xml:space="preserve">
+    <value>30 秒</value>
+  </data>
+  <data name="Waveform_Window60s.Content" xml:space="preserve">
+    <value>60 秒</value>
+  </data>
+  <data name="Waveform_WindowAll.Content" xml:space="preserve">
+    <value>全部</value>
+  </data>
+  <data name="Waveform_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>暂停或继续（空格）</value>
+  </data>
+  <data name="Waveform_PauseButton.AutomationProperties.Name" xml:space="preserve">
+    <value>暂停或继续波形</value>
+  </data>
+  <data name="Waveform_AutoYButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>自动缩放 Y 并恢复</value>
+  </data>
+  <data name="Waveform_AutoYButton.AutomationProperties.Name" xml:space="preserve">
+    <value>自动缩放 Y 并恢复</value>
+  </data>
+  <data name="Waveform_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>仅清空波形（Ctrl+L 清空日志）</value>
+  </data>
+  <data name="Waveform_ClearButton.AutomationProperties.Name" xml:space="preserve">
+    <value>仅清空波形</value>
+  </data>
+  <data name="Waveform_ExportCsvButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>导出波形 CSV</value>
+  </data>
+  <data name="Waveform_ExportCsvButton.AutomationProperties.Name" xml:space="preserve">
+    <value>导出波形 CSV</value>
+  </data>
+  <data name="Waveform_ExportPngButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>导出波形 PNG</value>
+  </data>
+  <data name="Waveform_ExportPngButton.AutomationProperties.Name" xml:space="preserve">
+    <value>导出波形 PNG</value>
+  </data>
+  <data name="Waveform_EmptyHint.Text" xml:space="preserve">
+    <value>打开串口后，发送逗号分隔或 键=值 格式的遥测数据即可在此绘图。</value>
+  </data>
+  <data name="Waveform_LegendFocusButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>聚焦此通道 Y 轴</value>
+  </data>
+  <data name="Waveform_LegendFocusButton.AutomationProperties.Name" xml:space="preserve">
+    <value>聚焦此通道 Y 轴</value>
+  </data>
+  <data name="Waveform_LegendVisibilityButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>显示或隐藏此通道</value>
+  </data>
+  <data name="Waveform_LegendVisibilityButton.AutomationProperties.Name" xml:space="preserve">
+    <value>显示或隐藏此通道</value>
+  </data>
 </root>
+

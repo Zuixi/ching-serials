@@ -286,6 +286,68 @@
                 </StackPanel>
             </Button>
 
+            <Border
+                Grid.Column="4"
+                Padding="2"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                ToolTipService.ToolTip="{x:Bind ViewModel.LayoutTooltip, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Grid>
+                        <Button
+                            x:Uid="ConnectionBar_LayoutLogButton"
+                            Padding="8,3"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind ViewModel.SetLogLayoutCommand}" />
+                        <Border
+                            Height="2"
+                            Margin="6,0"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind ViewModel.IsLogLayout, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                    <Grid>
+                        <Button
+                            x:Uid="ConnectionBar_LayoutSplitButton"
+                            Padding="8,3"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind ViewModel.SetSplitLayoutCommand}" />
+                        <Border
+                            Height="2"
+                            Margin="6,0"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind ViewModel.IsSplitLayout, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                    <Grid>
+                        <Button
+                            x:Uid="ConnectionBar_LayoutPlotButton"
+                            Padding="8,3"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Command="{x:Bind ViewModel.SetPlotLayoutCommand}" />
+                        <Border
+                            Height="2"
+                            Margin="6,0"
+                            VerticalAlignment="Bottom"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="1"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind ViewModel.IsPlotLayout, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <Button
                 x:Uid="ConnectionBar_ToolShelfButton"
                 Grid.Column="5"

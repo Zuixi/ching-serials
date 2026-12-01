@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Blocks.Waveform.WaveformViewportView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChingSerials.App.Blocks.Waveform"
+    xmlns:scottplot="using:ScottPlot.WinUI">
+
+    <Grid Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <Border
+            Grid.Row="0"
+            Padding="8,4"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,1">
+            <Grid ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Uid="Waveform_ProtocolCombo"
+                    Grid.Column="0"
+                    MinWidth="104"
+                    SelectedIndex="{x:Bind ViewModel.ProtocolIndex, Mode=TwoWay}">
+                    <ComboBoxItem x:Uid="Waveform_ProtocolCsv" />
+                    <ComboBoxItem x:Uid="Waveform_ProtocolKeyValue" />
+                    <ComboBoxItem x:Uid="Waveform_ProtocolJustFloat" />
+                </ComboBox>
+
+                <Button
+                    x:Uid="Waveform_ConfigButton"
+                    Grid.Column="1"
+                    Padding="7,4">
+                    <FontIcon FontSize="12" Glyph="&#xE713;" />
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom" ShouldConstrainToRootBounds="True">
+                            <StackPanel Width="300" Spacing="10">
+                                <TextBlock
+                                    x:Uid="Waveform_ConfigTitle"
+                                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+
+                                <StackPanel
+                                    Spacing="4"
+                                    Visibility="{x:Bind ViewModel.IsCsvPrefixVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock x:Uid="Waveform_CsvPrefixLabel" FontSize="12" />
+                                    <TextBox
+                                        x:Uid="Waveform_CsvPrefixBox"
+                                        Text="{x:Bind ViewModel.CsvPrefix, Mode=TwoWay}" />
+                                </StackPanel>
+
+                                <StackPanel
+                                    Spacing="4"
+                                    Visibility="{x:Bind ViewModel.IsRegexVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock x:Uid="Waveform_CustomRegexLabel" FontSize="12" />
+                                    <TextBox
+                                        x:Uid="Waveform_CustomRegexBox"
+                                        Text="{x:Bind ViewModel.CustomRegex, Mode=TwoWay}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Uid="Waveform_CapacityLabel" FontSize="12" />
+                                    <NumberBox
+                                        x:Name="CapacityBox"
+                                        Maximum="100000"
+                                        Minimum="1000"
+                                        SmallChange="1000"
+                                        SpinButtonPlacementMode="Compact"
+                                        Value="{x:Bind ViewModel.ChannelCapacity, Mode=TwoWay}" />
+                                </StackPanel>
+
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{ThemeResource ErrorStatusBrush}"
+                                    Text="{x:Bind ViewModel.ConfigError, Mode=OneWay}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{x:Bind ViewModel.HasConfigError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                <Button
+                                    x:Uid="Waveform_ApplyButton"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{x:Bind ViewModel.ApplyConfigurationCommand}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <ComboBox
+                    x:Uid="Waveform_XAxisCombo"
+                    Grid.Column="2"
+                    MinWidth="92"
+                    SelectedIndex="{x:Bind ViewModel.XAxisIndex, Mode=TwoWay}">
+                    <ComboBoxItem x:Uid="Waveform_XAxisTime" />
+                    <ComboBoxItem x:Uid="Waveform_XAxisSampleIndex" />
+                </ComboBox>
+
+                <ComboBox
+                    x:Uid="Waveform_YScaleCombo"
+                    Grid.Column="3"
+                    MinWidth="116"
+                    SelectedIndex="{x:Bind ViewModel.YScaleIndex, Mode=TwoWay}">
+                    <ComboBoxItem x:Uid="Waveform_YScaleIndependent" />
+                    <ComboBoxItem x:Uid="Waveform_YScaleShared" />
+                    <ComboBoxItem x:Uid="Waveform_YScaleLocked" />
+                </ComboBox>
+
+                <ComboBox
+                    x:Uid="Waveform_WindowCombo"
+                    Grid.Column="4"
+                    MinWidth="84"
+                    SelectedIndex="{x:Bind ViewModel.WindowIndex, Mode=TwoWay}">
+                    <ComboBoxItem x:Uid="Waveform_Window5s" />
+                    <ComboBoxItem x:Uid="Waveform_Window10s" />
+                    <ComboBoxItem x:Uid="Waveform_Window30s" />
+                    <ComboBoxItem x:Uid="Waveform_Window60s" />
+                    <ComboBoxItem x:Uid="Waveform_WindowAll" />
+                </ComboBox>
+
+                <TextBlock
+                    Grid.Column="5"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
+
+                <Button
+                    x:Uid="Waveform_PauseButton"
+                    Grid.Column="6"
+                    Padding="8,4"
+                    Command="{x:Bind ViewModel.TogglePauseCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon FontSize="11" Glyph="{x:Bind ViewModel.PauseGlyph, Mode=OneWay}" />
+                        <TextBlock
+                            FontSize="12"
+                            Text="{x:Bind ViewModel.PauseButtonLabel, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    x:Uid="Waveform_AutoYButton"
+                    Grid.Column="7"
+                    Padding="7,4"
+                    Command="{x:Bind ViewModel.AutoScaleYCommand}">
+                    <FontIcon FontSize="12" Glyph="&#xE9E9;" />
+                </Button>
+
+                <Button
+                    x:Uid="Waveform_ClearButton"
+                    Grid.Column="8"
+                    Padding="7,4"
+                    Command="{x:Bind ViewModel.ClearCommand}">
+                    <FontIcon FontSize="12" Glyph="&#xE74D;" />
+                </Button>
+
+                <Button
+                    x:Uid="Waveform_ExportCsvButton"
+                    Grid.Column="9"
+                    Padding="7,4"
+                    Command="{x:Bind ViewModel.ExportCsvCommand}">
+                    <FontIcon FontSize="12" Glyph="&#xE8A5;" />
+                </Button>
+
+                <Button
+                    x:Uid="Waveform_ExportPngButton"
+                    Grid.Column="10"
+                    Padding="7,4"
+                    Command="{x:Bind ViewModel.ExportPngCommand}">
+                    <FontIcon FontSize="12" Glyph="&#xEB9F;" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Plot + overlays -->
+        <Grid Grid.Row="1" MinHeight="120">
+            <scottplot:WinUIPlot
+                x:Name="WavePlot"
+                IsTabStop="True"
+                KeyDown="OnPlotKeyDown"
+                PointerExited="OnPlotPointerExited"
+                PointerMoved="OnPlotPointerMoved"
+                PointerPressed="OnPlotPointerPressed"
+                PointerWheelChanged="OnPlotPointerWheelChanged" />
+
+            <Border
+                MaxWidth="360"
+                Margin="0,8,12,0"
+                Padding="8,4"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                IsHitTestVisible="False"
+                Visibility="{x:Bind ViewModel.IsCrosshairActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    FontSize="11"
+                    Text="{x:Bind ViewModel.CrosshairText, Mode=OneWay}" />
+            </Border>
+
+            <Border
+                Padding="16"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Visibility="{x:Bind ViewModel.HasChannels, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                <TextBlock
+                    x:Uid="Waveform_EmptyHint"
+                    MaxWidth="360"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </Border>
+        </Grid>
+
+        <!-- Channel legend strip -->
+        <Border
+            Grid.Row="2"
+            Padding="6,4"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,0"
+            Visibility="{x:Bind ViewModel.HasChannels, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Auto"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled">
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Channels, Mode=OneWay}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:WaveformChannelItem">
+                            <Border
+                                Padding="6,2"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Rectangle
+                                        Width="8"
+                                        Height="8"
+                                        VerticalAlignment="Center"
+                                        Fill="{x:Bind SwatchBrush}"
+                                        RadiusX="2"
+                                        RadiusY="2" />
+                                    <TextBox
+                                        Width="76"
+                                        Padding="2,1"
+                                        FontSize="11"
+                                        KeyDown="OnChannelNameKeyDown"
+                                        LostFocus="OnChannelNameLostFocus"
+                                        Text="{x:Bind DisplayName, Mode=TwoWay}"
+                                        ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" />
+                                    <TextBlock
+                                        MinWidth="48"
+                                        VerticalAlignment="Center"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="11"
+                                        Text="{x:Bind LatestValueText, Mode=OneWay}" />
+                                    <TextBlock
+                                        MinWidth="48"
+                                        VerticalAlignment="Center"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="11"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind CrosshairValueText, Mode=OneWay}" />
+                                    <Button
+                                        x:Uid="Waveform_LegendFocusButton"
+                                        Padding="4,1"
+                                        Click="OnFocusChannelClicked">
+                                        <FontIcon FontSize="10" Glyph="&#xE81E;" />
+                                    </Button>
+                                    <Button
+                                        x:Uid="Waveform_LegendVisibilityButton"
+                                        Padding="4,1"
+                                        Click="OnToggleChannelVisibilityClicked">
+                                        <FontIcon FontSize="10" Glyph="&#xE7B3;" />
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

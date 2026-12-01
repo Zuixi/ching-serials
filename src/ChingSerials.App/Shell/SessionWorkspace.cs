@@ -5,6 +5,7 @@ using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Waveform;
 using CommunityToolkit.Mvvm.Messaging;
 
 namespace ChingSerials.App.Shell;
@@ -40,6 +41,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         IPeriodicSender periodicSender,
         IQuickCommandSequenceRunner sequenceRunner,
         IAutoReplyEngine autoReply,
+        IWaveformEngine waveform,
         SwitchableSerialTransportFactory transportFactory,
         IPortLeaseRegistry leaseRegistry,
         IDeviceProfileStore profileStore,
@@ -52,6 +54,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(periodicSender);
         ArgumentNullException.ThrowIfNull(sequenceRunner);
         ArgumentNullException.ThrowIfNull(autoReply);
+        ArgumentNullException.ThrowIfNull(waveform);
         ArgumentNullException.ThrowIfNull(transportFactory);
         ArgumentNullException.ThrowIfNull(leaseRegistry);
         ArgumentNullException.ThrowIfNull(profileStore);
@@ -64,6 +67,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         PeriodicSender = periodicSender;
         SequenceRunner = sequenceRunner;
         AutoReply = autoReply;
+        Waveform = waveform;
         _transportFactory = transportFactory;
         _leaseRegistry = leaseRegistry;
         _profileStore = profileStore;
@@ -79,6 +83,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             ParseAnsiColors: initialSettings.ParseAnsiColors,
             ShowTxFrames: initialSettings.ShowTxFrames,
             FontSize: Math.Clamp(initialSettings.ViewportFontSize, 10.0, 24.0));
+        SeedWaveformLayout(initialSettings);
 
         Session.Frames.SetCapacity(Math.Max(500, initialSettings.MaxBufferedFrames));
         Session.AutoReconnectEnabled = initialSettings.AutoReconnect;
@@ -86,6 +91,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
         Session.AttachTap(Recorder);
         Session.AttachTap(AutoReply);
+        Session.AttachTap(Waveform);
         AutoReply.Attach(session);
 
         Session.StateChanged += OnSessionStateChanged;
@@ -479,6 +485,8 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             await AutoReply.DisposeAsync();
             Session.DetachTap(Recorder.Id);
             await Recorder.DisposeAsync();
+            Session.DetachTap(Waveform.Id);
+            await Waveform.DisposeAsync();
             await Session.DisposeAsync();
         }
         finally
