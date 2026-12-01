@@ -401,13 +401,20 @@ public sealed class FileRecorderTap : IFileRecorder
         return bytes.Length;
     }
 
-    private static string? GetChannelLabel(byte channelId, string? channelAAlias, string? channelBAlias) =>
-        channelId switch
+    private static string? GetChannelLabel(byte channelId, string? channelAAlias, string? channelBAlias)
+    {
+        if (channelAAlias is null && channelBAlias is null)
         {
-            BusChannelIds.ChannelA => channelAAlias,
-            BusChannelIds.ChannelB => channelBAlias,
+            return null;
+        }
+
+        return channelId switch
+        {
+            BusChannelIds.ChannelA => channelAAlias ?? "CH-A",
+            BusChannelIds.ChannelB => channelBAlias ?? "CH-B",
             _ => null,
         };
+    }
 
     private static string? NormalizeAlias(string? alias) =>
         string.IsNullOrWhiteSpace(alias) ? null : alias.Trim();

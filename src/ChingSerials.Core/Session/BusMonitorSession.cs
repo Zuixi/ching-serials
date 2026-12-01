@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Transport;
@@ -17,7 +16,8 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
     private readonly IPortDiscoveryService _discovery;
     private readonly PortSession _sessionA;
-    private readonly PortSession _sessionB; private readonly RawFrameStore _frames = new();
+    private readonly PortSession _sessionB;
+    private readonly RawFrameStore _frames = new();
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private readonly SemaphoreSlim _reconnectGate = new(1, 1);
     private readonly Lock _stateLock = new();
@@ -35,6 +35,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private bool _pendingA;
     private bool _pendingB;
     private bool _monitoring;
+    private bool _isStarting;
     private bool _reconnectAborted;
     private bool _disposed;
     private bool _autoReconnectEnabled = true;
@@ -52,6 +53,11 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private Func<byte, PortDescriptor, bool>? _reconnectPortClaimer;
     private Action<byte, string>? _reconnectPortReleaser;
     private CancellationTokenSource? _reconnectCts;
+    private Task? _reconnectTask;
+    private Task? _deviceRemovalTeardownTask;
+    private long _reconnectRunnerId;
+    private IReadOnlyList<PortDescriptor>? _latestReconnectPorts;
+    private bool _hasPendingPortsUpdate;
 
     public BusMonitorSession(
         ISerialTransportFactory transportFactory,
@@ -329,6 +335,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
                 _pendingB = false;
                 _reconnectAborted = false;
                 _monitoring = false;
+                _isStarting = true;
                 _stateA = SessionState.Connecting;
                 _stateB = SessionState.Disconnected;
 
@@ -350,6 +357,16 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
                 await _sessionA.ConnectAsync(portA, configA, linkedCts.Token);
                 SetSlotConnecting(BusChannelIds.ChannelB);
                 await _sessionB.ConnectAsync(portB, configB, linkedCts.Token);
+
+                // A slot may have been unplugged while the other slot was still opening. Never
+                // report Monitoring unless both inner pipelines truly reached Connected.
+                if (_sessionA.State != SessionState.Connected || _sessionB.State != SessionState.Connected)
+                {
+                    throw new SerialTransportException(
+                        SerialErrorKind.DeviceRemoved,
+                        "A bus monitor channel disconnected while the session was starting.");
+                }
+
                 MarkMonitoringStarted();
             }
             catch
@@ -527,6 +544,8 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private async Task StopCoreLockedAsync()
     {
         CancellationTokenSource? reconnectCts;
+        Task? reconnectTask;
+        Task? deviceRemovalTeardownTask;
         BusMonitorStateChangedEventArgs? args;
 
         lock (_stateLock)
@@ -536,11 +555,18 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             var oldB = _stateB;
 
             _monitoring = false;
+            _isStarting = false;
             _pendingA = false;
             _pendingB = false;
             _reconnectAborted = false;
             reconnectCts = _reconnectCts;
             _reconnectCts = null;
+            reconnectTask = _reconnectTask;
+            _reconnectTask = null;
+            deviceRemovalTeardownTask = _deviceRemovalTeardownTask;
+            _deviceRemovalTeardownTask = null;
+            _hasPendingPortsUpdate = false;
+            _latestReconnectPorts = null;
             _stateA = SessionState.Disconnected;
             _stateB = SessionState.Disconnected;
 
@@ -548,6 +574,27 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
         }
 
         CancelAndDisposeCts(reconnectCts);
+
+        // The reconnect runner may still be opening a port. Await it after cancellation and
+        // before touching either session so teardown never races an in-flight ConnectAsync.
+        if (reconnectTask is not null)
+        {
+            try
+            {
+                await reconnectTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when cancellation interrupts a pending reconnect.
+            }
+        }
+
+        // Likewise, a survivor teardown started by a DeviceRemoved (auto-reconnect disabled)
+        // must finish before a restart reopens either channel.
+        if (deviceRemovalTeardownTask is not null)
+        {
+            await deviceRemovalTeardownTask;
+        }
 
         // Disconnect B first: a dual-open rollback must never leave a half-open Channel B behind.
         await DisconnectQuietlyAsync(_sessionB);
@@ -564,6 +611,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
         lock (_stateLock)
         {
             _monitoring = false;
+            _isStarting = false;
             _pendingA = false;
             _pendingB = false;
         }
@@ -625,6 +673,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             var oldB = _stateB;
 
             _monitoring = true;
+            _isStarting = false;
             _stateA = SessionState.Connected;
             _stateB = SessionState.Connected;
 
@@ -636,43 +685,4 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             StateChanged?.Invoke(this, args);
         }
     }
-
-
-    private static async Task DisconnectQuietlyAsync(PortSession session)
-    {
-        try
-        {
-            await session.DisconnectAsync(CancellationToken.None);
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected during concurrent teardown.
-        }
-        catch (Exception ex)
-        {
-            Trace.TraceError($"[ChingSerials.Core] Bus monitor channel disconnect failed: {ex}");
-        }
-    }
-
-    private static void CancelAndDisposeCts(CancellationTokenSource? cts)
-    {
-        if (cts is null)
-        {
-            return;
-        }
-
-        try
-        {
-            cts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Ignore concurrent disposal.
-        }
-        finally
-        {
-            cts.Dispose();
-        }
-    }
-
 }

@@ -77,6 +77,13 @@ pwsh scripts/verify.ps1 -Full
 - M9.1: `Storage/StorageContracts.cs`, `FileRecorderTap`, and `FrameExporter` now accept
   `ChannelAAlias`/`ChannelBAlias`; `RawBinary` with aliases throws `ArgumentException`.
   Existing `StartAsync(...)`/`ExportOptions` call sites remain source-compatible.
-- M9.1 verification: `pwsh scripts/verify.ps1 -Fast` exit 0; 360 Core tests pass
+- M9.1 verification: `pwsh scripts/verify.ps1 -Fast` exit 0; 366 Core tests pass
   (`BusMonitorSessionTests`, `NullFrameStoreTests`, `ReadOnlySerialTransportDecoratorTests`,
   plus recorder/exporter alias coverage). M9.2 UI remains `[ ]`.
+- M9.1 review fixes: `BusMonitorSession` now honors `AutoReconnectEnabled = false` on device
+  removal (no degraded/connecting state; survivor is released; `DeviceRemoved` is surfaced),
+  reports `Connecting` only during `StartAsync`, drains the latest `PortsChanged` snapshot while
+  a slot open is in flight, awaits the reconnect runner and survivor teardown in `StopCore`,
+  releases stale claims, and emits `marker:reconnected:{port}`. `FrameExporter` normalizes
+  aliases like `FileRecorderTap`, which now falls back to `CH-A`/`CH-B` when only one alias is
+  supplied. New coverage in `BusMonitorSessionTests.Reconnect.cs`.

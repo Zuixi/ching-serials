@@ -14,44 +14,66 @@ public sealed partial class BusMonitorSession
             {
                 return;
             }
-        }
 
-        _ = TryReconnectPendingSlotsAsync(e.CurrentPorts);
+            if (_reconnectCts is null || _reconnectCts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            // Retain only the newest snapshot. If a runner is already awaiting a ConnectAsync,
+            // it drains this snapshot as soon as the in-flight attempt finishes.
+            _latestReconnectPorts = e.CurrentPorts;
+            _hasPendingPortsUpdate = true;
+
+            if (_reconnectTask is not null)
+            {
+                return;
+            }
+
+            var runnerId = ++_reconnectRunnerId;
+            var token = _reconnectCts.Token;
+            _reconnectTask = Task.Run(() => RunReconnectLoopAsync(runnerId, token), CancellationToken.None);
+        }
     }
 
-    private async Task TryReconnectPendingSlotsAsync(IReadOnlyList<PortDescriptor> ports)
+    private async Task RunReconnectLoopAsync(long runnerId, CancellationToken token)
     {
-        CancellationToken token;
-        lock (_stateLock)
-        {
-            if (_reconnectCts is null)
-            {
-                return;
-            }
-
-            token = _reconnectCts.Token;
-        }
-
         try
         {
-            if (!await _reconnectGate.WaitAsync(0, token))
+            await _reconnectGate.WaitAsync(token);
+            try
             {
-                return;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (ObjectDisposedException)
-        {
-            return;
-        }
+                while (true)
+                {
+                    IReadOnlyList<PortDescriptor> ports;
+                    lock (_stateLock)
+                    {
+                        if (_disposed || _reconnectAborted
+                            || !_hasPendingPortsUpdate || _latestReconnectPorts is null)
+                        {
+                            if (_reconnectRunnerId == runnerId)
+                            {
+                                _hasPendingPortsUpdate = false;
+                                _latestReconnectPorts = null;
+                                _reconnectTask = null;
+                            }
 
-        try
-        {
-            await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelA, ports, token);
-            await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelB, ports, token);
+                            return;
+                        }
+
+                        ports = _latestReconnectPorts;
+                        _latestReconnectPorts = null;
+                        _hasPendingPortsUpdate = false;
+                    }
+
+                    await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelA, ports, token);
+                    await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelB, ports, token);
+                }
+            }
+            finally
+            {
+                _reconnectGate.Release();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -63,7 +85,14 @@ public sealed partial class BusMonitorSession
         }
         finally
         {
-            _reconnectGate.Release();
+            lock (_stateLock)
+            {
+                // Never clear the task reference belonging to a newer runner.
+                if (_reconnectRunnerId == runnerId)
+                {
+                    _reconnectTask = null;
+                }
+            }
         }
     }
 
@@ -193,9 +222,13 @@ public sealed partial class BusMonitorSession
 
         if (stale)
         {
+            // The monitor stopped while the open was completing: the claim must not leak.
+            ReleasePendingClaim(channelId, candidate, claimed);
             await DisconnectQuietlyAsync(session);
             return;
         }
+
+        EmitMarker(channelId, $"marker:reconnected:{candidate.PortName}");
 
         if (args is not null)
         {

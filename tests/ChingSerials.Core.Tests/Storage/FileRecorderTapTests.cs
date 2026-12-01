@@ -188,6 +188,42 @@ public sealed class FileRecorderTapTests : IDisposable
     }
 
     [Fact]
+    public async Task SingleChannelAlias_FallsBackToDefaultLabelForOtherChannel()
+    {
+        var textPath = Path.Combine(_tempRoot, "single-alias.log");
+        await using (var recorder = new FileRecorderTap())
+        {
+            await recorder.StartAsync(
+                textPath,
+                RecordingFormat.TimestampedTextLog,
+                TextEncodingKind.Utf8,
+                "Host",
+                channelBAlias: null);
+
+            var shapeA = new DataFrame(
+                1,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Rx,
+                Encoding.UTF8.GetBytes("hello"),
+                BusChannelIds.ChannelA);
+            var shapeB = new DataFrame(
+                2,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Rx,
+                Encoding.UTF8.GetBytes("world"),
+                BusChannelIds.ChannelB);
+
+            recorder.OnFrame(in shapeA);
+            recorder.OnFrame(in shapeB);
+        }
+
+        var lines = await File.ReadAllLinesAsync(textPath);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("[RX] [Host] hello", lines[0], StringComparison.Ordinal);
+        Assert.Contains("[RX] [CH-B] world", lines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RawBinaryWithDualChannelAliases_ThrowsArgumentException()
     {
         var filePath = Path.Combine(_tempRoot, "bus.bin");

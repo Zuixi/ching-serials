@@ -7,7 +7,7 @@ using Xunit;
 
 namespace ChingSerials.Core.Tests.Session;
 
-public sealed class BusMonitorSessionTests
+public sealed partial class BusMonitorSessionTests
 {
     [Fact]
     public async Task StartAsync_RejectsIdenticalPortsBeforeOpeningAnything()

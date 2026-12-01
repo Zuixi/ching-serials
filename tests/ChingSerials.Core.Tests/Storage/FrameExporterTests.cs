@@ -131,6 +131,27 @@ public sealed class FrameExporterTests : IDisposable
         Assert.False(File.Exists(binPath));
     }
 
+    [Fact]
+    public async Task ExportNormalizesAliasesAndFallsBackForMissingChannel()
+    {
+        var ts = new DateTimeOffset(2026, 12, 2, 9, 30, 0, TimeSpan.Zero);
+        var frames = new[]
+        {
+            new DataFrame(1, ts, FrameDirection.Rx, Encoding.UTF8.GetBytes("host-request"), BusChannelIds.ChannelA),
+            new DataFrame(2, ts.AddMilliseconds(1), FrameDirection.Rx, Encoding.UTF8.GetBytes("mcu-reply"), BusChannelIds.ChannelB),
+        };
+
+        var logPath = Path.Combine(_tempRoot, "normalized.log");
+        await _exporter.ExportAsync(
+            frames,
+            logPath,
+            new ExportOptions(ExportFormat.TimestampedLog, ChannelAAlias: "  Host  ", ChannelBAlias: "   "));
+
+        var logLines = await File.ReadAllLinesAsync(logPath);
+        Assert.Contains("[RX] [Host] host-request", logLines[0], StringComparison.Ordinal);
+        Assert.Contains("[RX] [CH-B] mcu-reply", logLines[1], StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

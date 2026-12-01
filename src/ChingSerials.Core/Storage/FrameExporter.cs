@@ -20,7 +20,9 @@ public sealed class FrameExporter : IFrameExporter
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(options);
 
-        var hasChannelAliases = options.ChannelAAlias is not null || options.ChannelBAlias is not null;
+        var channelAAlias = NormalizeAlias(options.ChannelAAlias);
+        var channelBAlias = NormalizeAlias(options.ChannelBAlias);
+        var hasChannelAliases = channelAAlias is not null || channelBAlias is not null;
         if (options.Format == ExportFormat.RawBinary && hasChannelAliases)
         {
             throw new ArgumentException(
@@ -77,7 +79,9 @@ public sealed class FrameExporter : IFrameExporter
                     case ExportFormat.TimestampedLog:
                         var timestamp = frame.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
                         var dir = GetDirectionTag(frame.Direction);
-                        var channelTag = GetChannelTag(frame.ChannelId, options);
+                        var channelTag = hasChannelAliases
+                            ? GetChannelTag(frame.ChannelId, channelAAlias, channelBAlias)
+                            : string.Empty;
                         await writer.WriteLineAsync($"[{timestamp}] [{dir}] {channelTag}{rendered}");
                         break;
 
@@ -85,7 +89,7 @@ public sealed class FrameExporter : IFrameExporter
                         var iso = frame.Timestamp.ToString("O", CultureInfo.InvariantCulture);
                         var dirCsv = GetDirectionTag(frame.Direction);
                         var channelField = hasChannelAliases
-                            ? $"{EscapeCsvField(GetChannelLabel(frame.ChannelId, options))},"
+                            ? $"{EscapeCsvField(GetChannelLabel(frame.ChannelId, channelAAlias, channelBAlias))},"
                             : string.Empty;
                         var line = string.Create(
                             CultureInfo.InvariantCulture,
@@ -197,17 +201,20 @@ public sealed class FrameExporter : IFrameExporter
             _ => "UNK",
         };
 
-    private static string GetChannelTag(byte channelId, ExportOptions options)
+    private static string GetChannelTag(byte channelId, string? channelAAlias, string? channelBAlias)
     {
-        var label = GetChannelLabel(channelId, options);
+        var label = GetChannelLabel(channelId, channelAAlias, channelBAlias);
         return label is null ? string.Empty : $"[{label}] ";
     }
 
-    private static string? GetChannelLabel(byte channelId, ExportOptions options) =>
+    private static string? GetChannelLabel(byte channelId, string? channelAAlias, string? channelBAlias) =>
         channelId switch
         {
-            BusChannelIds.ChannelA => options.ChannelAAlias ?? "CH-A",
-            BusChannelIds.ChannelB => options.ChannelBAlias ?? "CH-B",
+            BusChannelIds.ChannelA => channelAAlias ?? "CH-A",
+            BusChannelIds.ChannelB => channelBAlias ?? "CH-B",
             _ => null,
         };
+
+    private static string? NormalizeAlias(string? alias) =>
+        string.IsNullOrWhiteSpace(alias) ? null : alias.Trim();
 }
