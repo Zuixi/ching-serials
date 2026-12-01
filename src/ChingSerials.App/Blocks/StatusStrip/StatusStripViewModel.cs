@@ -20,6 +20,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private DispatcherQueueTimer? _statsTimer;
     private long _lastRxBytes;
@@ -66,7 +67,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         IStoragePaths storagePaths,
         ILocalizationService localization,
         IDialogService dialogService,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _exporter = exporter;
@@ -74,6 +76,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         SessionState = SessionState.Disconnected;
         StatusText = string.Empty;
@@ -153,7 +156,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_RecordingErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
@@ -202,7 +205,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
@@ -328,11 +331,15 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        if (_statsTimer is not null)
+        var timer = _statsTimer;
+        _statsTimer = null;
+        if (timer is not null)
         {
-            _statsTimer.Stop();
-            _statsTimer.Tick -= OnStatsTick;
-            _statsTimer = null;
+            _dispatcher.Enqueue(() =>
+            {
+                timer.Stop();
+                timer.Tick -= OnStatsTick;
+            });
         }
 
         _workspace.Session.StateChanged -= OnSessionStateChanged;

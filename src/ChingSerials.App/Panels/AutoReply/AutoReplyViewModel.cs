@@ -15,66 +15,6 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Panels.AutoReply;
 
-public sealed class AutoReplyDryRunMatchItem(
-    string ruleName,
-    string byteCountBadge,
-    string wireHexPreview,
-    string? checksumHex)
-{
-    public string RuleName { get; } = ruleName;
-
-    public string ByteCountBadge { get; } = byteCountBadge;
-
-    public string WireHexPreview { get; } = wireHexPreview;
-
-    public string ChecksumBadge { get; } = string.IsNullOrEmpty(checksumHex) ? string.Empty : $"+{checksumHex}";
-
-    public bool HasChecksum => !string.IsNullOrEmpty(ChecksumBadge);
-}
-
-/// <summary>Presentation wrapper for a single auto-reply rule in the panel list.</summary>
-public sealed class AutoReplyRuleListItem(
-    AutoReplyRule rule,
-    string matchModeLabel,
-    string metaSummary,
-    string fullTooltip,
-    bool canMoveUp,
-    bool canMoveDown)
-{
-    public AutoReplyRule Rule { get; } = rule;
-
-    public string Id => Rule.Id;
-
-    public string Name => string.IsNullOrWhiteSpace(Rule.Name) ? Rule.MatchPattern : Rule.Name;
-
-    public string MatchModeLabel { get; } = matchModeLabel;
-
-    public string MatchPreview => Rule.MatchPattern;
-
-    public string ReplyPreview => Rule.ReplyPayload;
-
-    public string FormatBadge => Rule.ReplyFormat switch
-    {
-        PayloadFormat.Hex => "HEX",
-        PayloadFormat.Mixed => "MIX",
-        _ => "TXT",
-    };
-
-    public bool IsEnabled => Rule.IsEnabled;
-
-    public double CardOpacity => Rule.IsEnabled ? 1.0 : 0.55;
-
-    public string MetaSummary { get; } = metaSummary;
-
-    public bool HasMetaSummary => !string.IsNullOrEmpty(MetaSummary);
-
-    public string FullTooltip { get; } = fullTooltip;
-
-    public bool CanMoveUp { get; } = canMoveUp;
-
-    public bool CanMoveDown { get; } = canMoveDown;
-}
-
 public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
 {
     private const int StatusThrottleMs = 80;
@@ -85,6 +25,7 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
     private readonly Lock _statusLock = new();
     private readonly CancellationTokenSource _disposeCts = new();
 
@@ -138,7 +79,8 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         IChecksumRegistry checksumRegistry,
         ILocalizationService localization,
         IDialogService dialogService,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _store = store;
@@ -146,6 +88,7 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         Rules = [];
         DryRunMatches = [];
@@ -283,14 +226,14 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         try
         {
             var count = await _store.ImportAsync(path, merge: true);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_InfoTitle"),
                 _localization.Format("AutoReply_ImportSuccessFormat", count),
                 InfoBarSeverity.Success));
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
@@ -318,14 +261,14 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         try
         {
             await _store.ExportAsync(path);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_InfoTitle"),
                 _localization.Format("AutoReply_ExportSuccessFormat", Rules.Count),
                 InfoBarSeverity.Success));
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));

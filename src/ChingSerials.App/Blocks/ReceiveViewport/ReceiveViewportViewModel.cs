@@ -33,7 +33,6 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     IRecipient<TogglePauseScrollMessage>,
     IRecipient<FocusSearchMessage>,
     IRecipient<ZoomViewportMessage>,
-    IRecipient<BufferCapacityChangedMessage>,
     IRecipient<SyncFramingOptionsMessage>,
     IDisposable
 {
@@ -46,6 +45,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
     private readonly FrameBatchPumpEngine _pumpEngine = new();
     private readonly List<RenderedFrameItem> _tickBuffer = new(FrameBatchPumpEngine.DefaultMaxPullPerTick);
     private readonly HashSet<long> _selectedSequenceIds = [];
@@ -62,6 +62,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private int _idleDisconnectedTicks;
     private List<int> _matchIndices = [];
     private bool _isInitializing;
+    private bool _disposed;
 
     [ObservableProperty]
     public partial ReceiveViewMode ViewMode { get; set; }
@@ -116,13 +117,15 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         IAppSettingsStore settingsStore,
         ILocalizationService localization,
         IDialogService dialogService,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _settingsStore = settingsStore;
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         Items = new BulkObservableCollection<RenderedFrameItem>();
 
@@ -165,14 +168,14 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _workspace.DisplayOptionsChanged += OnWorkspaceDisplayOptionsChanged;
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.LoopbackFloodChanged += OnLoopbackFloodChanged;
+        _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
-        WeakReferenceMessenger.Default.Register<ClearViewportMessage>(this);
-        WeakReferenceMessenger.Default.Register<TogglePauseScrollMessage>(this);
-        WeakReferenceMessenger.Default.Register<FocusSearchMessage>(this);
-        WeakReferenceMessenger.Default.Register<ZoomViewportMessage>(this);
-        WeakReferenceMessenger.Default.Register<BufferCapacityChangedMessage>(this);
-        WeakReferenceMessenger.Default.Register<SyncFramingOptionsMessage>(this);
+        _messenger.Register<ClearViewportMessage>(this);
+        _messenger.Register<TogglePauseScrollMessage>(this);
+        _messenger.Register<FocusSearchMessage>(this);
+        _messenger.Register<ZoomViewportMessage>(this);
+        _messenger.Register<SyncFramingOptionsMessage>(this);
 
         SyncFromDisplayOptions(_workspace.DisplayOptions);
         RefreshLocalizedStrings();
@@ -332,18 +335,33 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     public void Dispose()
     {
-        if (_batchTimer is not null)
+        if (_disposed)
         {
-            _batchTimer.Stop();
-            _batchTimer.Tick -= OnBatchTick;
-            _batchTimer = null;
+            return;
         }
 
-        if (_searchDebounceTimer is not null)
+        _disposed = true;
+
+        var batchTimer = _batchTimer;
+        _batchTimer = null;
+        if (batchTimer is not null)
         {
-            _searchDebounceTimer.Stop();
-            _searchDebounceTimer.Tick -= OnSearchDebounceTick;
-            _searchDebounceTimer = null;
+            _dispatcher.Enqueue(() =>
+            {
+                batchTimer.Stop();
+                batchTimer.Tick -= OnBatchTick;
+            });
+        }
+
+        var searchTimer = _searchDebounceTimer;
+        _searchDebounceTimer = null;
+        if (searchTimer is not null)
+        {
+            _dispatcher.Enqueue(() =>
+            {
+                searchTimer.Stop();
+                searchTimer.Tick -= OnSearchDebounceTick;
+            });
         }
 
         if (_reprojectCts is not null)
@@ -364,15 +382,37 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _workspace.DisplayOptionsChanged -= OnWorkspaceDisplayOptionsChanged;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.LoopbackFloodChanged -= OnLoopbackFloodChanged;
+        _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 
+    private void OnAppSettingsChanged(object? sender, AppSettings settings) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_disposed && Items.Count > settings.MaxBufferedFrames)
+            {
+                _ = ReprojectAllInBackgroundAsync();
+            }
+        });
+
     private void OnSessionStateChanged(object? sender, SessionStateChangedEventArgs e) =>
-        _dispatcher.Enqueue(EnsureBatchTimerRunning);
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_disposed)
+            {
+                EnsureBatchTimerRunning();
+            }
+        });
 
     private void OnLoopbackFloodChanged(object? sender, bool isRunning) =>
-        _dispatcher.Enqueue(EnsureBatchTimerRunning);
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_disposed)
+            {
+                EnsureBatchTimerRunning();
+            }
+        });
 
     private void EnsureBatchTimerRunning()
     {

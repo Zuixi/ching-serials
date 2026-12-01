@@ -18,13 +18,7 @@ public sealed record ToggleConnectMessage;
 
 public sealed record OpenToolPanelMessage(string PanelId);
 
-public sealed record OpenSettingsMessage;
-
-public sealed record CloseSettingsMessage;
-
 public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);
-
-public sealed record BufferCapacityChangedMessage(int MaxBufferedFrames);
 
 public sealed record SyncFramingOptionsMessage;
 

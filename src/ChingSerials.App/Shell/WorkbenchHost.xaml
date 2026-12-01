@@ -3,10 +3,6 @@
     x:Class="ChingSerials.App.Shell.WorkbenchHost"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:conn="using:ChingSerials.App.Blocks.ConnectionBar"
-    xmlns:recv="using:ChingSerials.App.Blocks.ReceiveViewport"
-    xmlns:send="using:ChingSerials.App.Blocks.SendComposer"
-    xmlns:status="using:ChingSerials.App.Blocks.StatusStrip"
     xmlns:shell="using:ChingSerials.App.Shell"
     xmlns:sizers="using:CommunityToolkit.WinUI.Controls"
     SizeChanged="OnHostSizeChanged">
@@ -39,10 +35,11 @@
         </Grid.RowDefinitions>
 
         <!-- Region 1: ConnectionBar -->
-        <conn:ConnectionBarView
-            x:Name="ConnectionBar"
+        <ContentPresenter
+            x:Name="ConnectionBarSlot"
             Grid.Row="0"
-            ToolShelfToggleRequested="OnToolShelfToggleRequested" />
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch" />
 
         <!-- Non-blocking Error / Notice Banner -->
         <InfoBar
@@ -68,7 +65,11 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <recv:ReceiveViewportView x:Name="ReceiveViewport" Grid.Column="0" />
+            <ContentPresenter
+                x:Name="ReceiveViewportSlot"
+                Grid.Column="0"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch" />
 
             <!-- Draggable Resizer for ToolShelf -->
             <sizers:ContentSizer
@@ -165,9 +166,17 @@
         </Grid>
 
         <!-- Region 3: SendComposer -->
-        <send:SendComposerView x:Name="SendComposer" Grid.Row="3" />
+        <ContentPresenter
+            x:Name="SendComposerSlot"
+            Grid.Row="3"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch" />
 
         <!-- Region 4: StatusStrip -->
-        <status:StatusStripView x:Name="StatusStrip" Grid.Row="4" />
+        <ContentPresenter
+            x:Name="StatusStripSlot"
+            Grid.Row="4"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch" />
     </Grid>
 </UserControl>

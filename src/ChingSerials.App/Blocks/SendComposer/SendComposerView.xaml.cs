@@ -1,6 +1,5 @@
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,9 +11,15 @@ namespace ChingSerials.App.Blocks.SendComposer;
 
 public sealed partial class SendComposerView : UserControl, IRecipient<FocusSendComposerMessage>
 {
-    public SendComposerView()
+    private readonly IMessenger _messenger;
+
+    public SendComposerView(SendComposerViewModel viewModel, IMessenger messenger)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<SendComposerViewModel>();
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(messenger);
+
+        ViewModel = viewModel;
+        _messenger = messenger;
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -28,11 +33,16 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
         ComposerInputBox.SelectionStart = ComposerInputBox.Text.Length;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) =>
-        WeakReferenceMessenger.Default.Register(this);
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_messenger.IsRegistered<FocusSendComposerMessage>(this))
+        {
+            _messenger.Register(this);
+        }
+    }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
 
     private void OnInputPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {

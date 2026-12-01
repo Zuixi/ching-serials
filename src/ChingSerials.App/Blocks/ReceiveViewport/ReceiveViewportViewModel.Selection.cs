@@ -161,7 +161,7 @@ public sealed partial class ReceiveViewportViewModel
 
         if (_workspace.Recorder.IsRecording)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_InfoTitle"),
                 _localization.GetString("ReceiveViewport_ClearWhileRecordingNotice"),
                 InfoBarSeverity.Informational));

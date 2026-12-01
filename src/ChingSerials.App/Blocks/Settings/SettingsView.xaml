@@ -681,6 +681,7 @@
                                 Grid.Column="1"
                                 MinWidth="0"
                                 VerticalAlignment="Center"
+                                IsEnabled="{x:Bind ViewModel.HasActiveSerialWorkspace, Mode=OneWay}"
                                 IsOn="{x:Bind ViewModel.IsDemoMode, Mode=TwoWay}"
                                 OffContent=""
                                 OnContent="" />
@@ -709,7 +710,7 @@
                                 VerticalAlignment="Center"
                                 Command="{x:Bind ViewModel.ToggleFloodCommand}"
                                 Content="{x:Bind ViewModel.FloodButtonText, Mode=OneWay}"
-                                IsEnabled="{x:Bind ViewModel.IsFloodBusy, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}" />
+                                IsEnabled="{x:Bind ViewModel.CanToggleFlood, Mode=OneWay}" />
                         </Grid>
                     </StackPanel>
                 </Grid>

@@ -2,8 +2,10 @@
 <Window
     x:Class="ChingSerials.App.Shell.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:shell="using:ChingSerials.App.Shell">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <shell:WorkbenchHost x:Name="Host" />
+    <ContentPresenter
+        x:Name="HostPresenter"
+        HorizontalContentAlignment="Stretch"
+        VerticalContentAlignment="Stretch" />
 </Window>

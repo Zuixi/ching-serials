@@ -11,50 +11,13 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.Settings;
 
-public enum SettingsSectionKind
-{
-    Appearance = 0,
-    Interaction = 1,
-    Storage = 2,
-    Developer = 3,
-}
-
-public sealed partial class SettingsNavItem : ObservableObject
-{
-    public required SettingsSectionKind Kind { get; init; }
-
-    public required string Glyph { get; init; }
-
-    public bool ShowTopSeparator { get; init; }
-
-    [ObservableProperty]
-    public partial string Title { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool IsSelected { get; set; }
-}
-
-public sealed partial class SettingsOptionItem : ObservableObject
-{
-    public required string Key { get; init; }
-
-    public string Glyph { get; init; } = string.Empty;
-
-    public bool HasGlyph => !string.IsNullOrEmpty(Glyph);
-
-    [ObservableProperty]
-    public partial string Label { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial bool IsSelected { get; set; }
-}
-
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private const int SavedFeedbackDurationMs = 1800;
     private const int FontPersistDebounceMs = 250;
 
-    private readonly ISessionWorkspace _workspace;
+    private readonly ITabShellCoordinator _tabCoordinator;
+    private readonly ISettingsWindowService _settingsWindowService;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IStoragePaths _storagePaths;
     private readonly IThemeService _themeService;
@@ -63,6 +26,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _dispatcher;
 
     private readonly string _initialLanguage;
+    private ITabWorkspaceBase? _observedTab;
+    private ISessionWorkspace? _observedSerialTab;
     private bool _isSyncing;
     private CancellationTokenSource? _savedFeedbackCts;
     private CancellationTokenSource? _fontPersistCts;
@@ -95,6 +60,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public partial bool IsFloodBusy { get; set; }
 
     [ObservableProperty]
+    public partial bool HasActiveSerialWorkspace { get; set; }
+
+    [ObservableProperty]
     public partial string FloodButtonText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -116,7 +84,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public partial string SavedFeedbackText { get; set; } = string.Empty;
 
     public SettingsViewModel(
-        ISessionWorkspace workspace,
+        ITabShellCoordinator tabCoordinator,
+        ISettingsWindowService settingsWindowService,
         IAppSettingsStore settingsStore,
         IStoragePaths storagePaths,
         IThemeService themeService,
@@ -124,7 +93,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         IDialogService dialogService,
         IUiDispatcher dispatcher)
     {
-        _workspace = workspace;
+        _tabCoordinator = tabCoordinator;
+        _settingsWindowService = settingsWindowService;
         _settingsStore = settingsStore;
         _storagePaths = storagePaths;
         _themeService = themeService;
@@ -172,11 +142,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new SettingsOptionItem { Key = "16", Label = "16" },
         ];
 
-        _workspace.DisplayOptionsChanged += OnDisplayOptionsChanged;
-        _workspace.DemoModeChanged += OnDemoModeChanged;
-        _workspace.LoopbackFloodChanged += OnLoopbackFloodChanged;
+        _tabCoordinator.ActiveTabChanged += OnActiveTabChanged;
+        _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
+        RebindObservedTab();
         UpdateLocalizedLabels();
         RefreshFromCurrentState();
         SelectSection(SettingsSectionKind.Appearance);
@@ -200,6 +170,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsDeveloperSection => ActiveSection == SettingsSectionKind.Developer;
 
+    public bool CanToggleFlood => HasActiveSerialWorkspace && !IsFloodBusy;
+
     public string AppVersionText { get; } = FormatAppVersion();
 
     public void RefreshFromCurrentState()
@@ -208,17 +180,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             var current = _settingsStore.Current;
+            var activeTab = _tabCoordinator.ActiveTab;
+            var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
+
             SyncSelection(ThemeOptions, _themeService.CurrentTheme);
             SyncSelection(LanguageOptions, _localization.CurrentLanguage);
 
-            var clampedFont = Math.Clamp(Math.Round(_workspace.DisplayOptions.FontSize), 10.0, 24.0);
+            var fontSource = activeTab?.DisplayOptions.FontSize ?? current.ViewportFontSize;
+            var clampedFont = Math.Clamp(Math.Round(fontSource), 10.0, 24.0);
             FontSize = clampedFont;
             UpdateFontIndicators(clampedFont);
 
-            EnterSends = _workspace.EnterSends;
-            AutoReconnect = _workspace.Session.AutoReconnectEnabled;
-            IsDemoMode = _workspace.IsDemoMode;
-            IsFloodRunning = _workspace.IsLoopbackFloodRunning;
+            EnterSends = activeSerial?.EnterSends ?? current.EnterSends;
+            AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect;
+            HasActiveSerialWorkspace = activeSerial is not null;
+            IsDemoMode = activeSerial?.IsDemoMode ?? false;
+            IsFloodRunning = activeSerial?.IsLoopbackFloodRunning ?? false;
+            OnPropertyChanged(nameof(CanToggleFlood));
 
             var targetLimit = NormalizeHistoryLimit(current.MaxBufferedFrames).ToString(CultureInfo.InvariantCulture);
             SyncSelection(HistoryLimitOptions, targetLimit);
@@ -290,8 +268,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         SyncSelection(HistoryLimitOptions, normalizedKey);
-        _workspace.Session.Frames.SetCapacity(normalized);
-        WeakReferenceMessenger.Default.Send(new BufferCapacityChangedMessage(normalized));
+        foreach (var tab in _tabCoordinator.OpenTabs)
+        {
+            tab.Frames.SetCapacity(normalized);
+        }
+
         _ = PersistSettingsAsync(s => s with { MaxBufferedFrames = normalized });
     }
 
@@ -303,12 +284,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    // RelayCommand bound via ViewModel instance in XAML.
-#pragma warning disable CA1822
     [RelayCommand]
-    public void CloseSettings() =>
-        WeakReferenceMessenger.Default.Send(new CloseSettingsMessage());
-#pragma warning restore CA1822
+    public void CloseSettings() => _settingsWindowService.CloseIfOpen();
 
     [RelayCommand]
     public void OpenDataFolder() =>
@@ -317,22 +294,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task ToggleFloodAsync()
     {
-        if (IsFloodBusy)
+        var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
+        if (IsFloodBusy || activeSerial is null)
         {
             return;
         }
 
         IsFloodBusy = true;
+        OnPropertyChanged(nameof(CanToggleFlood));
         try
         {
-            await _workspace.ToggleLoopbackFloodAsync();
-            IsDemoMode = _workspace.IsDemoMode;
-            IsFloodRunning = _workspace.IsLoopbackFloodRunning;
-            UpdateDynamicLabels();
+            await activeSerial.ToggleLoopbackFloodAsync();
+            RefreshFromCurrentState();
         }
         finally
         {
             IsFloodBusy = false;
+            OnPropertyChanged(nameof(CanToggleFlood));
         }
     }
 
@@ -346,9 +324,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         var clamped = Math.Clamp(Math.Round(value), 10.0, 24.0);
         UpdateFontIndicators(clamped);
 
-        if (Math.Abs(_workspace.DisplayOptions.FontSize - clamped) >= 0.05)
+        foreach (var tab in _tabCoordinator.OpenTabs)
         {
-            _workspace.UpdateDisplayOptions(d => d with { FontSize = clamped });
+            if (Math.Abs(tab.DisplayOptions.FontSize - clamped) >= 0.05)
+            {
+                tab.UpdateDisplayOptions(d => d with { FontSize = clamped });
+            }
         }
 
         ScheduleFontSizePersist(clamped);
@@ -361,7 +342,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _workspace.EnterSends = value;
+        foreach (var tab in _tabCoordinator.OpenTabs)
+        {
+            if (tab is ISessionWorkspace serial)
+            {
+                serial.EnterSends = value;
+            }
+        }
+
         _ = PersistSettingsAsync(s => s with { EnterSends = value });
     }
 
@@ -372,7 +360,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _workspace.Session.AutoReconnectEnabled = value;
+        foreach (var tab in _tabCoordinator.OpenTabs)
+        {
+            if (tab is ISessionWorkspace serial)
+            {
+                serial.Session.AutoReconnectEnabled = value;
+            }
+        }
+
         _ = PersistSettingsAsync(s => s with { AutoReconnect = value });
     }
 
@@ -383,7 +378,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _workspace.IsDemoMode = value;
+        if (_tabCoordinator.ActiveSerialWorkspace is { } activeSerial)
+        {
+            activeSerial.IsDemoMode = value;
+        }
     }
 
     private void ScheduleFontSizePersist(double fontSize)
@@ -418,7 +416,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (StorageException ex)
         {
             var detail = ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _tabCoordinator.ActiveTabMessenger?.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 detail,
                 InfoBarSeverity.Error));
@@ -569,6 +567,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void OnDisplayOptionsChanged(object? sender, DisplayOptions options) =>
         _dispatcher.Enqueue(() =>
         {
+            if (!ReferenceEquals(sender, _observedTab))
+            {
+                return;
+            }
+
             _isSyncing = true;
             try
             {
@@ -585,6 +588,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void OnDemoModeChanged(object? sender, bool isDemo) =>
         _dispatcher.Enqueue(() =>
         {
+            if (!ReferenceEquals(sender, _observedSerialTab))
+            {
+                return;
+            }
+
             _isSyncing = true;
             try
             {
@@ -599,8 +607,30 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void OnLoopbackFloodChanged(object? sender, bool isRunning) =>
         _dispatcher.Enqueue(() =>
         {
+            if (!ReferenceEquals(sender, _observedSerialTab))
+            {
+                return;
+            }
+
             IsFloodRunning = isRunning;
             UpdateDynamicLabels();
+        });
+
+    private void OnAppSettingsChanged(object? sender, AppSettings settings) =>
+        _dispatcher.Enqueue(() =>
+        {
+            _isSyncing = true;
+            try
+            {
+                EnterSends = settings.EnterSends;
+                AutoReconnect = settings.AutoReconnect;
+                var targetLimit = NormalizeHistoryLimit(settings.MaxBufferedFrames).ToString(CultureInfo.InvariantCulture);
+                SyncSelection(HistoryLimitOptions, targetLimit);
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
         });
 
     private void OnLanguageChanged(object? sender, string language) =>
@@ -610,14 +640,55 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             RefreshFromCurrentState();
         });
 
+    private void OnActiveTabChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            RebindObservedTab();
+            RefreshFromCurrentState();
+        });
+
+    private void RebindObservedTab()
+    {
+        DetachObservedTab();
+
+        _observedTab = _tabCoordinator.ActiveTab;
+        if (_observedTab is not null)
+        {
+            _observedTab.DisplayOptionsChanged += OnDisplayOptionsChanged;
+        }
+
+        _observedSerialTab = _tabCoordinator.ActiveSerialWorkspace;
+        if (_observedSerialTab is not null)
+        {
+            _observedSerialTab.DemoModeChanged += OnDemoModeChanged;
+            _observedSerialTab.LoopbackFloodChanged += OnLoopbackFloodChanged;
+        }
+    }
+
+    private void DetachObservedTab()
+    {
+        if (_observedTab is not null)
+        {
+            _observedTab.DisplayOptionsChanged -= OnDisplayOptionsChanged;
+            _observedTab = null;
+        }
+
+        if (_observedSerialTab is not null)
+        {
+            _observedSerialTab.DemoModeChanged -= OnDemoModeChanged;
+            _observedSerialTab.LoopbackFloodChanged -= OnLoopbackFloodChanged;
+            _observedSerialTab = null;
+        }
+    }
+
     public void Dispose()
     {
         CancelAndDispose(ref _savedFeedbackCts);
         CancelAndDispose(ref _fontPersistCts);
 
-        _workspace.DisplayOptionsChanged -= OnDisplayOptionsChanged;
-        _workspace.DemoModeChanged -= OnDemoModeChanged;
-        _workspace.LoopbackFloodChanged -= OnLoopbackFloodChanged;
+        _tabCoordinator.ActiveTabChanged -= OnActiveTabChanged;
+        _settingsStore.Changed -= OnAppSettingsChanged;
+        DetachObservedTab();
         _localization.LanguageChanged -= OnLanguageChanged;
     }
 }

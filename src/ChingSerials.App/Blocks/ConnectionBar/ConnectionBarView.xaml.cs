@@ -1,6 +1,5 @@
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -8,9 +7,15 @@ namespace ChingSerials.App.Blocks.ConnectionBar;
 
 public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPortPickerMessage>
 {
-    public ConnectionBarView()
+    private readonly IMessenger _messenger;
+
+    public ConnectionBarView(ConnectionBarViewModel viewModel, IMessenger messenger)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<ConnectionBarViewModel>();
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(messenger);
+
+        ViewModel = viewModel;
+        _messenger = messenger;
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -29,11 +34,16 @@ public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPor
         }
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) =>
-        WeakReferenceMessenger.Default.Register(this);
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_messenger.IsRegistered<FocusPortPickerMessage>(this))
+        {
+            _messenger.Register(this);
+        }
+    }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
 
     private void OnToolShelfToggleClicked(object sender, RoutedEventArgs e) =>
         ToolShelfToggleRequested?.Invoke(this, EventArgs.Empty);

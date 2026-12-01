@@ -28,6 +28,7 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
     private readonly IChecksumRegistry _checksumRegistry;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     [ObservableProperty]
     public partial string PayloadText { get; set; }
@@ -66,12 +67,14 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
         ISessionWorkspace workspace,
         IChecksumRegistry checksumRegistry,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _checksumRegistry = checksumRegistry;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         PayloadText = string.Empty;
         SelectedFormat = PayloadFormat.Text;
@@ -108,7 +111,7 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     public void UseComposerText()
     {
-        var response = WeakReferenceMessenger.Default.Send(new RequestComposerSnapshotMessage());
+        var response = _messenger.Send(new RequestComposerSnapshotMessage());
         if (response.HasReceivedResponse && response.Response is { } req)
         {
             PayloadText = req.RawInput;
@@ -154,7 +157,7 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
         catch (SerialTransportException ex)
         {
             ValidationError = ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ValidationError,
                 InfoBarSeverity.Error));

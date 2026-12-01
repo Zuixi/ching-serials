@@ -1,3 +1,7 @@
+using ChingSerials.App.Blocks.ConnectionBar;
+using ChingSerials.App.Blocks.ReceiveViewport;
+using ChingSerials.App.Blocks.SendComposer;
+using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,10 +14,27 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class WorkbenchHost : UserControl
 {
-    public WorkbenchHost()
+    private readonly IMessenger _messenger;
+    private readonly ConnectionBarView _connectionBar;
+
+    public WorkbenchHost(IServiceProvider tabServices)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<WorkbenchHostViewModel>();
+        ArgumentNullException.ThrowIfNull(tabServices);
+
+        _messenger = tabServices.GetRequiredService<IMessenger>();
+        ViewModel = tabServices.GetRequiredService<WorkbenchHostViewModel>();
+        _connectionBar = tabServices.GetRequiredService<ConnectionBarView>();
+        var receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
+        var sendComposer = tabServices.GetRequiredService<SendComposerView>();
+        var statusStrip = tabServices.GetRequiredService<StatusStripView>();
+
         InitializeComponent();
+
+        _connectionBar.ToolShelfToggleRequested += OnToolShelfToggleRequested;
+        ConnectionBarSlot.Content = _connectionBar;
+        ReceiveViewportSlot.Content = receiveViewport;
+        SendComposerSlot.Content = sendComposer;
+        StatusStripSlot.Content = statusStrip;
 
         // VirtualKey has no named OemComma member in WinRT XAML, so register Ctrl+, in code-behind.
         var settingsAccelerator = new KeyboardAccelerator
@@ -29,7 +50,7 @@ public sealed partial class WorkbenchHost : UserControl
 
     public void InitializeAfterSettingsLoaded(AppSettings settings)
     {
-        ConnectionBar.ViewModel.InitializeFromSettings(settings);
+        _connectionBar.ViewModel.InitializeFromSettings(settings);
         ViewModel.ApplySavedLayout(settings);
     }
 
@@ -58,42 +79,40 @@ public sealed partial class WorkbenchHost : UserControl
         ViewModel.ToggleSettings();
     }
 
-    // XAML compiler emits `this.Handler` for KeyboardAccelerator.Invoked, so these cannot be static.
-#pragma warning disable CA1822
     private void OnToggleConnectAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new ToggleConnectMessage());
+        _messenger.Send(new ToggleConnectMessage());
     }
 
     private void OnFocusPortPickerAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new FocusPortPickerMessage());
+        _messenger.Send(new FocusPortPickerMessage());
     }
 
     private void OnClearViewportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new ClearViewportMessage());
+        _messenger.Send(new ClearViewportMessage());
     }
 
     private void OnFocusSearchAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new FocusSearchMessage());
+        _messenger.Send(new FocusSearchMessage());
     }
 
     private void OnTogglePauseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new TogglePauseScrollMessage());
+        _messenger.Send(new TogglePauseScrollMessage());
     }
 
     private void OnFocusSendComposerAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new FocusSendComposerMessage());
+        _messenger.Send(new FocusSendComposerMessage());
     }
 
     private void OnQuickSlotAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -115,8 +134,7 @@ public sealed partial class WorkbenchHost : UserControl
         if (slot > 0)
         {
             args.Handled = true;
-            WeakReferenceMessenger.Default.Send(new TriggerQuickCommandSlotMessage(slot));
+            _messenger.Send(new TriggerQuickCommandSlotMessage(slot));
         }
     }
-#pragma warning restore CA1822
 }

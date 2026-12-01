@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
@@ -14,12 +15,14 @@ public sealed class SessionWorkspace : ISessionWorkspace
 
     private readonly SwitchableSerialTransportFactory _transportFactory;
     private readonly IDeviceProfileStore _profileStore;
+    private readonly IAppSettingsStore _settingsStore;
     private readonly Lock _stateLock = new();
 
-    private DisplayOptions _displayOptions = new();
+    private AppSettings _lastAppliedSettings;
+    private DisplayOptions _displayOptions;
     private SerialConfig _pendingConfig = new();
     private PortDescriptor? _selectedPort;
-    private bool _enterSends = true;
+    private bool _enterSends;
     private bool _isDemoMode;
     private CancellationTokenSource? _floodCts;
     private Task? _floodTask;
@@ -32,7 +35,8 @@ public sealed class SessionWorkspace : ISessionWorkspace
         IQuickCommandSequenceRunner sequenceRunner,
         IAutoReplyEngine autoReply,
         SwitchableSerialTransportFactory transportFactory,
-        IDeviceProfileStore profileStore)
+        IDeviceProfileStore profileStore,
+        IAppSettingsStore settingsStore)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(recorder);
@@ -41,6 +45,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(autoReply);
         ArgumentNullException.ThrowIfNull(transportFactory);
         ArgumentNullException.ThrowIfNull(profileStore);
+        ArgumentNullException.ThrowIfNull(settingsStore);
 
         Session = session;
         Recorder = recorder;
@@ -49,11 +54,51 @@ public sealed class SessionWorkspace : ISessionWorkspace
         AutoReply = autoReply;
         _transportFactory = transportFactory;
         _profileStore = profileStore;
+        _settingsStore = settingsStore;
+
+        var initialSettings = _settingsStore.Current;
+        _lastAppliedSettings = initialSettings;
+        _enterSends = initialSettings.EnterSends;
+        _displayOptions = new DisplayOptions(
+            ShowTimestamps: initialSettings.ShowTimestamps,
+            ParseAnsiColors: initialSettings.ParseAnsiColors,
+            ShowTxFrames: initialSettings.ShowTxFrames,
+            FontSize: Math.Clamp(initialSettings.ViewportFontSize, 10.0, 24.0));
+
+        Session.Frames.SetCapacity(Math.Max(500, initialSettings.MaxBufferedFrames));
+        Session.AutoReconnectEnabled = initialSettings.AutoReconnect;
 
         Session.AttachTap(Recorder);
         Session.AttachTap(AutoReply);
         AutoReply.Attach(session);
+
+        Session.StateChanged += OnSessionStateChanged;
+        Recorder.StateChanged += OnRecorderStateChanged;
+        _settingsStore.Changed += OnAppSettingsChanged;
     }
+
+    public Guid TabId { get; } = Guid.NewGuid();
+
+    public TabKind Kind => TabKind.SerialSession;
+
+    public string TabTitle
+    {
+        get
+        {
+            if (Session.State is SessionState.Connected or SessionState.Connecting or SessionState.Reconnecting
+                && Session.CurrentPort is { } activePort)
+            {
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{activePort.PortName} · {Session.CurrentConfig.BaudRate}");
+            }
+
+            var selected = SelectedPort;
+            return selected?.PortName ?? string.Empty;
+        }
+    }
+
+    public IRawFrameStore Frames => Session.Frames;
 
     public IPortSession Session { get; }
 
@@ -64,6 +109,12 @@ public sealed class SessionWorkspace : ISessionWorkspace
     public IQuickCommandSequenceRunner SequenceRunner { get; }
 
     public IAutoReplyEngine AutoReply { get; }
+
+    public bool HasActiveWorkForCloseConfirmation =>
+        Recorder.IsRecording
+        || PeriodicSender.Status.IsRunning
+        || SequenceRunner.Status.IsRunning
+        || AutoReply.Status.IsEnabled;
 
     public DisplayOptions DisplayOptions
     {
@@ -147,9 +198,19 @@ public sealed class SessionWorkspace : ISessionWorkspace
 
         set
         {
+            var changed = false;
             lock (_stateLock)
             {
-                _selectedPort = value;
+                if (!Equals(_selectedPort, value))
+                {
+                    _selectedPort = value;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                TabMetadataChanged?.Invoke(this, EventArgs.Empty);
             }
         }
     }
@@ -173,6 +234,8 @@ public sealed class SessionWorkspace : ISessionWorkspace
             }
         }
     }
+
+    public event EventHandler? TabMetadataChanged;
 
     public event EventHandler<DisplayOptions>? DisplayOptionsChanged;
 
@@ -216,9 +279,6 @@ public sealed class SessionWorkspace : ISessionWorkspace
         }
 
         var config = PendingConfig;
-        var isDemoPort = port.PortName.Equals(SwitchableSerialTransportFactory.DemoPortName, StringComparison.OrdinalIgnoreCase);
-        _transportFactory.SetNextTransportLoopback(isDemoPort);
-
         Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
         await Session.ConnectAsync(port, config, ct);
         await PersistActiveProfileAsync(ct);
@@ -251,7 +311,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
             await ConnectSelectedAsync();
         }
 
-        var loopback = _transportFactory.ActiveLoopback;
+        var loopback = _transportFactory.TryGetActiveLoopback(SwitchableSerialTransportFactory.DemoPortName);
         if (loopback is null || !loopback.IsOpen)
         {
             return;
@@ -349,6 +409,10 @@ public sealed class SessionWorkspace : ISessionWorkspace
             _disposed = true;
         }
 
+        _settingsStore.Changed -= OnAppSettingsChanged;
+        Session.StateChanged -= OnSessionStateChanged;
+        Recorder.StateChanged -= OnRecorderStateChanged;
+
         await StopLoopbackFloodAsync();
         await PeriodicSender.DisposeAsync();
         await SequenceRunner.DisposeAsync();
@@ -359,6 +423,56 @@ public sealed class SessionWorkspace : ISessionWorkspace
         await Recorder.DisposeAsync();
         await Session.DisposeAsync();
     }
+
+    private void OnAppSettingsChanged(object? sender, AppSettings settings)
+    {
+        var applyAutoReconnect = false;
+        var applyFontSize = false;
+
+        lock (_stateLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var previous = _lastAppliedSettings;
+            _lastAppliedSettings = settings;
+
+            if (settings.EnterSends != previous.EnterSends)
+            {
+                _enterSends = settings.EnterSends;
+            }
+
+            if (settings.AutoReconnect != previous.AutoReconnect)
+            {
+                applyAutoReconnect = true;
+            }
+
+            if (Math.Abs(settings.ViewportFontSize - previous.ViewportFontSize) >= 0.05)
+            {
+                applyFontSize = true;
+            }
+        }
+
+        Session.Frames.SetCapacity(Math.Max(500, settings.MaxBufferedFrames));
+
+        if (applyAutoReconnect)
+        {
+            Session.AutoReconnectEnabled = settings.AutoReconnect;
+        }
+
+        if (applyFontSize)
+        {
+            UpdateDisplayOptions(d => d with { FontSize = settings.ViewportFontSize });
+        }
+    }
+
+    private void OnSessionStateChanged(object? sender, SessionStateChangedEventArgs e) =>
+        TabMetadataChanged?.Invoke(this, EventArgs.Empty);
+
+    private void OnRecorderStateChanged(object? sender, EventArgs e) =>
+        TabMetadataChanged?.Invoke(this, EventArgs.Empty);
 
     private async Task RunLoopbackFloodAsync(Core.Transport.LoopbackSerialTransport loopback, CancellationToken ct)
     {

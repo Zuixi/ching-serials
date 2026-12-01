@@ -21,7 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly IThemeService _themeService;
     private readonly IDialogService _dialogService;
     private readonly ISettingsWindowService _settingsWindowService;
-    private readonly ISessionWorkspace _workspace;
+    private readonly TabShellCoordinator _tabCoordinator;
     private readonly IPortDiscoveryService _discovery;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IDeviceProfileStore _profileStore;
@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
         IThemeService themeService,
         IDialogService dialogService,
         ISettingsWindowService settingsWindowService,
-        ISessionWorkspace workspace,
+        TabShellCoordinator tabCoordinator,
         IPortDiscoveryService discovery,
         IAppSettingsStore settingsStore,
         IDeviceProfileStore profileStore,
@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
         _themeService = themeService;
         _dialogService = dialogService;
         _settingsWindowService = settingsWindowService;
-        _workspace = workspace;
+        _tabCoordinator = tabCoordinator;
         _discovery = discovery;
         _settingsStore = settingsStore;
         _profileStore = profileStore;
@@ -68,6 +68,9 @@ public sealed partial class MainWindow : Window
 
         ConfigureWindowChrome();
 
+        var initialTabId = _tabCoordinator.CreateSerialTab(activate: true);
+        HostPresenter.Content = _tabCoordinator.GetOrCreateWorkbenchHost(initialTabId);
+
         Title = _localization.GetString("App_DisplayName");
         _localization.LanguageChanged += OnLanguageChanged;
         Activated += OnWindowActivated;
@@ -82,25 +85,24 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await _workspace.StopLoopbackFloodAsync();
-            await _workspace.PeriodicSender.StopAsync();
-            await _workspace.Recorder.StopAsync();
-            await _workspace.PersistActiveProfileAsync();
+            var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
+            var activeHost = _tabCoordinator.GetActiveWorkbenchHost();
+            var current = _settingsStore.Current;
+            var display = activeSerial?.DisplayOptions;
 
-            var display = _workspace.DisplayOptions;
-            var updatedSettings = _settingsStore.Current with
+            var updatedSettings = current with
             {
                 Language = _localization.CurrentLanguage,
                 Theme = _themeService.CurrentTheme,
-                ViewportFontSize = display.FontSize,
-                ShowTimestamps = display.ShowTimestamps,
-                ShowTxFrames = display.ShowTxFrames,
-                ParseAnsiColors = display.ParseAnsiColors,
-                EnterSends = _workspace.EnterSends,
-                AutoReconnect = _workspace.Session.AutoReconnectEnabled,
-                IsToolShelfOpen = Host.ViewModel.IsToolShelfOpen,
-                ActiveToolPanelId = Host.ViewModel.ActiveToolPanelId,
-                MainWindowBounds = CaptureWindowBounds() ?? _settingsStore.Current.MainWindowBounds,
+                ViewportFontSize = display?.FontSize ?? current.ViewportFontSize,
+                ShowTimestamps = display?.ShowTimestamps ?? current.ShowTimestamps,
+                ShowTxFrames = display?.ShowTxFrames ?? current.ShowTxFrames,
+                ParseAnsiColors = display?.ParseAnsiColors ?? current.ParseAnsiColors,
+                EnterSends = activeSerial?.EnterSends ?? current.EnterSends,
+                AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect,
+                IsToolShelfOpen = activeHost?.ViewModel.IsToolShelfOpen ?? current.IsToolShelfOpen,
+                ActiveToolPanelId = activeHost?.ViewModel.ActiveToolPanelId ?? current.ActiveToolPanelId,
+                MainWindowBounds = CaptureWindowBounds() ?? current.MainWindowBounds,
             };
             await _settingsStore.SaveAsync(updatedSettings);
         }
@@ -111,11 +113,11 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await _workspace.DisconnectAsync();
+            await _tabCoordinator.ShutdownAllTabsAsync();
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning($"[ChingSerials.App] Failed disconnecting session during shutdown: {ex.Message}");
+            Trace.TraceWarning($"[ChingSerials.App] Failed shutting down open tabs: {ex.Message}");
         }
 
         try
@@ -244,7 +246,6 @@ public sealed partial class MainWindow : Window
                 _sendHistoryStore.LoadAsync());
 
             var settings = _settingsStore.Current;
-            _workspace.Session.Frames.SetCapacity(Math.Max(500, settings.MaxBufferedFrames));
             _dispatcher.Enqueue(() =>
             {
                 ApplySavedWindowBounds(settings.MainWindowBounds);
@@ -252,16 +253,7 @@ public sealed partial class MainWindow : Window
                 _themeService.ApplyTheme(settings.Theme);
                 Title = _localization.GetString("App_DisplayName");
 
-                _workspace.EnterSends = settings.EnterSends;
-                _workspace.UpdateDisplayOptions(d => d with
-                {
-                    FontSize = settings.ViewportFontSize,
-                    ShowTimestamps = settings.ShowTimestamps,
-                    ShowTxFrames = settings.ShowTxFrames,
-                    ParseAnsiColors = settings.ParseAnsiColors,
-                });
-
-                Host.InitializeAfterSettingsLoaded(settings);
+                _tabCoordinator.InitializeOpenTabsFromSettings(settings);
             });
 
             _discovery.StartWatching();

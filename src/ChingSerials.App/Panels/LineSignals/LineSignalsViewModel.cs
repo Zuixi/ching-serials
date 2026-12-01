@@ -15,6 +15,7 @@ public sealed partial class LineSignalsViewModel : ObservableObject, IDisposable
     private readonly ISessionWorkspace _workspace;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private bool _syncingFromPins;
 
@@ -51,11 +52,13 @@ public sealed partial class LineSignalsViewModel : ObservableObject, IDisposable
     public LineSignalsViewModel(
         ISessionWorkspace workspace,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         RtsTooltip = string.Empty;
 
@@ -80,7 +83,7 @@ public sealed partial class LineSignalsViewModel : ObservableObject, IDisposable
         }
         catch (SerialTransportException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
                 InfoBarSeverity.Error));

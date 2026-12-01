@@ -51,7 +51,7 @@ public sealed partial class QuickCommandsViewModel
 
         if (_workspace.Session.State != SessionState.Connected)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_WarningTitle"),
                 _localization.GetString("Error_NotConnected"),
                 InfoBarSeverity.Warning));
@@ -64,7 +64,7 @@ public sealed partial class QuickCommandsViewModel
         }
         catch (SerialTransportException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
                 InfoBarSeverity.Error));
@@ -81,7 +81,7 @@ public sealed partial class QuickCommandsViewModel
             return;
         }
 
-        WeakReferenceMessenger.Default.Send(new PopulateSendComposerMessage(
+        _messenger.Send(new PopulateSendComposerMessage(
             item.Command.Payload,
             item.Command.Format,
             item.Command.LineEnding,
@@ -161,14 +161,14 @@ public sealed partial class QuickCommandsViewModel
                 var count = await _store.ImportSscomAsync(path);
                 if (count > 0)
                 {
-                    WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+                    _messenger.Send(new ShowBannerMessage(
                         _localization.GetString("QuickCommands_ImportSuccessTitle"),
                         _localization.Format("QuickCommands_ImportSscomCountFormat", count),
                         InfoBarSeverity.Success));
                 }
                 else
                 {
-                    WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+                    _messenger.Send(new ShowBannerMessage(
                         _localization.GetString("Banner_WarningTitle"),
                         _localization.GetString("QuickCommands_ImportEmptyWarning"),
                         InfoBarSeverity.Warning));
@@ -181,14 +181,14 @@ public sealed partial class QuickCommandsViewModel
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
         }
         catch (IOException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, StorageErrorKind.IoFailure, ex.Message, path),
                 InfoBarSeverity.Error));
@@ -214,7 +214,7 @@ public sealed partial class QuickCommandsViewModel
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
@@ -247,7 +247,7 @@ public sealed partial class QuickCommandsViewModel
         }
         catch (StorageException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
@@ -265,7 +265,7 @@ public sealed partial class QuickCommandsViewModel
 
         if (_workspace.Session.State != SessionState.Connected)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_WarningTitle"),
                 _localization.GetString("Error_NotConnected"),
                 InfoBarSeverity.Warning));
@@ -293,7 +293,7 @@ public sealed partial class QuickCommandsViewModel
         }
         catch (SerialTransportException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
                 InfoBarSeverity.Error));

@@ -60,8 +60,10 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private readonly IPortDiscoveryService _discovery;
     private readonly IDeviceProfileStore _profileStore;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly ISettingsWindowService _settingsWindowService;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private bool _isUpdatingFromProfile;
     private CancellationTokenSource? _profileSaveDebounceCts;
@@ -111,15 +113,19 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         IPortDiscoveryService discovery,
         IDeviceProfileStore profileStore,
         IAppSettingsStore settingsStore,
+        ISettingsWindowService settingsWindowService,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _discovery = discovery;
         _profileStore = profileStore;
         _settingsStore = settingsStore;
+        _settingsWindowService = settingsWindowService;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         Ports = new ObservableCollection<PortPickerItem>();
         BaudRateOptions = new ObservableCollection<string>();
@@ -137,7 +143,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             Parity = SerialParity.None;
             StopBits = SerialStopBits.One;
             FlowControl = SerialFlowControl.None;
-            AutoReconnect = true;
+            AutoReconnect = _settingsStore.Current.AutoReconnect;
+            _recentBaudRates = _settingsStore.Current.RecentBaudRates ?? [];
             SessionState = SessionState.Disconnected;
             ConfigSummary = "115200 · 8N1";
             ConfigPresetBadge = _localization.GetString("ConnectionBar_CommonConfigBadge");
@@ -153,8 +160,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _discovery.PortsChanged += OnPortsChanged;
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.DemoModeChanged += OnDemoModeChanged;
+        _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
-        WeakReferenceMessenger.Default.Register(this);
+        _messenger.Register(this);
 
         RefreshActionText();
         RebuildBaudRateOptions();
@@ -264,12 +272,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
     }
 
-    // RelayCommand target bound via ViewModel instance in XAML.
-#pragma warning disable CA1822
     [RelayCommand]
-    public void OpenSettingsDialog() =>
-        WeakReferenceMessenger.Default.Send(new OpenSettingsMessage());
-#pragma warning restore CA1822
+    public void OpenSettingsDialog() => _settingsWindowService.ShowOrActivate();
 
     public void Receive(ToggleConnectMessage message) =>
         _dispatcher.Enqueue(() => _ = ToggleConnectAsync());
@@ -293,7 +297,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     }
 
     private void SurfaceStorageError(StorageException ex) =>
-        WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+        _messenger.Send(new ShowBannerMessage(
             _localization.GetString("Banner_ErrorTitle"),
             ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
             InfoBarSeverity.Error));
@@ -412,6 +416,31 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             : $"{item.PrimaryLabel}\n{item.SecondaryLabel}";
     }
 
+    private void OnAppSettingsChanged(object? sender, AppSettings settings) =>
+        _dispatcher.Enqueue(() =>
+        {
+            var previousFlag = _isUpdatingFromProfile;
+            _isUpdatingFromProfile = true;
+            try
+            {
+                if (AutoReconnect != settings.AutoReconnect)
+                {
+                    AutoReconnect = settings.AutoReconnect;
+                }
+
+                var updatedRecent = settings.RecentBaudRates ?? [];
+                if (!_recentBaudRates.SequenceEqual(updatedRecent))
+                {
+                    _recentBaudRates = updatedRecent;
+                    RebuildBaudRateOptions();
+                }
+            }
+            finally
+            {
+                _isUpdatingFromProfile = previousFlag;
+            }
+        });
+
     public void Dispose()
     {
         if (_profileSaveDebounceCts is not null)
@@ -432,7 +461,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _discovery.PortsChanged -= OnPortsChanged;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.DemoModeChanged -= OnDemoModeChanged;
+        _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 }

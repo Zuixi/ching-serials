@@ -22,6 +22,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private readonly Dictionary<string, QuickCommandListItem> _visibleById = new(StringComparer.OrdinalIgnoreCase);
     private bool _suppressFilterRebuild;
@@ -56,7 +57,8 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         IChecksumRegistry checksumRegistry,
         ILocalizationService localization,
         IDialogService dialogService,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _store = store;
@@ -64,6 +66,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         GroupFilters = new ObservableCollection<GroupFilterItem>();
         FilteredCommands = new ObservableCollection<QuickCommandListItem>();
@@ -87,7 +90,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _workspace.SequenceRunner.StatusChanged += OnSequenceStatusChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
-        WeakReferenceMessenger.Default.Register<CreateQuickCommandFromDraftMessage>(this);
+        _messenger.Register<CreateQuickCommandFromDraftMessage>(this);
 
         RebuildView();
         UpdateSequenceStatus(_workspace.SequenceRunner.Status);
@@ -365,6 +368,6 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.SequenceRunner.StatusChanged -= OnSequenceStatusChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 }

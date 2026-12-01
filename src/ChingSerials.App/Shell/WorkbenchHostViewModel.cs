@@ -27,8 +27,6 @@ public sealed partial class ToolPanelTabItem : ObservableObject
 public sealed partial class WorkbenchHostViewModel : ObservableObject,
     IRecipient<ShowBannerMessage>,
     IRecipient<OpenToolPanelMessage>,
-    IRecipient<OpenSettingsMessage>,
-    IRecipient<CloseSettingsMessage>,
     IRecipient<TriggerQuickCommandSlotMessage>,
     IRecipient<SaveToQuickCommandMessage>,
     IDisposable
@@ -40,6 +38,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     private readonly IAppSettingsStore _settingsStore;
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly ISettingsWindowService _settingsWindowService;
+    private readonly IMessenger _messenger;
 
     [ObservableProperty]
     public partial bool IsToolShelfOpen { get; set; }
@@ -72,7 +71,8 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         IUiDispatcher dispatcher,
         IAppSettingsStore settingsStore,
         IQuickCommandStore quickCommandStore,
-        ISettingsWindowService settingsWindowService)
+        ISettingsWindowService settingsWindowService,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _panelRegistry = panelRegistry;
@@ -81,6 +81,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _settingsStore = settingsStore;
         _quickCommandStore = quickCommandStore;
         _settingsWindowService = settingsWindowService;
+        _messenger = messenger;
 
         BannerTitle = string.Empty;
         BannerMessage = string.Empty;
@@ -93,12 +94,10 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _workspace.Recorder.ErrorOccurred += OnRecorderError;
         _localization.LanguageChanged += OnLanguageChanged;
 
-        WeakReferenceMessenger.Default.Register<ShowBannerMessage>(this);
-        WeakReferenceMessenger.Default.Register<OpenToolPanelMessage>(this);
-        WeakReferenceMessenger.Default.Register<OpenSettingsMessage>(this);
-        WeakReferenceMessenger.Default.Register<CloseSettingsMessage>(this);
-        WeakReferenceMessenger.Default.Register<TriggerQuickCommandSlotMessage>(this);
-        WeakReferenceMessenger.Default.Register<SaveToQuickCommandMessage>(this);
+        _messenger.Register<ShowBannerMessage>(this);
+        _messenger.Register<OpenToolPanelMessage>(this);
+        _messenger.Register<TriggerQuickCommandSlotMessage>(this);
+        _messenger.Register<SaveToQuickCommandMessage>(this);
     }
 
     public ObservableCollection<ToolPanelTabItem> ToolPanels { get; }
@@ -167,7 +166,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public void RetryConnect()
     {
         IsBannerOpen = false;
-        WeakReferenceMessenger.Default.Send(new ToggleConnectMessage());
+        _messenger.Send(new ToggleConnectMessage());
     }
 
     public void Receive(ShowBannerMessage message) =>
@@ -182,12 +181,6 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 
     public void Receive(OpenToolPanelMessage message) =>
         _dispatcher.Enqueue(() => OpenPanel(message.PanelId));
-
-    public void Receive(OpenSettingsMessage message) =>
-        _dispatcher.Enqueue(OpenSettings);
-
-    public void Receive(CloseSettingsMessage message) =>
-        _dispatcher.Enqueue(CloseSettings);
 
     [RelayCommand]
     public void OpenSettings() => _settingsWindowService.ShowOrActivate();
@@ -204,7 +197,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _dispatcher.Enqueue(() =>
         {
             OpenPanel("quick-commands");
-            WeakReferenceMessenger.Default.Send(new CreateQuickCommandFromDraftMessage(message.Draft));
+            _messenger.Send(new CreateQuickCommandFromDraftMessage(message.Draft));
         });
 
     private void OpenPanel(string panelId)
@@ -326,6 +319,6 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _workspace.Session.ErrorOccurred -= OnSessionError;
         _workspace.Recorder.ErrorOccurred -= OnRecorderError;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 }

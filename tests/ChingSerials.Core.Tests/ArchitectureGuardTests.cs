@@ -16,6 +16,7 @@ public sealed class ArchitectureGuardTests
         "System.IO.Ports",
         "ScottPlot",
         "SkiaSharp",
+        "HarfBuzzSharp",
     ];
 
     private static readonly string[] _forbiddenCorePackagePrefixes =
@@ -30,6 +31,7 @@ public sealed class ArchitectureGuardTests
         "CommunityToolkit.WinUI",
         "ScottPlot",
         "SkiaSharp",
+        "HarfBuzzSharp",
     ];
 
     [Fact]
@@ -132,6 +134,49 @@ public sealed class ArchitectureGuardTests
                         violations.Add($"{Path.GetRelativePath(appDir, file)} references forbidden sibling UI namespace '{forbiddenNs}'");
                     }
                 }
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void TabScopedAppUi_DoesNotUseWeakReferenceMessengerDefaultOrRootServiceLocator()
+    {
+        var appRoot = Path.GetDirectoryName(FindCoreProjectPath())!;
+        var appDir = Path.GetFullPath(Path.Combine(appRoot, "..", "ChingSerials.App"));
+        var violations = new List<string>();
+
+        var filesToInspect = new List<string>();
+        foreach (var subDir in new[] { "Blocks", "Panels" })
+        {
+            var fullDir = Path.Combine(appDir, subDir);
+            if (Directory.Exists(fullDir))
+            {
+                filesToInspect.AddRange(Directory.GetFiles(fullDir, "*.cs", SearchOption.AllDirectories));
+            }
+        }
+
+        var shellDir = Path.Combine(appDir, "Shell");
+        if (Directory.Exists(shellDir))
+        {
+            filesToInspect.AddRange(Directory.GetFiles(shellDir, "WorkbenchHost*.cs", SearchOption.TopDirectoryOnly));
+            filesToInspect.AddRange(Directory.GetFiles(shellDir, "BusMonitorHost*.cs", SearchOption.TopDirectoryOnly));
+        }
+
+        foreach (var file in filesToInspect)
+        {
+            var content = File.ReadAllText(file);
+            var relativePath = Path.GetRelativePath(appDir, file);
+
+            if (content.Contains("WeakReferenceMessenger.Default", StringComparison.Ordinal))
+            {
+                violations.Add($"{relativePath} references forbidden WeakReferenceMessenger.Default (inject tab-scoped IMessenger instead)");
+            }
+
+            if (content.Contains("App.CurrentApp.Services", StringComparison.Ordinal))
+            {
+                violations.Add($"{relativePath} references forbidden App.CurrentApp.Services (inject scoped dependencies instead)");
             }
         }
 

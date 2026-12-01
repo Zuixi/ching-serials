@@ -63,6 +63,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     private readonly ISendHistoryStore _historyStore;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private IReadOnlyList<SendHistoryEntry> _allHistory = [];
     private int _historyCursor = -1;
@@ -112,13 +113,15 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         IChecksumRegistry checksumRegistry,
         ISendHistoryStore historyStore,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _checksumRegistry = checksumRegistry;
         _historyStore = historyStore;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         FilteredHistory = new ObservableCollection<SendHistoryItemViewModel>();
         LineEndingOptions = new ObservableCollection<LineEndingOptionItem>();
@@ -150,8 +153,8 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _historyStore.Changed += OnHistoryStoreChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
-        WeakReferenceMessenger.Default.Register<PopulateSendComposerMessage>(this);
-        WeakReferenceMessenger.Default.Register<RequestComposerSnapshotMessage>(this);
+        _messenger.Register<PopulateSendComposerMessage>(this);
+        _messenger.Register<RequestComposerSnapshotMessage>(this);
 
         IsConnected = _workspace.Session.State == SessionState.Connected;
         RebuildFilteredHistory();
@@ -201,7 +204,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             return;
         }
 
-        WeakReferenceMessenger.Default.Send(new SaveToQuickCommandMessage(BuildSendRequest()));
+        _messenger.Send(new SaveToQuickCommandMessage(BuildSendRequest()));
     }
 
     [RelayCommand]
@@ -221,26 +224,23 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         }
         catch (SerialTransportException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
                 InfoBarSeverity.Error));
         }
         catch (InvalidOperationException)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_WarningTitle"),
                 _localization.GetString("Error_NotConnected"),
                 InfoBarSeverity.Warning));
         }
     }
 
-    // RelayCommand target bound via ViewModel instance in XAML.
-#pragma warning disable CA1822
     [RelayCommand]
     public void OpenPeriodicPanel() =>
-        WeakReferenceMessenger.Default.Send(new OpenToolPanelMessage("periodic-send"));
-#pragma warning restore CA1822
+        _messenger.Send(new OpenToolPanelMessage("periodic-send"));
 
     [RelayCommand]
     public void SelectHistoryItem(SendHistoryItemViewModel? item)
@@ -364,7 +364,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
                 SelectedChecksum = checksumMatch;
             }
 
-            WeakReferenceMessenger.Default.Send(new FocusSendComposerMessage());
+            _messenger.Send(new FocusSendComposerMessage());
         });
 
     public void Receive(RequestComposerSnapshotMessage message) =>
@@ -625,6 +625,6 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.DisplayOptionsChanged -= OnDisplayOptionsChanged;
         _historyStore.Changed -= OnHistoryStoreChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 }

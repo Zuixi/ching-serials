@@ -93,15 +93,6 @@ public sealed partial class ReceiveViewportViewModel
             FocusSearchBoxRequested?.Invoke(this, EventArgs.Empty);
         });
 
-    public void Receive(BufferCapacityChangedMessage message) =>
-        _dispatcher.Enqueue(() =>
-        {
-            if (Items.Count > message.MaxBufferedFrames)
-            {
-                _ = ReprojectAllInBackgroundAsync();
-            }
-        });
-
     partial void OnSearchQueryChanged(string value)
     {
         if (!_isInitializing)
