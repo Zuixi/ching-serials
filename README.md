@@ -5,7 +5,7 @@
 A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
 port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
 
-> **Status: v1.1 release-ready (M0–M6 complete); v2.0 (M7–M10) architecture & specs baselined.** Build, unit/architecture/localization gates, unpackaged self-contained `win-x64` portable packaging, per-user Inno installer, and opt-in `winget` release workflows are verified. See the [roadmap](#roadmap) below.
+> **Status: v2.0 release-ready (`M0`–`M10` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, and Interactive `Send + Expect` Sequence Runner are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer, and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
 
 ## Why another serial tool?
 
@@ -16,8 +16,23 @@ modular engine, with the practical tools embedded developers actually reach for 
 lossless Text/HEX/HEX+ASCII views, smart packet framing, quick commands, search/filter, CRC append,
 timed send, streaming recording, and per-device memory of your settings.
 
-## Features (v1.0)
+## Features (v2.0)
 
+- **Multi-Port Tabs (`TabView`)** — open multiple independent serial sessions in title-bar tabs with
+  isolated per-tab DI scopes, atomic cross-tab port-lease conflict indicators & jump-to-owner actions,
+  live Settings synchronization across tabs, and active-work close protection.
+- **Live Waveform Plotting** — center split-pane (`Text` / `Split` / `Plot` modes) powered by
+  `ScottPlot 5` (`SignalXY`) with independent per-channel Y-axes, cursor crosshair readout, zoom/pan,
+  CSV/PNG export, and three built-in parsers: **CSV / FireWater**, **Key=Value Regex**, and resyncing
+  binary **VOFA+ JustFloat** (`00 00 80 7F`).
+- **Dual-Port Passive Bus Monitor** — dedicated Bus Monitor tabs (`Ctrl+Shift+T`) with strictly
+  read-only `ReadOnlySerialTransportDecorator` (zero TX writes, DTR/RTS/flow-control locked off),
+  arrival-order dual-channel merge (`[CH-A]` / `[CH-B]` with custom aliases), channel filtering,
+  `NullFrameStore` memory isolation, independent slot auto-reconnect, and `.txt`/`.csv` export.
+- **Interactive Command Sequence Runner** — `Send -> Expect RX -> Delay / Retry / Loop / Single-Step`
+  panel with `O(1)` background matching, Arm-Before-Send race protection, live per-step `PASS (ms)` /
+  `WAIT` / `TIMEOUT` / `LOST RX` pills, one-click Quick Command group import, and full bidirectional
+  TX & Auto-Reply mutual exclusion (safe OFF-by-default).
 - **Port explorer** — instant COM port enumeration via Win32 `CfgMgr32`/`SetupAPI` (no slow WMI)
   with friendly names, USB VID/PID and driver info; live hot-plug refresh; reconnects to a device
   even if it comes back under a new COM number.
@@ -25,16 +40,17 @@ timed send, streaming recording, and per-device memory of your settings.
   to custom baud rates, data bits, parity, stop bits, flow control, plus manual DTR/RTS control,
   line-status indicators, and quick `F5` connect/release for firmware flashing.
 - **Receive view** — raw-first buffer with lossless switching between **Text**, **HEX**, and
-  **HEX+ASCII**, UTF-8/GBK encoding, basic ANSI color support, smart default packet framing,
-  `Ctrl+F` search & filter, timestamps, RX/TX coloring, pause-scroll, bounded memory under
+  **HEX+ASCII**, UTF-8/GBK/GB18030/ASCII encoding, basic ANSI color support, smart default packet
+  framing, `Ctrl+F` search & filter, timestamps, RX/TX coloring, pause-scroll, bounded memory under
   921600 baud floods, and RX/TX byte counters.
-- **Send bar & Quick Commands** — text or hex input, configurable line endings (`\r` / `\n` / `\r\n` / none),
-  send history, Enter-to-send, plus a saved **Quick Commands** snippet panel.
-- **Debugging helpers** — timed/periodic send, CRC16 append, and **streaming direct-to-file recording**
-  plus `.txt`/`.csv`/`.bin` log export. *(Auto-reply ships as a modular plugin in v1.1.)*
-- **Quality of life** — per-device settings persistence, Portable mode, multi-instance support
-  (debug two ports side-by-side), Chinese & English UI, survives device unplug without crashing,
-  clear "port busy" messages.
+- **Send bar & Quick Commands** — text, HEX, or mixed escape input, configurable line endings
+  (`\r` / `\n` / `\r\n` / none), searchable persisted send history, Enter-to-send, plus a saved
+  **Quick Commands** snippet panel (`Ctrl+1..9`).
+- **Debugging helpers** — timed/periodic send, safe-by-default **Auto-Reply** plugin, 10 checksum
+  algorithms (CRC-16/32/8, LRC-8, Fletcher-16, Adler-32), and **streaming direct-to-file recording**
+  plus `.txt`/`.csv`/`.bin` log export.
+- **Quality of life** — per-device settings persistence, Portable mode, multi-instance support,
+  Chinese & English UI, survives device unplug without crashing, clear "port busy" messages.
 - **Zero install friction** — unpackaged, self-contained portable ZIP (extract and run; no admin
   rights or runtime prerequisites), plus an optional per-user installer and opt-in `winget` release
   automation.
@@ -47,6 +63,7 @@ timed send, streaming recording, and per-device memory of your settings.
 | UI | WinUI 3 (Windows App SDK), unpackaged & self-contained |
 | Serial engine | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) — a reliability-focused `SerialPort` replacement |
 | MVVM / DI | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
+| Plotting | [ScottPlot 5](https://scottplot.net/) (`ScottPlot.WinUI` + SkiaSharp) |
 | Tests | xUnit + [com0com](https://com0com.sourceforge.net/) virtual port pairs |
 
 Architecture: a UI-free `ChingSerials.Core` library built from six composable domain blocks and
@@ -74,7 +91,7 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for attribution details.
 pwsh scripts/verify.ps1 -Full
 
 # Build portable win-x64 release ZIP + SHA256SUMS.txt (output: dist/)
-pwsh scripts/verify.ps1 -Release -Version 1.0.0
+pwsh scripts/verify.ps1 -Release -Version 2.0.0
 
 # Launch directly in hardware-free Demo / Loopback mode
 .\publish\win-x64\ChingSerials.App.exe --demo
@@ -90,7 +107,7 @@ pwsh scripts/verify.ps1 -Release -Version 1.0.0
 - [x] Tool panels & storage: Quick Commands, Periodic Send, Line Signals, streaming recording & export, per-device profiles + Portable mode
 - [x] zh-CN / en-US localization, Settings dialog, theme/DPI polish, and GitHub Actions portable ZIP release workflow
 - [x] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`, safe OFF-by-default), extra checksums (CRC-32, CRC-8, LRC, Fletcher-16, Adler-32), optional installer + opt-in `winget` release automation
-- [ ] v2.0 (planned — `M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
+- [x] v2.0 (`M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
 - [ ] v2.1+ ideas: sandboxed scripting engine, MCP/AI assistant integration, auto-update
 
 ## Contributing

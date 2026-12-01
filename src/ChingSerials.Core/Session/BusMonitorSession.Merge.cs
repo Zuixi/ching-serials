@@ -101,6 +101,7 @@ public sealed partial class BusMonitorSession
     {
         PortDescriptor? removedPort = null;
         BusMonitorStateChangedEventArgs? args = null;
+        CancellationTokenSource? previousReconnectCts = null;
         bool autoReconnect;
 
         lock (_stateLock)
@@ -156,6 +157,14 @@ public sealed partial class BusMonitorSession
                 removedPort = _sessionB.CurrentPort ?? _currentPortB;
             }
 
+            if (autoReconnect && (_reconnectCts is null || _reconnectCts.IsCancellationRequested))
+            {
+                // Initialize the reconnect token atomically with _pendingA/_pendingB so an
+                // immediate PortsChanged arrival can never be dropped before EnsureReconnectWatcher runs.
+                previousReconnectCts = _reconnectCts;
+                _reconnectCts = new CancellationTokenSource();
+            }
+
             if (!autoReconnect)
             {
                 // Tracked so StopCoreLockedAsync can await it before any restart reopens a slot.
@@ -166,6 +175,8 @@ public sealed partial class BusMonitorSession
 
             args = UpdateMonitorStateLocked(oldState, oldA, oldB);
         }
+
+        previousReconnectCts?.Dispose();
 
         if (removedPort is not null)
         {

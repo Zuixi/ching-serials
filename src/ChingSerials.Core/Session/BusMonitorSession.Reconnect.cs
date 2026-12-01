@@ -330,7 +330,7 @@ public sealed partial class BusMonitorSession
 
     private void EnsureReconnectWatcher()
     {
-        CancellationTokenSource? previous;
+        CancellationTokenSource? previous = null;
         lock (_stateLock)
         {
             if (!_autoReconnectEnabled || _reconnectAborted || !(_pendingA || _pendingB))
@@ -338,13 +338,11 @@ public sealed partial class BusMonitorSession
                 return;
             }
 
-            if (_reconnectCts is not null && !_reconnectCts.IsCancellationRequested)
+            if (_reconnectCts is null || _reconnectCts.IsCancellationRequested)
             {
-                return;
+                previous = _reconnectCts;
+                _reconnectCts = new CancellationTokenSource();
             }
-
-            previous = _reconnectCts;
-            _reconnectCts = new CancellationTokenSource();
         }
 
         previous?.Dispose();

@@ -1,6 +1,6 @@
 # Milestone M10: Interactive Command Sequence Runner & v2.0 Release Gate (v2.0 P1)
 
-- **Status**: `[ ] Planned`
+- **Status**: `[x] Completed`
 - **Dependencies**:
   - `M10.1` (Sequence Core) requires `M7.0` and can run **in parallel** with `M7.1–M7.3`, `M8.2`, and `M9.1` (zero overlapping files).
   - `M10.2` (App Panel & TX Arbitration) requires **`M9.2` + `M10.1`** (runs sequentially after `M8.3 -> M9.2` so shared `CoreServiceCollectionExtensions.cs`, `App.xaml.cs`, `SessionWorkspace.cs`, and `Strings/**` merge cleanly).
@@ -56,7 +56,7 @@ Add a dedicated `SequenceRunnerPanel` (`IToolPanel`, `Order = 50`) backed by `II
   - Lazy-loaded `SequenceRunnerPanel` (`Order = 50`), `SequenceRunnerView`, `SequenceRunnerViewModel`, and `SequenceStepEditDialog` (`Run / Stop / Step / Reset`, loop pill, drag-reorderable step cards with live `PASS (ms)` / `WAIT` / `TIMEOUT` badges, and one-click `Import from Quick Command Group`).
   - Full `en-US` and `zh-CN` localization parity (`LocalizationGuardTests` + `LocalizationParityTests`).
 
-### [ ] M10.3 v2.0 Integration Polish, Packaging & Manual Release Matrix
+### [x] M10.3 v2.0 Integration Polish, Packaging & Manual Release Matrix
 - **Owned Paths**: `docs/tasks/M7-*.md`, `docs/tasks/M8-*.md`, `docs/tasks/M9-*.md`, `docs/tasks/M10-*.md`, `THIRD-PARTY-NOTICES.md`, `README.md`, `README-ZH.md`
 - **Deliverables**:
   - Audit `THIRD-PARTY-NOTICES.md` against `Directory.Packages.props` (`ScottPlot.WinUI` / `SkiaSharp` notices).
@@ -79,4 +79,4 @@ pwsh scripts/verify.ps1 -Release -Version 2.0.0
 - M10.1 core landed in `src/ChingSerials.Core/Automation/InteractiveSequence*` and `SequenceDefinition*` (contracts, gate/matcher, runner partials, store, `AddInteractiveSequenceCore()`); 16 runner + 10 store tests in `Core.Tests/Automation` (`FakeSession`/`ManualTimeProvider` doubles live in `SequenceDefinitionStoreTests.cs` to keep each file ≤700 lines).
 - Arm-before-send `GateGeneration`, flag-only overflow/timeout with post-terminal admission cutoff, and matcher-only gate completion match Spec 11; timeout fires only `MarkTimedOut()` + `TimeoutMarker`.
 - M10.2 landed `Panels/SequenceRunner/**` (panel `Order = 50`, view, VM partials, drag-reorder step cards, step editor dialog, quick-group import) plus `Shell/SessionWorkspace.Sequence.cs` bidirectional TX arbitration and `IsManualTxBlocked` lockout in SendComposer/QuickCommands; `AddInteractiveSequenceCore()` is wired and the sequence store loads on workspace init.
-- M10.3 release gate remains pending (`pwsh scripts/verify.ps1 -Release -Version 2.0.0` + manual smoke matrix).
+- M10.3 fixed the `BusMonitorSession` `_reconnectCts` atomic initialization race (20/20 stress runs pass), audited `THIRD-PARTY-NOTICES.md` against `Directory.Packages.props`, updated `README.md`/`README-ZH.md`/`AGENTS.md`, and passed Debug x64 `--demo` `WM_CLOSE` smoke + `pwsh scripts/verify.ps1 -Milestone M10` + `pwsh scripts/verify.ps1 -Release -Version 2.0.0`. Hardware-only visual/physical dual-dongle manual checks remain operator-side before public tag release.

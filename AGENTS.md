@@ -7,7 +7,7 @@ Guidance for AI coding agents working in this repository.
 **Ching Serials** — a Windows-only serial port debugging tool: enumerate/inspect COM ports,
 configure port settings, send commands, and inspect received data (Text / HEX / HEX+ASCII).
 
-**Current status: M6 complete (v1.1 release-ready); v2.0 architecture & specs baselined (`M7`–`M10` planned)** — M0–M6 are shipped and verified (`verify.ps1 -Release` exit 0); v2.0 design decisions (`ADR-0006`, `ADR-0007`, `Specs 09–11`, and task cards `M7`–`M10`) are settled and ready for implementation. Follow the decisions and specs below — they are settled, do not re-litigate them.
+**Current status: M10 complete (v2.0 release-ready)** — M0–M10 are shipped and verified (`verify.ps1 -Release -Version 2.0.0` exit 0), covering v1.x foundation plus v2.0 Multi-Port Tabs (`M7`), Split-Pane Live Waveform (`M8`), Strictly-Passive Dual-Port Bus Monitor (`M9`), and Interactive `Send + Expect` Sequence Runner (`M10`). Follow the decisions and specs below — they are settled, do not re-litigate them.
 
 ## Documentation Routing Table (Read Only What Your Task Needs)
 
@@ -159,7 +159,7 @@ per-device settings persistence + Portable mode; Chinese + English UI.
 **v1.1 (Complete)**: Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), additional checksums, persisted
 searchable Send History, Inno Setup installer + `winget` release packaging.
 
-**v2.0 (Planned — `M7` to `M10`)**:
+**v2.0 (Complete — `M7` to `M10`)**:
 - **M7**: Title-bar `TabView` Multi-Port Tabs with per-tab `AsyncServiceScope` & isolated `IMessenger`, atomic `IPortLeaseRegistry` cross-tab badges, and `.Status`-based close protection.
 - **M8**: Center Split-Pane Live Waveform Plotting (`ScottPlot.WinUI` 5.x `SignalXY` + per-channel `IYAxis` + `WaveformTap` supporting `CsvFireWater`, `KeyValueRegex`, and resyncing binary `VOFA+ JustFloat`).
 - **M9**: Strictly-Passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator` + `NullFrameStore` + `BusMonitorSession` arrival-order merger in dedicated Bus Monitor tabs).
