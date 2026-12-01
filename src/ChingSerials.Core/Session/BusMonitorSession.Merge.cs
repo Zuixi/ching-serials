@@ -1,0 +1,355 @@
+using System.Diagnostics;
+using System.Text;
+using ChingSerials.Core.Discovery;
+
+namespace ChingSerials.Core.Session;
+
+public sealed partial class BusMonitorSession
+{
+    private BusMonitorState ComputeMonitorStateLocked()
+    {
+        if (_pendingA || _pendingB)
+        {
+            return BusMonitorState.DegradedReconnecting;
+        }
+
+        if (_stateA == SessionState.Connected && _stateB == SessionState.Connected)
+        {
+            return BusMonitorState.Monitoring;
+        }
+
+        if (_isStarting
+            && (_stateA is SessionState.Connecting or SessionState.Connected
+                || _stateB is SessionState.Connecting or SessionState.Connected))
+        {
+            return BusMonitorState.Connecting;
+        }
+
+        return BusMonitorState.Disconnected;
+    }
+
+    private BusMonitorStateChangedEventArgs? UpdateMonitorStateLocked(
+        BusMonitorState oldState,
+        SessionState oldA,
+        SessionState oldB)
+    {
+        _state = ComputeMonitorStateLocked();
+        return oldState == _state && oldA == _stateA && oldB == _stateB
+            ? null
+            : new BusMonitorStateChangedEventArgs(oldState, _state, _stateA, _stateB);
+    }
+
+    private void OnSessionAStateChanged(object? sender, SessionStateChangedEventArgs e) =>
+        OnInnerStateChanged(BusChannelIds.ChannelA, e);
+
+    private void OnSessionBStateChanged(object? sender, SessionStateChangedEventArgs e) =>
+        OnInnerStateChanged(BusChannelIds.ChannelB, e);
+
+    private void OnInnerStateChanged(byte channelId, SessionStateChangedEventArgs e)
+    {
+        BusMonitorStateChangedEventArgs? args;
+        lock (_stateLock)
+        {
+            var oldState = _state;
+            var oldA = _stateA;
+            var oldB = _stateB;
+
+            if (channelId == BusChannelIds.ChannelA)
+            {
+                _currentPortA = e.Port ?? _currentPortA;
+                if (!_pendingA)
+                {
+                    _stateA = e.NewState;
+                }
+            }
+            else
+            {
+                _currentPortB = e.Port ?? _currentPortB;
+                if (!_pendingB)
+                {
+                    _stateB = e.NewState;
+                }
+            }
+
+            args = UpdateMonitorStateLocked(oldState, oldA, oldB);
+        }
+
+        if (args is not null)
+        {
+            StateChanged?.Invoke(this, args);
+        }
+    }
+
+    private void OnSessionAErrorOccurred(object? sender, SessionErrorEventArgs e) =>
+        OnInnerErrorOccurred(BusChannelIds.ChannelA, e);
+
+    private void OnSessionBErrorOccurred(object? sender, SessionErrorEventArgs e) =>
+        OnInnerErrorOccurred(BusChannelIds.ChannelB, e);
+
+    private void OnInnerErrorOccurred(byte channelId, SessionErrorEventArgs e)
+    {
+        if (e.Kind == SerialErrorKind.DeviceRemoved)
+        {
+            HandleChannelDeviceRemoved(channelId, e);
+            return;
+        }
+
+        ErrorOccurred?.Invoke(this, e);
+    }
+
+    private void HandleChannelDeviceRemoved(byte channelId, SessionErrorEventArgs error)
+    {
+        PortDescriptor? removedPort = null;
+        BusMonitorStateChangedEventArgs? args = null;
+        bool autoReconnect;
+
+        lock (_stateLock)
+        {
+            if (!_monitoring || _reconnectAborted)
+            {
+                return;
+            }
+
+            var oldState = _state;
+            var oldA = _stateA;
+            var oldB = _stateB;
+            autoReconnect = _autoReconnectEnabled;
+
+            if (channelId == BusChannelIds.ChannelA)
+            {
+                if (_pendingA)
+                {
+                    return;
+                }
+
+                if (autoReconnect)
+                {
+                    _pendingA = true;
+                    _stateA = SessionState.Reconnecting;
+                }
+                else
+                {
+                    _stateA = SessionState.Disconnected;
+                    _monitoring = false;
+                }
+
+                removedPort = _sessionA.CurrentPort ?? _currentPortA;
+            }
+            else
+            {
+                if (_pendingB)
+                {
+                    return;
+                }
+
+                if (autoReconnect)
+                {
+                    _pendingB = true;
+                    _stateB = SessionState.Reconnecting;
+                }
+                else
+                {
+                    _stateB = SessionState.Disconnected;
+                    _monitoring = false;
+                }
+
+                removedPort = _sessionB.CurrentPort ?? _currentPortB;
+            }
+
+            if (!autoReconnect)
+            {
+                // Tracked so StopCoreLockedAsync can await it before any restart reopens a slot.
+                _deviceRemovalTeardownTask = Task.Run(
+                    () => DisconnectSurvivingSlotAsync(channelId),
+                    CancellationToken.None);
+            }
+
+            args = UpdateMonitorStateLocked(oldState, oldA, oldB);
+        }
+
+        if (removedPort is not null)
+        {
+            EmitMarker(channelId, $"marker:device_removed:{removedPort.PortName}");
+        }
+
+        ErrorOccurred?.Invoke(this, error);
+
+        if (args is not null)
+        {
+            StateChanged?.Invoke(this, args);
+        }
+
+        if (!autoReconnect)
+        {
+            return;
+        }
+
+        CheckAmbiguousDualUnplug();
+        EnsureReconnectWatcher();
+    }
+
+    private void OnSessionAPinChanged(object? sender, PinSignals pins) => RaisePinsChanged();
+
+    private void OnSessionBPinChanged(object? sender, PinSignals pins) => RaisePinsChanged();
+
+    private void RaisePinsChanged() => PinsChanged?.Invoke(this, EventArgs.Empty);
+
+    private void EmitMarker(byte channelId, string markerText)
+    {
+        var payload = Encoding.UTF8.GetBytes(markerText);
+        var marker = new DataFrame(0, DateTimeOffset.Now, FrameDirection.Marker, payload, channelId);
+        EmitMergedFrame(channelId, in marker);
+    }
+
+    private void EmitMergedFrame(byte channelId, in DataFrame source)
+    {
+        if (source.Direction == FrameDirection.Tx)
+        {
+            return;
+        }
+
+        bool shouldDrain;
+        lock (_mergeLock)
+        {
+            var sequenceId = ++_mergedSequenceId;
+
+            // Timestamp is preserved verbatim: OS scheduling jitter must never be rewritten.
+            var merged = new DataFrame(
+                sequenceId,
+                source.Timestamp,
+                source.Direction,
+                source.Payload,
+                channelId);
+
+            _frames.Append(in merged);
+
+            if (!_isDeliveringTapFrames && Volatile.Read(ref _taps).Length == 0)
+            {
+                return;
+            }
+
+            _tapDeliveryQueue.Enqueue(merged);
+            if (_isDeliveringTapFrames)
+            {
+                shouldDrain = false;
+            }
+            else
+            {
+                _isDeliveringTapFrames = true;
+                shouldDrain = true;
+            }
+        }
+
+        if (!shouldDrain)
+        {
+            return;
+        }
+
+        var drainedToEmpty = false;
+        try
+        {
+            while (true)
+            {
+                DataFrame next;
+                ISessionTap[] taps;
+                lock (_mergeLock)
+                {
+                    if (!_tapDeliveryQueue.TryDequeue(out next))
+                    {
+                        _isDeliveringTapFrames = false;
+                        drainedToEmpty = true;
+                        break;
+                    }
+
+                    taps = Volatile.Read(ref _taps);
+                }
+
+                for (var i = 0; i < taps.Length; i++)
+                {
+                    var tap = taps[i];
+                    if (!tap.IsEnabled)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        tap.OnFrame(in next);
+                    }
+                    catch (Exception ex)
+                    {
+                        ErrorOccurred?.Invoke(
+                            this,
+                            new SessionErrorEventArgs(
+                                SerialErrorKind.Unknown,
+                                $"Tap '{tap.Id}' failed: {ex.Message}"));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (!drainedToEmpty)
+            {
+                lock (_mergeLock)
+                {
+                    _isDeliveringTapFrames = false;
+                }
+            }
+        }
+    }
+
+    private sealed class ChannelForwarderTap(BusMonitorSession owner, byte channelId) : ISessionTap
+    {
+        public string Id => $"bus-channel-forwarder-{channelId}";
+
+        public bool IsEnabled { get; set; } = true;
+
+        public void OnFrame(in DataFrame frame) => owner.EmitMergedFrame(channelId, in frame);
+    }
+
+    private async Task DisconnectSurvivingSlotAsync(byte removedChannelId)
+    {
+        // Auto-reconnect is disabled, so a single unplug ends the whole monitoring session:
+        // release the surviving channel instead of leaving a half-open listener behind.
+        var survivor = removedChannelId == BusChannelIds.ChannelA ? _sessionB : _sessionA;
+        await DisconnectQuietlyAsync(survivor);
+    }
+
+    private static async Task DisconnectQuietlyAsync(PortSession session)
+    {
+        try
+        {
+            await session.DisconnectAsync(CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected during concurrent teardown.
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"[ChingSerials.Core] Bus monitor channel disconnect failed: {ex}");
+        }
+    }
+
+    private static void CancelAndDisposeCts(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore concurrent disposal.
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
+}
