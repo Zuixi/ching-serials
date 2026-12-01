@@ -21,7 +21,7 @@ Enable non-intrusive dual-UART sniffing (`Channel A` + `Channel B`) inside a ded
 
 ## Tasks
 
-### [ ] M9.1 `ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` & Exporters
+### [x] M9.1 `ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` & Exporters
 - **Owned Paths**:
   - `src/ChingSerials.Core/Transport/ReadOnlySerialTransportDecorator.cs`
   - `src/ChingSerials.Core/Session/NullFrameStore.cs`
@@ -69,4 +69,14 @@ pwsh scripts/verify.ps1 -Full
 ```
 
 ## Handoff Notes
-*(Populate as tasks complete.)*
+- M9.1: Added `Transport/ReadOnlySerialTransportDecorator.cs` (plus internal factory),
+  `Session/NullFrameStore.cs`, `Session/BusMonitorContracts.cs`, split
+  `Session/BusMonitorSession{,.Merge,.Reconnect}.cs`, `Session/DemoBusSimulator.cs`, and
+  `Session/BusMonitorServiceCollectionExtensions.cs` (`AddBusMonitorCore`). M9.2 must call
+  `AddBusMonitorCore` from `CoreServiceCollectionExtensions.cs`.
+- M9.1: `Storage/StorageContracts.cs`, `FileRecorderTap`, and `FrameExporter` now accept
+  `ChannelAAlias`/`ChannelBAlias`; `RawBinary` with aliases throws `ArgumentException`.
+  Existing `StartAsync(...)`/`ExportOptions` call sites remain source-compatible.
+- M9.1 verification: `pwsh scripts/verify.ps1 -Fast` exit 0; 360 Core tests pass
+  (`BusMonitorSessionTests`, `NullFrameStoreTests`, `ReadOnlySerialTransportDecoratorTests`,
+  plus recorder/exporter alias coverage). M9.2 UI remains `[ ]`.

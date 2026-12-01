@@ -87,14 +87,32 @@ public sealed class FileRecorderTap : IFileRecorder
 
     public event EventHandler? StateChanged;
 
-    public async Task StartAsync(
+    public Task StartAsync(
         string filePath,
         RecordingFormat format,
         TextEncodingKind encoding = TextEncodingKind.Utf8,
+        CancellationToken ct = default) =>
+        StartAsync(filePath, format, encoding, channelAAlias: null, channelBAlias: null, ct);
+
+    public async Task StartAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias,
         CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+
+        var aliasA = NormalizeAlias(channelAAlias);
+        var aliasB = NormalizeAlias(channelBAlias);
+        if (format == RecordingFormat.RawBinary && (aliasA is not null || aliasB is not null))
+        {
+            throw new ArgumentException(
+                "Raw binary recording cannot represent dual-channel bus traffic; choose a timestamped log format.",
+                nameof(format));
+        }
 
         await _lifecycleLock.WaitAsync(ct);
         try
@@ -134,7 +152,7 @@ public sealed class FileRecorderTap : IFileRecorder
                 var ownedStream = stream;
                 stream = null;
                 _writerTask = Task.Run(
-                    () => RunWriterLoopAsync(channel, ownedStream, filePath, format, encoding),
+                    () => RunWriterLoopAsync(channel, ownedStream, filePath, format, encoding, aliasA, aliasB),
                     CancellationToken.None);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -266,7 +284,9 @@ public sealed class FileRecorderTap : IFileRecorder
         Stream stream,
         string filePath,
         RecordingFormat format,
-        TextEncodingKind encoding)
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias)
     {
         var lastFlushTick = Environment.TickCount64;
         var failed = false;
@@ -280,7 +300,13 @@ public sealed class FileRecorderTap : IFileRecorder
                 {
                     while (reader.TryRead(out var frame))
                     {
-                        var written = await WriteFrameAsync(stream, frame, format, encoding);
+                        var written = await WriteFrameAsync(
+                            stream,
+                            frame,
+                            format,
+                            encoding,
+                            channelAAlias,
+                            channelBAlias);
                         if (written > 0)
                         {
                             Interlocked.Add(ref _writtenBytes, written);
@@ -336,7 +362,9 @@ public sealed class FileRecorderTap : IFileRecorder
         Stream stream,
         DataFrame frame,
         RecordingFormat format,
-        TextEncodingKind encoding)
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias)
     {
         if (format == RecordingFormat.RawBinary)
         {
@@ -365,9 +393,22 @@ public sealed class FileRecorderTap : IFileRecorder
                 ? HexCodec.FormatHex(frame.Payload.Span)
                 : AnsiSgrParser.Strip(EncodingRegistry.DecodeWithHexEscape(frame.Payload.Span, encoding, out _));
 
-        var line = $"[{timestamp}] [{dir}] {payloadText}\n";
+        var channelLabel = GetChannelLabel(frame.ChannelId, channelAAlias, channelBAlias);
+        var channelTag = channelLabel is null ? string.Empty : $"[{channelLabel}] ";
+        var line = $"[{timestamp}] [{dir}] {channelTag}{payloadText}\n";
         var bytes = _utf8NoBom.GetBytes(line);
         await stream.WriteAsync(bytes);
         return bytes.Length;
     }
+
+    private static string? GetChannelLabel(byte channelId, string? channelAAlias, string? channelBAlias) =>
+        channelId switch
+        {
+            BusChannelIds.ChannelA => channelAAlias,
+            BusChannelIds.ChannelB => channelBAlias,
+            _ => null,
+        };
+
+    private static string? NormalizeAlias(string? alias) =>
+        string.IsNullOrWhiteSpace(alias) ? null : alias.Trim();
 }
