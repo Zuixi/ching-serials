@@ -177,6 +177,8 @@ internal sealed class ReconnectCoordinator : IDisposable
                     return;
                 }
 
+                ct.ThrowIfCancellationRequested();
+
                 if (attempt < _maxAttempts)
                 {
                     var delayIndex = Math.Min(attempt - 1, _backoffDelays.Length - 1);

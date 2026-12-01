@@ -45,6 +45,7 @@ public static class CoreServiceCollectionExtensions
         services.AddTransient<IAutoReplyEngine, AutoReplyTap>();
 
         // PortSession is intentionally instantiable (Transient), never a global singleton.
+        services.AddSingleton<IPortLeaseRegistry, PortLeaseRegistry>();
         services.AddTransient<IPortSession, PortSession>();
 
         return services;

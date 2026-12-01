@@ -8,6 +8,9 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
     private readonly Lock _stateLock = new();
 
     private AppSettings _current = new();
+    private long _currentVersion;
+    private long _publishedVersion;
+    private bool _isPublishingChanged;
 
     public AppSettingsStore(IStoragePaths paths, IAtomicJsonStore jsonStore)
     {
@@ -29,6 +32,8 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
         }
     }
 
+    public event EventHandler<AppSettings>? Changed;
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
         await _ioLock.WaitAsync(ct);
@@ -43,12 +48,15 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
             lock (_stateLock)
             {
                 _current = sanitized;
+                _currentVersion++;
             }
         }
         finally
         {
             _ioLock.Release();
         }
+
+        PublishChanged();
     }
 
     public async Task SaveAsync(AppSettings settings, CancellationToken ct = default)
@@ -63,15 +71,61 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
             lock (_stateLock)
             {
                 _current = sanitized;
+                _currentVersion++;
             }
         }
         finally
         {
             _ioLock.Release();
         }
+
+        PublishChanged();
     }
 
     public void Dispose() => _ioLock.Dispose();
+
+    private void PublishChanged()
+    {
+        lock (_stateLock)
+        {
+            if (_isPublishingChanged)
+            {
+                return;
+            }
+
+            _isPublishingChanged = true;
+        }
+
+        try
+        {
+            while (true)
+            {
+                AppSettings snapshot;
+                lock (_stateLock)
+                {
+                    if (_publishedVersion == _currentVersion)
+                    {
+                        _isPublishingChanged = false;
+                        return;
+                    }
+
+                    _publishedVersion = _currentVersion;
+                    snapshot = _current;
+                }
+
+                Changed?.Invoke(this, snapshot);
+            }
+        }
+        catch
+        {
+            lock (_stateLock)
+            {
+                _isPublishingChanged = false;
+            }
+
+            throw;
+        }
+    }
 
     private static AppSettings Sanitize(AppSettings settings) =>
         settings with
@@ -81,7 +135,27 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
             ViewportFontSize = Math.Clamp(settings.ViewportFontSize, 10.0, 24.0),
             MaxBufferedFrames = Math.Clamp(settings.MaxBufferedFrames, 500, 100_000),
             RecentBaudRates = BaudRateRules.NormalizeRecent(settings.RecentBaudRates),
+            DefaultCenterLayout = SanitizeCenterLayout(settings.DefaultCenterLayout),
+            DefaultWaveformSplitRatio = SanitizeSplitRatio(settings.DefaultWaveformSplitRatio),
         };
+
+    private static string SanitizeCenterLayout(string? layout)
+    {
+        if (string.IsNullOrWhiteSpace(layout))
+        {
+            return "LogOnly";
+        }
+
+        return layout.Trim().ToUpperInvariant() switch
+        {
+            "SPLIT" => "Split",
+            "PLOTONLY" => "PlotOnly",
+            _ => "LogOnly",
+        };
+    }
+
+    private static double SanitizeSplitRatio(double ratio) =>
+        ratio > 0.0 && double.IsFinite(ratio) ? Math.Clamp(ratio, 0.15, 0.85) : 0.45;
 }
 
 public sealed class DeviceProfileStore : IDeviceProfileStore, IDisposable

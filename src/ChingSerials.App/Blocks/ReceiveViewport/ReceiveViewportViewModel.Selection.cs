@@ -1,0 +1,250 @@
+using System.Text;
+using ChingSerials.App.Shell;
+using ChingSerials.Core;
+using ChingSerials.Core.Processing;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.UI.Xaml.Controls;
+
+namespace ChingSerials.App.Blocks.ReceiveViewport;
+
+public sealed partial class ReceiveViewportViewModel
+{
+    [ObservableProperty]
+    public partial bool IsScrollPaused { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsUserScrolledUp { get; set; }
+
+    [ObservableProperty]
+    public partial int PendingNewCount { get; set; }
+
+    [ObservableProperty]
+    public partial string JumpToBottomText { get; set; }
+
+    public bool ShowJumpToBottomPill => (IsScrollPaused || IsUserScrolledUp) && Items.Count > 0;
+
+    public event EventHandler? ScrollToBottomRequested;
+
+    public event EventHandler<int>? ScrollToIndexRequested;
+
+    public void NotifyUserScrollPosition(bool isAtBottom)
+    {
+        if (isAtBottom)
+        {
+            if (IsUserScrolledUp)
+            {
+                IsUserScrolledUp = false;
+                if (!IsScrollPaused)
+                {
+                    PendingNewCount = 0;
+                }
+
+                UpdateJumpToBottomText();
+                OnPropertyChanged(nameof(ShowJumpToBottomPill));
+            }
+        }
+        else if (!IsUserScrolledUp)
+        {
+            IsUserScrolledUp = true;
+            UpdateJumpToBottomText();
+            OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        }
+    }
+
+    public void ToggleRowSelection(RenderedFrameItem item, bool multiSelect)
+    {
+        if (!multiSelect)
+        {
+            foreach (var existing in Items)
+            {
+                if (existing.IsSelected && existing.SequenceId != item.SequenceId)
+                {
+                    existing.IsSelected = false;
+                }
+            }
+
+            _selectedSequenceIds.Clear();
+        }
+
+        item.IsSelected = !item.IsSelected;
+        if (item.IsSelected)
+        {
+            _selectedSequenceIds.Add(item.SequenceId);
+        }
+        else
+        {
+            _selectedSequenceIds.Remove(item.SequenceId);
+        }
+    }
+
+    public bool CopySelectedRows()
+    {
+        if (_selectedSequenceIds.Count == 0)
+        {
+            return false;
+        }
+
+        var sb = new StringBuilder();
+        var first = true;
+        for (var i = 0; i < Items.Count; i++)
+        {
+            var item = Items[i];
+            if (!_selectedSequenceIds.Contains(item.SequenceId))
+            {
+                continue;
+            }
+
+            if (!first)
+            {
+                sb.AppendLine();
+            }
+
+            sb.Append(item.FormatForCopy(ShowTimestamps));
+            first = false;
+        }
+
+        if (sb.Length == 0)
+        {
+            return false;
+        }
+
+        _dialogService.CopyTextToClipboard(sb.ToString());
+        return true;
+    }
+
+    [RelayCommand]
+    public void TogglePauseScroll()
+    {
+        IsScrollPaused = !IsScrollPaused;
+        if (!IsScrollPaused)
+        {
+            IsUserScrolledUp = false;
+            PendingNewCount = 0;
+            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        UpdateJumpToBottomText();
+        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+    }
+
+    [RelayCommand]
+    public void JumpToBottom()
+    {
+        IsScrollPaused = false;
+        IsUserScrolledUp = false;
+        PendingNewCount = 0;
+        UpdateJumpToBottomText();
+        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    public void ClearViewport()
+    {
+        _workspace.Session.ClearFrames();
+        Items.Clear();
+        _selectedSequenceIds.Clear();
+        _matchIndices.Clear();
+        _currentMatchIndex = -1;
+        PendingNewCount = 0;
+        IsEmptyState = true;
+        ShowGarbledHint = false;
+        _garbledHintDismissed = false;
+        _garbledSampleRawBytes = 0;
+        _garbledSampleEscapedBytes = 0;
+        _garbledSampleControlBytes = 0;
+        _pumpEngine.ResetCursor(_workspace.Session.Frames.LatestSequenceId, 0);
+        UpdateMatchCountText();
+        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+
+        if (_workspace.Recorder.IsRecording)
+        {
+            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_InfoTitle"),
+                _localization.GetString("ReceiveViewport_ClearWhileRecordingNotice"),
+                InfoBarSeverity.Informational));
+        }
+    }
+
+    [RelayCommand]
+    public void CopyRow(RenderedFrameItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        _dialogService.CopyTextToClipboard(item.FormatForCopy(ShowTimestamps));
+    }
+
+    [RelayCommand]
+    public void CopyVisible()
+    {
+        if (Items.Count == 0)
+        {
+            return;
+        }
+
+        var sb = new StringBuilder(Items.Count * 48);
+        for (var i = 0; i < Items.Count; i++)
+        {
+            if (i > 0)
+            {
+                sb.AppendLine();
+            }
+
+            sb.Append(Items[i].FormatForCopy(ShowTimestamps));
+        }
+
+        _dialogService.CopyTextToClipboard(sb.ToString());
+    }
+
+    [RelayCommand]
+    public void DismissGarbledHint()
+    {
+        _garbledHintDismissed = true;
+        ShowGarbledHint = false;
+    }
+
+    public void Receive(ClearViewportMessage message) => _dispatcher.Enqueue(ClearViewport);
+
+    public void Receive(TogglePauseScrollMessage message) => _dispatcher.Enqueue(TogglePauseScroll);
+
+    public void Receive(ZoomViewportMessage message) =>
+        _dispatcher.Enqueue(() =>
+        {
+            _workspace.UpdateDisplayOptions(d => d with
+            {
+                FontSize = message.Reset ? 13.0 : Math.Clamp(d.FontSize + message.DeltaPoints, 10.0, 24.0),
+            });
+        });
+
+    private void UpdateGarbledDetection(int rawBytes, int escapedBytes, int controlBytes)
+    {
+        if (ViewMode != ReceiveViewMode.Text || _garbledHintDismissed || rawBytes <= 0)
+        {
+            return;
+        }
+
+        _garbledSampleRawBytes += rawBytes;
+        _garbledSampleEscapedBytes += escapedBytes;
+        _garbledSampleControlBytes += controlBytes;
+
+        if (GarbledDataDetector.LooksLikeBaudMismatch(
+            (int)Math.Min(int.MaxValue, _garbledSampleRawBytes),
+            (int)Math.Min(int.MaxValue, _garbledSampleEscapedBytes),
+            (int)Math.Min(int.MaxValue, _garbledSampleControlBytes)))
+        {
+            ShowGarbledHint = true;
+        }
+    }
+
+    private void UpdateJumpToBottomText()
+    {
+        JumpToBottomText = PendingNewCount > 0
+            ? _localization.Format("ReceiveViewport_JumpToBottomFormat", PendingNewCount)
+            : _localization.GetString("ReceiveViewport_JumpToBottomSimple");
+    }
+}

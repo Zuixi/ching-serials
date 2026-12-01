@@ -45,6 +45,8 @@ public interface IStoragePaths
     string AutoReplyRulesFilePath { get; }
 
     string SendHistoryFilePath { get; }
+
+    string SequencesFilePath { get; }
 }
 
 public interface IAtomicJsonStore
@@ -75,7 +77,9 @@ public sealed record AppSettings(
     string? LastDeviceFingerprint = null,
     int[]? RecentBaudRates = null,
     bool ShowTxFrames = true,
-    WindowBounds? MainWindowBounds = null);
+    WindowBounds? MainWindowBounds = null,
+    string DefaultCenterLayout = "LogOnly",
+    double DefaultWaveformSplitRatio = 0.45);
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,
@@ -90,6 +94,8 @@ public sealed record DeviceProfile(
 public interface IAppSettingsStore
 {
     AppSettings Current { get; }
+
+    event EventHandler<AppSettings>? Changed;
 
     Task LoadAsync(CancellationToken ct = default);
 

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
@@ -55,32 +54,6 @@ public sealed class PortPickerItem
 
 public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipient<ToggleConnectMessage>, IDisposable
 {
-    public static readonly int[] DataBitsOptions = [5, 6, 7, 8];
-
-    public static readonly SerialParity[] ParityOptions =
-    [
-        SerialParity.None,
-        SerialParity.Odd,
-        SerialParity.Even,
-        SerialParity.Mark,
-        SerialParity.Space,
-    ];
-
-    public static readonly SerialStopBits[] StopBitsOptions =
-    [
-        SerialStopBits.One,
-        SerialStopBits.OnePointFive,
-        SerialStopBits.Two,
-    ];
-
-    public static readonly SerialFlowControl[] FlowControlOptions =
-    [
-        SerialFlowControl.None,
-        SerialFlowControl.RtsCts,
-        SerialFlowControl.XonXoff,
-        SerialFlowControl.RtsCtsXonXoff,
-    ];
-
     private const int ProfileSaveDebounceMs = 400;
 
     private readonly ISessionWorkspace _workspace;
@@ -113,36 +86,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public partial string EmptyPortPlaceholder { get; set; }
 
     [ObservableProperty]
-    public partial string BaudRateText { get; set; }
-
-    [ObservableProperty]
-    public partial string BaudRatePlaceholder { get; set; }
-
-    [ObservableProperty]
-    public partial string BaudValidationError { get; set; }
-
-    [ObservableProperty]
-    public partial int DataBits { get; set; }
-
-    [ObservableProperty]
-    public partial SerialParity Parity { get; set; }
-
-    [ObservableProperty]
-    public partial SerialStopBits StopBits { get; set; }
-
-    [ObservableProperty]
-    public partial SerialFlowControl FlowControl { get; set; }
-
-    [ObservableProperty]
-    public partial bool InitialDtr { get; set; }
-
-    [ObservableProperty]
-    public partial bool InitialRts { get; set; }
-
-    [ObservableProperty]
-    public partial bool AutoReconnect { get; set; }
-
-    [ObservableProperty]
     public partial SessionState SessionState { get; set; }
 
     [ObservableProperty]
@@ -150,12 +93,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
-    public partial string ConfigSummary { get; set; }
-
-    [ObservableProperty]
-    public partial string ConfigPresetBadge { get; set; }
 
     [ObservableProperty]
     public partial string PrimaryActionLabel { get; set; }
@@ -168,9 +105,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     [ObservableProperty]
     public partial bool IsReconnecting { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasValidBaud { get; set; }
 
     public ConnectionBarViewModel(
         ISessionWorkspace workspace,
@@ -228,8 +162,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     }
 
     public ObservableCollection<PortPickerItem> Ports { get; }
-
-    public ObservableCollection<string> BaudRateOptions { get; }
 
     public bool CanToggleConnection =>
         (SessionState is SessionState.Connected or SessionState.Reconnecting)
@@ -360,191 +292,11 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
     }
 
-    partial void OnBaudRateTextChanged(string value)
-    {
-        if (BaudRateRules.TryParse(value, out _))
-        {
-            HasValidBaud = true;
-            BaudValidationError = string.Empty;
-            ApplyConfigToWorkspace();
-        }
-        else
-        {
-            HasValidBaud = false;
-            BaudValidationError = _localization.Format(
-                "ConnectionBar_InvalidBaudError",
-                BaudRateRules.MinBaudRate,
-                BaudRateRules.MaxBaudRate);
-        }
-
-        OnPropertyChanged(nameof(CanToggleConnection));
-    }
-
-    partial void OnDataBitsChanged(int value) => ApplyConfigToWorkspace();
-
-    partial void OnParityChanged(SerialParity value) => ApplyConfigToWorkspace();
-
-    partial void OnStopBitsChanged(SerialStopBits value) => ApplyConfigToWorkspace();
-
-    partial void OnFlowControlChanged(SerialFlowControl value) => ApplyConfigToWorkspace();
-
-    partial void OnInitialDtrChanged(bool value) => ApplyConfigToWorkspace();
-
-    partial void OnInitialRtsChanged(bool value) => ApplyConfigToWorkspace();
-
-    partial void OnAutoReconnectChanged(bool value)
-    {
-        _workspace.Session.AutoReconnectEnabled = value;
-        if (!_isUpdatingFromProfile)
-        {
-            _ = PersistAutoReconnectSettingAsync(value);
-        }
-    }
-
-    private void ApplyDeviceProfile(DeviceProfile profile)
-    {
-        _isUpdatingFromProfile = true;
-        try
-        {
-            BaudRateText = profile.SerialConfig.BaudRate.ToString(CultureInfo.InvariantCulture);
-            DataBits = profile.SerialConfig.DataBits;
-            Parity = profile.SerialConfig.Parity;
-            StopBits = profile.SerialConfig.StopBits;
-            FlowControl = profile.SerialConfig.FlowControl;
-            InitialDtr = profile.SerialConfig.InitialDtr;
-            InitialRts = profile.SerialConfig.InitialRts;
-
-            _workspace.PendingConfig = profile.SerialConfig;
-            _workspace.UpdateDisplayOptions(d => d with
-            {
-                ViewMode = profile.ViewMode,
-                Encoding = profile.Encoding,
-            });
-
-            if (profile.Framing is not null)
-            {
-                _workspace.Session.UpdateFraming(profile.Framing, profile.ViewMode);
-            }
-
-            RebuildConfigSummary();
-        }
-        finally
-        {
-            _isUpdatingFromProfile = false;
-        }
-    }
-
-    private void ApplyConfigToWorkspace()
-    {
-        if (!BaudRateRules.TryParse(BaudRateText, out var baud))
-        {
-            return;
-        }
-
-        var config = new SerialConfig(
-            BaudRate: baud,
-            DataBits: DataBits,
-            Parity: Parity,
-            StopBits: StopBits,
-            FlowControl: FlowControl,
-            InitialDtr: InitialDtr,
-            InitialRts: InitialRts);
-
-        _workspace.PendingConfig = config;
-        RebuildConfigSummary();
-
-        if (!_isUpdatingFromProfile && SelectedPortItem is not null)
-        {
-            SchedulePersistActiveProfile();
-        }
-    }
-
-    private void SchedulePersistActiveProfile()
-    {
-        var previous = _profileSaveDebounceCts;
-        var next = new CancellationTokenSource();
-        _profileSaveDebounceCts = next;
-
-        if (previous is not null)
-        {
-            try
-            {
-                previous.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Already disposed.
-            }
-
-            previous.Dispose();
-        }
-
-        _ = PersistActiveProfileDebouncedAsync(next.Token);
-    }
-
-    private async Task PersistActiveProfileDebouncedAsync(CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(ProfileSaveDebounceMs, ct);
-            await _workspace.PersistActiveProfileAsync(ct);
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by newer config edit or ViewModel disposal.
-        }
-        catch (StorageException ex)
-        {
-            SurfaceStorageError(ex);
-        }
-    }
-
     private void SurfaceStorageError(StorageException ex) =>
         WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
             _localization.GetString("Banner_ErrorTitle"),
             ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
             InfoBarSeverity.Error));
-
-    private void RebuildConfigSummary()
-    {
-        var parityChar = Parity switch
-        {
-            SerialParity.None => "N",
-            SerialParity.Odd => "O",
-            SerialParity.Even => "E",
-            SerialParity.Mark => "M",
-            SerialParity.Space => "S",
-            _ => "N",
-        };
-
-        var stopText = StopBits switch
-        {
-            SerialStopBits.One => "1",
-            SerialStopBits.OnePointFive => "1.5",
-            SerialStopBits.Two => "2",
-            _ => "1",
-        };
-
-        var baudLabel = string.IsNullOrWhiteSpace(BaudRateText) ? "115200" : BaudRateText.Trim();
-        ConfigSummary = $"{baudLabel} · {DataBits}{parityChar}{stopText}";
-
-        var isCommon = BaudRateRules.TryParse(baudLabel, out var baud)
-            && baud == 115200
-            && DataBits == 8
-            && Parity == SerialParity.None
-            && StopBits == SerialStopBits.One;
-        ConfigPresetBadge = _localization.GetString(
-            isCommon ? "ConnectionBar_CommonConfigBadge" : "ConnectionBar_CustomConfigBadge");
-    }
-
-    private void RebuildBaudRateOptions()
-    {
-        BaudRateOptions.Clear();
-        foreach (var rate in BaudRateRules.BuildOptions(_recentBaudRates))
-        {
-            BaudRateOptions.Add(rate.ToString(CultureInfo.InvariantCulture));
-        }
-    }
 
     private void RefreshActionText()
     {
@@ -597,18 +349,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         SelectedPortItem = match ?? Ports[0];
-    }
-
-    private async Task PersistAutoReconnectSettingAsync(bool enabled)
-    {
-        try
-        {
-            await _settingsStore.SaveAsync(_settingsStore.Current with { AutoReconnect = enabled });
-        }
-        catch (StorageException)
-        {
-            // Ignore non-fatal settings write failure.
-        }
     }
 
     private void OnPortsChanged(object? sender, PortsChangedEventArgs e) =>

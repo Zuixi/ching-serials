@@ -20,7 +20,7 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10')]
     [string]$Milestone = '',
     [string]$Version = '1.1.0-dev'
 )
@@ -305,17 +305,21 @@ if ($Docs) {
 }
 if ($Milestone) {
     $filterMap = @{
-        'M0' = 'FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~LocalizationGuard'
-        'M1' = 'FullyQualifiedName~Contracts|FullyQualifiedName~Discovery|FullyQualifiedName~Transport|FullyQualifiedName~Processing'
-        'M2' = 'FullyQualifiedName~Session'
-        'M3' = 'FullyQualifiedName~Viewport|FullyQualifiedName~ArchitectureGuard'
-        'M4' = 'FullyQualifiedName~Storage|FullyQualifiedName~Automation'
-        'M5' = ''
-        'M6' = 'FullyQualifiedName~AutoReply|FullyQualifiedName~Checksum'
+        'M0'  = 'FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~LocalizationGuard'
+        'M1'  = 'FullyQualifiedName~Contracts|FullyQualifiedName~Discovery|FullyQualifiedName~Transport|FullyQualifiedName~Processing'
+        'M2'  = 'FullyQualifiedName~Session'
+        'M3'  = 'FullyQualifiedName~Viewport|FullyQualifiedName~ArchitectureGuard'
+        'M4'  = 'FullyQualifiedName~Storage|FullyQualifiedName~Automation'
+        'M5'  = ''
+        'M6'  = 'FullyQualifiedName~AutoReply|FullyQualifiedName~Checksum'
+        'M7'  = 'FullyQualifiedName~PortLease|FullyQualifiedName~PortSession|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
+        'M8'  = 'FullyQualifiedName~Waveform|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
+        'M9'  = 'FullyQualifiedName~BusMonitor|FullyQualifiedName~NullFrameStore|FullyQualifiedName~ReadOnlySerialTransport|FullyQualifiedName~Exporter|FullyQualifiedName~Recorder|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
+        'M10' = 'FullyQualifiedName~InteractiveSequence|FullyQualifiedName~SequenceDefinition|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]
-    if ($Milestone -in @('M0', 'M5', 'M6')) {
+    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10')) {
         Invoke-FullExtraGates
     }
 }

@@ -14,6 +14,8 @@ public sealed class ArchitectureGuardTests
         "WinRT.Runtime",
         "System.Management",
         "System.IO.Ports",
+        "ScottPlot",
+        "SkiaSharp",
     ];
 
     private static readonly string[] _forbiddenCorePackagePrefixes =
@@ -26,6 +28,8 @@ public sealed class ArchitectureGuardTests
         "System.IO.Ports",
         "CommunityToolkit.Mvvm",
         "CommunityToolkit.WinUI",
+        "ScottPlot",
+        "SkiaSharp",
     ];
 
     [Fact]

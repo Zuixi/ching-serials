@@ -26,6 +26,7 @@ public sealed class StoragePathsTests : IDisposable
         Assert.Equal(Path.Combine(localAppData, "ChingSerials", "settings.json"), paths.SettingsFilePath);
         Assert.Equal(Path.Combine(localAppData, "ChingSerials", "device-profiles.json"), paths.DeviceProfilesFilePath);
         Assert.Equal(Path.Combine(localAppData, "ChingSerials", "quick-commands.json"), paths.QuickCommandsFilePath);
+        Assert.Equal(Path.Combine(localAppData, "ChingSerials", "sequences.json"), paths.SequencesFilePath);
     }
 
     [Theory]
