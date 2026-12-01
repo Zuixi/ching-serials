@@ -152,6 +152,9 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
 
         try
         {
+            // Reverse mutual exclusion: end any interactive sequence before the first periodic
+            // frame goes out, so the two TX sources can never overlap on the wire.
+            await _workspace.StopInteractiveSequenceAsync();
             _workspace.PeriodicSender.Start(_workspace.Session, new PeriodicSendOptions(request, interval, maxRepeat));
         }
         catch (SerialTransportException ex)

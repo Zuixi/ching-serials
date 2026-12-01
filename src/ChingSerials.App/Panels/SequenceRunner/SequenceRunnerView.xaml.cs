@@ -2,6 +2,7 @@ using ChingSerials.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace ChingSerials.App.Panels.SequenceRunner;
 
@@ -21,8 +22,15 @@ public sealed partial class SequenceRunnerView : UserControl
 
     public SequenceRunnerViewModel ViewModel { get; }
 
-    private void OnStepsDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) =>
-        _ = ViewModel.CommitReorderAsync();
+    private void OnStepsDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        // A cancelled drag reports no data package; persisting then would rewrite the store
+        // for an unchanged order.
+        if (args.DropResult != DataPackageOperation.None)
+        {
+            _ = ViewModel.CommitReorderAsync();
+        }
+    }
 
     private void OnEditStepClicked(object sender, RoutedEventArgs e)
     {
@@ -57,6 +65,7 @@ public sealed partial class SequenceRunnerView : UserControl
         {
             Text = _localization.GetString("SequenceRunner_ActionImportQuickGroup"),
             Icon = new FontIcon { Glyph = "\uE8B5" },
+            IsEnabled = ViewModel.CanEditSteps,
         };
         importGroupItem.Click += (_, _) => _ = ViewModel.ImportQuickGroupCommand.ExecuteAsync(null);
         flyout.Items.Add(importGroupItem);
@@ -65,7 +74,7 @@ public sealed partial class SequenceRunnerView : UserControl
         {
             Text = _localization.GetString("SequenceRunner_ActionDuplicate"),
             Icon = new FontIcon { Glyph = "\uE8C8" },
-            IsEnabled = ViewModel.HasSelection,
+            IsEnabled = ViewModel.CanEditSteps && ViewModel.HasSelection,
         };
         duplicateItem.Click += (_, _) => _ = ViewModel.DuplicateSequenceCommand.ExecuteAsync(null);
         flyout.Items.Add(duplicateItem);
@@ -74,7 +83,7 @@ public sealed partial class SequenceRunnerView : UserControl
         {
             Text = _localization.GetString("SequenceRunner_ActionRename"),
             Icon = new FontIcon { Glyph = "\uE8AC" },
-            IsEnabled = ViewModel.HasSelection,
+            IsEnabled = ViewModel.CanEditSteps && ViewModel.HasSelection,
         };
         renameItem.Click += (_, _) => _ = ViewModel.RenameSequenceCommand.ExecuteAsync(null);
         flyout.Items.Add(renameItem);
@@ -85,6 +94,7 @@ public sealed partial class SequenceRunnerView : UserControl
         {
             Text = _localization.GetString("SequenceRunner_ActionImportJson"),
             Icon = new FontIcon { Glyph = "\uE8B5" },
+            IsEnabled = ViewModel.CanEditSteps,
         };
         importJsonItem.Click += (_, _) => _ = ViewModel.ImportJsonCommand.ExecuteAsync(null);
         flyout.Items.Add(importJsonItem);
@@ -113,7 +123,7 @@ public sealed partial class SequenceRunnerView : UserControl
         {
             Text = _localization.GetString("SequenceRunner_ActionDelete"),
             Icon = new FontIcon { Glyph = "\uE74D" },
-            IsEnabled = ViewModel.HasSelection,
+            IsEnabled = ViewModel.CanEditSteps && ViewModel.HasSelection,
         };
         deleteItem.Click += (_, _) => _ = ViewModel.DeleteSequenceCommand.ExecuteAsync(null);
         flyout.Items.Add(deleteItem);

@@ -96,7 +96,7 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task AddStepAsync()
     {
-        if (SelectedSequence is null)
+        if (!CanEditSteps || SelectedSequence is null)
         {
             return;
         }
@@ -107,7 +107,7 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task EditStepAsync(SequenceStepItem? item)
     {
-        if (item is null)
+        if (!CanEditSteps || item is null)
         {
             return;
         }
@@ -118,26 +118,24 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task DeleteStepAsync(SequenceStepItem? item)
     {
-        if (item is null || !Steps.Remove(item))
+        if (!CanEditSteps || item is null || !Steps.Remove(item))
         {
             return;
         }
 
         item.EnabledChanged -= OnStepEnabledChanged;
         await PersistStepsAsync();
-        RebuildSequences();
     }
 
     /// <summary>Persists the order produced by the drag-reorderable step list.</summary>
     public async Task CommitReorderAsync()
     {
-        if (_isSyncing || SelectedSequence is null)
+        if (!CanEditSteps || _isSyncing || SelectedSequence is null)
         {
             return;
         }
 
         await PersistStepsAsync();
-        RebuildSequences();
     }
 
     private async Task ShowStepDialogAsync(SequenceStepItem? existing)
@@ -171,7 +169,6 @@ public sealed partial class SequenceRunnerViewModel
         }
 
         await PersistStepsAsync();
-        RebuildSequences();
     }
 
     private bool EnsureRunnable()

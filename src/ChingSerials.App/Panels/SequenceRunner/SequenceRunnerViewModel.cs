@@ -170,9 +170,17 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
     partial void OnLoopCountChanged(double value)
     {
         UpdateLoopPillText();
-        if (!_isSyncing)
+        if (!_isSyncing && CanEditSteps)
         {
             _ = PersistStepsAsync();
+        }
+    }
+
+    partial void OnCanEditStepsChanged(bool value)
+    {
+        foreach (var item in Steps)
+        {
+            item.IsEditable = value;
         }
     }
 
@@ -279,19 +287,47 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
             number,
             BuildFormatBadge(step),
             BuildExpectationBadge(step),
-            _localization);
+            _localization)
+        {
+            IsEditable = CanEditSteps,
+        };
         item.EnabledChanged += OnStepEnabledChanged;
         return item;
     }
 
-    private void OnStepEnabledChanged(object? sender, EventArgs e) =>
+    private void OnStepEnabledChanged(object? sender, EventArgs e)
+    {
+        if (!CanEditSteps)
+        {
+            return;
+        }
+
         _ = PersistStepsAsync();
+    }
 
     private void ApplyStatus(InteractiveSequenceStatus status)
     {
         IsRunning = status.Mode != SequenceRunMode.Idle;
         IsExecutingAll = status.Mode == SequenceRunMode.RunningAll;
         IsStepInFlight = status.IsStepInFlight;
+
+        var matchesSelected = SelectedSequence is { } selected
+            && !string.IsNullOrEmpty(status.ActiveSequenceId)
+            && string.Equals(status.ActiveSequenceId, selected.Definition.Id, StringComparison.OrdinalIgnoreCase);
+
+        if (!matchesSelected)
+        {
+            // Results and live badges belong to the sequence that produced them; never leak
+            // completion state onto whichever definition the picker happens to show.
+            foreach (var item in Steps)
+            {
+                item.ApplyStatus(null, isCurrent: false, isInFlight: false, _localization);
+            }
+
+            SummaryText = _localization.GetString("SequenceRunner_SummaryIdle");
+            RefreshCommandStates();
+            return;
+        }
 
         var resultsById = new Dictionary<string, SequenceStepResult>(StringComparer.Ordinal);
         foreach (var result in status.StepResults)

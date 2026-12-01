@@ -13,10 +13,10 @@ public sealed partial class SessionWorkspace
 {
     private readonly SemaphoreSlim _sequenceArbitrationLock = new(1, 1);
 
-    private bool _manualTxBlocked;
+    private int _manualTxBlocked;
     private int _sequenceArbitrationDisposed;
 
-    public bool IsManualTxBlocked => _manualTxBlocked;
+    public bool IsManualTxBlocked => Volatile.Read(ref _manualTxBlocked) != 0;
 
     public event EventHandler<bool>? ManualTxBlockedChanged;
 
@@ -55,7 +55,9 @@ public sealed partial class SessionWorkspace
         SequenceRunner.StatusChanged += OnQuickCommandSequenceStatusChanged;
         AutoReply.StatusChanged += OnAutoReplyStatusChanged;
 
-        _manualTxBlocked = InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle;
+        Interlocked.Exchange(
+            ref _manualTxBlocked,
+            InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle ? 1 : 0);
     }
 
     private void DisposeSequenceArbitration()
@@ -69,20 +71,20 @@ public sealed partial class SessionWorkspace
         PeriodicSender.StatusChanged -= OnPeriodicSenderStatusChanged;
         SequenceRunner.StatusChanged -= OnQuickCommandSequenceStatusChanged;
         AutoReply.StatusChanged -= OnAutoReplyStatusChanged;
+        _sequenceArbitrationLock.Dispose();
     }
 
     private void OnInteractiveSequenceStatusChanged(object? sender, InteractiveSequenceStatus status)
     {
-        var blocked = status.Mode != SequenceRunMode.Idle;
-        if (blocked == _manualTxBlocked)
+        var blocked = status.Mode != SequenceRunMode.Idle ? 1 : 0;
+        if (Interlocked.Exchange(ref _manualTxBlocked, blocked) == blocked)
         {
             return;
         }
 
-        _manualTxBlocked = blocked;
-        ManualTxBlockedChanged?.Invoke(this, blocked);
+        ManualTxBlockedChanged?.Invoke(this, blocked != 0);
 
-        if (blocked)
+        if (blocked != 0)
         {
             // Safety net for callers that invoke the runner directly instead of the coordinated
             // workspace methods: the exclusion is idempotent and cheap when already applied.
@@ -131,7 +133,16 @@ public sealed partial class SessionWorkspace
 
     private async Task StopConflictingTxAsync()
     {
-        await _sequenceArbitrationLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await _sequenceArbitrationLock.WaitAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Workspace teardown disposed the gate while this call was queued.
+            return;
+        }
+
         try
         {
             if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
@@ -155,9 +166,20 @@ public sealed partial class SessionWorkspace
                     InfoBarSeverity.Informational));
             }
         }
+        catch (ObjectDisposedException)
+        {
+            // A component was disposed concurrently during workspace teardown.
+        }
         finally
         {
-            _sequenceArbitrationLock.Release();
+            try
+            {
+                _sequenceArbitrationLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Workspace teardown disposed the gate while this call held it.
+            }
         }
     }
 }

@@ -13,6 +13,11 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task NewSequenceAsync()
     {
+        if (!CanEditSteps)
+        {
+            return;
+        }
+
         var definition = new SequenceDefinition(
             Id: Guid.NewGuid().ToString("N"),
             Name: _localization.GetString("SequenceRunner_NewSequenceName"),
@@ -25,7 +30,7 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task DuplicateSequenceAsync()
     {
-        if (SelectedSequence is not { } selected)
+        if (!CanEditSteps || SelectedSequence is not { } selected)
         {
             return;
         }
@@ -45,7 +50,7 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task RenameSequenceAsync()
     {
-        if (SelectedSequence is not { } selected)
+        if (!CanEditSteps || SelectedSequence is not { } selected)
         {
             return;
         }
@@ -63,7 +68,6 @@ public sealed partial class SequenceRunnerViewModel
         try
         {
             await _store.UpsertAsync(selected.Definition with { Name = updatedName });
-            RebuildSequences();
         }
         catch (StorageException ex)
         {
@@ -74,7 +78,7 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task DeleteSequenceAsync()
     {
-        if (SelectedSequence is not { } selected)
+        if (!CanEditSteps || SelectedSequence is not { } selected)
         {
             return;
         }
@@ -93,14 +97,16 @@ public sealed partial class SequenceRunnerViewModel
             return;
         }
 
+        var deletedId = selected.Definition.Id;
+        var previousId = _selectedSequenceId;
+        _selectedSequenceId = null;
         try
         {
-            await _store.DeleteAsync(selected.Definition.Id);
-            _selectedSequenceId = null;
-            RebuildSequences();
+            await _store.DeleteAsync(deletedId);
         }
         catch (StorageException ex)
         {
+            _selectedSequenceId = previousId;
             ShowStorageError(ex);
         }
     }
@@ -108,6 +114,11 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task ImportQuickGroupAsync()
     {
+        if (!CanEditSteps)
+        {
+            return;
+        }
+
         var groups = _quickCommandStore.GetGroups();
         if (groups.Count == 0)
         {
@@ -151,6 +162,11 @@ public sealed partial class SequenceRunnerViewModel
     [RelayCommand]
     public async Task ImportJsonAsync()
     {
+        if (!CanEditSteps)
+        {
+            return;
+        }
+
         var path = await _dialogService.PickOpenFileAsync(_jsonOpenFilters);
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -160,7 +176,6 @@ public sealed partial class SequenceRunnerViewModel
         try
         {
             var count = await _store.ImportAsync(path, merge: true);
-            RebuildSequences();
             ShowInfo("SequenceRunner_ImportSuccessFormat", count);
         }
         catch (StorageException ex)
@@ -222,14 +237,15 @@ public sealed partial class SequenceRunnerViewModel
 
     private async Task SaveNewAsync(SequenceDefinition definition)
     {
+        var previousId = _selectedSequenceId;
+        _selectedSequenceId = definition.Id;
         try
         {
             await _store.UpsertAsync(definition);
-            _selectedSequenceId = definition.Id;
-            RebuildSequences();
         }
         catch (StorageException ex)
         {
+            _selectedSequenceId = previousId;
             ShowStorageError(ex);
         }
     }

@@ -554,6 +554,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
                 await serial.StopLoopbackFloodAsync();
                 await serial.PeriodicSender.StopAsync();
                 await serial.SequenceRunner.StopAsync();
+                await serial.StopInteractiveSequenceAsync();
                 await serial.Recorder.StopAsync();
                 await serial.PersistActiveProfileAsync();
                 await serial.DisconnectAsync();

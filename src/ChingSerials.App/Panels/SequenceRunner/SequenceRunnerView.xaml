@@ -26,6 +26,7 @@
                 Grid.Column="0"
                 HorizontalAlignment="Stretch"
                 DisplayMemberPath="DisplayName"
+                IsEnabled="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
                 ItemsSource="{x:Bind ViewModel.Sequences, Mode=OneWay}"
                 SelectedItem="{x:Bind ViewModel.SelectedSequence, Mode=TwoWay}" />
 
@@ -33,6 +34,7 @@
                 x:Uid="SequenceRunner_NewButton"
                 Grid.Column="1"
                 Command="{x:Bind ViewModel.NewSequenceCommand}"
+                IsEnabled="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
                 Padding="8,5">
                 <FontIcon FontSize="12" Glyph="&#xE710;" />
             </Button>
@@ -88,6 +90,7 @@
 
             <Button
                 Grid.Column="4"
+                IsEnabled="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
                 Padding="10,5">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock
@@ -204,7 +207,8 @@
                                     MinWidth="0"
                                     Padding="0"
                                     VerticalAlignment="Center"
-                                    IsChecked="{x:Bind IsEnabled, Mode=TwoWay}" />
+                                    IsChecked="{x:Bind IsEnabled, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind IsEditable, Mode=OneWay}" />
 
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                                     <TextBlock
@@ -255,6 +259,7 @@
                                     <TextBlock
                                         FontFamily="{StaticResource MonospaceFontFamily}"
                                         FontSize="10"
+                                        local:SequenceStatusBrushBehavior.StatusKind="{x:Bind StatusKind, Mode=OneWay}"
                                         Text="{x:Bind StatusText, Mode=OneWay}" />
                                 </Border>
 
@@ -262,6 +267,7 @@
                                     x:Uid="SequenceRunner_EditStepButton"
                                     Grid.Column="4"
                                     Click="OnEditStepClicked"
+                                    IsEnabled="{x:Bind IsEditable, Mode=OneWay}"
                                     Padding="6,3"
                                     Tag="{x:Bind}">
                                     <FontIcon FontSize="11" Glyph="&#xE70F;" />
@@ -271,6 +277,7 @@
                                     x:Uid="SequenceRunner_DeleteStepButton"
                                     Grid.Column="5"
                                     Click="OnDeleteStepClicked"
+                                    IsEnabled="{x:Bind IsEditable, Mode=OneWay}"
                                     Padding="6,3"
                                     Tag="{x:Bind}">
                                     <FontIcon FontSize="11" Glyph="&#xE74D;" />

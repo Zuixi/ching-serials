@@ -232,6 +232,10 @@ public sealed partial class SequenceStepEditDialog : ContentDialog
         var isHexMatch = matchMode == AutoReplyMatchMode.HexPrefix;
         MatchEncodingCombo.IsEnabled = !isHexMatch;
         CaseSensitiveCheck.IsEnabled = !isHexMatch;
+
+        var retriesEnabled = OnFailureCombo.SelectedValue is SequenceFailurePolicy.RetryThenStop;
+        MaxRetriesBox.IsEnabled = retriesEnabled;
+        RetryDelayBox.IsEnabled = retriesEnabled;
     }
 
     private bool UpdateValidationAndPreview(bool showMissingInputErrors)

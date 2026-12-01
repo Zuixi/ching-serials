@@ -36,6 +36,13 @@ public sealed partial class SessionWorkspace
 
     private void OnSessionStateChanged(object? sender, SessionStateChangedEventArgs e)
     {
+        if (e.NewState is SessionState.Disconnected or SessionState.Reconnecting)
+        {
+            // A mid-step unplug must abort the sequence immediately instead of waiting out the
+            // expectation timeout with manual TX still locked.
+            _ = StopInteractiveForReverseExclusionAsync();
+        }
+
         switch (e.NewState)
         {
             case SessionState.Connecting:
