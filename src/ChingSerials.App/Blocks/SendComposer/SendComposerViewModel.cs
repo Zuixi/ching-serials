@@ -108,6 +108,13 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     [ObservableProperty]
     public partial bool IsPeriodicRunning { get; set; }
 
+    /// <summary>True while the interactive sequence runner owns the port; manual TX is locked.</summary>
+    [ObservableProperty]
+    public partial bool IsManualTxBlocked { get; set; }
+
+    [ObservableProperty]
+    public partial string SequenceLockText { get; set; }
+
     public SendComposerViewModel(
         ISessionWorkspace workspace,
         IChecksumRegistry checksumRegistry,
@@ -138,6 +145,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             ValidationErrorText = string.Empty;
             PlaceholderText = string.Empty;
             PeriodicBadgeText = string.Empty;
+            SequenceLockText = string.Empty;
             RebuildLineEndingOptions(LineEndingKind.CrLf);
             RebuildChecksumOptions();
             SelectedChecksum = ChecksumOptions[0];
@@ -150,6 +158,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged += OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged += OnDisplayOptionsChanged;
+        _workspace.ManualTxBlockedChanged += OnManualTxBlockedChanged;
         _historyStore.Changed += OnHistoryStoreChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
@@ -157,6 +166,8 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _messenger.Register<RequestComposerSnapshotMessage>(this);
 
         IsConnected = _workspace.Session.State == SessionState.Connected;
+        IsManualTxBlocked = _workspace.IsManualTxBlocked;
+        UpdateSequenceLockText();
         RebuildFilteredHistory();
         UpdatePeriodicStatus(_workspace.PeriodicSender.Status);
         UpdatePlaceholder();
@@ -177,7 +188,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public bool IsMixedMode => SelectedFormat == PayloadFormat.Mixed;
 
-    public bool CanSend => IsConnected && IsInputValid && !string.IsNullOrEmpty(InputText);
+    public bool CanSend => IsConnected && IsInputValid && !IsManualTxBlocked && !string.IsNullOrEmpty(InputText);
 
     public bool CanSaveQuickCommand => IsInputValid && !string.IsNullOrWhiteSpace(InputText);
 
@@ -396,6 +407,17 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(CanSend));
 
+    partial void OnIsManualTxBlockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        UpdateSequenceLockText();
+    }
+
+    private void UpdateSequenceLockText() =>
+        SequenceLockText = IsManualTxBlocked
+            ? _localization.GetString("SequenceRunner_ManualTxLockedShort")
+            : string.Empty;
+
     private void ValidateAndComputePreview()
     {
         if (_isInitializing || SelectedLineEnding is null || SelectedChecksum is null)
@@ -605,6 +627,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     private void OnPeriodicStatusChanged(object? sender, PeriodicSendStatus status) =>
         _dispatcher.Enqueue(() => UpdatePeriodicStatus(status));
 
+    private void OnManualTxBlockedChanged(object? sender, bool blocked) =>
+        _dispatcher.Enqueue(() => IsManualTxBlocked = blocked);
+
     private void OnDisplayOptionsChanged(object? sender, DisplayOptions options) =>
         _dispatcher.Enqueue(ValidateAndComputePreview);
 
@@ -615,6 +640,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             RebuildChecksumOptions();
             UpdatePlaceholder();
             UpdatePeriodicStatus(_workspace.PeriodicSender.Status);
+            UpdateSequenceLockText();
             ValidateAndComputePreview();
         });
 
@@ -623,6 +649,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged -= OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged -= OnDisplayOptionsChanged;
+        _workspace.ManualTxBlockedChanged -= OnManualTxBlockedChanged;
         _historyStore.Changed -= OnHistoryStoreChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _messenger.UnregisterAll(this);

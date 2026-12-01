@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1451,6 +1451,270 @@
   </data>
   <data name="BusMonitorBar_InvalidBaudError" xml:space="preserve">
     <value>请输入 {0} 到 {1} 之间的波特率。</value>
+  </data>
+  <data name="Panel_SequenceRunner" xml:space="preserve">
+    <value>序列运行器</value>
+  </data>
+  <data name="SequenceRunner_Selector.PlaceholderText" xml:space="preserve">
+    <value>选择序列</value>
+  </data>
+  <data name="SequenceRunner_NewButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>新建序列</value>
+  </data>
+  <data name="SequenceRunner_MoreButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>更多操作</value>
+  </data>
+  <data name="SequenceRunner_RunButton.Content" xml:space="preserve">
+    <value>▶ 运行</value>
+  </data>
+  <data name="SequenceRunner_StopButton.Content" xml:space="preserve">
+    <value>■ 停止</value>
+  </data>
+  <data name="SequenceRunner_StepButton.Content" xml:space="preserve">
+    <value>⏭ 单步</value>
+  </data>
+  <data name="SequenceRunner_ResetButton.Content" xml:space="preserve">
+    <value>↺ 重置</value>
+  </data>
+  <data name="SequenceRunner_LoopLabel.Text" xml:space="preserve">
+    <value>循环</value>
+  </data>
+  <data name="SequenceRunner_LoopOneButton.Content" xml:space="preserve">
+    <value>1×</value>
+  </data>
+  <data name="SequenceRunner_LoopTenButton.Content" xml:space="preserve">
+    <value>10×</value>
+  </data>
+  <data name="SequenceRunner_LoopInfiniteButton.Content" xml:space="preserve">
+    <value>∞</value>
+  </data>
+  <data name="SequenceRunner_LoopCustomBox.Header" xml:space="preserve">
+    <value>自定义循环次数（0 = ∞）</value>
+  </data>
+  <data name="SequenceRunner_EmptyState.Text" xml:space="preserve">
+    <value>暂无序列。使用 + 新建，或从快捷指令组导入。</value>
+  </data>
+  <data name="SequenceRunner_NoSteps.Text" xml:space="preserve">
+    <value>该序列还没有步骤。请在下方添加步骤。</value>
+  </data>
+  <data name="SequenceRunner_EditStepButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>编辑步骤</value>
+  </data>
+  <data name="SequenceRunner_DeleteStepButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>删除步骤</value>
+  </data>
+  <data name="SequenceRunner_AddStepButton.Content" xml:space="preserve">
+    <value>添加步骤</value>
+  </data>
+  <data name="SequenceRunner_AutoReplyDisarmedNotice" xml:space="preserve">
+    <value>交互序列运行器启用后，自动回复已解除。</value>
+  </data>
+  <data name="SequenceRunner_ManualTxBlockedNotice" xml:space="preserve">
+    <value>序列运行器启用时，手动发送已锁定。</value>
+  </data>
+  <data name="SequenceRunner_ManualTxLockedShort" xml:space="preserve">
+    <value>序列运行中 — 手动发送已锁定</value>
+  </data>
+  <data name="SequenceRunner_StatusPassFormat" xml:space="preserve">
+    <value>通过 {0} 毫秒</value>
+  </data>
+  <data name="SequenceRunner_StatusTimeout" xml:space="preserve">
+    <value>超时</value>
+  </data>
+  <data name="SequenceRunner_StatusLostRx" xml:space="preserve">
+    <value>接收丢失</value>
+  </data>
+  <data name="SequenceRunner_StatusError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="SequenceRunner_StatusCancelled" xml:space="preserve">
+    <value>已取消</value>
+  </data>
+  <data name="SequenceRunner_StatusSkipped" xml:space="preserve">
+    <value>已跳过</value>
+  </data>
+  <data name="SequenceRunner_StatusWait" xml:space="preserve">
+    <value>等待…</value>
+  </data>
+  <data name="SequenceRunner_SummaryIdle" xml:space="preserve">
+    <value>就绪</value>
+  </data>
+  <data name="SequenceRunner_SummaryFormat" xml:space="preserve">
+    <value>通过 {0}/{1} · 循环 {2}/{3}</value>
+  </data>
+  <data name="SequenceRunner_LoopInfinite" xml:space="preserve">
+    <value>∞</value>
+  </data>
+  <data name="SequenceRunner_LoopPillFormat" xml:space="preserve">
+    <value>{0}×</value>
+  </data>
+  <data name="SequenceRunner_BadgeText" xml:space="preserve">
+    <value>TXT</value>
+  </data>
+  <data name="SequenceRunner_BadgeHex" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="SequenceRunner_BadgeMixed" xml:space="preserve">
+    <value>MIX</value>
+  </data>
+  <data name="SequenceRunner_WaitBadgeFormat" xml:space="preserve">
+    <value>{0} "{1}" · {2} 毫秒</value>
+  </data>
+  <data name="SequenceRunner_NewSequenceName" xml:space="preserve">
+    <value>新序列</value>
+  </data>
+  <data name="SequenceRunner_CopySuffix" xml:space="preserve">
+    <value>副本</value>
+  </data>
+  <data name="SequenceRunner_RenameTitle" xml:space="preserve">
+    <value>重命名序列</value>
+  </data>
+  <data name="SequenceRunner_NamePromptPlaceholder" xml:space="preserve">
+    <value>序列名称</value>
+  </data>
+  <data name="SequenceRunner_ConfirmDeleteTitle" xml:space="preserve">
+    <value>删除序列？</value>
+  </data>
+  <data name="SequenceRunner_ConfirmDeleteFormat" xml:space="preserve">
+    <value>删除“{0}”？此操作不可撤销。</value>
+  </data>
+  <data name="SequenceRunner_ImportQuickGroupTitle" xml:space="preserve">
+    <value>从快捷指令组导入</value>
+  </data>
+  <data name="SequenceRunner_NoQuickGroupsWarning" xml:space="preserve">
+    <value>没有可用的快捷指令组。</value>
+  </data>
+  <data name="SequenceRunner_ImportSuccessFormat" xml:space="preserve">
+    <value>已导入 {0} 个序列。</value>
+  </data>
+  <data name="SequenceRunner_ExportSuccessFormat" xml:space="preserve">
+    <value>已导出 {0} 个序列。</value>
+  </data>
+  <data name="SequenceRunner_NoEnabledStepsWarning" xml:space="preserve">
+    <value>运行序列前请至少启用一个步骤。</value>
+  </data>
+  <data name="SequenceRunner_ActionImportQuickGroup" xml:space="preserve">
+    <value>从快捷指令组导入</value>
+  </data>
+  <data name="SequenceRunner_ActionDuplicate" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="SequenceRunner_ActionRename" xml:space="preserve">
+    <value>重命名</value>
+  </data>
+  <data name="SequenceRunner_ActionImportJson" xml:space="preserve">
+    <value>导入 JSON</value>
+  </data>
+  <data name="SequenceRunner_ActionExportCurrent" xml:space="preserve">
+    <value>导出当前</value>
+  </data>
+  <data name="SequenceRunner_ActionExportAll" xml:space="preserve">
+    <value>导出全部</value>
+  </data>
+  <data name="SequenceRunner_ActionDelete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Dialog_Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Dialog_Import" xml:space="preserve">
+    <value>导入</value>
+  </data>
+  <data name="SequenceStep_Unnamed" xml:space="preserve">
+    <value>（未命名步骤）</value>
+  </data>
+  <data name="SequenceStep_DialogAddTitle" xml:space="preserve">
+    <value>添加步骤</value>
+  </data>
+  <data name="SequenceStep_DialogEditTitle" xml:space="preserve">
+    <value>编辑步骤</value>
+  </data>
+  <data name="SequenceStep_NameLabel" xml:space="preserve">
+    <value>步骤名称</value>
+  </data>
+  <data name="SequenceStep_NamePlaceholder" xml:space="preserve">
+    <value>例如 AT 指令</value>
+  </data>
+  <data name="SequenceStep_FormatLabel" xml:space="preserve">
+    <value>负载格式</value>
+  </data>
+  <data name="SequenceStep_EncodingLabel" xml:space="preserve">
+    <value>编码</value>
+  </data>
+  <data name="SequenceStep_PayloadLabel" xml:space="preserve">
+    <value>发送负载</value>
+  </data>
+  <data name="SequenceStep_PayloadPlaceholder" xml:space="preserve">
+    <value>要发送的负载</value>
+  </data>
+  <data name="SequenceStep_LineEndingLabel" xml:space="preserve">
+    <value>行尾</value>
+  </data>
+  <data name="SequenceStep_ChecksumLabel" xml:space="preserve">
+    <value>校验</value>
+  </data>
+  <data name="SequenceStep_DelayAfterLabel" xml:space="preserve">
+    <value>发送后延迟（毫秒）</value>
+  </data>
+  <data name="SequenceStep_StepEnabledLabel" xml:space="preserve">
+    <value>启用步骤</value>
+  </data>
+  <data name="SequenceStep_ExpectToggle" xml:space="preserve">
+    <value>等待预期的接收响应</value>
+  </data>
+  <data name="SequenceStep_ExpectModeLabel" xml:space="preserve">
+    <value>匹配方式</value>
+  </data>
+  <data name="SequenceStep_ExpectEncodingLabel" xml:space="preserve">
+    <value>编码</value>
+  </data>
+  <data name="SequenceStep_ExpectPatternLabel" xml:space="preserve">
+    <value>预期内容</value>
+  </data>
+  <data name="SequenceStep_ExpectPatternPlaceholder" xml:space="preserve">
+    <value>例如 OK</value>
+  </data>
+  <data name="SequenceStep_CaseSensitiveLabel" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
+  <data name="SequenceStep_TimeoutLabel" xml:space="preserve">
+    <value>超时（毫秒）</value>
+  </data>
+  <data name="SequenceStep_OnFailureLabel" xml:space="preserve">
+    <value>失败时</value>
+  </data>
+  <data name="SequenceStep_FailureStop" xml:space="preserve">
+    <value>停止序列</value>
+  </data>
+  <data name="SequenceStep_FailureRetryThenStop" xml:space="preserve">
+    <value>重试后停止</value>
+  </data>
+  <data name="SequenceStep_FailureContinue" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="SequenceStep_MaxRetriesLabel" xml:space="preserve">
+    <value>重试次数</value>
+  </data>
+  <data name="SequenceStep_RetryDelayLabel" xml:space="preserve">
+    <value>重试延迟（毫秒）</value>
+  </data>
+  <data name="SequenceStep_PreviewFormat" xml:space="preserve">
+    <value>{0} 字节</value>
+  </data>
+  <data name="SequenceStep_PreviewWithCrcFormat" xml:space="preserve">
+    <value>{0} 字节 + {1} ({2})</value>
+  </data>
+  <data name="SequenceStep_ErrorNameRequired" xml:space="preserve">
+    <value>请输入步骤名称。</value>
+  </data>
+  <data name="SequenceStep_ErrorPayloadRequired" xml:space="preserve">
+    <value>请输入发送负载。</value>
+  </data>
+  <data name="SequenceStep_ErrorExpectPatternRequired" xml:space="preserve">
+    <value>请输入预期接收内容，或关闭预期匹配。</value>
+  </data>
+  <data name="SequenceStep_ErrorInvalidExpectPattern" xml:space="preserve">
+    <value>预期接收内容无效。</value>
   </data>
 </root>
 

@@ -10,6 +10,7 @@ using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
 using ChingSerials.App.Panels.PeriodicSend;
 using ChingSerials.App.Panels.QuickCommands;
+using ChingSerials.App.Panels.SequenceRunner;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
@@ -124,6 +125,7 @@ public sealed partial class App : Application
         services.AddScoped<IToolPanel, PeriodicSendPanel>();
         services.AddScoped<IToolPanel, LineSignalsPanel>();
         services.AddScoped<IToolPanel, AutoReplyPanel>();
+        services.AddScoped<IToolPanel, SequenceRunnerPanel>();
 
         services.AddScoped<QuickCommandsViewModel>();
         services.AddTransient<QuickCommandsView>();
@@ -133,6 +135,8 @@ public sealed partial class App : Application
         services.AddTransient<LineSignalsView>();
         services.AddScoped<AutoReplyViewModel>();
         services.AddTransient<AutoReplyView>();
+        services.AddScoped<SequenceRunnerViewModel>();
+        services.AddTransient<SequenceRunnerView>();
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)

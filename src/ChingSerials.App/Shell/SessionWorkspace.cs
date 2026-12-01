@@ -41,6 +41,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         IPeriodicSender periodicSender,
         IQuickCommandSequenceRunner sequenceRunner,
         IAutoReplyEngine autoReply,
+        IInteractiveSequenceRunner interactiveSequenceRunner,
         IWaveformEngine waveform,
         SwitchableSerialTransportFactory transportFactory,
         IPortLeaseRegistry leaseRegistry,
@@ -54,6 +55,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(periodicSender);
         ArgumentNullException.ThrowIfNull(sequenceRunner);
         ArgumentNullException.ThrowIfNull(autoReply);
+        ArgumentNullException.ThrowIfNull(interactiveSequenceRunner);
         ArgumentNullException.ThrowIfNull(waveform);
         ArgumentNullException.ThrowIfNull(transportFactory);
         ArgumentNullException.ThrowIfNull(leaseRegistry);
@@ -67,6 +69,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         PeriodicSender = periodicSender;
         SequenceRunner = sequenceRunner;
         AutoReply = autoReply;
+        InteractiveSequenceRunner = interactiveSequenceRunner;
         Waveform = waveform;
         _transportFactory = transportFactory;
         _leaseRegistry = leaseRegistry;
@@ -91,6 +94,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
         Session.AttachTap(Recorder);
         Session.AttachTap(AutoReply);
+        Session.AttachTap(InteractiveSequenceRunner);
         Session.AttachTap(Waveform);
         AutoReply.Attach(session);
 
@@ -98,6 +102,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         Recorder.StateChanged += OnRecorderStateChanged;
         _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        InitializeSequenceArbitration();
     }
 
     public Guid TabId { get; } = Guid.NewGuid();
@@ -133,11 +138,14 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
     public IAutoReplyEngine AutoReply { get; }
 
+    public IInteractiveSequenceRunner InteractiveSequenceRunner { get; }
+
     public bool HasActiveWorkForCloseConfirmation =>
         Recorder.IsRecording
         || PeriodicSender.Status.IsRunning
         || SequenceRunner.Status.IsRunning
-        || AutoReply.Status.IsEnabled;
+        || AutoReply.Status.IsEnabled
+        || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle;
 
     public DisplayOptions DisplayOptions
     {
@@ -345,6 +353,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
         AutoReply.IsEnabled = false;
+        await InteractiveSequenceRunner.StopAsync();
         await StopLoopbackFloodAsync();
         await PeriodicSender.StopAsync();
         await SequenceRunner.StopAsync();
@@ -478,8 +487,12 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         try
         {
             await StopLoopbackFloodAsync();
+            await InteractiveSequenceRunner.StopAsync();
+            DisposeSequenceArbitration();
             await PeriodicSender.DisposeAsync();
             await SequenceRunner.DisposeAsync();
+            Session.DetachTap(InteractiveSequenceRunner.Id);
+            await InteractiveSequenceRunner.DisposeAsync();
             Session.DetachTap(AutoReply.Id);
             AutoReply.Detach();
             await AutoReply.DisposeAsync();

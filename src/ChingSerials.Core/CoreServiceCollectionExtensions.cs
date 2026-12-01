@@ -55,6 +55,9 @@ public static class CoreServiceCollectionExtensions
         // v2.0 Dual-Port Passive Bus Monitor (strictly read-only; shares the tab's transport factory).
         services.AddBusMonitorCore();
 
+        // v2.0 Interactive Send + Expect sequence runner and its atomic-JSON definition store.
+        services.AddInteractiveSequenceCore();
+
         return services;
     }
 }

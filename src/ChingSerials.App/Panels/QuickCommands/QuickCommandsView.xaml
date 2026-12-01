@@ -305,6 +305,7 @@
                                             <Button
                                                 x:Uid="QuickCommands_SendTooltip"
                                                 Click="OnSendItemClicked"
+                                                IsEnabled="{x:Bind IsSendEnabled, Mode=OneWay}"
                                                 Padding="8,3"
                                                 Style="{ThemeResource AccentButtonStyle}"
                                                 Tag="{x:Bind}">

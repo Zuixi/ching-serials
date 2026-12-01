@@ -51,6 +51,10 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     [ObservableProperty]
     public partial string SequenceButtonLabel { get; set; }
 
+    /// <summary>True while the interactive sequence runner owns the port; manual TX is locked.</summary>
+    [ObservableProperty]
+    public partial bool IsManualTxBlocked { get; set; }
+
     public QuickCommandsViewModel(
         ISessionWorkspace workspace,
         IQuickCommandStore store,
@@ -77,6 +81,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
             SearchText = string.Empty;
             ActiveFormatFilter = null;
             IsConnected = _workspace.Session.State == SessionState.Connected;
+            IsManualTxBlocked = _workspace.IsManualTxBlocked;
             SequenceDelayMs = QuickCommandStore.DefaultGroupDelayMs;
             SequenceButtonLabel = string.Empty;
         }
@@ -88,6 +93,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _store.Changed += OnStoreChanged;
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.SequenceRunner.StatusChanged += OnSequenceStatusChanged;
+        _workspace.ManualTxBlockedChanged += OnManualTxBlockedChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
         _messenger.Register<CreateQuickCommandFromDraftMessage>(this);
@@ -123,14 +129,15 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     public bool CanReorderItems =>
         SelectedGroupFilter is { IsAllGroups: false }
         && !HasActiveFilters
-        && !IsSequenceRunning;
+        && !IsSequenceRunning
+        && !IsManualTxBlocked;
 
     public bool ShowSequenceBar =>
         IsSequenceRunning
         || (SelectedGroupFilter is { IsAllGroups: false } && FilteredCommands.Count > 0);
 
     public bool CanToggleSequence =>
-        IsSequenceRunning || (IsConnected && FilteredCommands.Count > 0);
+        IsSequenceRunning || (!IsManualTxBlocked && IsConnected && FilteredCommands.Count > 0);
 
     public void Receive(CreateQuickCommandFromDraftMessage message) =>
         _dispatcher.Enqueue(() => _ = ShowEditDialogAsync(existing: null, prefillDraft: message.Draft));
@@ -180,6 +187,19 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     }
 
     partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(CanToggleSequence));
+
+    partial void OnIsManualTxBlockedChanged(bool value)
+    {
+        var sendEnabled = !value;
+        for (var i = 0; i < FilteredCommands.Count; i++)
+        {
+            FilteredCommands[i].IsSendEnabled = sendEnabled;
+            FilteredCommands[i].ShowDragHandle = CanReorderItems;
+        }
+
+        OnPropertyChanged(nameof(CanReorderItems));
+        OnPropertyChanged(nameof(CanToggleSequence));
+    }
 
     partial void OnIsSequenceRunningChanged(bool value)
     {
@@ -293,6 +313,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
                 isExecuting,
                 _checksumRegistry,
                 _localization);
+            item.IsSendEnabled = !IsManualTxBlocked;
 
             FilteredCommands.Add(item);
             _visibleById[cmd.Id] = item;
@@ -355,6 +376,9 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     private void OnSequenceStatusChanged(object? sender, SequenceRunStatus status) =>
         _dispatcher.Enqueue(() => UpdateSequenceStatus(status));
 
+    private void OnManualTxBlockedChanged(object? sender, bool blocked) =>
+        _dispatcher.Enqueue(() => IsManualTxBlocked = blocked);
+
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>
         {
@@ -367,6 +391,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _store.Changed -= OnStoreChanged;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.SequenceRunner.StatusChanged -= OnSequenceStatusChanged;
+        _workspace.ManualTxBlockedChanged -= OnManualTxBlockedChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _messenger.UnregisterAll(this);
     }

@@ -39,7 +39,7 @@ Add a dedicated `SequenceRunnerPanel` (`IToolPanel`, `Order = 50`) backed by `II
   - `SequenceDefinitionStore`: atomic JSON persistence (`IStoragePaths.SequencesFilePath`), `.json` import/export, and `CreateFromQuickCommandGroup` converter.
   - Deterministic unit tests using `FakeTimeProvider`, synchronous zero-delay loopback echo, split-chunk responses, stale-generation discard, queued-reply-passes-despite-subsequent-overflow, queued-reply-passes-when-`TimeoutMs` fires during an in-flight regex (control thread does not complete the gate), `FailedQueueOverflow` preferred over `FailedTimeout` after a drained overflow, plain `FailedTimeout` when nothing arrives or when continuous non-matching RX chatter streams past `TimeoutMs`, and `100 ms` backtracking regex non-blocking verification.
 
-### [ ] M10.2 `SequenceRunnerPanel`, Step Editor & Complete TX / AutoReply Mutual Exclusion
+### [x] M10.2 `SequenceRunnerPanel`, Step Editor & Complete TX / AutoReply Mutual Exclusion
 - **Owned Paths**:
   - `src/ChingSerials.Core/CoreServiceCollectionExtensions.cs`
   - `src/ChingSerials.App/Panels/SequenceRunner/**`
@@ -78,4 +78,5 @@ pwsh scripts/verify.ps1 -Release -Version 2.0.0
 ## Handoff Notes
 - M10.1 core landed in `src/ChingSerials.Core/Automation/InteractiveSequence*` and `SequenceDefinition*` (contracts, gate/matcher, runner partials, store, `AddInteractiveSequenceCore()`); 16 runner + 10 store tests in `Core.Tests/Automation` (`FakeSession`/`ManualTimeProvider` doubles live in `SequenceDefinitionStoreTests.cs` to keep each file ≤700 lines).
 - Arm-before-send `GateGeneration`, flag-only overflow/timeout with post-terminal admission cutoff, and matcher-only gate completion match Spec 11; timeout fires only `MarkTimedOut()` + `TimeoutMarker`.
-- M10.2 still must wire `AddInteractiveSequenceCore()` into `CoreServiceCollectionExtensions.cs` and implement the panel/TX arbitration; M10.3 release gate remains pending.
+- M10.2 landed `Panels/SequenceRunner/**` (panel `Order = 50`, view, VM partials, drag-reorder step cards, step editor dialog, quick-group import) plus `Shell/SessionWorkspace.Sequence.cs` bidirectional TX arbitration and `IsManualTxBlocked` lockout in SendComposer/QuickCommands; `AddInteractiveSequenceCore()` is wired and the sequence store loads on workspace init.
+- M10.3 release gate remains pending (`pwsh scripts/verify.ps1 -Release -Version 2.0.0` + manual smoke matrix).

@@ -15,6 +15,26 @@ public interface ISessionWorkspace : ITabWorkspaceBase
 
     IAutoReplyEngine AutoReply { get; }
 
+    // --- Added in M10.2 (Interactive Sequence Runner) ---
+    IInteractiveSequenceRunner InteractiveSequenceRunner { get; }
+
+    /// <summary>True while <see cref="InteractiveSequenceRunner"/> is not idle; locks manual TX.</summary>
+    bool IsManualTxBlocked { get; }
+
+    event EventHandler<bool>? ManualTxBlockedChanged;
+
+    /// <summary>
+    /// Starts the interactive runner after stopping periodic/group TX and disarming Auto-Reply.
+    /// </summary>
+    Task StartInteractiveSequenceAsync(SequenceDefinition sequence, CancellationToken ct = default);
+
+    /// <summary>
+    /// Executes a single interactive sequence step after applying the same forward exclusion.
+    /// </summary>
+    Task StepInteractiveSequenceAsync(SequenceDefinition sequence, CancellationToken ct = default);
+
+    Task StopInteractiveSequenceAsync();
+
     bool EnterSends { get; set; }
 
     bool IsDemoMode { get; set; }

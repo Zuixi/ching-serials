@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly IAutoReplyRuleStore _autoReplyRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
+    private readonly ISequenceDefinitionStore _sequenceDefinitionStore;
     private readonly Dictionary<Guid, TabBinding> _tabBindings = [];
 
     private bool _postActivationStarted;
@@ -50,7 +51,8 @@ public sealed partial class MainWindow : Window
         IDeviceProfileStore profileStore,
         IQuickCommandStore quickCommandStore,
         IAutoReplyRuleStore autoReplyRuleStore,
-        ISendHistoryStore sendHistoryStore)
+        ISendHistoryStore sendHistoryStore,
+        ISequenceDefinitionStore sequenceDefinitionStore)
     {
         _dispatcher = dispatcher;
         _localization = localization;
@@ -64,6 +66,7 @@ public sealed partial class MainWindow : Window
         _quickCommandStore = quickCommandStore;
         _autoReplyRuleStore = autoReplyRuleStore;
         _sendHistoryStore = sendHistoryStore;
+        _sequenceDefinitionStore = sequenceDefinitionStore;
 
         InitializeComponent();
 
@@ -451,7 +454,8 @@ public sealed partial class MainWindow : Window
                 _profileStore.LoadAsync(),
                 _quickCommandStore.LoadAsync(),
                 _autoReplyRuleStore.LoadAsync(),
-                _sendHistoryStore.LoadAsync());
+                _sendHistoryStore.LoadAsync(),
+                _sequenceDefinitionStore.LoadAsync());
 
             var settings = _settingsStore.Current;
             _dispatcher.Enqueue(() =>

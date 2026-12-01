@@ -49,6 +49,15 @@ public sealed partial class QuickCommandsViewModel
             return;
         }
 
+        if (IsManualTxBlocked)
+        {
+            _messenger.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_WarningTitle"),
+                _localization.GetString("SequenceRunner_ManualTxBlockedNotice"),
+                InfoBarSeverity.Warning));
+            return;
+        }
+
         if (_workspace.Session.State != SessionState.Connected)
         {
             _messenger.Send(new ShowBannerMessage(
@@ -260,6 +269,15 @@ public sealed partial class QuickCommandsViewModel
         if (IsSequenceRunning)
         {
             await _workspace.SequenceRunner.StopAsync();
+            return;
+        }
+
+        if (IsManualTxBlocked)
+        {
+            _messenger.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_WarningTitle"),
+                _localization.GetString("SequenceRunner_ManualTxBlockedNotice"),
+                InfoBarSeverity.Warning));
             return;
         }
 

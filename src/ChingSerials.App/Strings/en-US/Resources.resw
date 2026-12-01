@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1451,6 +1451,270 @@
   </data>
   <data name="BusMonitorBar_InvalidBaudError" xml:space="preserve">
     <value>Enter a baud rate between {0} and {1}.</value>
+  </data>
+  <data name="Panel_SequenceRunner" xml:space="preserve">
+    <value>Sequence Runner</value>
+  </data>
+  <data name="SequenceRunner_Selector.PlaceholderText" xml:space="preserve">
+    <value>Select a sequence</value>
+  </data>
+  <data name="SequenceRunner_NewButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>New sequence</value>
+  </data>
+  <data name="SequenceRunner_MoreButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>More actions</value>
+  </data>
+  <data name="SequenceRunner_RunButton.Content" xml:space="preserve">
+    <value>▶ Run</value>
+  </data>
+  <data name="SequenceRunner_StopButton.Content" xml:space="preserve">
+    <value>■ Stop</value>
+  </data>
+  <data name="SequenceRunner_StepButton.Content" xml:space="preserve">
+    <value>⏭ Step</value>
+  </data>
+  <data name="SequenceRunner_ResetButton.Content" xml:space="preserve">
+    <value>↺ Reset</value>
+  </data>
+  <data name="SequenceRunner_LoopLabel.Text" xml:space="preserve">
+    <value>Loop</value>
+  </data>
+  <data name="SequenceRunner_LoopOneButton.Content" xml:space="preserve">
+    <value>1×</value>
+  </data>
+  <data name="SequenceRunner_LoopTenButton.Content" xml:space="preserve">
+    <value>10×</value>
+  </data>
+  <data name="SequenceRunner_LoopInfiniteButton.Content" xml:space="preserve">
+    <value>∞</value>
+  </data>
+  <data name="SequenceRunner_LoopCustomBox.Header" xml:space="preserve">
+    <value>Custom loop count (0 = ∞)</value>
+  </data>
+  <data name="SequenceRunner_EmptyState.Text" xml:space="preserve">
+    <value>No sequences yet. Create one with + or import a Quick Command group.</value>
+  </data>
+  <data name="SequenceRunner_NoSteps.Text" xml:space="preserve">
+    <value>This sequence has no steps yet. Add a step below.</value>
+  </data>
+  <data name="SequenceRunner_EditStepButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Edit step</value>
+  </data>
+  <data name="SequenceRunner_DeleteStepButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Delete step</value>
+  </data>
+  <data name="SequenceRunner_AddStepButton.Content" xml:space="preserve">
+    <value>Add step</value>
+  </data>
+  <data name="SequenceRunner_AutoReplyDisarmedNotice" xml:space="preserve">
+    <value>Auto-Reply was disarmed because the interactive sequence runner is active.</value>
+  </data>
+  <data name="SequenceRunner_ManualTxBlockedNotice" xml:space="preserve">
+    <value>Manual send is locked while the sequence runner is active.</value>
+  </data>
+  <data name="SequenceRunner_ManualTxLockedShort" xml:space="preserve">
+    <value>Sequence running — manual send locked</value>
+  </data>
+  <data name="SequenceRunner_StatusPassFormat" xml:space="preserve">
+    <value>PASS {0} ms</value>
+  </data>
+  <data name="SequenceRunner_StatusTimeout" xml:space="preserve">
+    <value>TIMEOUT</value>
+  </data>
+  <data name="SequenceRunner_StatusLostRx" xml:space="preserve">
+    <value>LOST RX</value>
+  </data>
+  <data name="SequenceRunner_StatusError" xml:space="preserve">
+    <value>ERROR</value>
+  </data>
+  <data name="SequenceRunner_StatusCancelled" xml:space="preserve">
+    <value>CANCELLED</value>
+  </data>
+  <data name="SequenceRunner_StatusSkipped" xml:space="preserve">
+    <value>SKIPPED</value>
+  </data>
+  <data name="SequenceRunner_StatusWait" xml:space="preserve">
+    <value>WAIT…</value>
+  </data>
+  <data name="SequenceRunner_SummaryIdle" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="SequenceRunner_SummaryFormat" xml:space="preserve">
+    <value>Pass {0}/{1} · Loop {2}/{3}</value>
+  </data>
+  <data name="SequenceRunner_LoopInfinite" xml:space="preserve">
+    <value>∞</value>
+  </data>
+  <data name="SequenceRunner_LoopPillFormat" xml:space="preserve">
+    <value>{0}×</value>
+  </data>
+  <data name="SequenceRunner_BadgeText" xml:space="preserve">
+    <value>TXT</value>
+  </data>
+  <data name="SequenceRunner_BadgeHex" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="SequenceRunner_BadgeMixed" xml:space="preserve">
+    <value>MIX</value>
+  </data>
+  <data name="SequenceRunner_WaitBadgeFormat" xml:space="preserve">
+    <value>{0} "{1}" · {2} ms</value>
+  </data>
+  <data name="SequenceRunner_NewSequenceName" xml:space="preserve">
+    <value>New Sequence</value>
+  </data>
+  <data name="SequenceRunner_CopySuffix" xml:space="preserve">
+    <value>copy</value>
+  </data>
+  <data name="SequenceRunner_RenameTitle" xml:space="preserve">
+    <value>Rename sequence</value>
+  </data>
+  <data name="SequenceRunner_NamePromptPlaceholder" xml:space="preserve">
+    <value>Sequence name</value>
+  </data>
+  <data name="SequenceRunner_ConfirmDeleteTitle" xml:space="preserve">
+    <value>Delete sequence?</value>
+  </data>
+  <data name="SequenceRunner_ConfirmDeleteFormat" xml:space="preserve">
+    <value>Delete "{0}"? This cannot be undone.</value>
+  </data>
+  <data name="SequenceRunner_ImportQuickGroupTitle" xml:space="preserve">
+    <value>Import from Quick Command Group</value>
+  </data>
+  <data name="SequenceRunner_NoQuickGroupsWarning" xml:space="preserve">
+    <value>No Quick Command groups are available.</value>
+  </data>
+  <data name="SequenceRunner_ImportSuccessFormat" xml:space="preserve">
+    <value>Imported {0} sequence(s).</value>
+  </data>
+  <data name="SequenceRunner_ExportSuccessFormat" xml:space="preserve">
+    <value>Exported {0} sequence(s).</value>
+  </data>
+  <data name="SequenceRunner_NoEnabledStepsWarning" xml:space="preserve">
+    <value>Enable at least one step before running the sequence.</value>
+  </data>
+  <data name="SequenceRunner_ActionImportQuickGroup" xml:space="preserve">
+    <value>Import from Quick Command Group</value>
+  </data>
+  <data name="SequenceRunner_ActionDuplicate" xml:space="preserve">
+    <value>Duplicate</value>
+  </data>
+  <data name="SequenceRunner_ActionRename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SequenceRunner_ActionImportJson" xml:space="preserve">
+    <value>Import JSON</value>
+  </data>
+  <data name="SequenceRunner_ActionExportCurrent" xml:space="preserve">
+    <value>Export Current</value>
+  </data>
+  <data name="SequenceRunner_ActionExportAll" xml:space="preserve">
+    <value>Export All</value>
+  </data>
+  <data name="SequenceRunner_ActionDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Dialog_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Dialog_Import" xml:space="preserve">
+    <value>Import</value>
+  </data>
+  <data name="SequenceStep_Unnamed" xml:space="preserve">
+    <value>(unnamed step)</value>
+  </data>
+  <data name="SequenceStep_DialogAddTitle" xml:space="preserve">
+    <value>Add step</value>
+  </data>
+  <data name="SequenceStep_DialogEditTitle" xml:space="preserve">
+    <value>Edit step</value>
+  </data>
+  <data name="SequenceStep_NameLabel" xml:space="preserve">
+    <value>Step name</value>
+  </data>
+  <data name="SequenceStep_NamePlaceholder" xml:space="preserve">
+    <value>e.g. AT command</value>
+  </data>
+  <data name="SequenceStep_FormatLabel" xml:space="preserve">
+    <value>Payload format</value>
+  </data>
+  <data name="SequenceStep_EncodingLabel" xml:space="preserve">
+    <value>Encoding</value>
+  </data>
+  <data name="SequenceStep_PayloadLabel" xml:space="preserve">
+    <value>TX payload</value>
+  </data>
+  <data name="SequenceStep_PayloadPlaceholder" xml:space="preserve">
+    <value>Payload to send</value>
+  </data>
+  <data name="SequenceStep_LineEndingLabel" xml:space="preserve">
+    <value>Line ending</value>
+  </data>
+  <data name="SequenceStep_ChecksumLabel" xml:space="preserve">
+    <value>Checksum</value>
+  </data>
+  <data name="SequenceStep_DelayAfterLabel" xml:space="preserve">
+    <value>Delay after (ms)</value>
+  </data>
+  <data name="SequenceStep_StepEnabledLabel" xml:space="preserve">
+    <value>Step enabled</value>
+  </data>
+  <data name="SequenceStep_ExpectToggle" xml:space="preserve">
+    <value>Wait for expected RX response</value>
+  </data>
+  <data name="SequenceStep_ExpectModeLabel" xml:space="preserve">
+    <value>Match mode</value>
+  </data>
+  <data name="SequenceStep_ExpectEncodingLabel" xml:space="preserve">
+    <value>Encoding</value>
+  </data>
+  <data name="SequenceStep_ExpectPatternLabel" xml:space="preserve">
+    <value>Expected pattern</value>
+  </data>
+  <data name="SequenceStep_ExpectPatternPlaceholder" xml:space="preserve">
+    <value>e.g. OK</value>
+  </data>
+  <data name="SequenceStep_CaseSensitiveLabel" xml:space="preserve">
+    <value>Case sensitive</value>
+  </data>
+  <data name="SequenceStep_TimeoutLabel" xml:space="preserve">
+    <value>Timeout (ms)</value>
+  </data>
+  <data name="SequenceStep_OnFailureLabel" xml:space="preserve">
+    <value>On failure</value>
+  </data>
+  <data name="SequenceStep_FailureStop" xml:space="preserve">
+    <value>Stop sequence</value>
+  </data>
+  <data name="SequenceStep_FailureRetryThenStop" xml:space="preserve">
+    <value>Retry, then stop</value>
+  </data>
+  <data name="SequenceStep_FailureContinue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="SequenceStep_MaxRetriesLabel" xml:space="preserve">
+    <value>Retries</value>
+  </data>
+  <data name="SequenceStep_RetryDelayLabel" xml:space="preserve">
+    <value>Retry delay (ms)</value>
+  </data>
+  <data name="SequenceStep_PreviewFormat" xml:space="preserve">
+    <value>{0} bytes</value>
+  </data>
+  <data name="SequenceStep_PreviewWithCrcFormat" xml:space="preserve">
+    <value>{0} bytes + {1} ({2})</value>
+  </data>
+  <data name="SequenceStep_ErrorNameRequired" xml:space="preserve">
+    <value>Enter a step name.</value>
+  </data>
+  <data name="SequenceStep_ErrorPayloadRequired" xml:space="preserve">
+    <value>Enter a TX payload.</value>
+  </data>
+  <data name="SequenceStep_ErrorExpectPatternRequired" xml:space="preserve">
+    <value>Enter the expected RX pattern or turn off the expectation.</value>
+  </data>
+  <data name="SequenceStep_ErrorInvalidExpectPattern" xml:space="preserve">
+    <value>The expected RX pattern is invalid.</value>
   </data>
 </root>
 

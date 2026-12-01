@@ -273,6 +273,15 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
             return;
         }
 
+        if (_workspace.IsManualTxBlocked)
+        {
+            Receive(new ShowBannerMessage(
+                _localization.GetString("Banner_WarningTitle"),
+                _localization.GetString("SequenceRunner_ManualTxBlockedNotice"),
+                InfoBarSeverity.Warning));
+            return;
+        }
+
         if (_workspace.Session.State != SessionState.Connected)
         {
             Receive(new ShowBannerMessage(

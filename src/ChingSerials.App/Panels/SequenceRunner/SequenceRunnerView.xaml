@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Panels.SequenceRunner.SequenceRunnerView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChingSerials.App.Panels.SequenceRunner">
+
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Layer 1: Sequence selector + New + overflow -->
+        <Grid Grid.Row="0" ColumnSpacing="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ComboBox
+                x:Uid="SequenceRunner_Selector"
+                Grid.Column="0"
+                HorizontalAlignment="Stretch"
+                DisplayMemberPath="DisplayName"
+                ItemsSource="{x:Bind ViewModel.Sequences, Mode=OneWay}"
+                SelectedItem="{x:Bind ViewModel.SelectedSequence, Mode=TwoWay}" />
+
+            <Button
+                x:Uid="SequenceRunner_NewButton"
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.NewSequenceCommand}"
+                Padding="8,5">
+                <FontIcon FontSize="12" Glyph="&#xE710;" />
+            </Button>
+
+            <Button
+                x:Uid="SequenceRunner_MoreButton"
+                Grid.Column="2"
+                Click="OnMoreActionsClicked"
+                Padding="8,5">
+                <FontIcon FontSize="12" Glyph="&#xE712;" />
+            </Button>
+        </Grid>
+
+        <!-- Layer 2: Execution bar -->
+        <Grid Grid.Row="1" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                x:Uid="SequenceRunner_RunButton"
+                Grid.Column="0"
+                Command="{x:Bind ViewModel.RunCommand}"
+                IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}"
+                Padding="10,5"
+                Style="{ThemeResource AccentButtonStyle}" />
+
+            <Button
+                x:Uid="SequenceRunner_StopButton"
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.StopCommand}"
+                IsEnabled="{x:Bind ViewModel.CanStop, Mode=OneWay}"
+                Padding="10,5" />
+
+            <Button
+                x:Uid="SequenceRunner_StepButton"
+                Grid.Column="2"
+                Command="{x:Bind ViewModel.StepCommand}"
+                IsEnabled="{x:Bind ViewModel.CanStep, Mode=OneWay}"
+                Padding="10,5" />
+
+            <Button
+                x:Uid="SequenceRunner_ResetButton"
+                Grid.Column="3"
+                Command="{x:Bind ViewModel.ResetResultsCommand}"
+                IsEnabled="{x:Bind ViewModel.CanReset, Mode=OneWay}"
+                Padding="10,5" />
+
+            <Button
+                Grid.Column="4"
+                Padding="10,5">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock
+                        x:Uid="SequenceRunner_LoopLabel"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Text="{x:Bind ViewModel.LoopPillText, Mode=OneWay}" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="True">
+                        <StackPanel Width="180" Spacing="6">
+                            <Button
+                                x:Uid="SequenceRunner_LoopOneButton"
+                                Command="{x:Bind ViewModel.SetLoopOneCommand}"
+                                HorizontalAlignment="Stretch" />
+                            <Button
+                                x:Uid="SequenceRunner_LoopTenButton"
+                                Command="{x:Bind ViewModel.SetLoopTenCommand}"
+                                HorizontalAlignment="Stretch" />
+                            <Button
+                                x:Uid="SequenceRunner_LoopInfiniteButton"
+                                Command="{x:Bind ViewModel.SetLoopInfiniteCommand}"
+                                HorizontalAlignment="Stretch" />
+                            <NumberBox
+                                x:Uid="SequenceRunner_LoopCustomBox"
+                                Minimum="0"
+                                Maximum="10000"
+                                SmallChange="1"
+                                SpinButtonPlacementMode="Compact"
+                                Value="{x:Bind ViewModel.LoopCount, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+
+            <TextBlock
+                Grid.Column="5"
+                VerticalAlignment="Center"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="11"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}"
+                TextAlignment="Right"
+                TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <!-- Layer 3: Step list / empty states -->
+        <Grid Grid.Row="2">
+            <TextBlock
+                x:Uid="SequenceRunner_EmptyState"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.ShowNoSequence, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <TextBlock
+                x:Uid="SequenceRunner_NoSteps"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.ShowNoSteps, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <ListView
+                x:Name="StepsListView"
+                AllowDrop="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
+                CanDragItems="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
+                CanReorderItems="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
+                DragItemsCompleted="OnStepsDragItemsCompleted"
+                ItemsSource="{x:Bind ViewModel.Steps, Mode=OneWay}"
+                SelectionMode="None"
+                Visibility="{x:Bind ViewModel.HasSteps, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0,2" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:SequenceStepItem">
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Tag="{x:Bind}">
+                            <Grid Padding="8,5" ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{StaticResource MonospaceFontFamily}"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Text="{x:Bind NumberText}" />
+
+                                <CheckBox
+                                    Grid.Column="1"
+                                    MinWidth="0"
+                                    Padding="0"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{x:Bind IsEnabled, Mode=TwoWay}" />
+
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind Name}"
+                                        TextTrimming="CharacterEllipsis" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Border
+                                            Padding="4,0"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="3">
+                                            <TextBlock
+                                                FontFamily="{StaticResource MonospaceFontFamily}"
+                                                FontSize="10"
+                                                Text="{x:Bind FormatBadge}" />
+                                        </Border>
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="10"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind PayloadPreview}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <Border
+                                        Padding="4,0"
+                                        HorizontalAlignment="Left"
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="3"
+                                        Visibility="{x:Bind HasExpectation, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <TextBlock
+                                            FontSize="10"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind ExpectationBadge}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </StackPanel>
+
+                                <Border
+                                    Grid.Column="3"
+                                    Padding="6,1"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    CornerRadius="4"
+                                    Visibility="{x:Bind HasStatus, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="10"
+                                        Text="{x:Bind StatusText, Mode=OneWay}" />
+                                </Border>
+
+                                <Button
+                                    x:Uid="SequenceRunner_EditStepButton"
+                                    Grid.Column="4"
+                                    Click="OnEditStepClicked"
+                                    Padding="6,3"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="11" Glyph="&#xE70F;" />
+                                </Button>
+
+                                <Button
+                                    x:Uid="SequenceRunner_DeleteStepButton"
+                                    Grid.Column="5"
+                                    Click="OnDeleteStepClicked"
+                                    Padding="6,3"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="11" Glyph="&#xE74D;" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+
+        <!-- Layer 4: Add step -->
+        <Button
+            x:Uid="SequenceRunner_AddStepButton"
+            Grid.Row="3"
+            HorizontalAlignment="Stretch"
+            Command="{x:Bind ViewModel.AddStepCommand}"
+            IsEnabled="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}" />
+    </Grid>
+</UserControl>

@@ -52,6 +52,10 @@ public sealed partial class QuickCommandListItem : ObservableObject
     [ObservableProperty]
     public partial bool ShowDragHandle { get; set; }
 
+    /// <summary>False while the interactive sequence runner locks manual TX.</summary>
+    [ObservableProperty]
+    public partial bool IsSendEnabled { get; set; } = true;
+
     public string Name => Command.Name;
 
     public string GroupName => Command.GroupName;

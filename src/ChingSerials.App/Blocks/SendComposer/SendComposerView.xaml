@@ -72,6 +72,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -233,8 +234,24 @@
                     <FontIcon FontSize="13" Glyph="&#xE734;" />
                 </Button>
 
-                <TextBlock
+                <Border
                     Grid.Column="5"
+                    Padding="8,2"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="4"
+                    Visibility="{x:Bind ViewModel.IsManualTxBlocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon FontSize="11" Glyph="&#xE72E;" />
+                        <TextBlock
+                            FontSize="11"
+                            Text="{x:Bind ViewModel.SequenceLockText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock
+                    Grid.Column="6"
                     VerticalAlignment="Center"
                     FontSize="12"
                     Foreground="{ThemeResource ErrorStatusBrush}"
@@ -243,7 +260,7 @@
                     Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
 
                 <Border
-                    Grid.Column="6"
+                    Grid.Column="7"
                     Padding="8,2"
                     VerticalAlignment="Center"
                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
