@@ -38,6 +38,7 @@ public sealed record ShowBannerMessage(
     string Title,
     string Message,
     InfoBarSeverity Severity = InfoBarSeverity.Error,
-    bool AllowRetryConnect = false);
+    bool AllowRetryConnect = false,
+    Guid? SwitchToTabId = null);
 
 public sealed class RequestComposerSnapshotMessage : RequestMessage<SendRequest?>;

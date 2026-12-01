@@ -1,27 +1,33 @@
-using System.Globalization;
 using System.Text;
+using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace ChingSerials.App.Shell;
 
-public sealed class SessionWorkspace : ISessionWorkspace
+public sealed partial class SessionWorkspace : ISessionWorkspace
 {
     private const int FloodChunkBytes = 920; // ~92 KB/s at 10 ms tick (921600 baud @ 8N1)
     private const int FloodTickMs = 10;
 
     private readonly SwitchableSerialTransportFactory _transportFactory;
+    private readonly IPortLeaseRegistry _leaseRegistry;
     private readonly IDeviceProfileStore _profileStore;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly ILocalizationService _localization;
+    private readonly IMessenger _messenger;
     private readonly Lock _stateLock = new();
 
     private AppSettings _lastAppliedSettings;
     private DisplayOptions _displayOptions;
     private SerialConfig _pendingConfig = new();
     private PortDescriptor? _selectedPort;
+    private string? _leasedPort;
+    private string? _pendingReconnectLeasePort;
     private bool _enterSends;
     private bool _isDemoMode;
     private CancellationTokenSource? _floodCts;
@@ -35,8 +41,11 @@ public sealed class SessionWorkspace : ISessionWorkspace
         IQuickCommandSequenceRunner sequenceRunner,
         IAutoReplyEngine autoReply,
         SwitchableSerialTransportFactory transportFactory,
+        IPortLeaseRegistry leaseRegistry,
         IDeviceProfileStore profileStore,
-        IAppSettingsStore settingsStore)
+        IAppSettingsStore settingsStore,
+        ILocalizationService localization,
+        IMessenger messenger)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(recorder);
@@ -44,8 +53,11 @@ public sealed class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(sequenceRunner);
         ArgumentNullException.ThrowIfNull(autoReply);
         ArgumentNullException.ThrowIfNull(transportFactory);
+        ArgumentNullException.ThrowIfNull(leaseRegistry);
         ArgumentNullException.ThrowIfNull(profileStore);
         ArgumentNullException.ThrowIfNull(settingsStore);
+        ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(messenger);
 
         Session = session;
         Recorder = recorder;
@@ -53,8 +65,11 @@ public sealed class SessionWorkspace : ISessionWorkspace
         SequenceRunner = sequenceRunner;
         AutoReply = autoReply;
         _transportFactory = transportFactory;
+        _leaseRegistry = leaseRegistry;
         _profileStore = profileStore;
         _settingsStore = settingsStore;
+        _localization = localization;
+        _messenger = messenger;
 
         var initialSettings = _settingsStore.Current;
         _lastAppliedSettings = initialSettings;
@@ -67,6 +82,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
 
         Session.Frames.SetCapacity(Math.Max(500, initialSettings.MaxBufferedFrames));
         Session.AutoReconnectEnabled = initialSettings.AutoReconnect;
+        Session.ReconnectPortClaimer = TryClaimReconnectPort;
 
         Session.AttachTap(Recorder);
         Session.AttachTap(AutoReply);
@@ -75,6 +91,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
         Session.StateChanged += OnSessionStateChanged;
         Recorder.StateChanged += OnRecorderStateChanged;
         _settingsStore.Changed += OnAppSettingsChanged;
+        _localization.LanguageChanged += OnLanguageChanged;
     }
 
     public Guid TabId { get; } = Guid.NewGuid();
@@ -88,13 +105,13 @@ public sealed class SessionWorkspace : ISessionWorkspace
             if (Session.State is SessionState.Connected or SessionState.Connecting or SessionState.Reconnecting
                 && Session.CurrentPort is { } activePort)
             {
-                return string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{activePort.PortName} · {Session.CurrentConfig.BaudRate}");
+                return FormatLeaseTitle(activePort, Session.CurrentConfig);
             }
 
             var selected = SelectedPort;
-            return selected?.PortName ?? string.Empty;
+            return selected is not null && !string.IsNullOrWhiteSpace(selected.PortName)
+                ? selected.PortName
+                : _localization.GetString("Tab_NewSessionTitle");
         }
     }
 
@@ -279,9 +296,44 @@ public sealed class SessionWorkspace : ISessionWorkspace
         }
 
         var config = PendingConfig;
-        Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
-        await Session.ConnectAsync(port, config, ct);
-        await PersistActiveProfileAsync(ct);
+        var leaseTitle = FormatLeaseTitle(port, config);
+        if (!_leaseRegistry.TryAcquire(port.PortName, TabId, leaseTitle, SessionState.Connecting, out var existingOwner))
+        {
+            NotifyPortConflict(port.PortName, existingOwner);
+            return;
+        }
+
+        lock (_stateLock)
+        {
+            _leasedPort = port.PortName;
+            _pendingReconnectLeasePort = null;
+        }
+
+        try
+        {
+            Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
+            await Session.ConnectAsync(port, config, ct);
+            await PersistActiveProfileAsync(ct);
+        }
+        catch
+        {
+            if (Session.State == SessionState.Disconnected)
+            {
+                lock (_stateLock)
+                {
+                    if (AreSamePort(_leasedPort, port.PortName))
+                    {
+                        _leasedPort = null;
+                    }
+
+                    _pendingReconnectLeasePort = null;
+                }
+
+                _leaseRegistry.Release(port.PortName, TabId);
+            }
+
+            throw;
+        }
     }
 
     public async Task DisconnectAsync(CancellationToken ct = default)
@@ -407,21 +459,32 @@ public sealed class SessionWorkspace : ISessionWorkspace
             }
 
             _disposed = true;
+            _leasedPort = null;
+            _pendingReconnectLeasePort = null;
         }
 
+        Session.ReconnectPortClaimer = null;
         _settingsStore.Changed -= OnAppSettingsChanged;
+        _localization.LanguageChanged -= OnLanguageChanged;
         Session.StateChanged -= OnSessionStateChanged;
         Recorder.StateChanged -= OnRecorderStateChanged;
 
-        await StopLoopbackFloodAsync();
-        await PeriodicSender.DisposeAsync();
-        await SequenceRunner.DisposeAsync();
-        Session.DetachTap(AutoReply.Id);
-        AutoReply.Detach();
-        await AutoReply.DisposeAsync();
-        Session.DetachTap(Recorder.Id);
-        await Recorder.DisposeAsync();
-        await Session.DisposeAsync();
+        try
+        {
+            await StopLoopbackFloodAsync();
+            await PeriodicSender.DisposeAsync();
+            await SequenceRunner.DisposeAsync();
+            Session.DetachTap(AutoReply.Id);
+            AutoReply.Detach();
+            await AutoReply.DisposeAsync();
+            Session.DetachTap(Recorder.Id);
+            await Recorder.DisposeAsync();
+            await Session.DisposeAsync();
+        }
+        finally
+        {
+            _leaseRegistry.ReleaseAllForTab(TabId);
+        }
     }
 
     private void OnAppSettingsChanged(object? sender, AppSettings settings)
@@ -468,10 +531,10 @@ public sealed class SessionWorkspace : ISessionWorkspace
         }
     }
 
-    private void OnSessionStateChanged(object? sender, SessionStateChangedEventArgs e) =>
+    private void OnRecorderStateChanged(object? sender, EventArgs e) =>
         TabMetadataChanged?.Invoke(this, EventArgs.Empty);
 
-    private void OnRecorderStateChanged(object? sender, EventArgs e) =>
+    private void OnLanguageChanged(object? sender, string language) =>
         TabMetadataChanged?.Invoke(this, EventArgs.Empty);
 
     private async Task RunLoopbackFloodAsync(Core.Transport.LoopbackSerialTransport loopback, CancellationToken ct)

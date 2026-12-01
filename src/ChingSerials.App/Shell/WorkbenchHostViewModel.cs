@@ -33,12 +33,16 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 {
     private readonly ISessionWorkspace _workspace;
     private readonly IToolPanelRegistry _panelRegistry;
+    private readonly ITabShellCoordinator _tabShellCoordinator;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly ISettingsWindowService _settingsWindowService;
     private readonly IMessenger _messenger;
+
+    private bool _bannerCanRetry;
+    private Guid? _bannerSwitchToTabId;
 
     [ObservableProperty]
     public partial bool IsToolShelfOpen { get; set; }
@@ -62,11 +66,15 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public partial InfoBarSeverity BannerSeverity { get; set; }
 
     [ObservableProperty]
-    public partial bool BannerCanRetry { get; set; }
+    public partial bool HasBannerAction { get; set; }
+
+    [ObservableProperty]
+    public partial string BannerActionLabel { get; set; }
 
     public WorkbenchHostViewModel(
         ISessionWorkspace workspace,
         IToolPanelRegistry panelRegistry,
+        ITabShellCoordinator tabShellCoordinator,
         ILocalizationService localization,
         IUiDispatcher dispatcher,
         IAppSettingsStore settingsStore,
@@ -76,6 +84,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     {
         _workspace = workspace;
         _panelRegistry = panelRegistry;
+        _tabShellCoordinator = tabShellCoordinator;
         _localization = localization;
         _dispatcher = dispatcher;
         _settingsStore = settingsStore;
@@ -85,6 +94,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 
         BannerTitle = string.Empty;
         BannerMessage = string.Empty;
+        BannerActionLabel = string.Empty;
         BannerSeverity = InfoBarSeverity.Error;
 
         ToolPanels = new ObservableCollection<ToolPanelTabItem>();
@@ -163,10 +173,19 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public void DismissBanner() => IsBannerOpen = false;
 
     [RelayCommand]
-    public void RetryConnect()
+    public void ExecuteBannerAction()
     {
         IsBannerOpen = false;
-        _messenger.Send(new ToggleConnectMessage());
+        if (_bannerSwitchToTabId is { } targetTabId)
+        {
+            _tabShellCoordinator.ActivateTab(targetTabId);
+            return;
+        }
+
+        if (_bannerCanRetry)
+        {
+            _messenger.Send(new ToggleConnectMessage());
+        }
     }
 
     public void Receive(ShowBannerMessage message) =>
@@ -175,7 +194,9 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
             BannerTitle = message.Title;
             BannerMessage = message.Message;
             BannerSeverity = message.Severity;
-            BannerCanRetry = message.AllowRetryConnect;
+            _bannerSwitchToTabId = message.SwitchToTabId;
+            _bannerCanRetry = message.AllowRetryConnect && message.SwitchToTabId is null;
+            RefreshBannerActionState();
             IsBannerOpen = true;
         });
 
@@ -297,7 +318,30 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     }
 
     private void OnLanguageChanged(object? sender, string e) =>
-        _dispatcher.Enqueue(RebuildToolPanelTabs);
+        _dispatcher.Enqueue(() =>
+        {
+            RebuildToolPanelTabs();
+            RefreshBannerActionState();
+        });
+
+    private void RefreshBannerActionState()
+    {
+        if (_bannerSwitchToTabId is not null)
+        {
+            BannerActionLabel = _localization.GetString("Banner_SwitchToTabButton");
+            HasBannerAction = true;
+        }
+        else if (_bannerCanRetry)
+        {
+            BannerActionLabel = _localization.GetString("Banner_RetryButton.Content");
+            HasBannerAction = true;
+        }
+        else
+        {
+            BannerActionLabel = string.Empty;
+            HasBannerAction = false;
+        }
+    }
 
     private void RebuildToolPanelTabs()
     {

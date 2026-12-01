@@ -74,7 +74,7 @@ public sealed partial class ConnectionBarView : UserControl, IRecipient<FocusPor
 
     private void OnPortPickerItemClicked(object sender, ItemClickEventArgs e)
     {
-        if (ViewModel.IsConfigEditable && e.ClickedItem is PortPickerItem item)
+        if (ViewModel.IsConfigEditable && e.ClickedItem is PortPickerItem { IsSelectable: true } item)
         {
             ViewModel.SelectedPortItem = item;
         }

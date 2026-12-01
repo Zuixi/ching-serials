@@ -13,11 +13,24 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.ConnectionBar;
 
-public sealed class PortPickerItem
+public sealed partial class PortPickerItem : ObservableObject
 {
     public required PortDescriptor Descriptor { get; init; }
 
     public required string PrimaryLabel { get; init; }
+
+    [ObservableProperty]
+    public partial string LeaseBadgeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectable))]
+    public partial bool IsLeasedByOtherTab { get; set; }
+
+    [ObservableProperty]
+    public partial Guid? LeaseOwnerTabId { get; set; }
+
+    /// <summary>A port leased by another tab can never be selected.</summary>
+    public bool IsSelectable => !IsLeasedByOtherTab;
 
     public string SecondaryLabel
     {
@@ -58,6 +71,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     private readonly ISessionWorkspace _workspace;
     private readonly IPortDiscoveryService _discovery;
+    private readonly IPortLeaseRegistry _leaseRegistry;
     private readonly IDeviceProfileStore _profileStore;
     private readonly IAppSettingsStore _settingsStore;
     private readonly ISettingsWindowService _settingsWindowService;
@@ -66,6 +80,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private readonly IMessenger _messenger;
 
     private bool _isUpdatingFromProfile;
+    private bool _isAutoSelectingPort;
+    private string? _preferredPortName;
+    private string? _preferredFingerprint;
     private CancellationTokenSource? _profileSaveDebounceCts;
     private int[] _recentBaudRates = [];
 
@@ -74,6 +91,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     [ObservableProperty]
     public partial bool HasPorts { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAllPortsLeased { get; set; }
 
     [ObservableProperty]
     public partial bool HasSelectedPort { get; set; }
@@ -111,6 +131,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public ConnectionBarViewModel(
         ISessionWorkspace workspace,
         IPortDiscoveryService discovery,
+        IPortLeaseRegistry leaseRegistry,
         IDeviceProfileStore profileStore,
         IAppSettingsStore settingsStore,
         ISettingsWindowService settingsWindowService,
@@ -120,6 +141,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     {
         _workspace = workspace;
         _discovery = discovery;
+        _leaseRegistry = leaseRegistry;
         _profileStore = profileStore;
         _settingsStore = settingsStore;
         _settingsWindowService = settingsWindowService;
@@ -158,6 +180,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         _discovery.PortsChanged += OnPortsChanged;
+        _leaseRegistry.Changed += OnPortLeasesChanged;
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.DemoModeChanged += OnDemoModeChanged;
         _settingsStore.Changed += OnAppSettingsChanged;
@@ -171,9 +194,12 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     public ObservableCollection<PortPickerItem> Ports { get; }
 
+    /// <summary>Raised on the UI thread after lease badges / selectability were recomputed.</summary>
+    public event EventHandler? PortSelectabilityChanged;
+
     public bool CanToggleConnection =>
         (SessionState is SessionState.Connected or SessionState.Reconnecting)
-        || (!IsBusy && SelectedPortItem is not null && HasValidBaud);
+        || (!IsBusy && SelectedPortItem is { IsSelectable: true } && HasValidBaud);
 
     public void InitializeFromSettings(AppSettings settings)
     {
@@ -211,7 +237,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             return;
         }
 
-        if (SelectedPortItem is null || !HasValidBaud)
+        if (SelectedPortItem is not { IsSelectable: true } || !HasValidBaud)
         {
             return;
         }
@@ -225,6 +251,11 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         try
         {
             await _workspace.ConnectSelectedAsync();
+
+            if (_workspace.Session.State != SessionState.Connected)
+            {
+                return;
+            }
 
             // Persist each concern under its own condition, then write the settings once.
             var updated = _settingsStore.Current;
@@ -280,6 +311,14 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     partial void OnSelectedPortItemChanged(PortPickerItem? value)
     {
+        if (value is not null && !_isAutoSelectingPort)
+        {
+            // Remember the user's intent so an automatic fallback (preferred port leased elsewhere)
+            // can restore it once the port is released.
+            _preferredPortName = value.Descriptor.PortName;
+            _preferredFingerprint = value.Descriptor.Identity.Fingerprint;
+        }
+
         _workspace.SelectedPort = value?.Descriptor;
         UpdateSelectedPortDisplay(value);
         OnPropertyChanged(nameof(CanToggleConnection));
@@ -316,7 +355,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private void ApplyPortsList(IReadOnlyList<PortDescriptor> rawPorts)
     {
         var previousPortName = SelectedPortItem?.Descriptor.PortName;
-        var previousFingerprint = SelectedPortItem?.Descriptor.Identity.Fingerprint
+        var preferredPortName = _preferredPortName ?? previousPortName;
+        var preferredFingerprint = _preferredFingerprint
+            ?? SelectedPortItem?.Descriptor.Identity.Fingerprint
             ?? _settingsStore.Current.LastDeviceFingerprint;
 
         var combined = new List<PortDescriptor>(rawPorts.Count + 1);
@@ -330,33 +371,56 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         var labels = DeviceIdentityParser.DisambiguateDisplayNames(combined);
         for (var i = 0; i < combined.Count; i++)
         {
-            Ports.Add(new PortPickerItem { Descriptor = combined[i], PrimaryLabel = labels[i] });
+            var item = new PortPickerItem { Descriptor = combined[i], PrimaryLabel = labels[i] };
+            UpdatePortLeaseBadge(item);
+            Ports.Add(item);
         }
 
         HasPorts = Ports.Count > 0;
+        UpdateAllPortsLeasedState();
 
-        if (Ports.Count == 0)
+        // Ports leased by another tab are never selectable; selection falls back to the first free port or null.
+        var chosen = PortSelectionPolicy.Choose(
+            combined,
+            p => Ports.First(i => ReferenceEquals(i.Descriptor, p)).IsSelectable,
+            preferredPortName,
+            preferredFingerprint,
+            previousPortName);
+
+        SetSelectedPortAutomatically(chosen >= 0 ? Ports[chosen] : null);
+    }
+
+    private void SetSelectedPortAutomatically(PortPickerItem? item)
+    {
+        _isAutoSelectingPort = true;
+        try
         {
-            SelectedPortItem = null;
-            return;
+            SelectedPortItem = item;
         }
-
-        PortPickerItem? match = null;
-        if (!string.IsNullOrWhiteSpace(previousPortName))
+        finally
         {
-            match = Ports.FirstOrDefault(p => p.Descriptor.PortName.Equals(previousPortName, StringComparison.OrdinalIgnoreCase));
+            _isAutoSelectingPort = false;
         }
+    }
 
-        if (match is null && !string.IsNullOrWhiteSpace(previousFingerprint))
+    private void UpdateAllPortsLeasedState()
+    {
+        var allLeased = Ports.Count > 0 && Ports.All(static p => !p.IsSelectable);
+        IsAllPortsLeased = allLeased;
+        EmptyPortPlaceholder = allLeased
+            ? _localization.GetString("ConnectionBar_AllPortsInUsePlaceholder")
+            : _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+        if (SelectedPortItem is null)
         {
-            match = Ports.FirstOrDefault(p => p.Descriptor.Identity.Fingerprint.Equals(previousFingerprint, StringComparison.OrdinalIgnoreCase));
+            SelectedPortTooltip = EmptyPortPlaceholder;
         }
-
-        SelectedPortItem = match ?? Ports[0];
     }
 
     private void OnPortsChanged(object? sender, PortsChangedEventArgs e) =>
         _dispatcher.Enqueue(() => ApplyPortsList(e.CurrentPorts));
+
+    private void OnPortLeasesChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(RefreshPortLeaseBadges);
 
     private void OnDemoModeChanged(object? sender, bool isDemo) =>
         _dispatcher.Enqueue(RefreshPorts);
@@ -385,7 +449,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>
         {
-            EmptyPortPlaceholder = _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+            UpdateAllPortsLeasedState();
             BaudRatePlaceholder = _localization.GetString("ConnectionBar_BaudRatePlaceholder");
             if (!HasValidBaud)
             {
@@ -396,9 +460,60 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             }
 
             RebuildConfigSummary();
-            UpdateSelectedPortDisplay(SelectedPortItem);
+            RefreshPortLeaseBadges();
             RefreshActionText();
         });
+
+    private void RefreshPortLeaseBadges()
+    {
+        for (var i = 0; i < Ports.Count; i++)
+        {
+            UpdatePortLeaseBadge(Ports[i]);
+        }
+
+        UpdateAllPortsLeasedState();
+
+        // Only an idle tab may be re-pointed; a Connected/Reconnecting tab owns its own lease.
+        if (SessionState == SessionState.Disconnected)
+        {
+            var descriptors = Ports.Select(static p => p.Descriptor).ToList();
+            var chosen = PortSelectionPolicy.Choose(
+                descriptors,
+                p => Ports.First(i => ReferenceEquals(i.Descriptor, p)).IsSelectable,
+                _preferredPortName ?? SelectedPortItem?.Descriptor.PortName,
+                _preferredFingerprint ?? SelectedPortItem?.Descriptor.Identity.Fingerprint,
+                SelectedPortItem?.Descriptor.PortName);
+            var target = chosen >= 0 ? Ports[chosen] : null;
+            if (!ReferenceEquals(target, SelectedPortItem))
+            {
+                SetSelectedPortAutomatically(target);
+            }
+        }
+
+        UpdateSelectedPortDisplay(SelectedPortItem);
+        OnPropertyChanged(nameof(CanToggleConnection));
+        PortSelectabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdatePortLeaseBadge(PortPickerItem item)
+    {
+        var owner = _leaseRegistry.TryGetOwner(item.Descriptor.PortName);
+        if (owner is { } lease && lease.OwnerTabId != _workspace.TabId)
+        {
+            var ownerTitle = string.IsNullOrWhiteSpace(lease.OwnerTabTitle)
+                ? _localization.GetString("Tab_NewSessionTitle")
+                : lease.OwnerTabTitle;
+            item.IsLeasedByOtherTab = true;
+            item.LeaseOwnerTabId = lease.OwnerTabId;
+            item.LeaseBadgeText = _localization.Format("ConnectionBar_PortInUseBadgeFormat", ownerTitle);
+        }
+        else
+        {
+            item.IsLeasedByOtherTab = false;
+            item.LeaseOwnerTabId = null;
+            item.LeaseBadgeText = string.Empty;
+        }
+    }
 
     private void UpdateSelectedPortDisplay(PortPickerItem? item)
     {
@@ -411,9 +526,12 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         SelectedPortPrimaryLabel = item.PrimaryLabel;
-        SelectedPortTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
+        var baseTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
             ? item.PrimaryLabel
             : $"{item.PrimaryLabel}\n{item.SecondaryLabel}";
+        SelectedPortTooltip = item.IsLeasedByOtherTab && !string.IsNullOrWhiteSpace(item.LeaseBadgeText)
+            ? $"{baseTooltip}\n{item.LeaseBadgeText}"
+            : baseTooltip;
     }
 
     private void OnAppSettingsChanged(object? sender, AppSettings settings) =>
@@ -459,6 +577,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         _discovery.PortsChanged -= OnPortsChanged;
+        _leaseRegistry.Changed -= OnPortLeasesChanged;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.DemoModeChanged -= OnDemoModeChanged;
         _settingsStore.Changed -= OnAppSettingsChanged;

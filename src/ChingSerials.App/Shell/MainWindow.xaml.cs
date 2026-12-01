@@ -3,9 +3,10 @@ using ChingSerials.App.Services;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Storage;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.Foundation.Collections;
 
 namespace ChingSerials.App.Shell;
 
@@ -28,8 +29,13 @@ public sealed partial class MainWindow : Window
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly IAutoReplyRuleStore _autoReplyRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
+    private readonly Dictionary<Guid, TabBinding> _tabBindings = [];
 
     private bool _postActivationStarted;
+    private bool _isClosing;
+    private bool _isSyncingTabs;
+    private bool _isSyncingSelection;
+    private bool _xamlRootSubscribed;
     private WindowBounds? _lastNormalBounds;
 
     public MainWindow(
@@ -68,19 +74,41 @@ public sealed partial class MainWindow : Window
 
         ConfigureWindowChrome();
 
-        var initialTabId = _tabCoordinator.CreateSerialTab(activate: true);
-        HostPresenter.Content = _tabCoordinator.GetOrCreateWorkbenchHost(initialTabId);
-
-        Title = _localization.GetString("App_DisplayName");
+        _tabCoordinator.TabsChanged += OnCoordinatorTabsChanged;
+        _tabCoordinator.ActiveTabChanged += OnCoordinatorActiveTabChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         Activated += OnWindowActivated;
+
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+        SyncTabsToView();
+        SyncActiveTabSelection();
+        UpdateWindowTitle();
     }
+
+    public Task<bool> ConfirmWindowCloseAsync() => _tabCoordinator.ConfirmCloseAllTabsAsync();
 
     public async Task ShutdownGracefullyAsync()
     {
+        _isClosing = true;
+        _tabCoordinator.TabsChanged -= OnCoordinatorTabsChanged;
+        _tabCoordinator.ActiveTabChanged -= OnCoordinatorActiveTabChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         Activated -= OnWindowActivated;
         AppWindow.Changed -= OnAppWindowChanged;
+
+        ShellTabView.Loaded -= OnTabViewLoaded;
+        ShellTabView.SizeChanged -= OnTabViewSizeChanged;
+        ShellTabView.SelectionChanged -= OnTabSelectionChanged;
+        ShellTabView.TabItemsChanged -= OnTabItemsChanged;
+        TabStripHeaderRegion.SizeChanged -= OnDragRegionSizeChanged;
+        CustomDragRegion.SizeChanged -= OnDragRegionSizeChanged;
+
+        if (_xamlRootSubscribed && ShellTabView.XamlRoot is { } xamlRoot)
+        {
+            xamlRoot.Changed -= OnXamlRootChanged;
+            _xamlRootSubscribed = false;
+        }
+
         _settingsWindowService.CloseIfOpen();
 
         try
@@ -111,6 +139,8 @@ public sealed partial class MainWindow : Window
             Trace.TraceWarning($"[ChingSerials.App] Failed saving workspace state during shutdown: {ex.Message}");
         }
 
+        DetachAllTabBindings();
+
         try
         {
             await _tabCoordinator.ShutdownAllTabsAsync();
@@ -130,96 +160,262 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ConfigureWindowChrome()
+    private void OnTabViewLoaded(object sender, RoutedEventArgs e)
     {
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-        if (File.Exists(iconPath))
+        if (!_xamlRootSubscribed && ShellTabView.XamlRoot is { } xamlRoot)
         {
-            AppWindow.SetIcon(iconPath);
+            xamlRoot.Changed += OnXamlRootChanged;
+            _xamlRootSubscribed = true;
         }
 
-        AppWindow.Resize(new SizeInt32(DefaultWindowWidth, DefaultWindowHeight));
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = MinWindowWidth;
-            presenter.PreferredMinimumHeight = MinWindowHeight;
-        }
-
-        AppWindow.Changed += OnAppWindowChanged;
+        ScheduleDragRectanglesUpdate();
     }
 
-    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    private void OnTabViewSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ScheduleDragRectanglesUpdate();
+
+    private void OnDragRegionSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ScheduleDragRectanglesUpdate();
+
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) =>
+        ScheduleDragRectanglesUpdate();
+
+    private void OnAddTabButtonClick(TabView sender, object args) =>
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+
+    private void OnTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
     {
-        if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange)
+        if (args.Tab?.Tag is Guid tabId)
+        {
+            _ = _tabCoordinator.RequestCloseTabAsync(tabId);
+        }
+    }
+
+    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingSelection)
         {
             return;
         }
 
-        if (sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+        if (ShellTabView.SelectedItem is TabViewItem { Tag: Guid tabId })
         {
-            var size = sender.Size;
-            if (size.Width >= MinWindowWidth && size.Height >= MinWindowHeight)
-            {
-                var pos = sender.Position;
-                _lastNormalBounds = new WindowBounds(pos.X, pos.Y, size.Width, size.Height, IsMaximized: false);
-            }
+            _tabCoordinator.ActivateTab(tabId);
+            UpdateWindowTitle();
         }
     }
 
-    private void ApplySavedWindowBounds(WindowBounds? saved)
+    private void OnTabItemsChanged(TabView sender, IVectorChangedEventArgs args)
     {
-        if (saved is null || saved.Width < MinWindowWidth || saved.Height < MinWindowHeight)
+        if (!_isSyncingTabs)
+        {
+            var orderedIds = ShellTabView.TabItems
+                .OfType<TabViewItem>()
+                .Select(static item => item.Tag)
+                .OfType<Guid>()
+                .ToArray();
+            _tabCoordinator.SyncTabOrder(orderedIds);
+        }
+
+        ScheduleDragRectanglesUpdate();
+    }
+
+    private void OnNewTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+    }
+
+    private void OnCloseTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_tabCoordinator.ActiveTab is { } activeTab)
+        {
+            _ = _tabCoordinator.RequestCloseTabAsync(activeTab.TabId);
+        }
+    }
+
+    private void OnNextTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _tabCoordinator.ActivateAdjacentTab(+1);
+    }
+
+    private void OnPreviousTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _tabCoordinator.ActivateAdjacentTab(-1);
+    }
+
+    private void OnCoordinatorTabsChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (_isClosing)
+            {
+                return;
+            }
+
+            SyncTabsToView();
+            SyncActiveTabSelection();
+            UpdateWindowTitle();
+            ScheduleDragRectanglesUpdate();
+        });
+
+    private void OnCoordinatorActiveTabChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (_isClosing)
+            {
+                return;
+            }
+
+            SyncActiveTabSelection();
+            UpdateWindowTitle();
+        });
+
+    private void SyncTabsToView()
+    {
+        var openTabs = _tabCoordinator.OpenTabs;
+        var openIds = openTabs.Select(static t => t.TabId).ToHashSet();
+        var headerTemplate = (DataTemplate)RootGrid.Resources["ShellTabHeaderTemplate"];
+
+        _isSyncingTabs = true;
+        _isSyncingSelection = true;
+        try
+        {
+            // Remove TabViewItems whose workspace was closed.
+            for (var i = ShellTabView.TabItems.Count - 1; i >= 0; i--)
+            {
+                if (ShellTabView.TabItems[i] is TabViewItem { Tag: Guid existingId } && !openIds.Contains(existingId))
+                {
+                    ShellTabView.TabItems.RemoveAt(i);
+                    DetachTabBinding(existingId);
+                }
+            }
+
+            // Ensure every open tab has a TabViewItem in exact coordinator order.
+            for (var i = 0; i < openTabs.Count; i++)
+            {
+                var workspace = openTabs[i];
+                if (!_tabBindings.TryGetValue(workspace.TabId, out var binding))
+                {
+                    binding = CreateTabBinding(workspace, headerTemplate);
+                    _tabBindings[workspace.TabId] = binding;
+                }
+
+                var currentIndex = ShellTabView.TabItems.IndexOf(binding.Item);
+                if (currentIndex < 0)
+                {
+                    ShellTabView.TabItems.Insert(Math.Min(i, ShellTabView.TabItems.Count), binding.Item);
+                }
+                else if (currentIndex != i)
+                {
+                    ShellTabView.TabItems.RemoveAt(currentIndex);
+                    ShellTabView.TabItems.Insert(Math.Min(i, ShellTabView.TabItems.Count), binding.Item);
+                }
+            }
+        }
+        finally
+        {
+            _isSyncingTabs = false;
+            _isSyncingSelection = false;
+        }
+    }
+
+    private void SyncActiveTabSelection()
+    {
+        var activeTab = _tabCoordinator.ActiveTab;
+        if (activeTab is null || !_tabBindings.TryGetValue(activeTab.TabId, out var binding))
         {
             return;
         }
 
-        var targetRect = new RectInt32(saved.X, saved.Y, saved.Width, saved.Height);
-        var displayArea = DisplayArea.GetFromRect(targetRect, DisplayAreaFallback.Nearest);
-        var work = displayArea.WorkArea;
-        if (work.Width <= 0 || work.Height <= 0)
+        if (ReferenceEquals(ShellTabView.SelectedItem, binding.Item))
         {
             return;
         }
 
-        var width = Math.Clamp(saved.Width, Math.Min(MinWindowWidth, work.Width), work.Width);
-        var height = Math.Clamp(saved.Height, Math.Min(MinWindowHeight, work.Height), work.Height);
-        var x = Math.Clamp(saved.X, work.X, work.X + Math.Max(0, work.Width - width));
-        var y = Math.Clamp(saved.Y, work.Y, work.Y + Math.Max(0, work.Height - height));
-
-        _lastNormalBounds = new WindowBounds(x, y, width, height, IsMaximized: false);
-        AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
-
-        if (saved.IsMaximized && AppWindow.Presenter is OverlappedPresenter presenter)
+        _isSyncingSelection = true;
+        try
         {
-            presenter.Maximize();
+            ShellTabView.SelectedItem = binding.Item;
+        }
+        finally
+        {
+            _isSyncingSelection = false;
         }
     }
 
-    private WindowBounds? CaptureWindowBounds()
+    private TabBinding CreateTabBinding(ITabWorkspaceBase workspace, DataTemplate headerTemplate)
     {
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        var header = new ShellTabHeader(workspace.TabId);
+        header.Refresh(workspace, _localization);
+
+        var host = _tabCoordinator.GetOrCreateWorkbenchHost(workspace.TabId);
+        var item = new TabViewItem
         {
-            if (presenter.State == OverlappedPresenterState.Maximized)
+            Tag = workspace.TabId,
+            Header = header,
+            HeaderTemplate = headerTemplate,
+            Content = host,
+            IsClosable = true,
+        };
+
+        void OnMetadataChanged(object? sender, EventArgs args) =>
+            _dispatcher.Enqueue(() =>
             {
-                return _lastNormalBounds is not null
-                    ? _lastNormalBounds with { IsMaximized = true }
-                    : new WindowBounds(0, 0, DefaultWindowWidth, DefaultWindowHeight, IsMaximized: true);
+                if (!_isClosing && _tabBindings.ContainsKey(workspace.TabId))
+                {
+                    header.Refresh(workspace, _localization);
+                    if (_tabCoordinator.ActiveTab?.TabId == workspace.TabId)
+                    {
+                        UpdateWindowTitle();
+                    }
+                }
+            });
+
+        workspace.TabMetadataChanged += OnMetadataChanged;
+        return new TabBinding(workspace, header, item, OnMetadataChanged);
+    }
+
+    private void DetachTabBinding(Guid tabId)
+    {
+        if (_tabBindings.Remove(tabId, out var binding))
+        {
+            binding.Workspace.TabMetadataChanged -= binding.MetadataHandler;
+            binding.Item.Content = null;
+        }
+    }
+
+    private void DetachAllTabBindings()
+    {
+        _isSyncingTabs = true;
+        _isSyncingSelection = true;
+        try
+        {
+            ShellTabView.TabItems.Clear();
+            foreach (var binding in _tabBindings.Values)
+            {
+                binding.Workspace.TabMetadataChanged -= binding.MetadataHandler;
+                binding.Item.Content = null;
             }
 
-            if (presenter.State == OverlappedPresenterState.Minimized)
-            {
-                return _lastNormalBounds;
-            }
+            _tabBindings.Clear();
         }
-
-        var size = AppWindow.Size;
-        if (size.Width >= MinWindowWidth && size.Height >= MinWindowHeight)
+        finally
         {
-            var pos = AppWindow.Position;
-            return new WindowBounds(pos.X, pos.Y, size.Width, size.Height, IsMaximized: false);
+            _isSyncingTabs = false;
+            _isSyncingSelection = false;
         }
+    }
 
-        return _lastNormalBounds;
+    private void UpdateWindowTitle()
+    {
+        var appName = _localization.GetString("App_DisplayName");
+        var activeTitle = _tabCoordinator.ActiveTab?.TabTitle;
+        Title = string.IsNullOrWhiteSpace(activeTitle)
+            ? appName
+            : $"{activeTitle} — {appName}";
     }
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
@@ -248,15 +444,24 @@ public sealed partial class MainWindow : Window
             var settings = _settingsStore.Current;
             _dispatcher.Enqueue(() =>
             {
+                if (_isClosing)
+                {
+                    return;
+                }
+
                 ApplySavedWindowBounds(settings.MainWindowBounds);
                 _localization.SetLanguage(settings.Language);
                 _themeService.ApplyTheme(settings.Theme);
-                Title = _localization.GetString("App_DisplayName");
-
                 _tabCoordinator.InitializeOpenTabsFromSettings(settings);
+                RefreshAllTabHeaders();
+                UpdateWindowTitle();
+                ScheduleDragRectanglesUpdate();
             });
 
-            _discovery.StartWatching();
+            if (!_isClosing)
+            {
+                _discovery.StartWatching();
+            }
         }
         catch (Exception ex)
         {
@@ -265,5 +470,37 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnLanguageChanged(object? sender, string language) =>
-        _dispatcher.Enqueue(() => Title = _localization.GetString("App_DisplayName"));
+        _dispatcher.Enqueue(() =>
+        {
+            if (_isClosing)
+            {
+                return;
+            }
+
+            RefreshAllTabHeaders();
+            UpdateWindowTitle();
+        });
+
+    private void RefreshAllTabHeaders()
+    {
+        foreach (var binding in _tabBindings.Values)
+        {
+            binding.Header.Refresh(binding.Workspace, _localization);
+        }
+    }
+
+    private sealed class TabBinding(
+        ITabWorkspaceBase workspace,
+        ShellTabHeader header,
+        TabViewItem item,
+        EventHandler metadataHandler)
+    {
+        public ITabWorkspaceBase Workspace { get; } = workspace;
+
+        public ShellTabHeader Header { get; } = header;
+
+        public TabViewItem Item { get; } = item;
+
+        public EventHandler MetadataHandler { get; } = metadataHandler;
+    }
 }

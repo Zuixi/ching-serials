@@ -51,9 +51,9 @@
             Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}">
             <InfoBar.ActionButton>
                 <Button
-                    x:Uid="Banner_RetryButton"
-                    Command="{x:Bind ViewModel.RetryConnectCommand}"
-                    Visibility="{x:Bind ViewModel.BannerCanRetry, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    Command="{x:Bind ViewModel.ExecuteBannerActionCommand}"
+                    Content="{x:Bind ViewModel.BannerActionLabel, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasBannerAction, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
             </InfoBar.ActionButton>
         </InfoBar>
 

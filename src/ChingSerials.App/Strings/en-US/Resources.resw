@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1040,5 +1040,59 @@
   </data>
   <data name="AutoReply_ExportSuccessFormat" xml:space="preserve">
     <value>Exported {0} auto-reply rule(s).</value>
+  </data>
+  <data name="Tab_NewSessionTitle" xml:space="preserve">
+    <value>New Session</value>
+  </data>
+  <data name="Tab_StatusConnected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="Tab_StatusConnecting" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="Tab_StatusReconnecting" xml:space="preserve">
+    <value>Reconnecting…</value>
+  </data>
+  <data name="Tab_StatusDisconnected" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="Tab_RecordingTooltip" xml:space="preserve">
+    <value>Recording to disk</value>
+  </data>
+  <data name="ConnectionBar_AllPortsInUsePlaceholder" xml:space="preserve">
+    <value>All serial ports are in use in other tabs</value>
+  </data>
+  <data name="ConnectionBar_PortInUseBadgeFormat" xml:space="preserve">
+    <value>In use in {0}</value>
+  </data>
+  <data name="Banner_PortInUseTitle" xml:space="preserve">
+    <value>Port In Use</value>
+  </data>
+  <data name="Banner_PortInUseMessage" xml:space="preserve">
+    <value>{0} is already in use in "{1}". Switch to that tab or release the port first.</value>
+  </data>
+  <data name="Banner_SwitchToTabButton" xml:space="preserve">
+    <value>Switch to Tab</value>
+  </data>
+  <data name="Dialog_CloseTabTitle" xml:space="preserve">
+    <value>Close Tab?</value>
+  </data>
+  <data name="Dialog_CloseTabActiveWorkFormat" xml:space="preserve">
+    <value>"{0}" has active recording or automation running. Closing this tab will stop it and release the serial port.</value>
+  </data>
+  <data name="Dialog_CloseTabConfirm" xml:space="preserve">
+    <value>Close Tab</value>
+  </data>
+  <data name="Dialog_CloseWindowTitle" xml:space="preserve">
+    <value>Exit Ching Serials?</value>
+  </data>
+  <data name="Dialog_CloseWindowSingleActiveFormat" xml:space="preserve">
+    <value>Tab "{0}" has active recording or automation running. Exiting will stop it and close all serial ports.</value>
+  </data>
+  <data name="Dialog_CloseWindowMultiActiveFormat" xml:space="preserve">
+    <value>{0} tabs have active recording or automation running. Exiting will stop them and close all serial ports.</value>
+  </data>
+  <data name="Dialog_CloseWindowConfirm" xml:space="preserve">
+    <value>Exit</value>
   </data>
 </root>

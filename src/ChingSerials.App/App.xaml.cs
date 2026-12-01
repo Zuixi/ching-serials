@@ -204,6 +204,25 @@ public sealed partial class App : Application
     {
         var windowToClose = _mainWindow;
         var dispatcherQueue = windowToClose?.DispatcherQueue;
+        if (windowToClose is not null)
+        {
+            var confirmed = false;
+            try
+            {
+                confirmed = await windowToClose.ConfirmWindowCloseAsync();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[ChingSerials.App] Failed displaying close confirmation dialog: {ex.Message}");
+            }
+
+            if (!confirmed)
+            {
+                _isShuttingDown = false;
+                return;
+            }
+        }
+
         try
         {
             if (windowToClose is not null)
