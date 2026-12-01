@@ -22,7 +22,7 @@ Add a dedicated `SequenceRunnerPanel` (`IToolPanel`, `Order = 50`) backed by `II
 
 ## Tasks
 
-### [ ] M10.1 Core `InteractiveSequenceRunner` (Async Background Matcher) & `SequenceDefinitionStore`
+### [x] M10.1 Core `InteractiveSequenceRunner` (Async Background Matcher) & `SequenceDefinitionStore`
 - **Owned Paths**:
   - `src/ChingSerials.Core/Automation/InteractiveSequence*.cs`
   - `src/ChingSerials.Core/Automation/SequenceDefinition*.cs`
@@ -76,4 +76,6 @@ pwsh scripts/verify.ps1 -Release -Version 2.0.0
 ```
 
 ## Handoff Notes
-*(Populate as tasks complete.)*
+- M10.1 core landed in `src/ChingSerials.Core/Automation/InteractiveSequence*` and `SequenceDefinition*` (contracts, gate/matcher, runner partials, store, `AddInteractiveSequenceCore()`); 16 runner + 10 store tests in `Core.Tests/Automation` (`FakeSession`/`ManualTimeProvider` doubles live in `SequenceDefinitionStoreTests.cs` to keep each file ≤700 lines).
+- Arm-before-send `GateGeneration`, flag-only overflow/timeout with post-terminal admission cutoff, and matcher-only gate completion match Spec 11; timeout fires only `MarkTimedOut()` + `TimeoutMarker`.
+- M10.2 still must wire `AddInteractiveSequenceCore()` into `CoreServiceCollectionExtensions.cs` and implement the panel/TX arbitration; M10.3 release gate remains pending.
