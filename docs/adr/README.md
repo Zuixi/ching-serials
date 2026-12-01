@@ -9,3 +9,5 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0003](0003-cfgmgr32-over-wmi.md) | Use Win32 `CfgMgr32` / `SetupAPI` Instead of WMI for Discovery & Hot-Plug | Accepted |
 | [ADR-0004](0004-raw-first-frame-store-and-smart-framing.md) | Raw-First Bounded Frame Store, Smart Default Framing & Decoupled Disk Recording | Accepted |
 | [ADR-0005](0005-itemsrepeater-over-richeditbox.md) | Virtualized `ItemsRepeater` + 33 ms Batch Pump Over `RichEditBox` | Accepted |
+| [ADR-0006](0006-multi-tab-per-session-di-scope.md) | Title-Bar Multi-Tab Shell, Per-Tab DI Scope & Strictly-Passive Bus Monitor Tabs | Accepted |
+| [ADR-0007](0007-waveform-split-viewport-and-scottplot5.md) | Center Split-Pane Waveform Viewport & ScottPlot 5 Rendering Engine | Accepted |

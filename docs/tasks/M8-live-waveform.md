@@ -1,0 +1,56 @@
+# Milestone M8: Live Waveform Engine & Split Viewport (v2.0 P0)
+
+- **Status**: `[ ] Planned`
+- **Dependencies**:
+  - `M8.1` (Publish Probe) & `M8.2` (Waveform Core) require `M7.0` and can run **in parallel** with `M7.1–M7.3`, `M9.1`, and `M10.1` (zero overlapping files).
+  - `M8.3` (UI Integration) requires `M7` + `M8.1` + `M8.2`.
+- **Required Reading**:
+  - [ADR-0007: Center Split-Pane Waveform & ScottPlot 5](../adr/0007-waveform-split-viewport-and-scottplot5.md)
+  - [Spec 09: Live Waveform Engine & Split Viewport](../specs/09-waveform.md)
+  - [Spec 07: Workbench Shell (`CenterLayoutMode`)](../specs/07-ui-workbench.md)
+  - [WinUI 3 & UX Standards](../standards/winui3-and-ux.md)
+
+---
+
+## Scope
+
+Deliver multi-channel live waveform plotting for embedded sensor/PID/motor telemetry using a UI-free `ChingSerials.Core.Waveform` pipeline (`CsvFireWater`, `KeyValueRegex`, and deterministic resyncing `VOFA+ JustFloat`) paired with a resizable center split-pane `WaveformViewport` (`ScottPlot.WinUI` 5.x `SignalXY` + per-channel independent Y-axes).
+
+---
+
+## Tasks
+
+### [ ] M8.1 `ScottPlot.WinUI` Unpackaged Self-Contained Publish & `SignalXY` API Probe
+- **Owned Paths**: `Directory.Packages.props`, `src/ChingSerials.App/ChingSerials.App.csproj`, `THIRD-PARTY-NOTICES.md`
+- **Deliverables**:
+  - Add `ScottPlot.WinUI` (MIT) centrally in `Directory.Packages.props`, reference it in `ChingSerials.App.csproj` ONLY (never in `ChingSerials.Core` — guarded by `ArchitectureGuardTests` from `M7.0`), and record license notices (including transitive `SkiaSharp`) in `THIRD-PARTY-NOTICES.md`.
+  - Confirm exact `ScottPlot 5` `SignalXY` render-limit property surface and run `pwsh scripts/verify.ps1 -Full` immediately to verify unpackaged self-contained `win-x64` publish (`resources.pri`, `.xbf`, native SkiaSharp DLL copy, `ArchitectureGuardTests` pass) before building UI views. *(Fallback per ADR-0007: `Microsoft.Graphics.Win2D` if `.NET 11` native asset resolution fails.)*
+
+### [ ] M8.2 Core Waveform Engine, Ring Buffers & Resyncing Protocol Parsers
+- **Owned Paths**: `src/ChingSerials.Core/Waveform/**`, `tests/ChingSerials.Core.Tests/Waveform/**` *(100% isolated directory — exposes `WaveformServiceCollectionExtensions` wired into `CoreServiceCollectionExtensions.cs` during `M8.3`)*
+- **Deliverables**:
+  - Contracts (`WaveformProtocolKind`, `WaveformYScaleMode`, `WaveformParserOptions`, `WaveformSamplePoint`, `IWaveformParser` with `OnStreamDiscontinuity()`, `IWaveformEngine`) and bounded circular `WaveformChannelBuffer` (`MaxChannels = 16`, `1,000–100,000` samples/channel, linearizing ring samples into chronological `[0..count)` order via `CopyOrderedWindow`).
+  - `CsvFireWaterWaveformParser` (comma/whitespace numbers + optional `prefix:` filter + cross-chunk line assembly + half-line flush on `OnStreamDiscontinuity()`).
+  - `KeyValueRegexWaveformParser` (ANSI SGR strip via `AnsiSgrParser` + strict end-anchored `<num><unit>` grammar stripping valid decimal & integer SI units like `V=3.31V T=42.5C T=42C I=5A GAIN=12dB RPM=1500rpm` while rejecting hex literals `PAYLOAD=0123456789ABCDEF`, `CRC=9876AB` and digit-after-letter tokens `ID=123A45`, plus custom named-group Regex with `100 ms` timeout guard).
+  - `JustFloatWaveformParser` (`8 KB` byte-stream state machine: valid `tailPos` in `{4,8..64}`, all-or-nothing `float.IsFinite` frame check, full `[0 .. tailPos + 4)` discard on unaligned/oversized tail, `3`-byte tail retention on `8 KB` overflow, and post-gap tail skip on `OnStreamDiscontinuity()`).
+  - `WaveformTap` (`O(1)` non-blocking `OnFrame`, `1024`-frame `DropOldest` channel accepting both `Rx` and `Marker`, triggering `OnStreamDiscontinuity()` on either `FrameDirection.Marker` or post-filter `TapIngressSeq` gap, monotonic `TimestampSeconds`, CSV sample export).
+  - Unit & 100k-frame memory-bound soak tests in `Core.Tests/Waveform/`.
+
+### [ ] M8.3 Center Split-Pane `WaveformViewport` (`SignalXY` + Per-Channel `IYAxis`) & 921600 Gate
+- **Owned Paths**: `src/ChingSerials.Core/CoreServiceCollectionExtensions.cs`, `src/ChingSerials.App/Blocks/Waveform/**`, `src/ChingSerials.App/Shell/WorkbenchHost*`, `src/ChingSerials.App/Shell/SessionWorkspace.cs`, `src/ChingSerials.App/App.xaml.cs`, `src/ChingSerials.App/Strings/**`
+- **Deliverables**:
+  - Register `AddWaveformCore()` in `CoreServiceCollectionExtensions.cs`, add `M8.3` staged members (`Waveform`, `CenterLayout`, `WaveformSplitRatio`) to `ITabWorkspaceBase` / `SessionWorkspace`, and register scoped `WaveformViewportViewModel` / `WaveformViewportView` in `App.xaml.cs` (zero namespace references between `Blocks/Waveform` and `Blocks/ReceiveViewport`).
+  - Per-tab center layout switcher in `WorkbenchHost` (`LogOnly`, `Split` with horizontal `ContentSizer`, `PlotOnly`, `Alt+W` shortcut): seeded from `AppSettings.DefaultCenterLayout` / `DefaultWaveformSplitRatio` on tab creation (saving future defaults without overwriting other open tabs; setting `Waveform.IsEnabled = false` whenever in `LogOnly`).
+  - `WaveformViewportView` & `WaveformViewportViewModel`: 33 ms `DispatcherQueueTimer` calling `CopyOrderedWindow` into contiguous linear `double[] Xs, Ys` `SignalXY` buffers (never circular wrap indices), **`IndependentPerChannel` default Y-scaling** (dedicated `ScottPlot.IYAxis` per channel with focused-channel spine ticks + `SharedAxis` / `LockedManual` modes), freeze-in-place Pause / contiguous Resume, Light/Dark theme sync, crosshair readout, and CSV / PNG export.
+  - **Mandatory Performance Gate**: Run `--demo` 921600 baud loopback flood in `Split` mode for 60 seconds -> `SEQ`, `V` (`3.31`), and `T` (`42.5`) all scale clearly at `>= 30 FPS` alongside scrolling `ReceiveViewport` with flat memory.
+
+---
+
+## Verification Commands
+```powershell
+pwsh scripts/verify.ps1 -Milestone M8
+pwsh scripts/verify.ps1 -Full
+```
+
+## Handoff Notes
+*(Populate as tasks complete.)*

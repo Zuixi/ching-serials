@@ -1,7 +1,7 @@
 # Spec 05: Automation Block (`ChingSerials.Core.Automation`)
 
 - **Owned Directory**: `src/ChingSerials.Core/Automation/`
-- **Scope Milestone**: v1.0 (`QuickCommandStore`, `PeriodicSender`); v1.1 (`AutoReplyTap`, `AutoReplyRule`, `IAutoReplyRuleStore`, `AutoReplyPanel`).
+- **Scope Milestone**: v1.0 (`QuickCommandStore`, `QuickCommandSequenceRunner`, `PeriodicSender`); v1.1 (`AutoReplyTap`, `AutoReplyRule`, `IAutoReplyRuleStore`, `SendHistoryStore`); v2.0 interactive `Send + Expect` sequences (`IInteractiveSequenceRunner`, `ISequenceDefinitionStore`) are specified in [Spec 11](11-sequence-runner.md).
 
 ---
 

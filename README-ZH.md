@@ -78,7 +78,8 @@ pwsh scripts/verify.ps1 -Release -Version 1.0.0
 - [x] 工具面板与持久化：快捷指令集、定时发送、线路信号、流式录制与日志导出、按设备记忆配置与便携模式
 - [x] 中英双语本地化、设置弹窗、主题与高 DPI 体验打磨、GitHub Actions 便携版发布流水线
 - [x] v1.1：自动应答插件（`AutoReplyTap` + `AutoReplyPanel`，默认关闭的安全模型）、扩展校验（CRC-32、CRC-8、LRC、Fletcher-16、Adler-32）、可选安装包与可选 `winget` 发布自动化
-- [ ] v2 展望：多串口标签页、波形绘制、脚本引擎、双串口总线监听
+- [ ] v2.0（已定稿规划 `M7`–`M10`）：标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5` + FireWater/键值正则/JustFloat）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列面板
+- [ ] v2.1+ 展望：沙盒脚本引擎、MCP/AI 辅助调试接入、更新检测
 
 ## 参与贡献
 

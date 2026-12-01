@@ -1,7 +1,7 @@
 # Spec 08: Receive Viewport Block (`ChingSerials.App/Blocks/ReceiveViewport`)
 
 - **Owned Directory**: `src/ChingSerials.App/Blocks/ReceiveViewport/`
-- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md)
+- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md), [ADR-0006](../adr/0006-multi-tab-per-session-di-scope.md)
 
 ---
 
@@ -37,9 +37,10 @@ public sealed class RenderedFrameItem
 {
     public long SequenceId { get; init; }
     public FrameDirection Direction { get; init; }
+    public byte ChannelId { get; init; }                        // v2.0 (M9): 0 = Default, 1 = Channel A, 2 = Channel B
     public string TimestampText { get; init; } = string.Empty;  // "10:15:01.024"
     public bool ShowTimestamp { get; init; } = true;
-    public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS"
+    public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS" (or custom AliasA / AliasB in Bus Monitor)
     public string PlainText { get; init; } = string.Empty;      // Used for copy & search matching
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }  // Non-null only in Text mode with ANSI
     public bool IsSearchMatch { get; set; }
@@ -58,7 +59,7 @@ public sealed class RenderedFrameItem
    - If `store.Count == 0` or `store.OldestSequenceId > _lastRenderedSeq` -> session cleared or wrapped completely; reset viewport collection and rebuild from `store.SnapshotAll()`.
    - Otherwise -> pull up to `500` delta frames via `store.CopySince(_lastRenderedSeq, _scratchList, maxCount: 500)`.
 3. Project each delta frame via `FrameViewProjector.Project(frame, displayOptions, searchOptions)`.
-4. Append matching `RenderedFrameItem`s to a batch-friendly `ObservableCollection` (or `BulkObservableCollection` firing minimal `CollectionChanged` notifications), and trim head items when count exceeds `MaxBufferedFrames` (e.g., 10,000).
+4. Append matching `RenderedFrameItem`s **strictly in `SequenceId` (host arrival) order** to `BulkObservableCollection`, and trim head items when count exceeds `MaxBufferedFrames` (e.g., 10,000). **Ordering invariant**: `ReceiveViewport` MUST NEVER sort or reorder items by `Timestamp` (in Dual-Port Bus Monitor tabs, Channel A and Channel B read completions may exhibit sub-millisecond `Timestamp` inversions while `SequenceId` stays strictly monotonic for `CopySince(_lastRenderedSeq)`).
 5. **Auto-Scroll**:
    - If `!IsScrollPaused` and user is at bottom (`VerticalOffset >= ScrollableHeight - 24`), scroll to bottom once at the end of the 33 ms batch.
    - If user manually scrolls upward, automatically enter soft-paused state and show floating pill `"↓ Jump to bottom (N new)"`. Clicking the pill or scrolling back to bottom resumes auto-scroll.

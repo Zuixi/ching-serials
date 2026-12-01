@@ -43,16 +43,21 @@ Every high-frequency embedded debugging workflow must work without leaving the k
 
 | Shortcut | Action | Scope |
 |---|---|---|
-| `F5` | Toggle Connect / Disconnect (quick port release for firmware flashing) | Window-wide |
-| `Ctrl+K` | Focus Port Picker dropdown | Window-wide |
-| `Ctrl+L` | Clear Receive Viewport (does not stop active file recording) | Window-wide |
-| `Ctrl+F` | Open & focus Receive Search/Filter bar (`Esc` closes & clears focus) | Window-wide |
-| `Ctrl+P` | Toggle Pause/Resume auto-scroll | Window-wide |
-| `Ctrl+E` | Focus Send Composer input | Window-wide |
+| `F5` | Toggle Connect / Disconnect (quick port release for firmware flashing) | Active Tab |
+| `Ctrl+K` | Focus Port Picker dropdown | Active Tab |
+| `Ctrl+L` | Clear Receive Viewport (does not stop active file recording) | Active Tab |
+| `Ctrl+F` | Open & focus Receive Search/Filter bar (`Esc` closes & clears focus) | Active Tab |
+| `Ctrl+P` | Toggle Pause/Resume auto-scroll | Active Tab |
+| `Ctrl+E` | Focus Send Composer input | Active Tab |
 | `Enter` | Send current payload (configurable: `Enter` sends, `Shift+Enter` inserts newline; or swapped in settings) | Send Composer |
 | `Up` / `Down` | Cycle Send History (when single-line or at first/last line) | Send Composer |
-| `Ctrl+1..9` | Trigger Quick Command #1–#9 (when enabled) | Window-wide |
+| `Ctrl+1..9` | Trigger Quick Command #1–#9 (when enabled) | Active Tab |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom viewport font in / out / reset | Receive Viewport |
+| `Ctrl+T` | Open new Serial Session tab (v2.0 `M7`) | Window-wide |
+| `Ctrl+Shift+T` | Open new Passive Bus Monitor tab (v2.0 `M9`) | Window-wide |
+| `Ctrl+W` | Close active tab (prompts if recording or automation active, v2.0 `M7`) | Window-wide |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch to next / previous tab (v2.0 `M7`) | Window-wide |
+| `Alt+W` | Cycle center waveform layout (`LogOnly` -> `Split` -> `PlotOnly`, v2.0 `M8`) | Active Tab |
 
 ---
 

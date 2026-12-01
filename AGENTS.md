@@ -7,7 +7,7 @@ Guidance for AI coding agents working in this repository.
 **Ching Serials** — a Windows-only serial port debugging tool: enumerate/inspect COM ports,
 configure port settings, send commands, and inspect received data (Text / HEX / HEX+ASCII).
 
-**Current status: M6 complete (v1.1 release-ready)** — M0 scaffold, M1 core foundation (`Discovery`/`Transport`/`Processing`), M2 session pipeline, M3 WinUI 3 workbench MVP + 921600 viewport gate, M4 storage/automation/lazy tool panels, M5 polish/i18n/portable ZIP release, and M6 v1.1 Auto-Reply (plus JSON import/export & dry-run tester), expanded checksums, dynamic `RawFrameStore` capacity, persisted searchable Send History, custom delimiter & Show-TX controls, multi-monitor window bounds, multi-res app icon + version stamping, and Inno Setup / winget distribution verified (`verify.ps1 -Release` exit 0). Follow the decisions and specs below — they are settled, do not re-litigate them.
+**Current status: M6 complete (v1.1 release-ready); v2.0 architecture & specs baselined (`M7`–`M10` planned)** — M0–M6 are shipped and verified (`verify.ps1 -Release` exit 0); v2.0 design decisions (`ADR-0006`, `ADR-0007`, `Specs 09–11`, and task cards `M7`–`M10`) are settled and ready for implementation. Follow the decisions and specs below — they are settled, do not re-litigate them.
 
 ## Documentation Routing Table (Read Only What Your Task Needs)
 
@@ -25,8 +25,11 @@ mapped to your task to keep context lean and accurate:
 | **Core / Session** | [docs/specs/04-session.md](docs/specs/04-session.md), [docs/adr/0004-raw-first-frame-store-and-smart-framing.md](docs/adr/0004-raw-first-frame-store-and-smart-framing.md) | `src/ChingSerials.App/**` |
 | **Core / Automation** | [docs/specs/05-automation.md](docs/specs/05-automation.md) | `src/ChingSerials.App/**` |
 | **Core / Storage** | [docs/specs/06-storage.md](docs/specs/06-storage.md) | `src/ChingSerials.App/**` |
-| **App / Workbench & Panels** | [docs/specs/07-ui-workbench.md](docs/specs/07-ui-workbench.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md), [docs/standards/localization.md](docs/standards/localization.md) | `src/ChingSerials.Core/Discovery/**`, `Transport/**` |
+| **App / Workbench, Tabs & Panels** | [docs/specs/07-ui-workbench.md](docs/specs/07-ui-workbench.md), [docs/adr/0006-multi-tab-per-session-di-scope.md](docs/adr/0006-multi-tab-per-session-di-scope.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md), [docs/standards/localization.md](docs/standards/localization.md) | `src/ChingSerials.Core/Discovery/**`, `SerialPortStreamTransport.cs` |
 | **App / ReceiveViewport** | [docs/specs/08-ui-receive-viewport.md](docs/specs/08-ui-receive-viewport.md), [docs/adr/0005-itemsrepeater-over-richeditbox.md](docs/adr/0005-itemsrepeater-over-richeditbox.md), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md) | `src/ChingSerials.Core/Transport/**` |
+| **v2.0 Waveform (`M8`)** | [docs/specs/09-waveform.md](docs/specs/09-waveform.md), [docs/adr/0007-waveform-split-viewport-and-scottplot5.md](docs/adr/0007-waveform-split-viewport-and-scottplot5.md), [docs/tasks/M8-live-waveform.md](docs/tasks/M8-live-waveform.md) | `src/ChingSerials.App/Blocks/ReceiveViewport/**` |
+| **v2.0 Bus Monitor (`M9`)** | [docs/specs/10-bus-monitor.md](docs/specs/10-bus-monitor.md), [docs/adr/0006-multi-tab-per-session-di-scope.md](docs/adr/0006-multi-tab-per-session-di-scope.md), [docs/tasks/M9-bus-monitor.md](docs/tasks/M9-bus-monitor.md) | — |
+| **v2.0 Sequence Runner (`M10`)** | [docs/specs/11-sequence-runner.md](docs/specs/11-sequence-runner.md), [docs/specs/05-automation.md](docs/specs/05-automation.md), [docs/tasks/M10-sequence-runner.md](docs/tasks/M10-sequence-runner.md) | Adding Expect/sequence-runner UI to `Panels/QuickCommands/**` (only `IsManualTxBlocked` lockout binding is permitted) |
 | **Testing & Release** | [docs/testing/test-strategy.md](docs/testing/test-strategy.md), [docs/tasks/M5-polish-i18n-and-release.md](docs/tasks/M5-polish-i18n-and-release.md) | — |
 
 ### Documentation Maintenance (Anti-Drift Rules)
@@ -59,17 +62,18 @@ ching-serials/                    # repository root (this workspace)
   docs/
     architecture.md               # detailed modular architecture & component design
   src/
-    ChingSerials.Core/            # UI-free, unit-testable core library (6 high-cohesion blocks)
+    ChingSerials.Core/            # UI-free, unit-testable core library (high-cohesion domain blocks)
       Discovery/                  # CfgMgr32/SetupAPI port enumeration (no WMI), CM_Register_Notification hot-plug, DeviceIdentity (VID/PID/serial)
-      Transport/                  # ISerialTransport over SerialPortStream, SerialConfig, PinSignals (DTR/RTS), error classification
-      Processing/                 # IPacketFramer (smart default framing), IByteCodec (Text/Hex/UTF-8/GBK), IChecksumProvider (CRC16), AnsiSgrParser
-      Session/                    # PortSession, RawFrameStore (bounded raw byte frames), ISessionTap fan-out, ReconnectCoordinator
-      Automation/                 # PeriodicSender, QuickCommandStore, (v1.1) AutoReplyTap
+      Transport/                  # ISerialTransport over SerialPortStream, SerialConfig, PinSignals (DTR/RTS), ReadOnlySerialTransportDecorator (v2.0)
+      Processing/                 # IPacketFramer (smart default framing), IByteCodec (Text/Hex/UTF-8/GBK), IChecksumProvider, AnsiSgrParser
+      Session/                    # PortSession, RawFrameStore (bounded raw byte frames), ISessionTap fan-out, ReconnectCoordinator, BusMonitorSession (v2.0)
+      Automation/                 # PeriodicSender, QuickCommandStore, AutoReplyTap (v1.1), InteractiveSequenceRunner (v2.0)
+      Waveform/                   # (v2.0) IWaveformParser (CsvFireWater/KeyValueRegex/JustFloat), WaveformTap, bounded channel ring buffers
       Storage/                    # AtomicJsonStore (multi-instance safe), DeviceProfileStore, Portable mode, Exporters, FileRecorderTap
     ChingSerials.App/             # WinUI 3 thin workbench shell + composable UI blocks
-      Shell/                      # MainWindow, WorkbenchHost, IToolPanel registry
-      Blocks/                     # ConnectionBar, ReceiveViewport (virtualized + 33ms batcher), SendComposer, StatusStrip
-      Panels/                     # Lazy-loaded IToolPanel plugins: QuickCommands, PeriodicSend, LineSignals, (v1.1) AutoReply
+      Shell/                      # MainWindow (v2.0 Title-Bar TabView + Per-Tab DI Scope), WorkbenchHost, BusMonitorHost, IToolPanel registry
+      Blocks/                     # ConnectionBar, BusMonitorBar (v2.0), ReceiveViewport (33ms batcher), Waveform (v2.0 split ScottPlot 5), SendComposer, StatusStrip
+      Panels/                     # Lazy-loaded IToolPanel plugins: QuickCommands, PeriodicSend, LineSignals, AutoReply (v1.1), SequenceRunner (v2.0)
       Services/                   # UI dispatcher, theme, localization, dialogs
       Strings/                    # zh-CN / en-US Resources.resw
   tests/
@@ -152,11 +156,17 @@ pause-scroll; Text/HEX send with configurable line endings and history; Quick Co
 timed/periodic send; CRC16 append; RX/TX counters; streaming direct-to-file recording + log export;
 per-device settings persistence + Portable mode; Chinese + English UI.
 
-**v1.1**: Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), additional checksums, `winget` release
-packaging.
+**v1.1 (Complete)**: Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), additional checksums, persisted
+searchable Send History, Inno Setup installer + `winget` release packaging.
 
-**Deferred to v2 (do not implement unprompted)**: multi-port tabs, waveform plotting, Lua scripting,
-dual-port bus monitoring, MCP/AI integration, auto-update.
+**v2.0 (Planned — `M7` to `M10`)**:
+- **M7**: Title-bar `TabView` Multi-Port Tabs with per-tab `AsyncServiceScope` & isolated `IMessenger`, atomic `IPortLeaseRegistry` cross-tab badges, and `.Status`-based close protection.
+- **M8**: Center Split-Pane Live Waveform Plotting (`ScottPlot.WinUI` 5.x `SignalXY` + per-channel `IYAxis` + `WaveformTap` supporting `CsvFireWater`, `KeyValueRegex`, and resyncing binary `VOFA+ JustFloat`).
+- **M9**: Strictly-Passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator` + `NullFrameStore` + `BusMonitorSession` arrival-order merger in dedicated Bus Monitor tabs).
+- **M10**: Interactive `Send + Expect` Command Sequence Runner (`SequenceRunnerPanel`, `IInteractiveSequenceRunner` with `O(1)` channel handoff + Arm-Before-Send background matching, Auto-Reply/TX mutual exclusion, retry/timeout/loop/single-step, Quick Command group import).
+
+**Deferred to v2.1+ (do not implement unprompted)**: sandboxed Lua/JS scripting engine, MCP/AI
+assistant integration, intra-tab split panes, transparent A-to-B bus bridging, auto-update.
 
 ## Testing
 

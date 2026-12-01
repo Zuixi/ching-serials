@@ -11,6 +11,7 @@
   - `ISerialTransport` abstraction and `ISerialTransportFactory`.
   - Production implementation `SerialPortStreamTransport` wrapping `RJCP.IO.Ports.SerialPortStream`.
   - Test/benchmark implementation `LoopbackSerialTransport` (pure in-memory async pipe with simulated baud/flood injection and simulated unplug errors).
+  - Passive-monitoring wrapper `ReadOnlySerialTransportDecorator` (v2.0 `M9`, enforces zero-write and zero-pin-mutation safety on live buses; see [Spec 10](10-bus-monitor.md)).
   - Mapping OS/driver exceptions into typed `SerialTransportException(SerialErrorKind, string? DiagnosticDetail)`.
   - Explicit DTR/RTS control and live `PinSignals` (`CTS`, `DSR`, `CD`, `RI`) reporting.
 - **Does NOT own**: Packet framing, ring buffering, auto-reconnect, or port discovery.
@@ -50,8 +51,15 @@ public interface ISerialTransport : IAsyncDisposable
 
 public interface ISerialTransportFactory
 {
+    // Parameterless by design: App-level per-tab scoped SwitchableSerialTransportFactory returns a
+    // per-connection SwitchableSerialTransport that resolves virtual DEMO-* ports (tracked by normalized
+    // port name inside that tab's factory for InjectRx) vs. SerialPortStreamTransport inside OpenAsync,
+    // avoiding cross-tab mutable factory races (ADR-0006).
     ISerialTransport Create();
 }
+
+// v2.0 (M9): Defense-in-depth read-only transport wrapper for passive Bus Monitor sessions.
+public sealed class ReadOnlySerialTransportDecorator(ISerialTransport inner) : ISerialTransport;
 ```
 
 **Baud rate rules** (`BaudRateRules`, `ChingSerials.Core`): custom rates are first-class. Valid range is

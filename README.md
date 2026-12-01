@@ -5,8 +5,7 @@
 A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
 port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
 
-> **Status: v1.0 feature-complete (M0–M5 implemented).** Build, unit/architecture/localization gates,
-> and unpackaged self-contained `win-x64` portable packaging are verified. See the [roadmap](#roadmap) below.
+> **Status: v1.1 release-ready (M0–M6 complete); v2.0 (M7–M10) architecture & specs baselined.** Build, unit/architecture/localization gates, unpackaged self-contained `win-x64` portable packaging, per-user Inno installer, and opt-in `winget` release workflows are verified. See the [roadmap](#roadmap) below.
 
 ## Why another serial tool?
 
@@ -91,7 +90,8 @@ pwsh scripts/verify.ps1 -Release -Version 1.0.0
 - [x] Tool panels & storage: Quick Commands, Periodic Send, Line Signals, streaming recording & export, per-device profiles + Portable mode
 - [x] zh-CN / en-US localization, Settings dialog, theme/DPI polish, and GitHub Actions portable ZIP release workflow
 - [x] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`, safe OFF-by-default), extra checksums (CRC-32, CRC-8, LRC, Fletcher-16, Adler-32), optional installer + opt-in `winget` release automation
-- [ ] v2 ideas: multi-port tabs, waveform plotting, scripting, dual-port bus monitoring
+- [ ] v2.0 (planned — `M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
+- [ ] v2.1+ ideas: sandboxed scripting engine, MCP/AI assistant integration, auto-update
 
 ## Contributing
 
