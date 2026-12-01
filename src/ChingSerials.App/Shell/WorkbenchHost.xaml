@@ -79,13 +79,12 @@
                     HorizontalContentAlignment="Stretch"
                     VerticalContentAlignment="Stretch" />
 
-                <sizers:ContentSizer
+                <sizers:GridSplitter
                     x:Name="WaveformSplitter"
                     Grid.Row="1"
                     Height="6"
-                    IsDragInverted="True"
-                    Orientation="Horizontal"
-                    TargetControl="{x:Bind WaveformContainer}"
+                    ResizeBehavior="PreviousAndNext"
+                    ResizeDirection="Rows"
                     Visibility="Collapsed" />
 
                 <Border

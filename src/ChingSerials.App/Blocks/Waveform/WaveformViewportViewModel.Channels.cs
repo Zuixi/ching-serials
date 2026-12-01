@@ -40,7 +40,15 @@ public sealed partial class WaveformViewportViewModel
 
         if (_plot is not null)
         {
-            RebuildAxes();
+            if (structureChanged)
+            {
+                RebuildAxes();
+            }
+            else
+            {
+                UpdateAxisAppearance();
+            }
+
             _plotControl?.Refresh();
         }
     }

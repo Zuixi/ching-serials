@@ -41,10 +41,18 @@ public sealed partial class WaveformChannelItem : ObservableObject
     public partial string CrosshairValueText { get; set; } = "—";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChipOpacity))]
     public partial bool IsVisible { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FocusIndicatorOpacity))]
     public partial bool IsFocused { get; set; }
+
+    /// <summary>Hidden channels fade out while remaining selectable in the legend.</summary>
+    public double ChipOpacity => IsVisible ? 1.0 : 0.4;
+
+    /// <summary>Accent underline shown only on the channel whose Y axis owns the plot.</summary>
+    public double FocusIndicatorOpacity => IsFocused ? 1.0 : 0.0;
 
     private static Color ParseUiColor(string hex)
     {

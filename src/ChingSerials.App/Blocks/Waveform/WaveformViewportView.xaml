@@ -256,55 +256,66 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:WaveformChannelItem">
-                            <Border
-                                Padding="6,2"
-                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Rectangle
-                                        Width="8"
-                                        Height="8"
-                                        VerticalAlignment="Center"
-                                        Fill="{x:Bind SwatchBrush}"
-                                        RadiusX="2"
-                                        RadiusY="2" />
-                                    <TextBox
-                                        Width="76"
-                                        Padding="2,1"
-                                        FontSize="11"
-                                        KeyDown="OnChannelNameKeyDown"
-                                        LostFocus="OnChannelNameLostFocus"
-                                        Text="{x:Bind DisplayName, Mode=TwoWay}"
-                                        ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" />
-                                    <TextBlock
-                                        MinWidth="48"
-                                        VerticalAlignment="Center"
-                                        FontFamily="{StaticResource MonospaceFontFamily}"
-                                        FontSize="11"
-                                        Text="{x:Bind LatestValueText, Mode=OneWay}" />
-                                    <TextBlock
-                                        MinWidth="48"
-                                        VerticalAlignment="Center"
-                                        FontFamily="{StaticResource MonospaceFontFamily}"
-                                        FontSize="11"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind CrosshairValueText, Mode=OneWay}" />
-                                    <Button
-                                        x:Uid="Waveform_LegendFocusButton"
-                                        Padding="4,1"
-                                        Click="OnFocusChannelClicked">
-                                        <FontIcon FontSize="10" Glyph="&#xE81E;" />
-                                    </Button>
-                                    <Button
-                                        x:Uid="Waveform_LegendVisibilityButton"
-                                        Padding="4,1"
-                                        Click="OnToggleChannelVisibilityClicked">
-                                        <FontIcon FontSize="10" Glyph="&#xE7B3;" />
-                                    </Button>
-                                </StackPanel>
-                            </Border>
+                            <Grid>
+                                <Border
+                                    Padding="6,2"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Opacity="{x:Bind ChipOpacity, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Rectangle
+                                            Width="8"
+                                            Height="8"
+                                            VerticalAlignment="Center"
+                                            Fill="{x:Bind SwatchBrush}"
+                                            RadiusX="2"
+                                            RadiusY="2" />
+                                        <TextBox
+                                            Width="76"
+                                            Padding="2,1"
+                                            FontSize="11"
+                                            KeyDown="OnChannelNameKeyDown"
+                                            LostFocus="OnChannelNameLostFocus"
+                                            Text="{x:Bind DisplayName, Mode=TwoWay}"
+                                            ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" />
+                                        <TextBlock
+                                            MinWidth="48"
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            Text="{x:Bind LatestValueText, Mode=OneWay}" />
+                                        <TextBlock
+                                            MinWidth="48"
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="11"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind CrosshairValueText, Mode=OneWay}" />
+                                        <Button
+                                            x:Uid="Waveform_LegendFocusButton"
+                                            Padding="4,1"
+                                            Click="OnFocusChannelClicked">
+                                            <FontIcon FontSize="10" Glyph="&#xE81E;" />
+                                        </Button>
+                                        <Button
+                                            x:Uid="Waveform_LegendVisibilityButton"
+                                            Padding="4,1"
+                                            Click="OnToggleChannelVisibilityClicked">
+                                            <FontIcon FontSize="10" Glyph="&#xE7B3;" />
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                                <Border
+                                    Height="2"
+                                    Margin="6,0"
+                                    VerticalAlignment="Bottom"
+                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                    CornerRadius="1"
+                                    IsHitTestVisible="False"
+                                    Opacity="{x:Bind FocusIndicatorOpacity, Mode=OneWay}" />
+                            </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

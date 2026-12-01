@@ -18,6 +18,7 @@ public sealed partial class WaveformViewportViewModel
     private WaveformXAxisMode _xAxisMode = WaveformXAxisMode.TimeSeconds;
     private WaveformYScaleMode _yScaleMode = WaveformYScaleMode.IndependentPerChannel;
     private bool _autoFollowSuspended;
+    private bool _isSharedAxisLayout;
     private int _focusedChannelIndex;
     private double _earliestX = double.NaN;
     private double _latestX = double.NaN;
@@ -154,6 +155,11 @@ public sealed partial class WaveformViewportViewModel
                 _lastRenderedSeq[i] = latestSeq;
             }
 
+            if (i >= Channels.Count)
+            {
+                continue;
+            }
+
             var item = Channels[i];
             sig.MinRenderIndex = 0;
             sig.MaxRenderIndex = count - 1;
@@ -211,7 +217,7 @@ public sealed partial class WaveformViewportViewModel
             return;
         }
 
-        if (_yScaleMode == WaveformYScaleMode.SharedAxis)
+        if (_isSharedAxisLayout)
         {
             _plot.Axes.AutoScaleY(_plot.Axes.Left);
             return;
@@ -249,7 +255,7 @@ public sealed partial class WaveformViewportViewModel
         _axes[0] = _plot.Axes.Left;
         _axisBases[0] = _plot.Axes.Left as AxisBase;
 
-        if (_yScaleMode != WaveformYScaleMode.SharedAxis)
+        if (!_isSharedAxisLayout)
         {
             for (var i = 1; i < channelCount; i++)
             {
@@ -268,7 +274,7 @@ public sealed partial class WaveformViewportViewModel
         {
             if (_signals[i] is { } sig)
             {
-                sig.Axes.YAxis = _yScaleMode == WaveformYScaleMode.SharedAxis
+                sig.Axes.YAxis = _isSharedAxisLayout
                     ? _plot.Axes.Left
                     : _axes[i] ?? _plot.Axes.Left;
             }
@@ -295,8 +301,14 @@ public sealed partial class WaveformViewportViewModel
 
         for (var i = 0; i < channelCount; i++)
         {
+            if (i >= Channels.Count)
+            {
+                continue;
+            }
+
             var item = Channels[i];
-            var focused = _yScaleMode != WaveformYScaleMode.SharedAxis && i == _focusedChannelIndex;
+            var focused = !_isSharedAxisLayout && i == _focusedChannelIndex;
+            item.IsFocused = focused;
             if (_axisBases[i] is { } axis)
             {
                 axis.IsVisible = focused;
@@ -311,7 +323,7 @@ public sealed partial class WaveformViewportViewModel
             }
         }
 
-        if (_yScaleMode == WaveformYScaleMode.SharedAxis && _plot.Axes.Left is AxisBase shared)
+        if (_isSharedAxisLayout && _plot.Axes.Left is AxisBase shared)
         {
             shared.IsVisible = true;
             shared.LabelText = string.Empty;
@@ -395,6 +407,11 @@ public sealed partial class WaveformViewportViewModel
         var channelCount = Math.Min(_channelInfos.Count, MaxChannels);
         for (var i = 0; i < channelCount; i++)
         {
+            if (i >= Channels.Count)
+            {
+                continue;
+            }
+
             var xs = _xs[i];
             var ys = _ys[i];
             var count = _renderedCounts[i];
@@ -441,6 +458,45 @@ public sealed partial class WaveformViewportViewModel
             _lastRenderedSeq[i] = -1;
             _renderedCounts[i] = 0;
         }
+    }
+
+    /// <summary>
+    /// Removes every plottable owned by this view model. Called from DetachPlot so WinUI TabView
+    /// unload/reload cycles cannot accumulate duplicate signals, axes, or crosshairs.
+    /// </summary>
+    private void DetachPlottables()
+    {
+        if (_plot is null)
+        {
+            return;
+        }
+
+        if (_crosshair is not null)
+        {
+            _plot.Remove(_crosshair);
+            _crosshair = null;
+        }
+
+        for (var i = 0; i < MaxChannels; i++)
+        {
+            if (_signals[i] is { } sig)
+            {
+                _plot.Remove(sig);
+            }
+
+            if (i > 0 && _axes[i] is { } axis)
+            {
+                _plot.Axes.Remove(axis);
+            }
+        }
+
+        Array.Clear(_signals);
+        Array.Clear(_xs);
+        Array.Clear(_ys);
+        Array.Clear(_axes);
+        Array.Clear(_axisBases);
+        Array.Clear(_renderedCounts);
+        ResetRenderState();
     }
 
     private void ReallocateForCapacity()

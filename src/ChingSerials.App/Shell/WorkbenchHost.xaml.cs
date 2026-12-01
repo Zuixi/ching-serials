@@ -66,9 +66,13 @@ public sealed partial class WorkbenchHost : UserControl
         _connectionBar.ViewModel.InitializeFromSettings(settings);
         ViewModel.ApplySavedLayout(settings);
 
-        // Seed only this tab; other open tabs keep their own live layout.
-        _workspace.SetCenterLayout(ParseCenterLayout(settings.DefaultCenterLayout));
-        _workspace.WaveformSplitRatio = settings.DefaultWaveformSplitRatio;
+        // Seed this tab only; other open tabs keep their own live layout. This must not write
+        // settings.json back on startup or when a new tab is created.
+        if (_workspace is SessionWorkspace workspace)
+        {
+            workspace.ApplySeededLayout(settings);
+        }
+
         ApplyCenterLayout(_workspace.CenterLayout, _workspace.WaveformSplitRatio);
     }
 
@@ -182,7 +186,6 @@ public sealed partial class WorkbenchHost : UserControl
     private void ApplyCenterLayout(CenterLayoutMode mode, double ratio)
     {
         var clamped = Math.Clamp(ratio, MinPaneRatio, MaxPaneRatio);
-        WaveformContainer.Height = double.NaN;
         switch (mode)
         {
             case CenterLayoutMode.Split:
@@ -238,12 +241,4 @@ public sealed partial class WorkbenchHost : UserControl
 
         _workspace.WaveformSplitRatio = Math.Clamp(PlotRow.ActualHeight / total, MinPaneRatio, MaxPaneRatio);
     }
-
-    private static CenterLayoutMode ParseCenterLayout(string? value) =>
-        value?.Trim().ToUpperInvariant() switch
-        {
-            "SPLIT" => CenterLayoutMode.Split,
-            "PLOTONLY" => CenterLayoutMode.PlotOnly,
-            _ => CenterLayoutMode.LogOnly,
-        };
 }

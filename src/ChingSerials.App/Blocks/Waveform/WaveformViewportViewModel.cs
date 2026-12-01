@@ -175,6 +175,9 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             _timer = null;
         }
 
+        // WinUI TabView unloads/reloads the view on every tab switch. Remove every plottable we
+        // own so the next AttachPlot starts from a clean plot instead of stacking duplicates.
+        DetachPlottables();
         _plot = null;
         _plotControl = null;
         _crosshair = null;
@@ -206,7 +209,28 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         IsPaused = !IsPaused;
     }
 
-    partial void OnIsPausedChanged(bool value) => UpdatePauseLabels();
+    partial void OnIsPausedChanged(bool value)
+    {
+        UpdatePauseLabels();
+        if (value)
+        {
+            return;
+        }
+
+        // Resume restores live follow immediately, including after a paused manual pan/zoom.
+        _autoFollowSuspended = false;
+        if (_yScaleMode == WaveformYScaleMode.LockedManual)
+        {
+            // Do not rebuild axes: keep the current shared/independent layout and its spines.
+            YScaleIndex = _isSharedAxisLayout
+                ? (int)WaveformYScaleMode.SharedAxis
+                : (int)WaveformYScaleMode.IndependentPerChannel;
+        }
+
+        CopyLatestWindows();
+        UpdateAxisLimits();
+        _plotControl?.Refresh();
+    }
 
     private void UpdatePauseLabels()
     {
@@ -223,13 +247,45 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     {
         _xAxisMode = (WaveformXAxisMode)Math.Clamp(value, 0, 1);
         ResetRenderState();
+        CopyLatestWindows();
+        UpdateAxisLimits();
+        _plotControl?.Refresh();
     }
 
     partial void OnYScaleIndexChanged(int value)
     {
-        _yScaleMode = (WaveformYScaleMode)Math.Clamp(value, 0, 2);
-        _autoFollowSuspended = _yScaleMode == WaveformYScaleMode.LockedManual;
-        RebuildAxes();
+        var mode = (WaveformYScaleMode)Math.Clamp(value, 0, 2);
+        _yScaleMode = mode;
+        _autoFollowSuspended = mode == WaveformYScaleMode.LockedManual;
+
+        if (mode == WaveformYScaleMode.LockedManual)
+        {
+            // Manual pan/zoom must preserve the axes and their current limits; only stop following.
+            UpdateAxisAppearance();
+            _plotControl?.Refresh();
+            return;
+        }
+
+        var useSharedLayout = mode == WaveformYScaleMode.SharedAxis;
+        if (useSharedLayout != _isSharedAxisLayout)
+        {
+            _isSharedAxisLayout = useSharedLayout;
+            RebuildAxes();
+            UpdateYScale();
+        }
+        else
+        {
+            UpdateAxisAppearance();
+            UpdateYScale();
+        }
+
+        _plotControl?.Refresh();
+    }
+
+    partial void OnWindowIndexChanged(int value)
+    {
+        UpdateAxisLimits();
+        _plotControl?.Refresh();
     }
 
     [RelayCommand]
@@ -290,7 +346,16 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     private void OnEngineStatusChanged(object? sender, WaveformEngineStatus status) =>
         _dispatcher.Enqueue(() => UpdateStatus(status));
 
-    private void OnCenterLayoutChanged(object? sender, CenterLayoutMode mode) => UpdateTimerState();
+    private void OnCenterLayoutChanged(object? sender, CenterLayoutMode mode) =>
+        _dispatcher.Enqueue(() =>
+        {
+            UpdateTimerState();
+            if (mode != CenterLayoutMode.LogOnly)
+            {
+                // Coming back from LogOnly: the engine was disabled, so resync any existing channels.
+                RefreshSignalsFromChannels(force: false);
+            }
+        });
 
     private void OnLanguageChanged(object? sender, string language) =>
         _dispatcher.Enqueue(() =>

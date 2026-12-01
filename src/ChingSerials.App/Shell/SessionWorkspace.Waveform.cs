@@ -78,13 +78,31 @@ public sealed partial class SessionWorkspace
         PersistWaveformDefaults();
     }
 
+    /// <summary>
+    /// Applies the saved defaults to this tab without writing them back. Used when a tab is
+    /// created so seeding cannot trigger a settings.json save on every startup/new tab.
+    /// </summary>
+    internal void ApplySeededLayout(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        SeedWaveformLayout(settings);
+        CenterLayoutChanged?.Invoke(this, CenterLayout);
+    }
+
     private void SeedWaveformLayout(AppSettings settings)
     {
-        _centerLayout = ParseCenterLayout(settings.DefaultCenterLayout);
-        _waveformSplitRatio = double.IsFinite(settings.DefaultWaveformSplitRatio)
+        var mode = ParseCenterLayout(settings.DefaultCenterLayout);
+        var ratio = double.IsFinite(settings.DefaultWaveformSplitRatio)
             ? Math.Clamp(settings.DefaultWaveformSplitRatio, MinWaveformSplitRatio, MaxWaveformSplitRatio)
             : 0.45;
-        Waveform.IsEnabled = _centerLayout != CenterLayoutMode.LogOnly;
+
+        lock (_stateLock)
+        {
+            _centerLayout = mode;
+            _waveformSplitRatio = ratio;
+        }
+
+        Waveform.IsEnabled = mode != CenterLayoutMode.LogOnly;
     }
 
     private static CenterLayoutMode ParseCenterLayout(string? value) =>
