@@ -182,18 +182,27 @@ public sealed partial class BusMonitorWorkspace
             return;
         }
 
+        string? previous;
         lock (_stateLock)
         {
             if (channelId == BusChannelIds.ChannelA)
             {
+                previous = _leasedPortA;
                 _leasedPortA = current;
                 _pendingPortA = null;
             }
             else
             {
+                previous = _leasedPortB;
                 _leasedPortB = current;
                 _pendingPortB = null;
             }
+        }
+
+        // A promoted reconnect candidate replaces any distinct name this slot previously held.
+        if (!string.IsNullOrWhiteSpace(previous) && !AreSamePort(previous, current))
+        {
+            _leaseRegistry.Release(previous, TabId);
         }
 
         _leaseRegistry.UpdateState(current, TabId, TabTitle, SessionState.Connected);
@@ -203,7 +212,9 @@ public sealed partial class BusMonitorWorkspace
     {
         if (state == SessionState.Connected)
         {
-            // The survivor keeps its lease and OS handle untouched.
+            // A slot that reconnects first while the peer is still Reconnecting must be promoted
+            // from _pendingPortX to _leasedPortX so the survivor collision check sees it.
+            AdoptConnectedSlot(channelId, state);
             return;
         }
 

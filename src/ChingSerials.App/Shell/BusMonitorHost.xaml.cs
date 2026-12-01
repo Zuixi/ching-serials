@@ -3,6 +3,7 @@ using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
 using ChingSerials.Core.Storage;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,6 +21,7 @@ public sealed partial class BusMonitorHost : UserControl
     private const double MinPaneRatio = 0.15;
     private const double MaxPaneRatio = 0.85;
 
+    private readonly IMessenger _messenger;
     private readonly IBusMonitorWorkspace _workspace;
     private readonly BusMonitorBarView _busMonitorBar;
 
@@ -27,6 +29,7 @@ public sealed partial class BusMonitorHost : UserControl
     {
         ArgumentNullException.ThrowIfNull(tabServices);
 
+        _messenger = tabServices.GetRequiredService<IMessenger>();
         _workspace = tabServices.GetRequiredService<IBusMonitorWorkspace>();
         ViewModel = tabServices.GetRequiredService<BusMonitorHostViewModel>();
         _busMonitorBar = tabServices.GetRequiredService<BusMonitorBarView>();
@@ -76,6 +79,30 @@ public sealed partial class BusMonitorHost : UserControl
     {
         args.Handled = true;
         _busMonitorBar.ViewModel.OpenSettingsDialog();
+    }
+
+    private void OnToggleMonitorAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _messenger.Send(new ToggleConnectMessage());
+    }
+
+    private void OnClearViewportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _messenger.Send(new ClearViewportMessage());
+    }
+
+    private void OnFocusSearchAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _messenger.Send(new FocusSearchMessage());
+    }
+
+    private void OnTogglePauseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _messenger.Send(new TogglePauseScrollMessage());
     }
 
     private void OnCycleWaveformLayoutAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

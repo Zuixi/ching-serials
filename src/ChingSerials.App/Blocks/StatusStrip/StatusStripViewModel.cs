@@ -256,6 +256,14 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
         }
+        catch (ArgumentException)
+        {
+            // A manually typed .bin name in a Bus Monitor tab is rejected by the exporter.
+            _messenger.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_ErrorTitle"),
+                _localization.GetString("StatusStrip_RawBinaryUnsupported"),
+                InfoBarSeverity.Error));
+        }
     }
 
     internal static RecordingFormat ResolveRecordingFormat(string filePath)

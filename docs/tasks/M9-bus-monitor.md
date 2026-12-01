@@ -93,3 +93,7 @@ pwsh scripts/verify.ps1 -Full
   Verification: `verify.ps1 -Milestone M9`, Debug x64 build 0 warnings/0 errors, 395 Core tests,
   `--demo` smoke launch exit 0. Manual dual-port hardware and ambiguous-dongle reconnect checks
   remain release-time manual tests.
+- M9.2 review fixes: auto-selected ports now sync to the workspace (F5 start works), Bus Monitor
+  close confirmation is recording-only per ADR-0006, `BusMonitorHost` registers F5/Ctrl+L/Ctrl+F/
+  Ctrl+P, a first-reconnected slot is promoted from pending to leased while degraded, `.bin`
+  export errors surface a banner, and demo descriptors only appear in the pickers while running.

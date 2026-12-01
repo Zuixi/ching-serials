@@ -7,6 +7,7 @@ using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace ChingSerials.App.Blocks.BusMonitorBar;
 
@@ -56,7 +57,7 @@ public sealed partial class BusChannelPortItem : ObservableObject
     public override string ToString() => PrimaryLabel;
 }
 
-public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposable
+public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipient<ToggleConnectMessage>, IDisposable
 {
     internal const int MaxAliasLength = 8;
 
@@ -66,6 +67,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
     private readonly ISettingsWindowService _settingsWindowService;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private bool _isInitializing;
     private bool _disposed;
@@ -114,7 +116,8 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         IPortLeaseRegistry leaseRegistry,
         ISettingsWindowService settingsWindowService,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(discovery);
@@ -122,6 +125,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         ArgumentNullException.ThrowIfNull(settingsWindowService);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(messenger);
 
         _workspace = workspace;
         _discovery = discovery;
@@ -129,6 +133,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         _settingsWindowService = settingsWindowService;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         PortAOptions = new ObservableCollection<BusChannelPortItem>();
         PortBOptions = new ObservableCollection<BusChannelPortItem>();
@@ -147,6 +152,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         _workspace.MonitorSession.PinsChanged += OnPinsChanged;
         _workspace.CenterLayoutChanged += OnWorkspaceCenterLayoutChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        _messenger.Register(this);
 
         _isInitializing = true;
         try
@@ -268,6 +274,10 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         }
 
         ApplyConfigurationToWorkspace();
+        // Auto-selected picker items bypass the property-changed hooks, so sync explicitly
+        // before the workspace reads its selected ports.
+        _workspace.SelectedPortA = SelectedPortAItem?.Descriptor;
+        _workspace.SelectedPortB = SelectedPortBItem?.Descriptor;
         IsBusy = true;
         OnPropertyChanged(nameof(CanStartMonitoring));
         OnPropertyChanged(nameof(CanToggleMonitoring));
@@ -342,6 +352,9 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
 
     [RelayCommand]
     public void OpenSettingsDialog() => _settingsWindowService.ShowOrActivate();
+
+    public void Receive(ToggleConnectMessage message) =>
+        _dispatcher.Enqueue(() => _ = ToggleMonitoringAsync());
 
     partial void OnSelectedPortAItemChanged(BusChannelPortItem? value)
     {
@@ -470,13 +483,24 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
 
     private void ApplyPortsList(IReadOnlyList<PortDescriptor> rawPorts)
     {
-        var selectedAName = SelectedPortAItem?.Descriptor.PortName ?? _workspace.SelectedPortA?.PortName;
-        var selectedBName = SelectedPortBItem?.Descriptor.PortName ?? _workspace.SelectedPortB?.PortName;
+        // The workspace is authoritative (demo mode and Swap set it directly); fall back to
+        // the picker only when the workspace has no selection yet.
+        var selectedAName = _workspace.SelectedPortA?.PortName ?? SelectedPortAItem?.Descriptor.PortName;
+        var selectedBName = _workspace.SelectedPortB?.PortName ?? SelectedPortBItem?.Descriptor.PortName;
 
+        // Demo descriptors are only pinned into the pickers while a demo bus is running.
+        var includeDemoPorts = _workspace.IsDemoBusRunning;
         var combined = new List<PortDescriptor>(rawPorts.Count + 2);
-        combined.AddRange(rawPorts);
-        AddDescriptorIfMissing(combined, _workspace.SelectedPortA);
-        AddDescriptorIfMissing(combined, _workspace.SelectedPortB);
+        foreach (var port in rawPorts)
+        {
+            if (includeDemoPorts || !IsDemoPortName(port.PortName))
+            {
+                combined.Add(port);
+            }
+        }
+
+        AddDescriptorIfMissing(combined, _workspace.SelectedPortA, includeDemoPorts);
+        AddDescriptorIfMissing(combined, _workspace.SelectedPortB, includeDemoPorts);
 
         var labels = DeviceIdentityParser.DisambiguateDisplayNames(combined);
         var items = new List<BusChannelPortItem>(combined.Count);
@@ -492,8 +516,8 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
 
         HasPorts = items.Count > 0;
         EmptyPortPlaceholder = HasPorts
-            ? _localization.GetString("ConnectionBar_PortPicker.PlaceholderText")
-            : _localization.GetString("ConnectionBar_AllPortsInUsePlaceholder");
+            ? _localization.GetString("ConnectionBar_AllPortsInUsePlaceholder")
+            : _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
 
         _isInitializing = true;
         try
@@ -506,6 +530,10 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         {
             _isInitializing = false;
         }
+
+        // Auto-selection bypasses the changed hooks; keep the workspace in sync so Start works.
+        _workspace.SelectedPortA = SelectedPortAItem?.Descriptor;
+        _workspace.SelectedPortB = SelectedPortBItem?.Descriptor;
 
         ValidateSelection();
         OnPropertyChanged(nameof(CanStartMonitoring));
@@ -540,9 +568,17 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
             o.IsSelectable
             && (string.IsNullOrWhiteSpace(excludePortName) || !AreSamePort(o.Descriptor.PortName, excludePortName)));
 
-    private static void AddDescriptorIfMissing(List<PortDescriptor> combined, PortDescriptor? descriptor)
+    private static void AddDescriptorIfMissing(
+        List<PortDescriptor> combined,
+        PortDescriptor? descriptor,
+        bool includeDemoPorts)
     {
         if (descriptor is null)
+        {
+            return;
+        }
+
+        if (!includeDemoPorts && IsDemoPortName(descriptor.PortName))
         {
             return;
         }
@@ -552,6 +588,10 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
             combined.Add(descriptor);
         }
     }
+
+    private static bool IsDemoPortName(string? portName) =>
+        string.Equals(portName, DemoBusPorts.ChannelA, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(portName, DemoBusPorts.ChannelB, StringComparison.OrdinalIgnoreCase);
 
     private void UpdateLeaseBadge(BusChannelPortItem item)
     {
@@ -614,8 +654,8 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         _dispatcher.Enqueue(() =>
         {
             EmptyPortPlaceholder = HasPorts
-                ? _localization.GetString("ConnectionBar_PortPicker.PlaceholderText")
-                : _localization.GetString("ConnectionBar_AllPortsInUsePlaceholder");
+                ? _localization.GetString("ConnectionBar_AllPortsInUsePlaceholder")
+                : _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
             ValidateSelection();
             RefreshConfigSummary();
             RefreshPins();
@@ -636,6 +676,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IDisposab
         _workspace.MonitorSession.PinsChanged -= OnPinsChanged;
         _workspace.CenterLayoutChanged -= OnWorkspaceCenterLayoutChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        _messenger.UnregisterAll(this);
     }
 
     private static bool AreSamePort(string? left, string? right)

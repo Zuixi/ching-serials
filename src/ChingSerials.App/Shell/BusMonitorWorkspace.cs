@@ -135,8 +135,8 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
         }
     }
 
-    public bool HasActiveWorkForCloseConfirmation =>
-        Recorder.IsRecording || MonitorSession.State != BusMonitorState.Disconnected;
+    // ADR-0006 / Spec 07 §2.2: passive monitoring alone is not active work; only recording is.
+    public bool HasActiveWorkForCloseConfirmation => Recorder.IsRecording;
 
     public bool IsDemoBusRunning => _demoSimulator is { IsRunning: true };
 

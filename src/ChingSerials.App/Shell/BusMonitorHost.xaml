@@ -7,6 +7,10 @@
 
     <Grid x:Name="RootLayout">
         <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F5" Invoked="OnToggleMonitorAccelerator" />
+            <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="OnClearViewportAccelerator" />
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFocusSearchAccelerator" />
+            <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="OnTogglePauseAccelerator" />
             <KeyboardAccelerator Key="W" Modifiers="Menu" Invoked="OnCycleWaveformLayoutAccelerator" />
         </Grid.KeyboardAccelerators>
 
