@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Shell.BusMonitorHost"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sizers="using:CommunityToolkit.WinUI.Controls">
+
+    <Grid x:Name="RootLayout">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="W" Modifiers="Menu" Invoked="OnCycleWaveformLayoutAccelerator" />
+        </Grid.KeyboardAccelerators>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Region 1: BusMonitorBar (replaces ConnectionBar; no ToolShelf / SendComposer) -->
+        <ContentPresenter
+            x:Name="BusMonitorBarSlot"
+            Grid.Row="0"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch" />
+
+        <!-- Non-blocking Error / Notice Banner -->
+        <InfoBar
+            Grid.Row="1"
+            IsClosable="True"
+            IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+            Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+            Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
+            Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}">
+            <InfoBar.ActionButton>
+                <Button
+                    Command="{x:Bind ViewModel.ExecuteBannerActionCommand}"
+                    Content="{x:Bind ViewModel.BannerActionLabel, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasBannerAction, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <!-- Region 2: ReceiveViewport + optional split WaveformViewport -->
+        <Grid x:Name="CenterPane" Grid.Row="2">
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="LogRow" Height="*" MinHeight="120" />
+                <RowDefinition x:Name="SplitterRow" Height="Auto" />
+                <RowDefinition x:Name="PlotRow" Height="0" />
+            </Grid.RowDefinitions>
+
+            <ContentPresenter
+                x:Name="ReceiveViewportSlot"
+                Grid.Row="0"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch" />
+
+            <sizers:GridSplitter
+                x:Name="WaveformSplitter"
+                Grid.Row="1"
+                Height="6"
+                ResizeBehavior="PreviousAndNext"
+                ResizeDirection="Rows"
+                Visibility="Collapsed" />
+
+            <Border
+                x:Name="WaveformContainer"
+                Grid.Row="2"
+                MinHeight="0"
+                Visibility="Collapsed">
+                <ContentPresenter
+                    x:Name="WaveformSlot"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch" />
+            </Border>
+        </Grid>
+
+        <!-- Region 3: StatusStrip -->
+        <ContentPresenter
+            x:Name="StatusStripSlot"
+            Grid.Row="3"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch" />
+    </Grid>
+</UserControl>

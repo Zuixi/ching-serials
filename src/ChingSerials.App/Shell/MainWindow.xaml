@@ -43,6 +43,7 @@
         </Grid.Resources>
 
         <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="OnNewBusMonitorTabAccelerator" />
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnNewTabAccelerator" />
             <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="OnCloseTabAccelerator" />
             <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="OnNextTabAccelerator" />
@@ -79,13 +80,35 @@
                 </Grid>
             </TabView.TabStripHeader>
             <TabView.TabStripFooter>
-                <Grid
-                    x:Name="CustomDragRegion"
-                    MinWidth="188"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch"
-                    Background="Transparent"
-                    SizeChanged="OnDragRegionSizeChanged" />
+                <StackPanel
+                    Orientation="Horizontal"
+                    VerticalAlignment="Stretch">
+                    <Button
+                        x:Uid="MainWindow_NewTabMenuButton"
+                        Padding="8"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        VerticalAlignment="Center">
+                        <FontIcon FontSize="11" Glyph="&#xE70D;" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem
+                                    x:Uid="MainWindow_NewSerialTabMenuItem"
+                                    Click="OnNewSerialTabMenuItemClick" />
+                                <MenuFlyoutItem
+                                    x:Uid="MainWindow_NewBusMonitorTabMenuItem"
+                                    Click="OnNewBusMonitorTabMenuItemClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Grid
+                        x:Name="CustomDragRegion"
+                        MinWidth="160"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        Background="Transparent"
+                        SizeChanged="OnDragRegionSizeChanged" />
+                </StackPanel>
             </TabView.TabStripFooter>
         </TabView>
     </Grid>

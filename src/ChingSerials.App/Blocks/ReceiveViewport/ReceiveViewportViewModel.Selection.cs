@@ -143,7 +143,7 @@ public sealed partial class ReceiveViewportViewModel
     [RelayCommand]
     public void ClearViewport()
     {
-        _workspace.Session.ClearFrames();
+        _workspace.ClearFrames();
         Items.Clear();
         _selectedSequenceIds.Clear();
         _matchIndices.Clear();
@@ -155,7 +155,7 @@ public sealed partial class ReceiveViewportViewModel
         _garbledSampleRawBytes = 0;
         _garbledSampleEscapedBytes = 0;
         _garbledSampleControlBytes = 0;
-        _pumpEngine.ResetCursor(_workspace.Session.Frames.LatestSequenceId, 0);
+        _pumpEngine.ResetCursor(_workspace.Frames.LatestSequenceId, 0);
         UpdateMatchCountText();
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
 

@@ -43,7 +43,7 @@ public sealed partial class ReceiveViewportViewModel
 
         if (!_isInitializing && value is not null)
         {
-            var current = _workspace.Session.FramingOptions;
+            var current = _workspace.GetFramingOptions();
             var prevInit = _isInitializing;
             _isInitializing = true;
             try
@@ -120,7 +120,7 @@ public sealed partial class ReceiveViewportViewModel
             return;
         }
 
-        var current = _workspace.Session.FramingOptions;
+        var current = _workspace.GetFramingOptions();
         var rawMs = double.IsNaN(FramingTimeoutMs) ? 20.0 : FramingTimeoutMs;
         var clampedTimeout = Math.Clamp((int)Math.Round(rawMs), 5, 5000);
         var updated = SelectedFramingMode.Mode == FramingMode.Delimiter
@@ -138,12 +138,12 @@ public sealed partial class ReceiveViewportViewModel
                 IdleTimeoutMs = clampedTimeout,
             };
 
-        _workspace.Session.UpdateFraming(updated, _workspace.DisplayOptions.ViewMode);
+        _workspace.UpdateFraming(updated, _workspace.DisplayOptions.ViewMode);
     }
 
     private void SyncFromSessionFraming()
     {
-        var current = _workspace.Session.FramingOptions;
+        var current = _workspace.GetFramingOptions();
         var prevInit = _isInitializing;
         _isInitializing = true;
         try
@@ -182,6 +182,11 @@ public sealed partial class ReceiveViewportViewModel
         ShowTxFrames = options.ShowTxFrames;
         ParseAnsiColors = options.ParseAnsiColors;
         ViewportFontSize = options.FontSize;
+        _lastBusChannelFilter = options.BusChannelFilter;
+
+        OnPropertyChanged(nameof(IsBusFilterAll));
+        OnPropertyChanged(nameof(IsBusFilterA));
+        OnPropertyChanged(nameof(IsBusFilterB));
 
         if (options.ViewMode != ReceiveViewMode.Text)
         {
@@ -196,7 +201,8 @@ public sealed partial class ReceiveViewportViewModel
                 || SelectedEncoding.Kind != options.Encoding
                 || ShowTimestamps != options.ShowTimestamps
                 || ShowTxFrames != options.ShowTxFrames
-                || ParseAnsiColors != options.ParseAnsiColors;
+                || ParseAnsiColors != options.ParseAnsiColors
+                || _lastBusChannelFilter != options.BusChannelFilter;
 
             SyncFromDisplayOptions(options);
 

@@ -8,4 +8,5 @@ public sealed record DisplayOptions(
     bool ShowTimestamps = true,
     bool ParseAnsiColors = true,
     bool ShowTxFrames = true,
-    double FontSize = 13.0);
+    double FontSize = 13.0,
+    byte BusChannelFilter = 0);

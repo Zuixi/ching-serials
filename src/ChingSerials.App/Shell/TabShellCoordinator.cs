@@ -89,7 +89,22 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var entry = CreateSerialTabEntry(allowInitialDemoMode: true);
+        var entry = CreateTabEntry(TabKind.SerialSession, allowInitialDemoMode: true);
+        AddTabEntry(entry, activate);
+        return entry.TabId;
+    }
+
+    public Guid CreateBusMonitorTab(bool activate = true)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var entry = CreateTabEntry(TabKind.BusMonitor, allowInitialDemoMode: false);
+        AddTabEntry(entry, activate);
+        return entry.TabId;
+    }
+
+    private void AddTabEntry(TabEntry entry, bool activate)
+    {
         var activeChanged = false;
         lock (_lock)
         {
@@ -106,8 +121,6 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         {
             ActiveTabChanged?.Invoke(this, EventArgs.Empty);
         }
-
-        return entry.TabId;
     }
 
     public bool ActivateTab(Guid tabId)
@@ -177,7 +190,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
             }
 
             TabEntry? replacement = needsReplacement
-                ? CreateSerialTabEntry(allowInitialDemoMode: false)
+                ? CreateTabEntry(TabKind.SerialSession, allowInitialDemoMode: false)
                 : null;
 
             var activeChanged = false;
@@ -189,7 +202,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
                 {
                     if (_tabs.Count == 1)
                     {
-                        replacement ??= CreateSerialTabEntry(allowInitialDemoMode: false);
+                        replacement ??= CreateTabEntry(TabKind.SerialSession, allowInitialDemoMode: false);
                         _tabs[0] = replacement;
                         _activeTab = replacement;
                         activeChanged = true;
@@ -335,7 +348,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         return await _dialogService.ShowContentDialogAsync(dialog) == ContentDialogResult.Primary;
     }
 
-    internal WorkbenchHost? GetOrCreateWorkbenchHost(Guid tabId)
+    internal UserControl? GetOrCreateTabContent(Guid tabId)
     {
         TabEntry? entry;
         bool settingsLoaded;
@@ -348,6 +361,21 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         if (entry is null)
         {
             return null;
+        }
+
+        if (entry.Workspace.Kind == TabKind.BusMonitor)
+        {
+            if (entry.BusHostView is null)
+            {
+                var host = new BusMonitorHost(entry.Scope.ServiceProvider);
+                entry.BusHostView = host;
+                if (settingsLoaded)
+                {
+                    host.InitializeAfterSettingsLoaded(_settingsStore.Current);
+                }
+            }
+
+            return entry.BusHostView;
         }
 
         if (entry.HostView is null)
@@ -401,8 +429,13 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
                 serial.EnterSends = settings.EnterSends;
                 serial.Session.AutoReconnectEnabled = settings.AutoReconnect;
             }
+            else if (entry.Workspace is IBusMonitorWorkspace bus)
+            {
+                bus.MonitorSession.AutoReconnectEnabled = settings.AutoReconnect;
+            }
 
             entry.HostView?.InitializeAfterSettingsLoaded(settings);
+            entry.BusHostView?.InitializeAfterSettingsLoaded(settings);
         }
     }
 
@@ -446,18 +479,20 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         await ShutdownAllTabsAsync();
     }
 
-    private TabEntry CreateSerialTabEntry(bool allowInitialDemoMode)
+    private TabEntry CreateTabEntry(TabKind kind, bool allowInitialDemoMode)
     {
         var scope = _scopeFactory.CreateAsyncScope();
         var workspaceResolved = false;
         try
         {
+            // Tell the scoped ITabWorkspaceBase factory which concrete workspace this tab owns.
+            scope.ServiceProvider.GetRequiredService<TabScopeContext>().Kind = kind;
             var messenger = scope.ServiceProvider.GetRequiredService<IMessenger>();
-            var workspace = scope.ServiceProvider.GetRequiredService<ISessionWorkspace>();
+            var workspace = scope.ServiceProvider.GetRequiredService<ITabWorkspaceBase>();
             workspaceResolved = true;
 
             var shouldApplyInitialDemo = false;
-            if (allowInitialDemoMode)
+            if (allowInitialDemoMode && kind == TabKind.SerialSession)
             {
                 lock (_lock)
                 {
@@ -469,9 +504,9 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
                 }
             }
 
-            if (shouldApplyInitialDemo)
+            if (shouldApplyInitialDemo && workspace is ISessionWorkspace serialWorkspace)
             {
-                workspace.IsDemoMode = true;
+                serialWorkspace.IsDemoMode = true;
             }
 
             return new TabEntry(workspace.TabId, scope, workspace, messenger);
@@ -480,7 +515,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         {
             if (workspaceResolved)
             {
-                // ISessionWorkspace implements IAsyncDisposable only; avoid sync scope.Dispose() masking the original error.
+                // Workspaces implement IAsyncDisposable only; avoid sync scope.Dispose() masking the original error.
                 _ = DisposeScopeInBackgroundAsync(scope);
             }
             else
@@ -522,6 +557,11 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
                 await serial.Recorder.StopAsync();
                 await serial.PersistActiveProfileAsync();
                 await serial.DisconnectAsync();
+            }
+            else if (entry.Workspace is IBusMonitorWorkspace bus)
+            {
+                await bus.StopMonitoringAsync();
+                await bus.Recorder.StopAsync();
             }
             else
             {
@@ -566,5 +606,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         public IMessenger Messenger { get; } = messenger;
 
         public WorkbenchHost? HostView { get; set; }
+
+        public BusMonitorHost? BusHostView { get; set; }
     }
 }

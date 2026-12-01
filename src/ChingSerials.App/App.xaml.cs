@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ChingSerials.App.Blocks.BusMonitorBar;
 using ChingSerials.App.Blocks.ConnectionBar;
 using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.SendComposer;
@@ -89,14 +90,26 @@ public sealed partial class App : Application
         services.AddScoped<ISerialTransportFactory>(static sp => sp.GetRequiredService<SwitchableSerialTransportFactory>());
 
         // Per-tab scoped workbench shell & workspace
+        services.AddScoped<TabScopeContext>();
         services.AddScoped<ISessionWorkspace, SessionWorkspace>();
-        services.AddScoped<ITabWorkspaceBase>(static sp => sp.GetRequiredService<ISessionWorkspace>());
+        services.AddScoped<BusMonitorWorkspace>();
+        services.AddScoped<IBusMonitorWorkspace>(static sp => sp.GetRequiredService<BusMonitorWorkspace>());
+        services.AddScoped<ITabWorkspaceBase>(static sp =>
+        {
+            var context = sp.GetRequiredService<TabScopeContext>();
+            return context.Kind == TabKind.BusMonitor
+                ? sp.GetRequiredService<IBusMonitorWorkspace>()
+                : sp.GetRequiredService<ISessionWorkspace>();
+        });
         services.AddScoped<IToolPanelRegistry, ToolPanelRegistry>();
         services.AddScoped<WorkbenchHostViewModel>();
+        services.AddScoped<BusMonitorHostViewModel>();
 
         // Per-tab scoped independent UI blocks (views resolved transiently within the tab's scope)
         services.AddScoped<ConnectionBarViewModel>();
         services.AddTransient<ConnectionBarView>();
+        services.AddScoped<BusMonitorBarViewModel>();
+        services.AddTransient<BusMonitorBarView>();
         services.AddScoped<ReceiveViewportViewModel>();
         services.AddTransient<ReceiveViewportView>();
         services.AddScoped<WaveformViewportViewModel>();

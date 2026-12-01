@@ -1,6 +1,6 @@
 # Milestone M9: Dual-Port Passive Bus Monitor (v2.0 P1)
 
-- **Status**: `[ ] Planned`
+- **Status**: `[x] Completed`
 - **Dependencies**:
   - `M9.1` (Bus Monitor Core) requires `M7.0` and can run **in parallel** with `M7.1–M7.3`, `M8.2`, and `M10.1` (zero overlapping files).
   - `M9.2` (Bus Monitor Tab UI) requires **`M8.3` + `M9.1`** (runs sequentially after `M8.3` so `WaveformViewportView`, `ITabWorkspaceBase.Waveform`, `App.xaml.cs`, and `Strings/**` merge cleanly with zero conflicts).
@@ -41,7 +41,7 @@ Enable non-intrusive dual-UART sniffing (`Channel A` + `Channel B`) inside a ded
   - Update `StorageContracts.cs` (adding CA1068-compliant `IFileRecorder.StartAsync(..., string? channelAAlias, string? channelBAlias, CancellationToken ct = default)` overload and `ExportOptions.ChannelAAlias` / `ChannelBAlias`), `FileRecorderTap`, and `FrameExporter` to serialize `[AliasA]` / `[AliasB]` labels and throw `ArgumentException` when `RawBinary` is requested with dual-channel aliases.
   - Unit tests covering all of the above invariants.
 
-### [ ] M9.2 Bus Monitor Tab UI (`BusMonitorBar`, `BusMonitorHost`) & Channel Filter
+### [x] M9.2 Bus Monitor Tab UI (`BusMonitorBar`, `BusMonitorHost`) & Channel Filter
 - **Owned Paths**:
   - `src/ChingSerials.Core/CoreServiceCollectionExtensions.cs`
   - `src/ChingSerials.App/Blocks/BusMonitorBar/**`
@@ -87,3 +87,9 @@ pwsh scripts/verify.ps1 -Full
   releases stale claims, and emits `marker:reconnected:{port}`. `FrameExporter` normalizes
   aliases like `FileRecorderTap`, which now falls back to `CH-A`/`CH-B` when only one alias is
   supplied. New coverage in `BusMonitorSessionTests.Reconnect.cs`.
+- M9.2: Added the Bus Monitor tab (`BusMonitorBar`/`BusMonitorHost`/`BusMonitorWorkspace`),
+  per-slot lease lifecycle, per-tab `ITabWorkspaceBase` DI, receive-viewport channel filter and
+  A/B badges, status-strip bus recording/export without `.bin`, and waveform `All|A|B` source filter.
+  Verification: `verify.ps1 -Milestone M9`, Debug x64 build 0 warnings/0 errors, 395 Core tests,
+  `--demo` smoke launch exit 0. Manual dual-port hardware and ambiguous-dongle reconnect checks
+  remain release-time manual tests.

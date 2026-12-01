@@ -226,6 +226,18 @@ public sealed partial class MainWindow : Window
         _ = _tabCoordinator.CreateSerialTab(activate: true);
     }
 
+    private void OnNewBusMonitorTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = _tabCoordinator.CreateBusMonitorTab(activate: true);
+    }
+
+    private void OnNewSerialTabMenuItemClick(object sender, RoutedEventArgs e) =>
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+
+    private void OnNewBusMonitorTabMenuItemClick(object sender, RoutedEventArgs e) =>
+        _ = _tabCoordinator.CreateBusMonitorTab(activate: true);
+
     private void OnCloseTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
@@ -351,7 +363,7 @@ public sealed partial class MainWindow : Window
         var header = new ShellTabHeader(workspace.TabId);
         header.Refresh(workspace, _localization);
 
-        var host = _tabCoordinator.GetOrCreateWorkbenchHost(workspace.TabId);
+        var host = _tabCoordinator.GetOrCreateTabContent(workspace.TabId);
         var item = new TabViewItem
         {
             Tag = workspace.TabId,

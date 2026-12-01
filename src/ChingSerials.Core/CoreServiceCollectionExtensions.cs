@@ -52,6 +52,9 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IPortLeaseRegistry, PortLeaseRegistry>();
         services.AddTransient<IPortSession, PortSession>();
 
+        // v2.0 Dual-Port Passive Bus Monitor (strictly read-only; shares the tab's transport factory).
+        services.AddBusMonitorCore();
+
         return services;
     }
 }

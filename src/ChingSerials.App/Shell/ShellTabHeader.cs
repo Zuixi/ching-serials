@@ -52,9 +52,7 @@ public sealed partial class ShellTabHeader : ObservableObject
             ? localization.GetString("Tab_NewSessionTitle")
             : title;
 
-        var state = workspace is ISessionWorkspace serial
-            ? serial.Session.State
-            : SessionState.Disconnected;
+        var state = workspace.GetConnectionState();
 
         ConnectedDotVisibility = state == SessionState.Connected ? Visibility.Visible : Visibility.Collapsed;
         ConnectingDotVisibility = state is SessionState.Connecting or SessionState.Reconnecting ? Visibility.Visible : Visibility.Collapsed;
@@ -63,6 +61,7 @@ public sealed partial class ShellTabHeader : ObservableObject
 
         StatusTooltip = state switch
         {
+            SessionState.Connected when workspace.Kind == TabKind.BusMonitor => localization.GetString("Tab_StatusMonitoring"),
             SessionState.Connected => localization.GetString("Tab_StatusConnected"),
             SessionState.Connecting => localization.GetString("Tab_StatusConnecting"),
             SessionState.Reconnecting => localization.GetString("Tab_StatusReconnecting"),

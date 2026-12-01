@@ -1,3 +1,5 @@
+using ChingSerials.Core;
+using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -8,6 +10,7 @@ namespace ChingSerials.App.Shell;
 public enum TabKind : byte
 {
     SerialSession = 0,
+    BusMonitor = 1,
 }
 
 public enum CenterLayoutMode : byte
@@ -51,6 +54,36 @@ public interface ITabWorkspaceBase : IAsyncDisposable
     void UpdateDisplayOptions(Func<DisplayOptions, DisplayOptions> updater);
 }
 
+// Added in M9.2 (Dual-Port Bus Monitor)
+public interface IBusMonitorWorkspace : ITabWorkspaceBase
+{
+    IBusMonitorSession MonitorSession { get; }
+
+    PortDescriptor? SelectedPortA { get; set; }
+
+    PortDescriptor? SelectedPortB { get; set; }
+
+    SerialConfig SharedOrChannelAConfig { get; set; }
+
+    SerialConfig? IndependentChannelBConfig { get; set; }
+
+    bool UseIndependentChannelBConfig { get; set; }
+
+    string AliasA { get; set; }
+
+    string AliasB { get; set; }
+
+    bool IsDemoBusRunning { get; }
+
+    Task StartMonitoringAsync(CancellationToken ct = default);
+
+    Task StopMonitoringAsync(CancellationToken ct = default);
+
+    void SwapChannels();
+
+    Task ToggleDemoBusAsync();
+}
+
 public interface ITabShellCoordinator
 {
     IReadOnlyList<ITabWorkspaceBase> OpenTabs { get; }
@@ -67,7 +100,94 @@ public interface ITabShellCoordinator
 
     Guid CreateSerialTab(bool activate = true);
 
+    Guid CreateBusMonitorTab(bool activate = true);
+
     bool ActivateTab(Guid tabId);
 
     Task<bool> RequestCloseTabAsync(Guid tabId);
+}
+
+/// <summary>
+/// Shared workspace helpers so UI blocks stay decoupled while both serial and bus-monitor tabs
+/// expose a single code path for framing, counters, frames, and connection state.
+/// </summary>
+internal static class TabWorkspaceOps
+{
+    public static FramingOptions GetFramingOptions(this ITabWorkspaceBase workspace) =>
+        workspace switch
+        {
+            ISessionWorkspace serial => serial.Session.FramingOptions,
+            IBusMonitorWorkspace bus => bus.MonitorSession.FramingOptions,
+            _ => new FramingOptions(),
+        };
+
+    public static void UpdateFraming(
+        this ITabWorkspaceBase workspace,
+        FramingOptions options,
+        ReceiveViewMode viewMode)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        switch (workspace)
+        {
+            case ISessionWorkspace serial:
+                serial.Session.UpdateFraming(options, viewMode);
+                break;
+            case IBusMonitorWorkspace bus:
+                bus.MonitorSession.UpdateFraming(options, viewMode);
+                break;
+        }
+    }
+
+    public static void ClearFrames(this ITabWorkspaceBase workspace)
+    {
+        switch (workspace)
+        {
+            case ISessionWorkspace serial:
+                serial.Session.ClearFrames();
+                break;
+            case IBusMonitorWorkspace bus:
+                bus.MonitorSession.ClearFrames();
+                break;
+        }
+    }
+
+    public static void ResetCounters(this ITabWorkspaceBase workspace)
+    {
+        switch (workspace)
+        {
+            case ISessionWorkspace serial:
+                serial.Session.ResetCounters();
+                break;
+            case IBusMonitorWorkspace bus:
+                bus.MonitorSession.ResetCounters();
+                break;
+        }
+    }
+
+    public static SessionState GetConnectionState(this ITabWorkspaceBase workspace) =>
+        workspace switch
+        {
+            ISessionWorkspace serial => serial.Session.State,
+            IBusMonitorWorkspace bus => ToSessionState(bus.MonitorSession.State),
+            _ => SessionState.Disconnected,
+        };
+
+    public static bool IsTabIdle(this ITabWorkspaceBase workspace) =>
+        workspace switch
+        {
+            ISessionWorkspace serial => serial.Session.State == SessionState.Disconnected
+                && !serial.IsLoopbackFloodRunning,
+            IBusMonitorWorkspace bus => bus.MonitorSession.State == BusMonitorState.Disconnected,
+            _ => true,
+        };
+
+    public static SessionState ToSessionState(BusMonitorState state) =>
+        state switch
+        {
+            BusMonitorState.Monitoring => SessionState.Connected,
+            BusMonitorState.Connecting => SessionState.Connecting,
+            BusMonitorState.DegradedReconnecting => SessionState.Reconnecting,
+            _ => SessionState.Disconnected,
+        };
 }

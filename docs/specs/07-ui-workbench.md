@@ -117,6 +117,8 @@ public interface IBusMonitorWorkspace : ITabWorkspaceBase
     SerialConfig SharedOrChannelAConfig { get; set; }
     SerialConfig? IndependentChannelBConfig { get; set; }
     bool UseIndependentChannelBConfig { get; set; }
+    string AliasA { get; set; }       // Added in M9.2: editable channel alias (max 8 chars)
+    string AliasB { get; set; }       // Added in M9.2
     bool IsDemoBusRunning { get; }
 
     Task StartMonitoringAsync(CancellationToken ct = default);

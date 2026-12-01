@@ -66,6 +66,11 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     public partial int WindowIndex { get; set; } = 1;
 
     [ObservableProperty]
+    public partial int SourceChannelIndex { get; set; }
+
+    public bool IsBusMonitor => _workspace.Kind == TabKind.BusMonitor;
+
+    [ObservableProperty]
     public partial string CsvPrefix { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -243,6 +248,11 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         ApplyEngineConfiguration();
     }
 
+    partial void OnSourceChannelIndexChanged(int value) => ApplyEngineConfiguration();
+
+    private byte ResolveSourceChannelFilter() =>
+        IsBusMonitor ? (byte)Math.Clamp(SourceChannelIndex, 0, 2) : (byte)0;
+
     partial void OnXAxisIndexChanged(int value)
     {
         _xAxisMode = (WaveformXAxisMode)Math.Clamp(value, 0, 1);
@@ -317,7 +327,8 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             protocol,
             TextEncodingKind.Utf8,
             string.IsNullOrWhiteSpace(CsvPrefix) ? null : CsvPrefix.Trim(),
-            string.IsNullOrWhiteSpace(CustomRegex) ? null : CustomRegex.Trim());
+            string.IsNullOrWhiteSpace(CustomRegex) ? null : CustomRegex.Trim(),
+            ResolveSourceChannelFilter());
 
         _engine.SetCapacity((int)Math.Round(ChannelCapacity));
         ChannelCapacity = _engine.CapacityPerChannel;
@@ -334,7 +345,8 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             protocol,
             TextEncodingKind.Utf8,
             string.IsNullOrWhiteSpace(CsvPrefix) ? null : CsvPrefix.Trim(),
-            string.IsNullOrWhiteSpace(CustomRegex) ? null : CustomRegex.Trim());
+            string.IsNullOrWhiteSpace(CustomRegex) ? null : CustomRegex.Trim(),
+            ResolveSourceChannelFilter());
         _engine.Configure(options);
         ResetRenderState();
         UpdateStatus(_engine.Status);

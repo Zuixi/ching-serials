@@ -16,11 +16,15 @@ public sealed record ClearViewportMessage;
 
 public sealed record ToggleConnectMessage;
 
+public sealed record ToggleBusMonitorMessage;
+
 public sealed record OpenToolPanelMessage(string PanelId);
 
 public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);
 
 public sealed record SyncFramingOptionsMessage;
+
+public sealed record BusChannelAliasesChangedMessage;
 
 public sealed record PopulateSendComposerMessage(
     string Payload,

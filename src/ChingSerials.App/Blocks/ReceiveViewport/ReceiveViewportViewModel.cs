@@ -40,7 +40,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private const int SearchDebounceMs = 150;
     private const int IdleStopTickThreshold = 12;
 
-    private readonly ISessionWorkspace _workspace;
+    private readonly ITabWorkspaceBase _workspace;
     private readonly IAppSettingsStore _settingsStore;
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
@@ -58,6 +58,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private long _garbledSampleRawBytes;
     private long _garbledSampleEscapedBytes;
     private long _garbledSampleControlBytes;
+    private byte _lastBusChannelFilter;
     private int _currentMatchIndex = -1;
     private int _idleDisconnectedTicks;
     private List<int> _matchIndices = [];
@@ -113,7 +114,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     public partial bool IsEmptyState { get; set; }
 
     public ReceiveViewportViewModel(
-        ISessionWorkspace workspace,
+        ITabWorkspaceBase workspace,
         IAppSettingsStore settingsStore,
         ILocalizationService localization,
         IDialogService dialogService,
@@ -145,7 +146,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             SelectedEncoding = EncodingOptions[0];
             SelectedFramingMode = FramingModeOptions[0];
             FramingTimeoutMs = 20.0;
-            FramingDelimiterText = DelimiterParser.FormatDelimiterByte(_workspace.Session.FramingOptions.DelimiterByte);
+            FramingDelimiterText = DelimiterParser.FormatDelimiterByte(_workspace.GetFramingOptions().DelimiterByte);
             FramingDelimiterError = string.Empty;
             ShowTimestamps = true;
             ShowTxFrames = true;
@@ -166,8 +167,16 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         _workspace.DisplayOptionsChanged += OnWorkspaceDisplayOptionsChanged;
-        _workspace.Session.StateChanged += OnSessionStateChanged;
-        _workspace.LoopbackFloodChanged += OnLoopbackFloodChanged;
+        if (_workspace is ISessionWorkspace serial)
+        {
+            serial.Session.StateChanged += OnSessionStateChanged;
+            serial.LoopbackFloodChanged += OnLoopbackFloodChanged;
+        }
+        else if (_workspace is IBusMonitorWorkspace bus)
+        {
+            bus.MonitorSession.StateChanged += OnBusMonitorStateChanged;
+        }
+
         _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
@@ -176,6 +185,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _messenger.Register<FocusSearchMessage>(this);
         _messenger.Register<ZoomViewportMessage>(this);
         _messenger.Register<SyncFramingOptionsMessage>(this);
+        _messenger.Register<BusChannelAliasesChangedMessage>(this);
 
         SyncFromDisplayOptions(_workspace.DisplayOptions);
         RefreshLocalizedStrings();
@@ -219,7 +229,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     private void OnBatchTick(DispatcherQueueTimer sender, object args)
     {
-        var store = _workspace.Session.Frames;
+        var store = _workspace.Frames;
         var evicted = store.EvictedFrameCount;
         if (evicted > 0)
         {
@@ -245,11 +255,18 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
-        var tickResult = _pumpEngine.PullDelta(store, _workspace.DisplayOptions, _compiledFilter, _tickBuffer);
+        var (channelAAlias, channelBAlias) = GetChannelAliases();
+        var tickResult = _pumpEngine.PullDelta(
+            store,
+            _workspace.DisplayOptions,
+            _compiledFilter,
+            _tickBuffer,
+            FrameBatchPumpEngine.DefaultMaxPullPerTick,
+            channelAAlias,
+            channelBAlias);
         if (!tickResult.WasReset && tickResult.AddedCount == 0)
         {
-            if (_workspace.Session.State == SessionState.Disconnected
-                && !_workspace.IsLoopbackFloodRunning
+            if (_workspace.IsTabIdle()
                 && store.LatestSequenceId == _pumpEngine.LastRenderedSequenceId)
             {
                 _idleDisconnectedTicks++;
@@ -310,7 +327,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
         // Capture current mode BEFORE replacing ItemsSource: WinUI ComboBox TwoWay binding
         // synchronously pushes null into SelectedFramingMode when ItemsSource changes.
-        var previousMode = SelectedFramingMode?.Mode ?? _workspace.Session.FramingOptions.Mode;
+        var previousMode = SelectedFramingMode?.Mode ?? _workspace.GetFramingOptions().Mode;
         var previousInit = _isInitializing;
         _isInitializing = true;
         try
@@ -380,8 +397,16 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         _workspace.DisplayOptionsChanged -= OnWorkspaceDisplayOptionsChanged;
-        _workspace.Session.StateChanged -= OnSessionStateChanged;
-        _workspace.LoopbackFloodChanged -= OnLoopbackFloodChanged;
+        if (_workspace is ISessionWorkspace serial)
+        {
+            serial.Session.StateChanged -= OnSessionStateChanged;
+            serial.LoopbackFloodChanged -= OnLoopbackFloodChanged;
+        }
+        else if (_workspace is IBusMonitorWorkspace bus)
+        {
+            bus.MonitorSession.StateChanged -= OnBusMonitorStateChanged;
+        }
+
         _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _messenger.UnregisterAll(this);
@@ -413,6 +438,20 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
                 EnsureBatchTimerRunning();
             }
         });
+
+    private void OnBusMonitorStateChanged(object? sender, BusMonitorStateChangedEventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_disposed)
+            {
+                EnsureBatchTimerRunning();
+            }
+        });
+
+    private (string? A, string? B) GetChannelAliases() =>
+        _workspace is IBusMonitorWorkspace bus
+            ? (bus.MonitorSession.AliasA, bus.MonitorSession.AliasB)
+            : (null, null);
 
     private void EnsureBatchTimerRunning()
     {

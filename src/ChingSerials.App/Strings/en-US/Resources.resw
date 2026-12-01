@@ -1263,5 +1263,194 @@
   <data name="Waveform_LegendVisibilityButton.AutomationProperties.Name" xml:space="preserve">
     <value>Show or hide this channel</value>
   </data>
+  <data name="MainWindow_NewTabMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>New tab</value>
+  </data>
+  <data name="MainWindow_NewSerialTabMenuItem.Text" xml:space="preserve">
+    <value>New Serial Tab (Ctrl+T)</value>
+  </data>
+  <data name="MainWindow_NewBusMonitorTabMenuItem.Text" xml:space="preserve">
+    <value>New Bus Monitor Tab (Ctrl+Shift+T)</value>
+  </data>
+  <data name="Tab_StatusMonitoring" xml:space="preserve">
+    <value>Monitoring both channels</value>
+  </data>
+  <data name="Tab_NewBusMonitorTitle" xml:space="preserve">
+    <value>Bus Monitor</value>
+  </data>
+  <data name="Tab_NoPortSelected" xml:space="preserve">
+    <value>no port</value>
+  </data>
+  <data name="Tab_BusMonitorTitleFormat" xml:space="preserve">
+    <value>{0}: {1} ↔ {2}: {3}</value>
+  </data>
+  <data name="Status_BusMonitoringFormat" xml:space="preserve">
+    <value>Monitoring {0}: {1} · {2}: {3}</value>
+  </data>
+  <data name="Status_BusConnecting" xml:space="preserve">
+    <value>Connecting both channels…</value>
+  </data>
+  <data name="Status_BusDegradedReconnecting" xml:space="preserve">
+    <value>One channel disconnected; reconnecting…</value>
+  </data>
+  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
+    <value>RX: {0}{1} · TX: {2}</value>
+  </data>
+  <data name="StatusStrip_RateSuffixFormat" xml:space="preserve">
+    <value> ({0}/s)</value>
+  </data>
+  <data name="StatusStrip_RawBinaryUnsupported" xml:space="preserve">
+    <value>Raw binary recordings cannot preserve channel boundaries. Choose a text or HEX log instead.</value>
+  </data>
+  <data name="Error_BusMonitorSamePort" xml:space="preserve">
+    <value>Channel A and Channel B must use different ports.</value>
+  </data>
+  <data name="Error_BusMonitorAmbiguousReconnect" xml:space="preserve">
+    <value>Both channels were unplugged and cannot be told apart safely, so auto-reconnect stopped. Start monitoring again after reconnecting both adapters.</value>
+  </data>
+  <data name="BusMonitor_DemoChannelAFriendlyName" xml:space="preserve">
+    <value>Demo Bus Channel A</value>
+  </data>
+  <data name="BusMonitor_DemoChannelBFriendlyName" xml:space="preserve">
+    <value>Demo Bus Channel B</value>
+  </data>
+  <data name="ReceiveViewport_BusFilterAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="ReceiveViewport_BusFilterA.Content" xml:space="preserve">
+    <value>A</value>
+  </data>
+  <data name="ReceiveViewport_BusFilterB.Content" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="Waveform_SourceChannelCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Waveform source channel</value>
+  </data>
+  <data name="Waveform_SourceAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Waveform_SourceA.Content" xml:space="preserve">
+    <value>A</value>
+  </data>
+  <data name="Waveform_SourceB.Content" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="BusMonitorBar_ChannelABadge.Text" xml:space="preserve">
+    <value>A</value>
+  </data>
+  <data name="BusMonitorBar_ChannelBBadge.Text" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="BusMonitorBar_AliasA.PlaceholderText" xml:space="preserve">
+    <value>CH-A</value>
+  </data>
+  <data name="BusMonitorBar_AliasB.PlaceholderText" xml:space="preserve">
+    <value>CH-B</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetsA.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Channel A alias presets</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetsB.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Channel B alias presets</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetHostItem.Text" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetMcuItem.Text" xml:space="preserve">
+    <value>MCU</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetTxItem.Text" xml:space="preserve">
+    <value>TX</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetRxItem.Text" xml:space="preserve">
+    <value>RX</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetHostItemB.Text" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetMcuItemB.Text" xml:space="preserve">
+    <value>MCU</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetTxItemB.Text" xml:space="preserve">
+    <value>TX</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetRxItemB.Text" xml:space="preserve">
+    <value>RX</value>
+  </data>
+  <data name="BusMonitorBar_PortAPicker.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choose the Channel A port</value>
+  </data>
+  <data name="BusMonitorBar_PortBPicker.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choose the Channel B port</value>
+  </data>
+  <data name="BusMonitorBar_SwapButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Swap Channel A and Channel B</value>
+  </data>
+  <data name="BusMonitorBar_ConfigTitle.Text" xml:space="preserve">
+    <value>Bus configuration</value>
+  </data>
+  <data name="BusMonitorBar_PassiveNotice.Text" xml:space="preserve">
+    <value>Strictly passive: TX, DTR, and RTS are locked off.</value>
+  </data>
+  <data name="BusMonitorBar_SharedConfigTitle.Text" xml:space="preserve">
+    <value>Channel A / shared parameters</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateLabel.Text" xml:space="preserve">
+    <value>Baud rate</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateBox.PlaceholderText" xml:space="preserve">
+    <value>115200</value>
+  </data>
+  <data name="BusMonitorBar_DataBitsLabel.Text" xml:space="preserve">
+    <value>Data bits</value>
+  </data>
+  <data name="BusMonitorBar_ParityLabel.Text" xml:space="preserve">
+    <value>Parity</value>
+  </data>
+  <data name="BusMonitorBar_StopBitsLabel.Text" xml:space="preserve">
+    <value>Stop bits</value>
+  </data>
+  <data name="BusMonitorBar_DataBitsLabelB.Text" xml:space="preserve">
+    <value>Data bits</value>
+  </data>
+  <data name="BusMonitorBar_ParityLabelB.Text" xml:space="preserve">
+    <value>Parity</value>
+  </data>
+  <data name="BusMonitorBar_StopBitsLabelB.Text" xml:space="preserve">
+    <value>Stop bits</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateLabelB.Text" xml:space="preserve">
+    <value>Channel B baud rate</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateBoxB.PlaceholderText" xml:space="preserve">
+    <value>115200</value>
+  </data>
+  <data name="BusMonitorBar_IndependentB.Header" xml:space="preserve">
+    <value>Independent Channel B parameters</value>
+  </data>
+  <data name="BusMonitorBar_PinsHint.Text" xml:space="preserve">
+    <value>Live line signals (read-only)</value>
+  </data>
+  <data name="BusMonitorBar_DemoButton.Content" xml:space="preserve">
+    <value>Demo Bus</value>
+  </data>
+  <data name="BusMonitorBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="BusMonitorBar_StartAction" xml:space="preserve">
+    <value>Start Monitor (F5)</value>
+  </data>
+  <data name="BusMonitorBar_StopAction" xml:space="preserve">
+    <value>Stop (F5)</value>
+  </data>
+  <data name="BusMonitorBar_PassiveBadge" xml:space="preserve">
+    <value>Passive</value>
+  </data>
+  <data name="BusMonitorBar_ConfigSummaryFormat" xml:space="preserve">
+    <value>{0} · {1} · {2}</value>
+  </data>
+  <data name="BusMonitorBar_InvalidBaudError" xml:space="preserve">
+    <value>Enter a baud rate between {0} and {1}.</value>
+  </data>
 </root>
 

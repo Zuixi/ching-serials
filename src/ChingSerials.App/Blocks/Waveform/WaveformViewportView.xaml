@@ -34,15 +34,25 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <ComboBox
-                    x:Uid="Waveform_ProtocolCombo"
-                    Grid.Column="0"
-                    MinWidth="104"
-                    SelectedIndex="{x:Bind ViewModel.ProtocolIndex, Mode=TwoWay}">
-                    <ComboBoxItem x:Uid="Waveform_ProtocolCsv" />
-                    <ComboBoxItem x:Uid="Waveform_ProtocolKeyValue" />
-                    <ComboBoxItem x:Uid="Waveform_ProtocolJustFloat" />
-                </ComboBox>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                    <ComboBox
+                        x:Uid="Waveform_ProtocolCombo"
+                        MinWidth="104"
+                        SelectedIndex="{x:Bind ViewModel.ProtocolIndex, Mode=TwoWay}">
+                        <ComboBoxItem x:Uid="Waveform_ProtocolCsv" />
+                        <ComboBoxItem x:Uid="Waveform_ProtocolKeyValue" />
+                        <ComboBoxItem x:Uid="Waveform_ProtocolJustFloat" />
+                    </ComboBox>
+                    <ComboBox
+                        x:Uid="Waveform_SourceChannelCombo"
+                        MinWidth="76"
+                        SelectedIndex="{x:Bind ViewModel.SourceChannelIndex, Mode=TwoWay}"
+                        Visibility="{x:Bind ViewModel.IsBusMonitor, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ComboBoxItem x:Uid="Waveform_SourceAll" />
+                        <ComboBoxItem x:Uid="Waveform_SourceA" />
+                        <ComboBoxItem x:Uid="Waveform_SourceB" />
+                    </ComboBox>
+                </StackPanel>
 
                 <Button
                     x:Uid="Waveform_ConfigButton"

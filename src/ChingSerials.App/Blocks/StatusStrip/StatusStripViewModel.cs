@@ -14,7 +14,7 @@ namespace ChingSerials.App.Blocks.StatusStrip;
 
 public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
 {
-    private readonly ISessionWorkspace _workspace;
+    private readonly ITabWorkspaceBase _workspace;
     private readonly IFrameExporter _exporter;
     private readonly IStoragePaths _storagePaths;
     private readonly ILocalizationService _localization;
@@ -62,7 +62,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     public partial string RecordButtonText { get; set; }
 
     public StatusStripViewModel(
-        ISessionWorkspace workspace,
+        ITabWorkspaceBase workspace,
         IFrameExporter exporter,
         IStoragePaths storagePaths,
         ILocalizationService localization,
@@ -81,18 +81,31 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         SessionState = SessionState.Disconnected;
         StatusText = string.Empty;
         IsDisconnected = true;
-        TrafficText = "RX: 0 B · TX: 0 B";
+        TrafficText = string.Empty;
         RecordButtonText = string.Empty;
 
-        _workspace.Session.StateChanged += OnSessionStateChanged;
+        if (_workspace is ISessionWorkspace serial)
+        {
+            serial.Session.StateChanged += OnSessionStateChanged;
+        }
+        else if (_workspace is IBusMonitorWorkspace bus)
+        {
+            bus.MonitorSession.StateChanged += OnBusMonitorStateChanged;
+        }
+
         _workspace.Recorder.StateChanged += OnRecorderStateChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
+        SessionState = _workspace.GetConnectionState();
         UpdateStateLabels();
         UpdateRecordLabel();
     }
 
     public bool IsPortableMode => _storagePaths.IsPortableMode;
+
+    public bool IsBusMonitor => _workspace is IBusMonitorWorkspace;
+
+    public bool ShowsTxLed => _workspace is ISessionWorkspace;
 
     public void StartPolling(DispatcherQueue dispatcherQueue)
     {
@@ -110,7 +123,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void ResetCounters()
     {
-        _workspace.Session.ResetCounters();
+        _workspace.ResetCounters();
         _lastRxBytes = 0;
         _lastTxBytes = 0;
         UpdateTrafficDisplay();
@@ -139,7 +152,11 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             choices[_localization.GetString("FileFilter_TextLog")] = [".log"];
         }
 
-        choices[_localization.GetString("FileFilter_RawBinary")] = [".bin"];
+        // Raw binary cannot carry channel boundaries, so Bus Monitor recordings never offer it.
+        if (!IsBusMonitor)
+        {
+            choices[_localization.GetString("FileFilter_RawBinary")] = [".bin"];
+        }
 
         var filePath = await _dialogService.PickSaveFileAsync($"ching-serials-{stamp}", choices);
         if (string.IsNullOrWhiteSpace(filePath))
@@ -148,10 +165,24 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         }
 
         var format = ResolveRecordingFormat(filePath);
+        var (channelAAlias, channelBAlias) = GetChannelAliases();
 
         try
         {
-            await _workspace.Recorder.StartAsync(filePath, format, _workspace.DisplayOptions.Encoding);
+            if (IsBusMonitor)
+            {
+                await _workspace.Recorder.StartAsync(
+                    filePath,
+                    format,
+                    _workspace.DisplayOptions.Encoding,
+                    channelAAlias,
+                    channelBAlias);
+            }
+            else
+            {
+                await _workspace.Recorder.StartAsync(filePath, format, _workspace.DisplayOptions.Encoding);
+            }
+
             UpdateRecordLabel();
         }
         catch (StorageException ex)
@@ -161,20 +192,32 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
                 ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
                 InfoBarSeverity.Error));
         }
+        catch (ArgumentException)
+        {
+            _messenger.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_RecordingErrorTitle"),
+                _localization.GetString("StatusStrip_RawBinaryUnsupported"),
+                InfoBarSeverity.Error));
+        }
     }
 
     [RelayCommand]
     public async Task ExportAsync()
     {
-        var snapshot = _workspace.Session.Frames.SnapshotAll();
+        var snapshot = _workspace.Frames.SnapshotAll();
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var choices = new Dictionary<string, IList<string>>
         {
             [_localization.GetString("FileFilter_ExportLog")] = [".log"],
             [_localization.GetString("FileFilter_ExportPlainText")] = [".txt"],
             [_localization.GetString("FileFilter_ExportCsv")] = [".csv"],
-            [_localization.GetString("FileFilter_ExportBinary")] = [".bin"],
         };
+
+        // Bus Monitor exports keep channel identity; raw binary would silently merge A and B.
+        if (!IsBusMonitor)
+        {
+            choices[_localization.GetString("FileFilter_ExportBinary")] = [".bin"];
+        }
 
         var filePath = await _dialogService.PickSaveFileAsync($"capture-{stamp}", choices);
         if (string.IsNullOrWhiteSpace(filePath))
@@ -192,12 +235,15 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         };
 
         var display = _workspace.DisplayOptions;
+        var (channelAAlias, channelBAlias) = GetChannelAliases();
         var options = new ExportOptions(
             Format: format,
             ViewMode: display.ViewMode,
             Encoding: display.Encoding,
             IncludeTx: display.ShowTxFrames,
-            StripAnsi: true);
+            StripAnsi: true,
+            ChannelAAlias: channelAAlias,
+            ChannelBAlias: channelBAlias);
 
         try
         {
@@ -239,8 +285,30 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
 
     private void UpdateTrafficDisplay()
     {
-        var snapshot = _workspace.Session.Traffic;
-        if (snapshot.RxBytes > _lastRxBytes)
+        long rxBytes;
+        long txBytes;
+        double rxBytesPerSecond;
+
+        if (_workspace is IBusMonitorWorkspace bus)
+        {
+            var snapshot = bus.MonitorSession.Traffic;
+            rxBytes = snapshot.CombinedRxBytes;
+            txBytes = snapshot.ChannelA.TxBytes + snapshot.ChannelB.TxBytes;
+            rxBytesPerSecond = snapshot.CombinedBytesPerSecond;
+        }
+        else if (_workspace is ISessionWorkspace serial)
+        {
+            var snapshot = serial.Session.Traffic;
+            rxBytes = snapshot.RxBytes;
+            txBytes = snapshot.TxBytes;
+            rxBytesPerSecond = snapshot.RxBytesPerSecond;
+        }
+        else
+        {
+            return;
+        }
+
+        if (rxBytes > _lastRxBytes)
         {
             _rxLedDecayTicks = 1;
         }
@@ -249,7 +317,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             _rxLedDecayTicks--;
         }
 
-        if (snapshot.TxBytes > _lastTxBytes)
+        if (txBytes > _lastTxBytes)
         {
             _txLedDecayTicks = 1;
         }
@@ -258,19 +326,19 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             _txLedDecayTicks--;
         }
 
-        _lastRxBytes = snapshot.RxBytes;
-        _lastTxBytes = snapshot.TxBytes;
+        _lastRxBytes = rxBytes;
+        _lastTxBytes = txBytes;
 
         IsRxLedActive = _rxLedDecayTicks > 0;
         IsTxLedActive = _txLedDecayTicks > 0;
 
-        var rxText = FormatBytes(snapshot.RxBytes);
-        var txText = FormatBytes(snapshot.TxBytes);
-        var rateSuffix = snapshot.RxBytesPerSecond >= 1.0
-            ? $" ({FormatBytes((long)snapshot.RxBytesPerSecond)}/s)"
+        var rxText = FormatBytes(rxBytes);
+        var txText = FormatBytes(txBytes);
+        var rateSuffix = rxBytesPerSecond >= 1.0
+            ? _localization.Format("StatusStrip_RateSuffixFormat", FormatBytes((long)rxBytesPerSecond))
             : string.Empty;
 
-        TrafficText = $"RX: {rxText}{rateSuffix} · TX: {txText}";
+        TrafficText = _localization.Format("StatusStrip_TrafficFormat", rxText, rateSuffix, txText);
     }
 
     private void UpdateStateLabels()
@@ -279,9 +347,29 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         IsReconnecting = SessionState == SessionState.Reconnecting;
         IsDisconnected = SessionState is SessionState.Disconnected or SessionState.Connecting;
 
+        if (_workspace is IBusMonitorWorkspace bus)
+        {
+            StatusText = bus.MonitorSession.State switch
+            {
+                BusMonitorState.Monitoring => _localization.Format(
+                    "Status_BusMonitoringFormat",
+                    bus.MonitorSession.AliasA,
+                    bus.MonitorSession.CurrentPortA?.PortName ?? string.Empty,
+                    bus.MonitorSession.AliasB,
+                    bus.MonitorSession.CurrentPortB?.PortName ?? string.Empty),
+                BusMonitorState.Connecting => _localization.GetString("Status_BusConnecting"),
+                BusMonitorState.DegradedReconnecting => _localization.GetString("Status_BusDegradedReconnecting"),
+                _ => _localization.GetString("Status_Disconnected"),
+            };
+
+            return;
+        }
+
         StatusText = SessionState switch
         {
-            SessionState.Connected => _localization.Format("Status_ConnectedFormat", _workspace.Session.CurrentPort?.PortName ?? string.Empty),
+            SessionState.Connected => _localization.Format(
+                "Status_ConnectedFormat",
+                (_workspace as ISessionWorkspace)?.Session.CurrentPort?.PortName ?? string.Empty),
             SessionState.Connecting => _localization.GetString("Status_Connecting"),
             SessionState.Reconnecting => _localization.Format("Status_ReconnectingFormat", Math.Max(1, ReconnectAttempt)),
             _ => _localization.GetString("Status_Disconnected"),
@@ -304,6 +392,14 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             UpdateStateLabels();
         });
 
+    private void OnBusMonitorStateChanged(object? sender, BusMonitorStateChangedEventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            SessionState = TabWorkspaceOps.ToSessionState(e.NewState);
+            ReconnectAttempt = e.NewState == BusMonitorState.DegradedReconnecting ? 1 : 0;
+            UpdateStateLabels();
+        });
+
     private void OnRecorderStateChanged(object? sender, EventArgs e) =>
         _dispatcher.Enqueue(UpdateRecordLabel);
 
@@ -313,6 +409,11 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             UpdateStateLabels();
             UpdateRecordLabel();
         });
+
+    private (string? A, string? B) GetChannelAliases() =>
+        _workspace is IBusMonitorWorkspace bus
+            ? (bus.MonitorSession.AliasA, bus.MonitorSession.AliasB)
+            : (null, null);
 
     private static string FormatBytes(long bytes)
     {
@@ -342,7 +443,15 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             });
         }
 
-        _workspace.Session.StateChanged -= OnSessionStateChanged;
+        if (_workspace is ISessionWorkspace serial)
+        {
+            serial.Session.StateChanged -= OnSessionStateChanged;
+        }
+        else if (_workspace is IBusMonitorWorkspace bus)
+        {
+            bus.MonitorSession.StateChanged -= OnBusMonitorStateChanged;
+        }
+
         _workspace.Recorder.StateChanged -= OnRecorderStateChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
     }

@@ -183,12 +183,15 @@ public sealed partial class ReceiveViewportViewModel
         var token = nextCts.Token;
         var display = _workspace.DisplayOptions;
         var filter = _compiledFilter;
-        var snapshot = _workspace.Session.Frames.SnapshotAll();
-        var latestSeq = snapshot.Count > 0 ? snapshot[^1].SequenceId : _workspace.Session.Frames.LatestSequenceId;
+        var (channelAAlias, channelBAlias) = GetChannelAliases();
+        var snapshot = _workspace.Frames.SnapshotAll();
+        var latestSeq = snapshot.Count > 0 ? snapshot[^1].SequenceId : _workspace.Frames.LatestSequenceId;
 
         try
         {
-            var projected = await Task.Run(() => FrameViewProjector.ProjectAll(snapshot, display, filter, token), token);
+            var projected = await Task.Run(
+                () => FrameViewProjector.ProjectAll(snapshot, display, filter, channelAAlias, channelBAlias, token),
+                token);
             if (token.IsCancellationRequested)
             {
                 return;
