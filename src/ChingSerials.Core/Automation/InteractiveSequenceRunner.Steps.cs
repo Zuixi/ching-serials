@@ -19,11 +19,13 @@ public sealed partial class InteractiveSequenceRunner
 
         var startTimestamp = _timeProvider.GetTimestamp();
         var result = new SequenceStepResult(step.Id, SequenceStepState.Idle, 0, 0, null);
+        var attemptsUsed = 0;
 
         try
         {
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
+                attemptsUsed = attempt;
                 PublishResult(
                     index,
                     new SequenceStepResult(step.Id, SequenceStepState.Sending, attempt, ElapsedMs(startTimestamp), null),
@@ -45,27 +47,28 @@ public sealed partial class InteractiveSequenceRunner
                     await Task.Delay(TimeSpan.FromMilliseconds(retryDelay), _timeProvider, ct).ConfigureAwait(false);
                 }
             }
+
+            if (result.State == SequenceStepState.Passed || step.OnFailure == SequenceFailurePolicy.Continue)
+            {
+                var delayMs = Math.Clamp(step.DelayAfterMs, 0, MaxStepDelayMs);
+                if (delayMs > 0)
+                {
+                    PublishResult(
+                        index,
+                        result with { State = SequenceStepState.Delaying, ElapsedMs = ElapsedMs(startTimestamp) },
+                        isFinal: false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(delayMs), _timeProvider, ct).ConfigureAwait(false);
+                }
+            }
         }
         catch (OperationCanceledException)
         {
+            // A cancellation during the post-step delay must report Cancelled, not a stale Delaying.
             PublishResult(
                 index,
-                new SequenceStepResult(step.Id, SequenceStepState.Cancelled, maxAttempts, ElapsedMs(startTimestamp), null),
+                new SequenceStepResult(step.Id, SequenceStepState.Cancelled, attemptsUsed, ElapsedMs(startTimestamp), null),
                 isFinal: true);
             throw;
-        }
-
-        if (result.State == SequenceStepState.Passed || step.OnFailure == SequenceFailurePolicy.Continue)
-        {
-            var delayMs = Math.Clamp(step.DelayAfterMs, 0, MaxStepDelayMs);
-            if (delayMs > 0)
-            {
-                PublishResult(
-                    index,
-                    result with { State = SequenceStepState.Delaying, ElapsedMs = ElapsedMs(startTimestamp) },
-                    isFinal: false);
-                await Task.Delay(TimeSpan.FromMilliseconds(delayMs), _timeProvider, ct).ConfigureAwait(false);
-            }
         }
 
         PublishResult(index, result, isFinal: true);
@@ -151,7 +154,7 @@ public sealed partial class InteractiveSequenceRunner
                 isFinal: false);
 
             using var timerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            _ = RunTimeoutAsync(gate, expectation.TimeoutMs, timerCts.Token);
+            var timeoutTask = RunTimeoutAsync(gate, expectation.TimeoutMs, timerCts.Token);
             try
             {
                 await gate.Tcs.Task.WaitAsync(ct).ConfigureAwait(false);
@@ -159,6 +162,7 @@ public sealed partial class InteractiveSequenceRunner
             finally
             {
                 CancelSafely(timerCts);
+                await timeoutTask.ConfigureAwait(false);
             }
 
             return await gate.Tcs.Task.ConfigureAwait(false);

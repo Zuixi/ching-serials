@@ -580,6 +580,57 @@ public sealed class InteractiveSequenceRunnerTests
         Assert.Equal(SequenceRunMode.Idle, runner.Status.Mode);
     }
 
+    [Fact]
+    public async Task StopAsync_AwaitsInFlightSingleStepAndReportsIdle()
+    {
+        var session = new FakeSession();
+        var clock = new ManualTimeProvider();
+        await using var runner = new InteractiveSequenceRunner(clock);
+
+        var step = runner.StepNextAsync(session, Sequence("seq", Step("s1", expect: "OK", timeoutMs: 5000)));
+        await WaitUntilAsync(() => HasLiveState(runner, SequenceStepState.WaitingExpect));
+        Assert.True(runner.Status.IsStepInFlight);
+
+        await runner.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(step.IsCompleted, "StopAsync must await the in-flight StepNextAsync before returning.");
+        await step.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(SequenceRunMode.Idle, runner.Status.Mode);
+        Assert.False(runner.Status.IsStepInFlight);
+    }
+
+    [Fact]
+    public async Task CancellationDuringDelayAfter_ReportsCancelledWithAttemptsUsed()
+    {
+        var session = new FakeSession();
+        var clock = new ManualTimeProvider();
+        await using var runner = new InteractiveSequenceRunner(clock);
+        session.SendHandler = _ =>
+        {
+            runner.OnFrame(Rx("OK"));
+            return Task.CompletedTask;
+        };
+
+        // Retryable configuration so maxAttempts (3) differs from the attempts actually used (1).
+        var step = runner.StepNextAsync(
+            session,
+            Sequence("seq", Step(
+                "s1",
+                expect: "OK",
+                timeoutMs: 500,
+                delayAfterMs: 1000,
+                onFailure: SequenceFailurePolicy.RetryThenStop,
+                maxRetries: 2)));
+
+        await WaitUntilAsync(() => HasLiveState(runner, SequenceStepState.Delaying));
+        await runner.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await step.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var result = Assert.Single(runner.Status.StepResults);
+        Assert.Equal(SequenceStepState.Cancelled, result.State);
+        Assert.Equal(1, result.AttemptsUsed);
+    }
+
     private static TaskCompletionSource BlockFirstMatcherItem(
         InteractiveSequenceRunner runner,
         out TaskCompletionSource release)

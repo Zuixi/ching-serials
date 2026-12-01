@@ -57,6 +57,24 @@ public sealed class SequenceDefinitionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ReorderAsync_AssignsSequentialOrderAndPersists()
+    {
+        var store = new SequenceDefinitionStore(_paths, _jsonStore);
+        await store.UpsertAsync(new SequenceDefinition("seq-1", "First", [Step("s1", "AT")], Order: 9));
+        await store.UpsertAsync(new SequenceDefinition("seq-2", "Second", [Step("s1", "AT+2")], Order: 2));
+
+        await store.ReorderAsync(["seq-2", "seq-1"]);
+
+        var reordered = store.GetAll();
+        Assert.Equal(["seq-2", "seq-1"], reordered.Select(static item => item.Id));
+        Assert.Equal([0, 1], reordered.Select(static item => item.Order));
+
+        var reloaded = new SequenceDefinitionStore(_paths, _jsonStore);
+        await reloaded.LoadAsync();
+        Assert.Equal([0, 1], reloaded.GetAll().Select(static item => item.Order));
+    }
+
+    [Fact]
     public async Task MissingFile_LoadsEmpty()
     {
         var store = new SequenceDefinitionStore(_paths, _jsonStore);

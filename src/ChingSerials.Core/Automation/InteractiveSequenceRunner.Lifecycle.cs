@@ -46,7 +46,7 @@ public sealed partial class InteractiveSequenceRunner
                 }
             }
 
-            prior.Cts?.Dispose();
+            // The run/step task's finally owns disposal of prior.Cts.
 
             lock (_stateLock)
             {
@@ -106,6 +106,7 @@ public sealed partial class InteractiveSequenceRunner
         }
 
         CancellationTokenSource? runCts = null;
+        TaskCompletionSource? stepCompletion = null;
         EventHandler<SessionStateChangedEventArgs>? handler = null;
         CancellationTokenSource? pausedCts = null;
         IPortSession? pausedSession = null;
@@ -162,9 +163,11 @@ public sealed partial class InteractiveSequenceRunner
                 {
                     generation = _runGeneration;
                     runCts = new CancellationTokenSource();
+                    stepCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     handler = (sender, e) => OnSessionStateChanged(sender, e, generation);
 
                     _runCts = runCts;
+                    _runTask = stepCompletion.Task;
                     _session = session;
                     _sessionHandler = handler;
 
@@ -180,6 +183,7 @@ public sealed partial class InteractiveSequenceRunner
                         ActiveSequenceId = sequence.Id,
                         CurrentStepIndex = index,
                         TotalSteps = sequence.Steps.Count,
+                        CurrentLoopIteration = continueFrom < 0 ? 1 : _status.CurrentLoopIteration,
                         TargetLoopCount = sequence.LoopCount,
                         PassedCount = continueFrom < 0 ? 0 : _status.PassedCount,
                         FailedCount = continueFrom < 0 ? 0 : _status.FailedCount,
@@ -210,25 +214,37 @@ public sealed partial class InteractiveSequenceRunner
             pausedSession.StateChanged -= pausedHandler;
         }
 
-        StatusChanged?.Invoke(this, initialStatus);
-
-        if (index < 0 || runCts is null)
+        if (index < 0 || runCts is null || stepCompletion is null)
         {
+            StatusChanged?.Invoke(this, initialStatus);
             return;
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, runCts.Token);
         try
         {
-            await ExecuteStepAsync(session, sequence.Steps[index], index, linked.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            // Stopped or superseded by another run; finalization keeps the latest results visible.
+            StatusChanged?.Invoke(this, initialStatus);
+
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, runCts.Token);
+            try
+            {
+                await ExecuteStepAsync(session, sequence.Steps[index], index, linked.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Stopped or superseded by another run; finalization keeps the latest results visible.
+            }
         }
         finally
         {
-            await FinalizeSingleStepAsync(generation, sequence, index, runCts).ConfigureAwait(false);
+            try
+            {
+                FinalizeSingleStep(generation, sequence, index);
+            }
+            finally
+            {
+                runCts.Dispose();
+                stepCompletion.TrySetResult();
+            }
         }
     }
 
@@ -280,7 +296,7 @@ public sealed partial class InteractiveSequenceRunner
             }
         }
 
-        cts?.Dispose();
+        // The run/step task's finally owns disposal of cts.
         if (stopped is not null)
         {
             StatusChanged?.Invoke(this, stopped);
@@ -390,56 +406,45 @@ public sealed partial class InteractiveSequenceRunner
         }
         finally
         {
-            CompleteRunIfCurrent(generation, runCts);
+            try
+            {
+                CompleteRunIfCurrent(generation);
+            }
+            finally
+            {
+                // Single-owner disposal: StopAsync/StartAsync await this task before returning.
+                runCts.Dispose();
+            }
         }
     }
 
-    private async Task FinalizeSingleStepAsync(
-        long generation,
-        SequenceDefinition sequence,
-        int index,
-        CancellationTokenSource runCts)
+    private void FinalizeSingleStep(long generation, SequenceDefinition sequence, int index)
     {
         InteractiveSequenceStatus? next = null;
         IPortSession? session = null;
         EventHandler<SessionStateChangedEventArgs>? handler = null;
-        var current = false;
 
-        await _controlLock.WaitAsync().ConfigureAwait(false);
-        try
+        lock (_stateLock)
         {
-            lock (_stateLock)
+            if (_runGeneration == generation)
             {
-                if (_runGeneration == generation)
+                session = _session;
+                handler = _sessionHandler;
+
+                _runCts = null;
+                _runTask = null;
+                _session = null;
+                _sessionHandler = null;
+                _runGeneration++;
+
+                var isLast = FindNextEnabled(sequence, index) < 0;
+                next = _status with
                 {
-                    current = true;
-                    session = _session;
-                    handler = _sessionHandler;
-
-                    _runCts = null;
-                    _session = null;
-                    _sessionHandler = null;
-                    _runGeneration++;
-
-                    var isLast = FindNextEnabled(sequence, index) < 0;
-                    next = _status with
-                    {
-                        Mode = isLast ? SequenceRunMode.Idle : SequenceRunMode.PausedSingleStep,
-                        IsStepInFlight = false,
-                    };
-                    _status = next;
-                }
+                    Mode = isLast ? SequenceRunMode.Idle : SequenceRunMode.PausedSingleStep,
+                    IsStepInFlight = false,
+                };
+                _status = next;
             }
-        }
-        finally
-        {
-            _controlLock.Release();
-        }
-
-        if (!current)
-        {
-            runCts.Dispose();
-            return;
         }
 
         if (session is not null && handler is not null)
@@ -447,14 +452,13 @@ public sealed partial class InteractiveSequenceRunner
             session.StateChanged -= handler;
         }
 
-        runCts.Dispose();
         if (next is not null)
         {
             StatusChanged?.Invoke(this, next);
         }
     }
 
-    private void CompleteRunIfCurrent(long generation, CancellationTokenSource runCts)
+    private void CompleteRunIfCurrent(long generation)
     {
         InteractiveSequenceStatus? next = null;
         IPortSession? session = null;
@@ -487,7 +491,6 @@ public sealed partial class InteractiveSequenceRunner
             session.StateChanged -= handler;
         }
 
-        runCts.Dispose();
         if (next is not null)
         {
             StatusChanged?.Invoke(this, next);

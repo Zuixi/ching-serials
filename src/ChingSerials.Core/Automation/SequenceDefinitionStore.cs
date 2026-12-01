@@ -180,6 +180,11 @@ public sealed class SequenceDefinitionStore : ISequenceDefinitionStore, IDisposa
                 }
             }
 
+            for (var i = 0; i < reordered.Count; i++)
+            {
+                reordered[i] = reordered[i] with { Order = i };
+            }
+
             await _jsonStore.WriteAsync(_paths.SequencesFilePath, reordered, ct).ConfigureAwait(false);
             lock (_stateLock)
             {
