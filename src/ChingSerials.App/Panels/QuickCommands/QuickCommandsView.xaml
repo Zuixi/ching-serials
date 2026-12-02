@@ -4,382 +4,304 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ChingSerials.App.Controls"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:local="using:ChingSerials.App.Panels.QuickCommands">
 
-    <Grid Padding="8" RowSpacing="6">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <!--
+        Card hierarchy is deliberately two rows with at most two chips per row:
+        row 1 = name + format + shortcut + actions, row 2 = payload + group.
+        Checksum and line-ending details live in FullTooltip and the edit dialog instead of
+        competing for the same visual weight.
+    -->
+    <controls:ToolPanelChrome
+        IsEmpty="{x:Bind ViewModel.IsEmpty, Mode=OneWay}"
+        IsFooterVisible="{x:Bind ViewModel.ShowSequenceBar, Mode=OneWay}">
 
-        <!-- Layer 1: Group Switcher + Add + Overflow Menu -->
-        <Grid Grid.Row="0" ColumnSpacing="6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <controls:StableDropdown
-                Grid.Column="0"
-                HorizontalAlignment="Stretch"
-                ItemsSource="{x:Bind ViewModel.GroupFilters, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.SelectedGroupFilter, Mode=TwoWay}" />
-
-            <Button
-                x:Uid="QuickCommands_AddButton"
-                Grid.Column="1"
-                Command="{x:Bind ViewModel.AddCommandCommand}"
-                Padding="9,5"
-                Style="{ThemeResource AccentButtonStyle}" />
-
-            <Button
-                x:Uid="QuickCommands_MoreMenuButton"
-                Grid.Column="2"
-                Padding="7,5">
-                <FontIcon FontSize="13" Glyph="&#xE712;" />
-                <Button.Flyout>
-                    <MenuFlyout Placement="BottomEdgeAlignedRight" ShouldConstrainToRootBounds="True">
-                        <MenuFlyoutItem
-                            x:Uid="QuickCommands_MenuManageGroups"
-                            Command="{x:Bind ViewModel.ManageGroupsCommand}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE8F1;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem
-                            x:Uid="QuickCommands_MenuImport"
-                            Command="{x:Bind ViewModel.ImportFileCommand}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE8B5;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem
-                            x:Uid="QuickCommands_MenuExportGroup"
-                            Command="{x:Bind ViewModel.ExportCurrentGroupCommand}"
-                            IsEnabled="{x:Bind ViewModel.CanExportCurrentGroup, Mode=OneWay}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xEDE1;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem
-                            x:Uid="QuickCommands_MenuExportAll"
-                            Command="{x:Bind ViewModel.ExportAllCommand}">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE74E;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                    </MenuFlyout>
-                </Button.Flyout>
-            </Button>
-        </Grid>
-
-        <!-- Layer 2: Search Box + Format Filter Pills -->
-        <StackPanel Grid.Row="1" Spacing="6">
-            <TextBox
-                x:Uid="QuickCommands_SearchBox"
-                Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
-            <Grid ColumnSpacing="4">
+        <controls:ToolPanelChrome.Header>
+            <Grid ColumnSpacing="{StaticResource Space2}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <ToggleButton
-                    x:Uid="QuickCommands_FilterAll"
+                <controls:StableDropdown
                     Grid.Column="0"
                     HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.SetFormatFilterCommand}"
-                    CommandParameter="ALL"
-                    FontSize="11"
-                    IsChecked="{x:Bind ViewModel.IsFilterAll, Mode=OneWay}"
-                    Padding="4,3" />
-                <ToggleButton
-                    x:Uid="QuickCommands_FilterText"
-                    Grid.Column="1"
-                    HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.SetFormatFilterCommand}"
-                    CommandParameter="TEXT"
-                    FontSize="11"
-                    IsChecked="{x:Bind ViewModel.IsFilterText, Mode=OneWay}"
-                    Padding="4,3" />
-                <ToggleButton
-                    x:Uid="QuickCommands_FilterHex"
-                    Grid.Column="2"
-                    HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.SetFormatFilterCommand}"
-                    CommandParameter="HEX"
-                    FontSize="11"
-                    IsChecked="{x:Bind ViewModel.IsFilterHex, Mode=OneWay}"
-                    Padding="4,3" />
-                <ToggleButton
-                    x:Uid="QuickCommands_FilterMixed"
-                    Grid.Column="3"
-                    HorizontalAlignment="Stretch"
-                    Command="{x:Bind ViewModel.SetFormatFilterCommand}"
-                    CommandParameter="MIXED"
-                    FontSize="11"
-                    IsChecked="{x:Bind ViewModel.IsFilterMixed, Mode=OneWay}"
-                    Padding="4,3" />
-            </Grid>
-        </StackPanel>
+                    FontSize="{StaticResource FontBody}"
+                    ItemsSource="{x:Bind ViewModel.GroupFilters, Mode=OneWay}"
+                    SelectedItem="{x:Bind ViewModel.SelectedGroupFilter, Mode=TwoWay}" />
 
-        <!-- Layer 3: Command Cards (Virtualized ListView with Drag Reorder in Group View) -->
-        <Grid Grid.Row="2">
-            <StackPanel
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Spacing="8"
-                Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                <FontIcon
-                    HorizontalAlignment="Center"
-                    FontSize="22"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Glyph="&#xE945;" />
-                <TextBlock
-                    x:Uid="QuickCommands_EmptyHint"
-                    HorizontalAlignment="Center"
-                    FontSize="12"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
                 <Button
-                    x:Uid="QuickCommands_ResetFiltersButton"
-                    HorizontalAlignment="Center"
-                    Command="{x:Bind ViewModel.ResetFiltersCommand}"
-                    Visibility="{x:Bind ViewModel.HasActiveFilters, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-            </StackPanel>
+                    res:Res.Key="QuickCommands_AddButton"
+                    Grid.Column="1"
+                    Command="{x:Bind ViewModel.AddCommandCommand}"
+                    Style="{StaticResource ToolbarPillButtonStyle}" />
 
+                <Button
+                    res:Res.Key="QuickCommands_MoreMenuButton"
+                    Grid.Column="2"
+                    Style="{StaticResource ToolbarIconButtonStyle}">
+                    <FontIcon Glyph="&#xE712;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight" ShouldConstrainToRootBounds="True">
+                            <MenuFlyoutItem res:Res.Key="QuickCommands_MenuManageGroups" Command="{x:Bind ViewModel.ManageGroupsCommand}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8F1;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem res:Res.Key="QuickCommands_MenuImport" Command="{x:Bind ViewModel.ImportFileCommand}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8B5;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                res:Res.Key="QuickCommands_MenuExportGroup"
+                                Command="{x:Bind ViewModel.ExportCurrentGroupCommand}"
+                                IsEnabled="{x:Bind ViewModel.CanExportCurrentGroup, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xEDE1;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem res:Res.Key="QuickCommands_MenuExportAll" Command="{x:Bind ViewModel.ExportAllCommand}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74E;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </controls:ToolPanelChrome.Header>
+
+        <controls:ToolPanelChrome.Filter>
+            <StackPanel Spacing="{StaticResource Space2}">
+                <TextBox
+                    res:Res.Key="QuickCommands_SearchBox"
+                    Height="{StaticResource HeightCompactControl}"
+                    FontSize="{StaticResource FontBody}"
+                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                <Grid ColumnSpacing="{StaticResource Space1}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <ToggleButton
+                        res:Res.Key="QuickCommands_FilterAll"
+                        Grid.Column="0"
+                        Command="{x:Bind ViewModel.SetFormatFilterCommand}"
+                        CommandParameter="ALL"
+                        IsChecked="{x:Bind ViewModel.IsFilterAll, Mode=OneWay}"
+                        Style="{StaticResource SegmentedChipToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="QuickCommands_FilterText"
+                        Grid.Column="1"
+                        Command="{x:Bind ViewModel.SetFormatFilterCommand}"
+                        CommandParameter="TEXT"
+                        IsChecked="{x:Bind ViewModel.IsFilterText, Mode=OneWay}"
+                        Style="{StaticResource SegmentedChipToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="QuickCommands_FilterHex"
+                        Grid.Column="2"
+                        Command="{x:Bind ViewModel.SetFormatFilterCommand}"
+                        CommandParameter="HEX"
+                        IsChecked="{x:Bind ViewModel.IsFilterHex, Mode=OneWay}"
+                        Style="{StaticResource SegmentedChipToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="QuickCommands_FilterMixed"
+                        Grid.Column="3"
+                        Command="{x:Bind ViewModel.SetFormatFilterCommand}"
+                        CommandParameter="MIXED"
+                        IsChecked="{x:Bind ViewModel.IsFilterMixed, Mode=OneWay}"
+                        Style="{StaticResource SegmentedChipToggleStyle}" />
+                </Grid>
+            </StackPanel>
+        </controls:ToolPanelChrome.Filter>
+
+        <controls:ToolPanelChrome.Body>
             <ListView
                 x:Name="CommandsListView"
                 AllowDrop="{x:Bind ViewModel.CanReorderItems, Mode=OneWay}"
                 CanDragItems="{x:Bind ViewModel.CanReorderItems, Mode=OneWay}"
                 CanReorderItems="{x:Bind ViewModel.CanReorderItems, Mode=OneWay}"
                 DragItemsCompleted="OnListDragItemsCompleted"
+                ItemContainerStyle="{StaticResource PanelListItemStyle}"
                 ItemsSource="{x:Bind ViewModel.FilteredCommands, Mode=OneWay}"
                 SelectionMode="None">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="0,2" />
-                    </Style>
-                </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:QuickCommandListItem">
-                        <Border
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            DoubleTapped="OnCardDoubleTapped"
-                            RightTapped="OnCardRightTapped"
+                        <Grid
+                            MinHeight="{StaticResource HeightInputLine}"
+                            Background="Transparent"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            PointerEntered="OnRowPointerEntered"
+                            PointerExited="OnRowPointerExited"
+                            RightTapped="OnRowRightTapped"
                             Tag="{x:Bind}"
+                            Tapped="OnRowTapped"
                             ToolTipService.ToolTip="{x:Bind FullTooltip}">
-                            <Grid>
+                            <Border
+                                Background="{ThemeResource SurfaceHoverBrush}"
+                                CornerRadius="{StaticResource RadiusControl}"
+                                IsHitTestVisible="False"
+                                Visibility="{x:Bind IsHovered, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Border
+                                Width="2"
+                                HorizontalAlignment="Left"
+                                Background="{ThemeResource TxBadgeBrush}"
+                                IsHitTestVisible="False"
+                                Visibility="{x:Bind IsExecuting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Grid Padding="{StaticResource PaddingInset}" ColumnSpacing="{StaticResource Space2}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Active sequential execution accent bar -->
-                                <Border
+                                <FontIcon
+                                    res:Res.Key="QuickCommands_DragHandleTooltip"
                                     Grid.Column="0"
-                                    Width="3"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                    CornerRadius="6,0,0,6"
-                                    Visibility="{x:Bind IsExecuting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    VerticalAlignment="Center"
+                                    FontSize="{StaticResource IconSizeChip}"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Glyph="&#xE76F;"
+                                    Visibility="{x:Bind ShowDragHandle, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                <Grid Grid.Column="1" Padding="8,5" RowSpacing="2">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource CardTitleStyle}"
+                                    Text="{x:Bind Name}" />
 
-                                    <!-- Row 1: Drag Grip + Alias + Metadata Badges -->
-                                    <Grid Grid.Row="0" ColumnSpacing="4">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                                <Border Grid.Column="2" Style="{StaticResource ChipBorderStyle}">
+                                    <TextBlock Style="{StaticResource ChipTextStyle}" Text="{x:Bind FormatBadge}" />
+                                </Border>
 
-                                        <FontIcon
-                                            x:Uid="QuickCommands_DragHandleTooltip"
-                                            Grid.Column="0"
-                                            Margin="0,0,2,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="10"
-                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                            Glyph="&#xE76F;"
-                                            Visibility="{x:Bind ShowDragHandle, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Border
+                                    Grid.Column="3"
+                                    Style="{StaticResource ChipBorderStyle}"
+                                    Visibility="{x:Bind HasShortcut, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource ChipTextStyle}" Text="{x:Bind ShortcutBadge}" />
+                                </Border>
 
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            VerticalAlignment="Center"
-                                            FontWeight="SemiBold"
-                                            Text="{x:Bind Name}"
-                                            TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Grid.Column="4"
+                                    Style="{StaticResource CardPayloadStyle}"
+                                    Text="{x:Bind PayloadPreview}" />
 
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
-                                            <Border
-                                                Padding="4,1"
-                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                CornerRadius="3"
-                                                Visibility="{x:Bind ShowGroupBadge, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <TextBlock
-                                                    MaxWidth="72"
-                                                    FontSize="10"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    Text="{x:Bind GroupName}"
-                                                    TextTrimming="CharacterEllipsis" />
-                                            </Border>
+                                <Border
+                                    Grid.Column="5"
+                                    Style="{StaticResource ChipBorderStyle}"
+                                    Visibility="{x:Bind ShowGroupBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock
+                                        MaxWidth="72"
+                                        Style="{StaticResource ChipMutedTextStyle}"
+                                        Text="{x:Bind GroupName}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </Border>
 
-                                            <Border
-                                                Padding="4,1"
-                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                CornerRadius="3"
-                                                Visibility="{x:Bind HasShortcut, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <TextBlock
-                                                    FontFamily="{StaticResource MonospaceFontFamily}"
-                                                    FontSize="10"
-                                                    Text="{x:Bind ShortcutBadge}" />
-                                            </Border>
+                                <Button
+                                    res:Res.Key="QuickCommands_SendTooltip"
+                                    Grid.Column="6"
+                                    Click="OnSendItemClicked"
+                                    IsEnabled="{x:Bind IsSendEnabled, Mode=OneWay}"
+                                    GotFocus="OnRowActionGotFocus"
+                                    LostFocus="OnRowActionLostFocus"
+                                    Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
+                                    Style="{StaticResource CardActionButtonStyle}"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE768;" />
+                                </Button>
 
-                                            <Border
-                                                Padding="4,1"
-                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                CornerRadius="3"
-                                                Visibility="{x:Bind HasChecksum, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <TextBlock
-                                                    FontFamily="{StaticResource MonospaceFontFamily}"
-                                                    FontSize="10"
-                                                    Text="{x:Bind ChecksumBadge}" />
-                                            </Border>
-
-                                            <Border
-                                                Padding="4,1"
-                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                CornerRadius="3"
-                                                Visibility="{x:Bind HasLineEnding, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <TextBlock
-                                                    FontFamily="{StaticResource MonospaceFontFamily}"
-                                                    FontSize="10"
-                                                    Text="{x:Bind LineEndingBadge}" />
-                                            </Border>
-
-                                            <Border
-                                                Padding="4,1"
-                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                CornerRadius="3">
-                                                <TextBlock
-                                                    FontFamily="{StaticResource MonospaceFontFamily}"
-                                                    FontSize="10"
-                                                    Text="{x:Bind FormatBadge}" />
-                                            </Border>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <!-- Row 2: Monospace Payload Preview + Primary Send + Overflow -->
-                                    <Grid Grid.Row="1" ColumnSpacing="6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <TextBlock
-                                            Grid.Column="0"
-                                            VerticalAlignment="Center"
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="11"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="{x:Bind PayloadPreview}"
-                                            TextTrimming="CharacterEllipsis" />
-
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
-                                            <Button
-                                                x:Uid="QuickCommands_SendTooltip"
-                                                Click="OnSendItemClicked"
-                                                IsEnabled="{x:Bind IsSendEnabled, Mode=OneWay}"
-                                                Padding="8,3"
-                                                Style="{ThemeResource AccentButtonStyle}"
-                                                Tag="{x:Bind}">
-                                                <FontIcon FontSize="11" Glyph="&#xE768;" />
-                                            </Button>
-                                            <Button
-                                                x:Uid="QuickCommands_ItemMoreTooltip"
-                                                Click="OnItemMoreClicked"
-                                                Padding="6,3"
-                                                Tag="{x:Bind}">
-                                                <FontIcon FontSize="11" Glyph="&#xE712;" />
-                                            </Button>
-                                        </StackPanel>
-                                    </Grid>
-                                </Grid>
+                                <Button
+                                    res:Res.Key="QuickCommands_ItemMoreTooltip"
+                                    Grid.Column="7"
+                                    Click="OnItemMoreClicked"
+                                    GotFocus="OnRowActionGotFocus"
+                                    LostFocus="OnRowActionLostFocus"
+                                    Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
+                                    Style="{StaticResource CardOverflowButtonStyle}"
+                                    Tag="{x:Bind}">
+                                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE712;" />
+                                </Button>
                             </Grid>
-                        </Border>
+                        </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-        </Grid>
+        </controls:ToolPanelChrome.Body>
 
-        <!-- Layer 4: Sequential Group Send Bar -->
-        <Border
-            Grid.Row="3"
-            Padding="0,8,0,0"
-            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-            BorderThickness="0,1,0,0"
-            Visibility="{x:Bind ViewModel.ShowSequenceBar, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-            <Grid ColumnSpacing="6">
+        <controls:ToolPanelChrome.EmptyState>
+            <StackPanel Spacing="{StaticResource Space4}" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE945;" Style="{StaticResource EmptyStateIconStyle}" />
+                <TextBlock res:Res.Key="QuickCommands_EmptyHint" Style="{StaticResource EmptyStateHintStyle}" />
+                <Button
+                    res:Res.Key="QuickCommands_ResetFiltersButton"
+                    HorizontalAlignment="Center"
+                    Command="{x:Bind ViewModel.ResetFiltersCommand}"
+                    Visibility="{x:Bind ViewModel.HasActiveFilters, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </StackPanel>
+        </controls:ToolPanelChrome.EmptyState>
+
+        <controls:ToolPanelChrome.Footer>
+            <Grid ColumnSpacing="{StaticResource Space3}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <StackPanel
+                    Grid.Column="0"
+                    Orientation="Horizontal"
+                    Spacing="{StaticResource Space2}">
+                    <TextBlock res:Res.Key="QuickCommands_SequenceDelayLabel" Style="{StaticResource InlineLabelStyle}" />
                     <NumberBox
-                        x:Uid="QuickCommands_SequenceDelayBox"
-                        Width="86"
+                        res:Res.Key="QuickCommands_SequenceDelayBox"
+                        Width="76"
+                        Height="{StaticResource HeightCompactControl}"
+                        FontSize="{StaticResource FontBody}"
                         IsEnabled="{x:Bind ViewModel.IsSequenceRunning, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
                         Maximum="60000"
                         Minimum="0"
                         SmallChange="50"
                         SpinButtonPlacementMode="Compact"
                         Value="{x:Bind ViewModel.SequenceDelayMs, Mode=TwoWay}" />
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        FontSize="11"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="ms" />
+                    <TextBlock FontSize="{StaticResource FontCaption}" Style="{StaticResource InlineLabelStyle}" Text="ms" />
                 </StackPanel>
 
                 <Button
                     Grid.Column="1"
                     HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind ViewModel.SequenceButtonLabel, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleSequenceSendCommand}"
                     IsEnabled="{x:Bind ViewModel.CanToggleSequence, Mode=OneWay}"
-                    Style="{ThemeResource AccentButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    Style="{StaticResource ToolbarPillButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
                         <FontIcon
-                            FontSize="11"
+                            FontSize="{StaticResource IconSizeChip}"
                             Glyph="&#xE768;"
                             Visibility="{x:Bind ViewModel.IsSequenceRunning, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
                         <FontIcon
-                            FontSize="11"
+                            FontSize="{StaticResource IconSizeChip}"
                             Glyph="&#xE71A;"
                             Visibility="{x:Bind ViewModel.IsSequenceRunning, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <TextBlock
-                            FontSize="12"
+                            FontSize="{StaticResource FontBody}"
                             Text="{x:Bind ViewModel.SequenceButtonLabel, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Button>
             </Grid>
-        </Border>
-    </Grid>
+        </controls:ToolPanelChrome.Footer>
+    </controls:ToolPanelChrome>
 </UserControl>

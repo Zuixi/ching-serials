@@ -10,7 +10,7 @@ public sealed class PeriodicSendPanel(IServiceProvider services) : IToolPanel
 
     public string TitleResourceKey => "Panel_PeriodicSend";
 
-    public string Glyph => "\uE823";
+    public string Glyph => "\uE916";
 
     public int Order => 20;
 

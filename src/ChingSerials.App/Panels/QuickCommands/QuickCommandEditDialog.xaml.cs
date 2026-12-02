@@ -15,7 +15,8 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
     private readonly ILocalizationService _localization;
     private readonly IReadOnlyList<QuickCommandGroup> _groups;
     private readonly TextEncodingKind _encoding;
-    private readonly string _defaultGroupName;
+    private readonly bool _isEditing;
+    private string _defaultGroupName = string.Empty;
     private readonly bool _isInitializing;
 
     public QuickCommandEditDialog(
@@ -38,19 +39,12 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
 
         InitializeComponent();
 
+        _isEditing = existing is not null;
+        ApplyLocalizedText();
+
         _isInitializing = true;
         try
         {
-            _defaultGroupName = localization.GetString("QuickCommands_DefaultGroup");
-
-            Title = existing is null
-                ? localization.GetString("QuickCommands_DialogAddTitle")
-                : localization.GetString("QuickCommands_DialogEditTitle");
-            PrimaryButtonText = localization.GetString("Dialog_Save");
-            CloseButtonText = localization.GetString("Dialog_Cancel");
-
-            NameBox.Header = localization.GetString("QuickCommands_NameLabel");
-            NameBox.PlaceholderText = localization.GetString("QuickCommands_NamePlaceholder");
             NameBox.Text = existing?.Name ?? SuggestAliasFromDraft(prefillDraft);
 
             var groupItems = new List<KeyValuePair<string, string>>(_groups.Count + 1);
@@ -63,7 +57,6 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
                 CreateNewGroupSentinel,
                 localization.GetString("QuickCommands_CreateNewGroupOption")));
 
-            GroupCombo.Header = localization.GetString("QuickCommands_GroupLabel");
             GroupCombo.ItemsSource = groupItems;
 
             var initialGroupId = existing?.GroupId
@@ -76,10 +69,6 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
 
             GroupCombo.SelectedValue = initialGroupId;
 
-            NewGroupNameBox.Header = localization.GetString("QuickCommands_NewGroupNameLabel");
-            NewGroupNameBox.PlaceholderText = localization.GetString("QuickCommands_NewGroupPlaceholder");
-
-            FormatCombo.Header = localization.GetString("QuickCommands_FormatLabel");
             FormatCombo.ItemsSource = new[]
             {
                 new KeyValuePair<PayloadFormat, string>(PayloadFormat.Text, localization.GetString("QuickCommands_FormatText")),
@@ -88,11 +77,7 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
             };
             FormatCombo.SelectedValue = existing?.Format ?? prefillDraft?.Format ?? PayloadFormat.Text;
 
-            PayloadBox.Header = localization.GetString("QuickCommands_PayloadLabel");
             PayloadBox.Text = existing?.Payload ?? prefillDraft?.RawInput ?? string.Empty;
-            MixedHintText.Text = localization.GetString("QuickCommands_MixedEscapeHint");
-
-            EolCombo.Header = localization.GetString("QuickCommands_LineEndingLabel");
             EolCombo.ItemsSource = new[]
             {
                 new KeyValuePair<LineEndingKind, string>(LineEndingKind.None, localization.GetString("SendComposer_LineEndingNone")),
@@ -102,7 +87,6 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
             };
             EolCombo.SelectedValue = existing?.LineEnding ?? prefillDraft?.LineEnding ?? LineEndingKind.CrLf;
 
-            ChecksumCombo.Header = localization.GetString("QuickCommands_ChecksumLabel");
             ChecksumCombo.ItemsSource = checksumRegistry.All
                 .Select(p => new KeyValuePair<string, string>(p.Id, localization.GetString(p.DisplayNameKey)))
                 .ToArray();
@@ -120,12 +104,9 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
                 shortcutItems.Add(new KeyValuePair<int, string>(i, $"Ctrl+{i}"));
             }
 
-            ShortcutCombo.Header = localization.GetString("QuickCommands_ShortcutLabel");
             ShortcutCombo.ItemsSource = shortcutItems;
             ShortcutCombo.SelectedValue = existing?.ShortcutSlot ?? 0;
 
-            DelayAfterBox.Header = localization.GetString("QuickCommands_DelayAfterLabel");
-            DelayAfterBox.PlaceholderText = localization.GetString("QuickCommands_DelayInheritPlaceholder");
             DelayAfterBox.Value = existing?.DelayAfterMs is int delay ? delay : double.NaN;
         }
         finally
@@ -134,8 +115,39 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
         }
 
         Opened += OnDialogOpened;
+        _localization.LanguageChanged += OnLanguageChanged;
+        Closed += OnDialogClosed;
         UpdateValidationAndPreview();
     }
+
+    // Combo item labels are rebuilt when the dialog reopens; scalar chrome hot-swaps while it is open.
+    private void ApplyLocalizedText()
+    {
+        _defaultGroupName = _localization.GetString("QuickCommands_DefaultGroup");
+        Title = _isEditing
+            ? _localization.GetString("QuickCommands_DialogEditTitle")
+            : _localization.GetString("QuickCommands_DialogAddTitle");
+        PrimaryButtonText = _localization.GetString("Dialog_Save");
+        CloseButtonText = _localization.GetString("Dialog_Cancel");
+        NameBox.Header = _localization.GetString("QuickCommands_NameLabel");
+        NameBox.PlaceholderText = _localization.GetString("QuickCommands_NamePlaceholder");
+        GroupCombo.Header = _localization.GetString("QuickCommands_GroupLabel");
+        NewGroupNameBox.Header = _localization.GetString("QuickCommands_NewGroupNameLabel");
+        NewGroupNameBox.PlaceholderText = _localization.GetString("QuickCommands_NewGroupPlaceholder");
+        FormatCombo.Header = _localization.GetString("QuickCommands_FormatLabel");
+        PayloadBox.Header = _localization.GetString("QuickCommands_PayloadLabel");
+        MixedHintText.Text = _localization.GetString("QuickCommands_MixedEscapeHint");
+        EolCombo.Header = _localization.GetString("QuickCommands_LineEndingLabel");
+        ChecksumCombo.Header = _localization.GetString("QuickCommands_ChecksumLabel");
+        ShortcutCombo.Header = _localization.GetString("QuickCommands_ShortcutLabel");
+        DelayAfterBox.Header = _localization.GetString("QuickCommands_DelayAfterLabel");
+        DelayAfterBox.PlaceholderText = _localization.GetString("QuickCommands_DelayInheritPlaceholder");
+    }
+
+    private void OnLanguageChanged(object? sender, string language) => ApplyLocalizedText();
+
+    private void OnDialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args) =>
+        _localization.LanguageChanged -= OnLanguageChanged;
 
     private void OnDialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {

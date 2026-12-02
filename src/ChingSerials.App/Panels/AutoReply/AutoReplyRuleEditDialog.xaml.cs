@@ -32,18 +32,13 @@ public sealed partial class AutoReplyRuleEditDialog : ContentDialog
 
         InitializeComponent();
 
+        ApplyLocalizedText();
+
         _isInitializing = true;
         try
         {
-            Title = localization.GetString(existing is null ? "AutoReply_DialogAddTitle" : "AutoReply_DialogEditTitle");
-            PrimaryButtonText = localization.GetString("Dialog_Save");
-            CloseButtonText = localization.GetString("Dialog_Cancel");
-
-            NameBox.Header = localization.GetString("AutoReply_NameLabel");
-            NameBox.PlaceholderText = localization.GetString("AutoReply_NamePlaceholder");
             NameBox.Text = existing?.Name ?? string.Empty;
 
-            MatchModeCombo.Header = localization.GetString("AutoReply_MatchModeLabel");
             MatchModeCombo.ItemsSource = new[]
             {
                 new KeyValuePair<AutoReplyMatchMode, string>(AutoReplyMatchMode.Contains, localization.GetString("AutoReply_MatchContains")),
@@ -54,18 +49,13 @@ public sealed partial class AutoReplyRuleEditDialog : ContentDialog
             };
             MatchModeCombo.SelectedValue = existing?.MatchMode ?? AutoReplyMatchMode.Contains;
 
-            MatchEncodingCombo.Header = localization.GetString("AutoReply_MatchEncodingLabel");
             MatchEncodingCombo.ItemsSource = EncodingOptions();
             MatchEncodingCombo.SelectedValue = existing?.MatchEncoding ?? TextEncodingKind.Utf8;
 
-            MatchPatternBox.Header = localization.GetString("AutoReply_MatchPatternLabel");
-            MatchPatternBox.PlaceholderText = localization.GetString("AutoReply_MatchPatternPlaceholder");
             MatchPatternBox.Text = existing?.MatchPattern ?? string.Empty;
 
-            CaseSensitiveCheck.Content = localization.GetString("AutoReply_CaseSensitiveLabel");
             CaseSensitiveCheck.IsChecked = existing?.CaseSensitive ?? false;
 
-            ReplyFormatCombo.Header = localization.GetString("AutoReply_ReplyFormatLabel");
             ReplyFormatCombo.ItemsSource = new[]
             {
                 new KeyValuePair<PayloadFormat, string>(PayloadFormat.Text, localization.GetString("QuickCommands_FormatText")),
@@ -74,16 +64,10 @@ public sealed partial class AutoReplyRuleEditDialog : ContentDialog
             };
             ReplyFormatCombo.SelectedValue = existing?.ReplyFormat ?? PayloadFormat.Text;
 
-            ReplyEncodingCombo.Header = localization.GetString("AutoReply_ReplyEncodingLabel");
             ReplyEncodingCombo.ItemsSource = EncodingOptions();
             ReplyEncodingCombo.SelectedValue = existing?.ReplyEncoding ?? TextEncodingKind.Utf8;
 
-            ReplyPayloadBox.Header = localization.GetString("AutoReply_ReplyPayloadLabel");
-            ReplyPayloadBox.PlaceholderText = localization.GetString("AutoReply_ReplyPayloadPlaceholder");
             ReplyPayloadBox.Text = existing?.ReplyPayload ?? string.Empty;
-            MixedHintText.Text = localization.GetString("QuickCommands_MixedEscapeHint");
-
-            ReplyLineEndingCombo.Header = localization.GetString("AutoReply_ReplyLineEndingLabel");
             ReplyLineEndingCombo.ItemsSource = new[]
             {
                 new KeyValuePair<LineEndingKind, string>(LineEndingKind.None, localization.GetString("SendComposer_LineEndingNone")),
@@ -93,7 +77,6 @@ public sealed partial class AutoReplyRuleEditDialog : ContentDialog
             };
             ReplyLineEndingCombo.SelectedValue = existing?.ReplyLineEnding ?? LineEndingKind.None;
 
-            ReplyChecksumCombo.Header = localization.GetString("AutoReply_ReplyChecksumLabel");
             ReplyChecksumCombo.ItemsSource = checksumRegistry.All
                 .Select(p => new KeyValuePair<string, string>(p.Id, localization.GetString(p.DisplayNameKey)))
                 .ToArray();
@@ -101,16 +84,12 @@ public sealed partial class AutoReplyRuleEditDialog : ContentDialog
                 ? "none"
                 : existing.ReplyChecksumProviderId;
 
-            DelayBox.Header = localization.GetString("AutoReply_DelayShortLabel");
             DelayBox.Value = existing?.DelayMs ?? 0;
 
-            CooldownBox.Header = localization.GetString("AutoReply_CooldownShortLabel");
             CooldownBox.Value = existing?.CooldownMs ?? 1000;
 
-            MaxFiresBox.Header = localization.GetString("AutoReply_MaxFiresShortLabel");
             MaxFiresBox.Value = existing?.MaxFires ?? 0;
 
-            RuleEnabledCheck.Content = localization.GetString("AutoReply_RuleEnabledLabel");
             RuleEnabledCheck.IsChecked = existing?.IsEnabled ?? true;
         }
         finally
@@ -119,9 +98,42 @@ public sealed partial class AutoReplyRuleEditDialog : ContentDialog
         }
 
         Opened += OnDialogOpened;
+        _localization.LanguageChanged += OnLanguageChanged;
+        Closed += OnDialogClosed;
         UpdateAdaptiveFieldStates();
         UpdateValidationAndPreview(showMissingInputErrors: false);
     }
+
+    // Combo item labels are rebuilt when the dialog reopens; scalar chrome hot-swaps while it is open.
+    private void ApplyLocalizedText()
+    {
+        Title = _localization.GetString(_existing is null ? "AutoReply_DialogAddTitle" : "AutoReply_DialogEditTitle");
+        PrimaryButtonText = _localization.GetString("Dialog_Save");
+        CloseButtonText = _localization.GetString("Dialog_Cancel");
+        NameBox.Header = _localization.GetString("AutoReply_NameLabel");
+        NameBox.PlaceholderText = _localization.GetString("AutoReply_NamePlaceholder");
+        MatchModeCombo.Header = _localization.GetString("AutoReply_MatchModeLabel");
+        MatchEncodingCombo.Header = _localization.GetString("AutoReply_MatchEncodingLabel");
+        MatchPatternBox.Header = _localization.GetString("AutoReply_MatchPatternLabel");
+        MatchPatternBox.PlaceholderText = _localization.GetString("AutoReply_MatchPatternPlaceholder");
+        CaseSensitiveCheck.Content = _localization.GetString("AutoReply_CaseSensitiveLabel");
+        ReplyFormatCombo.Header = _localization.GetString("AutoReply_ReplyFormatLabel");
+        ReplyEncodingCombo.Header = _localization.GetString("AutoReply_ReplyEncodingLabel");
+        ReplyPayloadBox.Header = _localization.GetString("AutoReply_ReplyPayloadLabel");
+        ReplyPayloadBox.PlaceholderText = _localization.GetString("AutoReply_ReplyPayloadPlaceholder");
+        MixedHintText.Text = _localization.GetString("QuickCommands_MixedEscapeHint");
+        ReplyLineEndingCombo.Header = _localization.GetString("AutoReply_ReplyLineEndingLabel");
+        ReplyChecksumCombo.Header = _localization.GetString("AutoReply_ReplyChecksumLabel");
+        DelayBox.Header = _localization.GetString("AutoReply_DelayShortLabel");
+        CooldownBox.Header = _localization.GetString("AutoReply_CooldownShortLabel");
+        MaxFiresBox.Header = _localization.GetString("AutoReply_MaxFiresShortLabel");
+        RuleEnabledCheck.Content = _localization.GetString("AutoReply_RuleEnabledLabel");
+    }
+
+    private void OnLanguageChanged(object? sender, string language) => ApplyLocalizedText();
+
+    private void OnDialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args) =>
+        _localization.LanguageChanged -= OnLanguageChanged;
 
     /// <summary>The saved rule, populated only after a successful validation.</summary>
     public AutoReplyRule? Result { get; private set; }

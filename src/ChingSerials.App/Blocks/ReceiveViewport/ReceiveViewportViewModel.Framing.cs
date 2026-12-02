@@ -171,6 +171,8 @@ public sealed partial class ReceiveViewportViewModel
         OnPropertyChanged(nameof(IsTextMode));
         OnPropertyChanged(nameof(IsHexMode));
         OnPropertyChanged(nameof(IsHexAsciiMode));
+        OnPropertyChanged(nameof(ViewportHorizontalScrollBar));
+        OnPropertyChanged(nameof(ViewportHorizontalScrollMode));
 
         var enc = EncodingOptions.FirstOrDefault(o => o.Kind == options.Encoding);
         if (enc is not null)

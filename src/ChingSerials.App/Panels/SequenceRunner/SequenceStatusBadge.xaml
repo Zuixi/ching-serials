@@ -5,10 +5,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Border
-        Padding="6,1"
+        Padding="{StaticResource PaddingChip}"
         VerticalAlignment="Center"
         Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-        CornerRadius="4">
+        CornerRadius="{StaticResource RadiusControl}">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="StatusStates">
                 <VisualState x:Name="None" />
@@ -38,7 +38,7 @@
         <TextBlock
             x:Name="StatusTextBlock"
             FontFamily="{StaticResource MonospaceFontFamily}"
-            FontSize="10"
+            FontSize="{StaticResource FontMicro}"
             Text="{x:Bind Text, Mode=OneWay}" />
     </Border>
 </UserControl>

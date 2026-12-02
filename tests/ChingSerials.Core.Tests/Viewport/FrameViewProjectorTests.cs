@@ -135,7 +135,16 @@ public sealed class FrameViewProjectorTests
         item.IsSelected = true; // no-op should not raise twice
         item.IsSearchMatch = true;
 
-        Assert.Equal([nameof(RenderedFrameItem.IsSelected), nameof(RenderedFrameItem.IsSearchMatch)], raised);
+        Assert.Equal(
+            [
+                nameof(RenderedFrameItem.IsSelected),
+                nameof(RenderedFrameItem.ShowRowActions),
+                nameof(RenderedFrameItem.ShowRxSelectionRule),
+                nameof(RenderedFrameItem.ShowTxSelectionRule),
+                nameof(RenderedFrameItem.ShowMarkerSelectionRule),
+                nameof(RenderedFrameItem.IsSearchMatch),
+            ],
+            raised);
     }
 
     [Fact]

@@ -53,6 +53,18 @@ public sealed partial class ManageGroupsDialog : ContentDialog
 
         InitializeComponent();
 
+        ApplyLocalizedText();
+
+        GroupsItemsControl.ItemsSource = _rows;
+        Closing += OnDialogClosingAsync;
+        _localization.LanguageChanged += OnLanguageChanged;
+        Closed += OnDialogClosed;
+        RefreshRows();
+    }
+
+    // Row captions are rebuilt when the dialog reopens; scalar chrome hot-swaps while it is open.
+    private void ApplyLocalizedText()
+    {
         Title = _localization.GetString("QuickCommands_ManageGroupsTitle");
         CloseButtonText = _localization.GetString("Dialog_Close");
         NewGroupNameBox.PlaceholderText = _localization.GetString("QuickCommands_NewGroupPlaceholder");
@@ -60,11 +72,12 @@ public sealed partial class ManageGroupsDialog : ContentDialog
         DeleteMoveCommandsButton.Content = _localization.GetString("QuickCommands_DeleteGroupMoveAction");
         DeleteAllCommandsButton.Content = _localization.GetString("QuickCommands_DeleteGroupWithCommandsAction");
         DeleteCancelButton.Content = _localization.GetString("Dialog_Cancel");
-
-        GroupsItemsControl.ItemsSource = _rows;
-        Closing += OnDialogClosingAsync;
-        RefreshRows();
     }
+
+    private void OnLanguageChanged(object? sender, string language) => ApplyLocalizedText();
+
+    private void OnDialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args) =>
+        _localization.LanguageChanged -= OnLanguageChanged;
 
     private void RefreshRows()
     {

@@ -7,6 +7,7 @@ using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport;
 
@@ -203,6 +204,15 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     public bool IsHexAsciiMode => ViewMode == ReceiveViewMode.HexAscii;
 
+    /// <summary>
+    /// HEX modes keep fixed byte columns, so overflow scrolls horizontally instead of wrapping.
+    /// </summary>
+    public ScrollBarVisibility ViewportHorizontalScrollBar =>
+        ViewMode == ReceiveViewMode.Text ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+
+    public ScrollMode ViewportHorizontalScrollMode =>
+        ViewMode == ReceiveViewMode.Text ? ScrollMode.Disabled : ScrollMode.Auto;
+
     public bool IsDelimiterMode => SelectedFramingMode?.Mode == FramingMode.Delimiter;
 
     public bool IsFramingTimeoutVisible => SelectedFramingMode?.Mode != FramingMode.Immediate;
@@ -254,17 +264,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             return;
         }
 
-        var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
-        var (channelAAlias, channelBAlias) = GetChannelAliases();
-        var tickResult = _pumpEngine.PullDelta(
-            store,
-            _workspace.DisplayOptions,
-            _compiledFilter,
-            _tickBuffer,
-            FrameBatchPumpEngine.DefaultMaxPullPerTick,
-            channelAAlias,
-            channelBAlias);
-        if (!tickResult.WasReset && tickResult.AddedCount == 0)
+        if (!PullDeltaFramesNow())
         {
             if (_workspace.IsTabIdle()
                 && store.LatestSequenceId == _pumpEngine.LastRenderedSequenceId)
@@ -279,8 +279,25 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             {
                 _idleDisconnectedTicks = 0;
             }
+        }
+    }
 
-            return;
+    private bool PullDeltaFramesNow(bool notifyScroll = true)
+    {
+        var store = _workspace.Frames;
+        var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
+        var (channelAAlias, channelBAlias) = GetChannelAliases();
+        var tickResult = _pumpEngine.PullDelta(
+            store,
+            _workspace.DisplayOptions,
+            _compiledFilter,
+            _tickBuffer,
+            FrameBatchPumpEngine.DefaultMaxPullPerTick,
+            channelAAlias,
+            channelBAlias);
+        if (!tickResult.WasReset && tickResult.AddedCount == 0)
+        {
+            return false;
         }
 
         _idleDisconnectedTicks = 0;
@@ -302,18 +319,23 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             RebuildMatchIndices();
         }
 
-        if (!IsUserScrolledUp)
-        {
-            PendingNewCount = 0;
-            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
-        }
-        else
+        if (IsAnchored)
         {
             PendingNewCount += tickResult.AddedCount;
             UpdateJumpToBottomText();
         }
+        else
+        {
+            PendingNewCount = 0;
+        }
+
+        if (notifyScroll)
+        {
+            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+        }
 
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        return true;
     }
 
     private void OnLanguageChanged(object? sender, string e) =>

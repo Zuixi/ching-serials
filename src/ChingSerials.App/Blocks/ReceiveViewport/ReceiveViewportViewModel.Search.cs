@@ -209,10 +209,7 @@ public sealed partial class ReceiveViewportViewModel
                 IsEmptyState = Items.Count == 0;
                 RebuildMatchIndices();
 
-                if (!IsScrollPaused && !IsUserScrolledUp)
-                {
-                    ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
-                }
+                ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
 
                 OnPropertyChanged(nameof(ShowJumpToBottomPill));
             });

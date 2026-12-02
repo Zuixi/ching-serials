@@ -54,7 +54,7 @@ public interface ISerialTransportFactory
     // Parameterless by design: App-level per-tab scoped SwitchableSerialTransportFactory returns a
     // per-connection SwitchableSerialTransport that resolves virtual DEMO-* ports (tracked by normalized
     // port name inside that tab's factory for InjectRx) vs. SerialPortStreamTransport inside OpenAsync,
-    // avoiding cross-tab mutable factory races (ADR-0006).
+    // avoiding cross-tab mutable factory races (ADR-0008).
     ISerialTransport Create();
 }
 

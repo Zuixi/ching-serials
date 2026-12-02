@@ -15,8 +15,8 @@ Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`, pre-inst
 `windows-latest`). Build after a release publish:
 
 ```powershell
-pwsh scripts/verify.ps1 -Release -Version 1.1.0
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.1.0 packaging\inno\ChingSerials.iss
+pwsh scripts/verify.ps1 -Release -Version 0.0.2
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.2 packaging\inno\ChingSerials.iss
 ```
 
 Output: `dist/ChingSerials-<ver>-win-x64-setup.exe`. The installer is per-user by default
@@ -32,8 +32,8 @@ in the repository:
 
 1. **Secret** `WINGET_TOKEN` — a classic PAT with `public_repo` scope for the `winget-pkgs` fork.
 2. **Variable** `WINGET_PUBLISH` — set to `true` to enable submission.
-3. **Variable** `WINGET_PACKAGE_IDENTIFIER` — manifest id (default `zee.ChingSerials`); must match
+3. **Variable** `WINGET_PACKAGE_IDENTIFIER` — manifest id (default `Zuixi.ChingSerials`); must match
    the publisher identity reserved on `winget-pkgs`.
 
-The job submits the latest release's `ChingSerials-*-setup.exe` and tags the manifest with the
-release version. If the variables are unset the job is skipped, so normal releases are unaffected.
+The job submits stable (non-prerelease) releases' `ChingSerials-*-setup.exe` and tags the manifest with the
+release version. If the variables are unset or the release is a pre-release (`-alpha`/`-beta`/`-rc`), the job is skipped.

@@ -15,7 +15,7 @@ Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching S
 
 1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`, and v2.0 `Waveform`).
 2. **Data Pipeline & Tap Blocks**: Pluggable TX/RX processors and side-channel consumers (`IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `ISessionTap`, `IWaveformParser`) attached to `PortSession` (or `BusMonitorSession`).
-3. **Workbench UI Blocks (`ChingSerials.App`)**: A title-bar `TabView` `MainWindow` (v2.0 `ADR-0006`) hosting per-tab DI-scoped `WorkbenchHost` / `BusMonitorHost` instances with independent UI blocks (`ConnectionBar`, `BusMonitorBar`, `ReceiveViewport`, center split `WaveformViewport`, `SendComposer`, `StatusStrip`) plus a lazy-loaded `ToolShelf` (`IToolPanel`).
+3. **Workbench UI Blocks (`ChingSerials.App`)**: A title-bar `TabView` `MainWindow` (v2.0 `ADR-0008`) hosting per-tab DI-scoped `WorkbenchHost` / `BusMonitorHost` instances with independent UI blocks (`ConnectionBar`, `BusMonitorBar`, `ReceiveViewport`, center split `WaveformViewport`, `SendComposer`, `StatusStrip`) plus a lazy-loaded `ToolShelf` (`IToolPanel`).
 
 ```mermaid
 flowchart TB
@@ -71,7 +71,7 @@ flowchart TB
 ### Non-Negotiable Boundary Rules
 
 1. **One-way dependency**: `App -> Core`. Zero WinUI / WindowsAppSDK / SkiaSharp references in `Core`.
-2. **No cross-block UI coupling**: UI blocks never hold references to each other. Shared tab state flows through `ISessionWorkspace`; intra-tab UI intents use a **per-tab scoped `IMessenger`** (`ADR-0006`) so keyboard shortcuts and banners never leak across tabs.
+2. **No cross-block UI coupling**: UI blocks never hold references to each other. Shared tab state flows through `ISessionWorkspace`; intra-tab UI intents use a **per-tab scoped `IMessenger`** (`ADR-0008`) so keyboard shortcuts and banners never leak across tabs.
 3. **Extend by slot, not by surgery**: New checksums implement `IChecksumProvider`; new RX consumers implement `ISessionTap`; new telemetry formats implement `IWaveformParser`; new tool drawers implement `IToolPanel`. All register via DI.
 4. **No global singleton session**: `PortSession` is a normal instantiable object. v1.x hosted one `ActiveSession`; v2.0 hosts N isolated `AsyncServiceScope` tabs (both standard Serial tabs and strictly-passive Dual-Port Bus Monitor tabs) with `PortSession`'s RX/TX pipeline untouched (adding only the optional `ReconnectPortClaimer` property and an `internal IRawFrameStore` constructor seam so `BusMonitorSession` injects a zero-retention `NullFrameStore`).
 
@@ -202,7 +202,7 @@ public interface IPortSession : IAsyncDisposable
 
 ### Layout Blueprint
 
-- **Window Title Bar (`v2.0 M7`)**: Integrated `TabView` (`Ctrl+T` Serial Tab, `Ctrl+Shift+T` Passive Bus Monitor Tab, `Ctrl+W` close with conditional active-recording/automation confirmation) backed by per-tab `AsyncServiceScope` isolation ([ADR-0006](adr/0006-multi-tab-per-session-di-scope.md)).
+- **Window Title Bar (`v2.0 M7`)**: Integrated `TabView` (`Ctrl+T` Serial Tab, `Ctrl+Shift+T` Passive Bus Monitor Tab, `Ctrl+W` close with conditional active-recording/automation confirmation) backed by per-tab `AsyncServiceScope` isolation ([ADR-0008](adr/0008-multi-tab-per-session-di-scope.md)).
 - **Top — `ConnectionBarBlock` (or `BusMonitorBarBlock` in Bus Monitor Tabs)**: Port picker (friendly name + VID/PID + cross-tab in-use badge), compact config pill (`115200 · 8N1`) that expands into a Flyout for full settings (custom baud, data/parity/stop bits, flow control, explicit DTR/RTS), and a prominent Open/Release button (`F5`, firmware-flashing friendly).
 - **Center — `ReceiveViewportBlock` + Resizable Split `WaveformViewportBlock` (`v2.0 M8`)**:
   - `ReceiveViewportBlock`: View mode switcher (`Text | HEX | HEX+ASCII`), encoding picker (`UTF-8 / GBK / GB18030 / ASCII`), timestamp & ANSI toggle, `Ctrl+F` floating search/filter bar, virtualized `ItemsRepeater` driven by a **33 ms UI batch pump**, pause-scroll indicator, and ergonomic copy actions.
@@ -309,5 +309,5 @@ ching-serials/
 |---|---|---|
 | **v1.0 (Done)** | Rock-solid single-port debugging: Port Discovery (`CfgMgr32`), Smart Framing, Text/HEX/HEX+ASCII, UTF-8/GBK, basic ANSI SGR, Search/Filter, Quick Commands, Periodic Send, CRC16, Streaming Recording & Export, Per-Device Profiles, Multi-instance & Portable mode, zh-CN/en-US | Establishes 6 Core blocks & Workbench Shell |
 | **v1.1 (Done)** | Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), 10 checksums, persisted Send History, Inno installer + `winget` release automation | Plug-in only — zero changes to `PortSession` |
-| **v2.0 (Planned: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0006`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
+| **v2.0 (Planned: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
 | **v2.1+ (Deferred)** | Sandboxed scripting engine, MCP/AI assistant integration, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |

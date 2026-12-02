@@ -1,4 +1,4 @@
-# ADR-0006: Title-Bar Multi-Tab Shell, Per-Tab DI Scope & Strictly-Passive Bus Monitor Tabs
+# ADR-0008: Title-Bar Multi-Tab Shell, Per-Tab DI Scope & Strictly-Passive Bus Monitor Tabs
 
 - **Status**: Accepted
 - **Date**: 2026-12-01

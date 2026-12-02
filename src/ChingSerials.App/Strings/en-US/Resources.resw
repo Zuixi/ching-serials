@@ -87,6 +87,15 @@
   <data name="ConnectionBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Application settings</value>
   </data>
+  <data name="ToolShelf_CloseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close tool panel</value>
+  </data>
+  <data name="ToolShelf_ResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag to resize tool panel</value>
+  </data>
+  <data name="ToolShelf_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>Resize tool panel</value>
+  </data>
   <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
     <value>Serial Port Configuration</value>
   </data>
@@ -177,17 +186,53 @@
   <data name="ReceiveViewport_CaseSensitive.Content" xml:space="preserve">
     <value>Aa</value>
   </data>
+  <data name="ReceiveViewport_CaseSensitive.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Match case</value>
+  </data>
+  <data name="ReceiveViewport_CaseSensitive.AutomationProperties.Name" xml:space="preserve">
+    <value>Match case</value>
+  </data>
   <data name="ReceiveViewport_UseRegex.Content" xml:space="preserve">
     <value>.*</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Use regular expression</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.AutomationProperties.Name" xml:space="preserve">
+    <value>Use regular expression</value>
   </data>
   <data name="ReceiveViewport_FilterMode.Content" xml:space="preserve">
     <value>Filter</value>
   </data>
+  <data name="ReceiveViewport_FilterMode.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show only matching frames</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.AutomationProperties.Name" xml:space="preserve">
+    <value>Filter mode</value>
+  </data>
+  <data name="ReceiveViewport_FindPreviousButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Previous match (Shift+Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindPreviousButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Previous match</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Next match (Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Next match</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Close search (Esc)</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Close search</value>
+  </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
-    <value>↓ Jump to bottom ({0} new)</value>
+    <value>Jump to latest ({0} new frames)</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomSimple" xml:space="preserve">
-    <value>↓ Jump to bottom</value>
+    <value>Jump to latest</value>
   </data>
   <data name="ReceiveViewport_GarbledHintTitle" xml:space="preserve">
     <value>Seeing garbled data?</value>
@@ -252,17 +297,26 @@
   <data name="SendComposer_ModeMixed.Content" xml:space="preserve">
     <value>MIX</value>
   </data>
+  <data name="SendComposer_OptionsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Send options (line ending and checksum)</value>
+  </data>
+  <data name="SendComposer_OptionsHeader.Text" xml:space="preserve">
+    <value>Send options</value>
+  </data>
+  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
+    <value>Checksum</value>
+  </data>
   <data name="SendComposer_SaveQuickButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Save to Quick Commands</value>
   </data>
   <data name="SendComposer_SendButton.Content" xml:space="preserve">
     <value>Send</value>
   </data>
-  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
-    <value>EOL</value>
+  <data name="SendComposer_LineEndingLabel.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Line ending appended to Text/Mixed payloads</value>
   </data>
-  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
-    <value>CRC</value>
+  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
+    <value>Line ending</value>
   </data>
   <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Send history (Up/Down)</value>
@@ -326,6 +380,12 @@
   </data>
   <data name="StatusStrip_ResetCounters.ToolTipService.ToolTip" xml:space="preserve">
     <value>Reset RX/TX counters</value>
+  </data>
+  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
+    <value>RX {0}/s · TX {1}/s · {2} frames</value>
+  </data>
+  <data name="StatusStrip_TrafficTotalsFormat" xml:space="preserve">
+    <value>RX total {0} · TX total {1}</value>
   </data>
   <data name="StatusStrip_RecordStart" xml:space="preserve">
     <value>Record</value>
@@ -470,6 +530,9 @@
   </data>
   <data name="QuickCommands_SequenceDelayBox.ToolTipService.ToolTip" xml:space="preserve">
     <value>Default delay between commands (ms)</value>
+  </data>
+  <data name="QuickCommands_SequenceDelayLabel.Text" xml:space="preserve">
+    <value>Delay</value>
   </data>
   <data name="QuickCommands_ActionLoadComposer" xml:space="preserve">
     <value>Load into Composer</value>
@@ -635,9 +698,6 @@
   </data>
   <data name="Settings_LanguageSystem" xml:space="preserve">
     <value>System</value>
-  </data>
-  <data name="Settings_LanguageRestartInfoBar.Message" xml:space="preserve">
-    <value>Language updated. Restart Ching Serials to refresh all static toolbar labels.</value>
   </data>
   <data name="Settings_FontSizeTitle.Text" xml:space="preserve">
     <value>Receive font size</value>
@@ -815,9 +875,6 @@
   </data>
   <data name="AutoReply_ResetButton.Content" xml:space="preserve">
     <value>Reset</value>
-  </data>
-  <data name="AutoReply_EmptyState.Text" xml:space="preserve">
-    <value>No rules yet. Add a rule to reply automatically when matching data arrives.</value>
   </data>
   <data name="AutoReply_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
     <value>Edit rule</value>
@@ -1293,12 +1350,6 @@
   <data name="Status_BusDegradedReconnecting" xml:space="preserve">
     <value>One channel disconnected; reconnecting…</value>
   </data>
-  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
-    <value>RX: {0}{1} · TX: {2}</value>
-  </data>
-  <data name="StatusStrip_RateSuffixFormat" xml:space="preserve">
-    <value> ({0}/s)</value>
-  </data>
   <data name="StatusStrip_RawBinaryUnsupported" xml:space="preserve">
     <value>Raw binary recordings cannot preserve channel boundaries. Choose a text or HEX log instead.</value>
   </data>
@@ -1752,6 +1803,12 @@ Ctrl+W	Close tab
 Ctrl+Tab	Next tab (Shift reverses)
 Esc	Close Settings
 F1	Show this list</value>
+  </data>
+  <data name="AutoReply_EmptyStateTitle.Text" xml:space="preserve">
+    <value>No auto-reply rules</value>
+  </data>
+  <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
+    <value>Add a rule and arm the switch to answer device queries automatically.</value>
   </data>
 </root>
 

@@ -19,9 +19,16 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 {
     private static readonly PropertyChangedEventArgs _isSearchMatchChangedArgs = new(nameof(IsSearchMatch));
     private static readonly PropertyChangedEventArgs _isSelectedChangedArgs = new(nameof(IsSelected));
+    private static readonly PropertyChangedEventArgs _isHoveredChangedArgs = new(nameof(IsHovered));
+    private static readonly PropertyChangedEventArgs _showRowActionsChangedArgs = new(nameof(ShowRowActions));
+    private static readonly PropertyChangedEventArgs _rxRuleChangedArgs = new(nameof(ShowRxSelectionRule));
+    private static readonly PropertyChangedEventArgs _txRuleChangedArgs = new(nameof(ShowTxSelectionRule));
+    private static readonly PropertyChangedEventArgs _markerRuleChangedArgs = new(nameof(ShowMarkerSelectionRule));
 
     private bool _isSearchMatch;
     private bool _isSelected;
+    private bool _isHovered;
+    private bool _isActionFocused;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -39,7 +46,55 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
     public string PlainText { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Text mode wraps prose payloads; HEX modes keep fixed columns and let the viewport scroll
+    /// horizontally instead, so byte columns never shift as data arrives.
+    /// </summary>
+    public bool WrapsPayload { get; init; } = true;
+
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }
+
+    public bool ShowRowActions => _isHovered || _isSelected || _isActionFocused;
+
+    /// <summary>
+    /// Selection reads as "what direction", not "act": the 2 px rule takes the direction signal color.
+    /// </summary>
+    public bool ShowRxSelectionRule => _isSelected && Direction == FrameDirection.Rx;
+
+    public bool ShowTxSelectionRule => _isSelected && Direction == FrameDirection.Tx;
+
+    public bool ShowMarkerSelectionRule => _isSelected && Direction == FrameDirection.Marker;
+
+    public bool IsHovered
+    {
+        get => _isHovered;
+        set
+        {
+            if (_isHovered != value)
+            {
+                _isHovered = value;
+                PropertyChanged?.Invoke(this, _isHoveredChangedArgs);
+                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracked apart from <see cref="IsHovered"/> so losing keyboard focus never clears a row the
+    /// pointer is still inside.
+    /// </summary>
+    public bool IsActionFocused
+    {
+        get => _isActionFocused;
+        set
+        {
+            if (_isActionFocused != value)
+            {
+                _isActionFocused = value;
+                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
+            }
+        }
+    }
 
     public bool IsSearchMatch
     {
@@ -63,6 +118,10 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
             {
                 _isSelected = value;
                 PropertyChanged?.Invoke(this, _isSelectedChangedArgs);
+                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
+                PropertyChanged?.Invoke(this, _rxRuleChangedArgs);
+                PropertyChanged?.Invoke(this, _txRuleChangedArgs);
+                PropertyChanged?.Invoke(this, _markerRuleChangedArgs);
             }
         }
     }
@@ -271,6 +330,7 @@ public static class FrameViewProjector
             PlainText = plainText,
             AnsiRuns = ansiRuns,
             IsSearchMatch = isMatch,
+            WrapsPayload = display.ViewMode == ReceiveViewMode.Text,
         };
     }
 

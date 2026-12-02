@@ -131,7 +131,7 @@ layering a hard circuit breaker on top of per-rule cooldown, and matching raw RX
    DLL resolution makes an Inno Setup wrapper the lower-risk manifest target for v1.1.
 
 ### Selected for v2.0 (`M7`–`M10`)
-1. **Multi-port tabs (`M7`)**: Title-bar `TabView` + per-tab `AsyncServiceScope` & atomic `IPortLeaseRegistry` cross-tab jump ([ADR-0006](../adr/0006-multi-tab-per-session-di-scope.md)).
+1. **Multi-port tabs (`M7`)**: Title-bar `TabView` + per-tab `AsyncServiceScope` & atomic `IPortLeaseRegistry` cross-tab jump ([ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md)).
 2. **Live waveform plotting (`M8`)**: Center vertical split `WaveformViewport` (`ScottPlot.WinUI` 5.x `SignalXY` + per-channel `IYAxis`, MIT) + `CsvFireWater` / `KeyValueRegex` / resyncing `VOFA+ JustFloat` ([ADR-0007](../adr/0007-waveform-split-viewport-and-scottplot5.md), [Spec 09](../specs/09-waveform.md)).
 3. **Dual-port passive bus monitor (`M9`)**: Strictly read-only (`ReadOnlySerialTransportDecorator` + `NullFrameStore`) dedicated Bus Monitor tab with arrival-order merged timeline ([Spec 10](../specs/10-bus-monitor.md)).
 4. **Interactive command sequence runner (`M10`)**: Dedicated `SequenceRunnerPanel` (`IInteractiveSequenceRunner`: `O(1)` `OnFrame` + background `Send + Expect RX`, TX/AutoReply mutual exclusion, retry/timeout/loop/single-step, Quick Command group import) ([Spec 11](../specs/11-sequence-runner.md)).

@@ -3,6 +3,8 @@
     x:Class="ChingSerials.App.Shell.WorkbenchHost"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:shell="using:ChingSerials.App.Shell"
     xmlns:sizers="using:CommunityToolkit.WinUI.Controls"
     SizeChanged="OnHostSizeChanged">
@@ -59,7 +61,7 @@
         </InfoBar>
 
         <!-- Region 2: Center ReceiveViewport + WaveformViewport split + Collapsible Resizable ToolShelf -->
-        <Grid Grid.Row="2">
+        <Grid x:Name="WorkspaceGrid" Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -99,25 +101,43 @@
                 </Border>
             </Grid>
 
+            <!-- Scrim used when the shelf overlays the viewport on narrow windows -->
+            <Border
+                x:Name="ShelfScrim"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Canvas.ZIndex="1"
+                Background="{ThemeResource SmokeFillColorDefaultBrush}"
+                Tapped="OnShelfScrimTapped"
+                Visibility="Collapsed" />
+
             <!-- Draggable Resizer for ToolShelf -->
-            <sizers:ContentSizer
+            <controls:ClampingContentSizer
+                x:Name="ShelfSizer"
+                res:Res.Key="ToolShelf_ResizeHandle"
                 Grid.Column="1"
+                Canvas.ZIndex="3"
                 IsDragInverted="True"
                 Orientation="Vertical"
+                ResetRequested="OnShelfResetRequested"
+                ResizeCompleted="OnShelfResizeCompleted"
+                Style="{StaticResource ShelfSizerStyle}"
                 TargetControl="{x:Bind ToolShelfContainer}"
-                Visibility="{x:Bind ViewModel.IsToolShelfOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                Visibility="Collapsed" />
 
             <!-- Collapsible Right-Hand ToolShelf -->
             <Border
                 x:Name="ToolShelfContainer"
                 Grid.Column="2"
+                Canvas.ZIndex="2"
                 Width="320"
                 MinWidth="240"
                 MaxWidth="560"
                 Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                BorderThickness="1,0,0,0"
-                Visibility="{x:Bind ViewModel.IsToolShelfOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                BorderThickness="0"
+                SizeChanged="OnToolShelfSizeChanged"
+                Visibility="Collapsed">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -127,61 +147,80 @@
                     <!-- Panel Selector Strip -->
                     <Border
                         Grid.Row="0"
-                        Padding="6,4"
+                        Padding="{StaticResource PaddingToolbarStrip}"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="0,0,0,1">
-                        <Grid ColumnSpacing="4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <Grid RowSpacing="{StaticResource Space2}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontSize="{StaticResource FontSubhead}"
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind ViewModel.ActiveToolPanelTitle, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+
+                                <Button
+                                    res:Res.Key="ToolShelf_CloseButton"
+                                    Grid.Column="1"
+                                    Command="{x:Bind ViewModel.ToggleToolShelfCommand}"
+                                    Style="{StaticResource ToolbarIconButtonStyle}">
+                                    <FontIcon Glyph="&#xE711;" Style="{StaticResource ToolbarGlyphStyle}" />
+                                </Button>
+                            </Grid>
 
                             <ScrollViewer
-                                Grid.Column="0"
+                                Grid.Row="1"
                                 HorizontalScrollBarVisibility="Auto"
                                 HorizontalScrollMode="Auto"
                                 VerticalScrollBarVisibility="Disabled"
                                 VerticalScrollMode="Disabled">
-                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Horizontal" Spacing="4" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="shell:ToolPanelTabItem">
-                                        <Grid>
-                                            <Button
-                                                Click="OnToolPanelTabClicked"
-                                                Padding="8,4,8,6"
-                                                Tag="{x:Bind Id}"
-                                                ToolTipService.ToolTip="{x:Bind Title}">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <FontIcon FontSize="12" Glyph="{x:Bind Glyph}" />
-                                                    <TextBlock FontSize="12" Text="{x:Bind Title}" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Border
-                                                Height="2"
-                                                Margin="6,0"
-                                                VerticalAlignment="Bottom"
-                                                Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                                CornerRadius="1"
-                                                IsHitTestVisible="False"
-                                                Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="{StaticResource Space2}" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="shell:ToolPanelTabItem">
+                                            <Grid>
+                                                <Border
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                    CornerRadius="{StaticResource RadiusChip}"
+                                                    IsHitTestVisible="False"
+                                                    Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                <Button
+                                                    AutomationProperties.Name="{x:Bind Title}"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Click="OnToolPanelTabClicked"
+                                                    Style="{StaticResource ToolbarIconButtonStyle}"
+                                                    Tag="{x:Bind Id}"
+                                                    ToolTipService.ToolTip="{x:Bind Title}">
+                                                    <FontIcon Glyph="{x:Bind Glyph}" Style="{StaticResource ToolbarGlyphStyle}" />
+                                                </Button>
+                                                <Border
+                                                    Height="2"
+                                                    Margin="5,0"
+                                                    VerticalAlignment="Bottom"
+                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                    CornerRadius="1"
+                                                    IsHitTestVisible="False"
+                                                    Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
                             </ScrollViewer>
-
-                            <Button
-                                Grid.Column="1"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Command="{x:Bind ViewModel.ToggleToolShelfCommand}"
-                                Padding="6,4">
-                                <FontIcon FontSize="11" Glyph="&#xE711;" />
-                            </Button>
                         </Grid>
                     </Border>
 

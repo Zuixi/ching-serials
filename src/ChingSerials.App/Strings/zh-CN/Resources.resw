@@ -87,6 +87,15 @@
   <data name="ConnectionBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>应用设置</value>
   </data>
+  <data name="ToolShelf_CloseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>关闭工具面板</value>
+  </data>
+  <data name="ToolShelf_ResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>拖动以调整工具面板宽度</value>
+  </data>
+  <data name="ToolShelf_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>调整工具面板宽度</value>
+  </data>
   <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
     <value>串口参数配置</value>
   </data>
@@ -177,17 +186,53 @@
   <data name="ReceiveViewport_CaseSensitive.Content" xml:space="preserve">
     <value>Aa</value>
   </data>
+  <data name="ReceiveViewport_CaseSensitive.ToolTipService.ToolTip" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
+  <data name="ReceiveViewport_CaseSensitive.AutomationProperties.Name" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
   <data name="ReceiveViewport_UseRegex.Content" xml:space="preserve">
     <value>.*</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.ToolTipService.ToolTip" xml:space="preserve">
+    <value>使用正则表达式</value>
+  </data>
+  <data name="ReceiveViewport_UseRegex.AutomationProperties.Name" xml:space="preserve">
+    <value>使用正则表达式</value>
   </data>
   <data name="ReceiveViewport_FilterMode.Content" xml:space="preserve">
     <value>过滤</value>
   </data>
+  <data name="ReceiveViewport_FilterMode.ToolTipService.ToolTip" xml:space="preserve">
+    <value>只显示匹配的帧</value>
+  </data>
+  <data name="ReceiveViewport_FilterMode.AutomationProperties.Name" xml:space="preserve">
+    <value>过滤模式</value>
+  </data>
+  <data name="ReceiveViewport_FindPreviousButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>上一个匹配 (Shift+Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindPreviousButton.AutomationProperties.Name" xml:space="preserve">
+    <value>上一个匹配</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>下一个匹配 (Enter)</value>
+  </data>
+  <data name="ReceiveViewport_FindNextButton.AutomationProperties.Name" xml:space="preserve">
+    <value>下一个匹配</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>关闭搜索 (Esc)</value>
+  </data>
+  <data name="ReceiveViewport_CloseSearchButton.AutomationProperties.Name" xml:space="preserve">
+    <value>关闭搜索</value>
+  </data>
   <data name="ReceiveViewport_JumpToBottomFormat" xml:space="preserve">
-    <value>↓ 回到底部 ({0} 条新帧)</value>
+    <value>跳到最新 ({0} 条新帧)</value>
   </data>
   <data name="ReceiveViewport_JumpToBottomSimple" xml:space="preserve">
-    <value>↓ 回到底部</value>
+    <value>跳到最新</value>
   </data>
   <data name="ReceiveViewport_GarbledHintTitle" xml:space="preserve">
     <value>收到乱码数据？</value>
@@ -252,17 +297,26 @@
   <data name="SendComposer_ModeMixed.Content" xml:space="preserve">
     <value>混合</value>
   </data>
+  <data name="SendComposer_OptionsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>发送选项（行尾与校验）</value>
+  </data>
+  <data name="SendComposer_OptionsHeader.Text" xml:space="preserve">
+    <value>发送选项</value>
+  </data>
+  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
+    <value>校验</value>
+  </data>
   <data name="SendComposer_SaveQuickButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>保存为快捷指令</value>
   </data>
   <data name="SendComposer_SendButton.Content" xml:space="preserve">
     <value>发送</value>
   </data>
-  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
-    <value>换行</value>
+  <data name="SendComposer_LineEndingLabel.ToolTipService.ToolTip" xml:space="preserve">
+    <value>文本 / 混合格式发送时附加的换行符</value>
   </data>
-  <data name="SendComposer_ChecksumLabel.Text" xml:space="preserve">
-    <value>校验</value>
+  <data name="SendComposer_LineEndingLabel.Text" xml:space="preserve">
+    <value>行尾</value>
   </data>
   <data name="SendComposer_HistoryButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>发送历史 (方向键 ↑/↓)</value>
@@ -327,6 +381,12 @@
   <data name="StatusStrip_ResetCounters.ToolTipService.ToolTip" xml:space="preserve">
     <value>清零 RX/TX 计数</value>
   </data>
+  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
+    <value>RX {0}/s · TX {1}/s · {2} 帧</value>
+  </data>
+  <data name="StatusStrip_TrafficTotalsFormat" xml:space="preserve">
+    <value>RX 累计 {0} · TX 累计 {1}</value>
+  </data>
   <data name="StatusStrip_RecordStart" xml:space="preserve">
     <value>录制</value>
   </data>
@@ -346,7 +406,7 @@
     <value>定时发送</value>
   </data>
   <data name="Panel_LineSignals" xml:space="preserve">
-    <value>流控信号</value>
+    <value>线路信号</value>
   </data>
   <data name="QuickCommands_AllGroups" xml:space="preserve">
     <value>全部分组</value>
@@ -470,6 +530,9 @@
   </data>
   <data name="QuickCommands_SequenceDelayBox.ToolTipService.ToolTip" xml:space="preserve">
     <value>组内指令默认发送间隔 (ms)</value>
+  </data>
+  <data name="QuickCommands_SequenceDelayLabel.Text" xml:space="preserve">
+    <value>间隔</value>
   </data>
   <data name="QuickCommands_ActionLoadComposer" xml:space="preserve">
     <value>载入发送框</value>
@@ -635,9 +698,6 @@
   </data>
   <data name="Settings_LanguageSystem" xml:space="preserve">
     <value>跟随系统</value>
-  </data>
-  <data name="Settings_LanguageRestartInfoBar.Message" xml:space="preserve">
-    <value>语言已切换，重启 Ching Serials 后所有静态工具栏标签将完全生效。</value>
   </data>
   <data name="Settings_FontSizeTitle.Text" xml:space="preserve">
     <value>接收区字号</value>
@@ -815,9 +875,6 @@
   </data>
   <data name="AutoReply_ResetButton.Content" xml:space="preserve">
     <value>重置</value>
-  </data>
-  <data name="AutoReply_EmptyState.Text" xml:space="preserve">
-    <value>还没有规则。添加规则后，收到匹配数据时将自动回复。</value>
   </data>
   <data name="AutoReply_EditTooltip.ToolTipService.ToolTip" xml:space="preserve">
     <value>编辑规则</value>
@@ -1293,12 +1350,6 @@
   <data name="Status_BusDegradedReconnecting" xml:space="preserve">
     <value>一个通道已断开，正在重连…</value>
   </data>
-  <data name="StatusStrip_TrafficFormat" xml:space="preserve">
-    <value>RX: {0}{1} · TX: {2}</value>
-  </data>
-  <data name="StatusStrip_RateSuffixFormat" xml:space="preserve">
-    <value> ({0}/秒)</value>
-  </data>
   <data name="StatusStrip_RawBinaryUnsupported" xml:space="preserve">
     <value>原始二进制录制无法保留通道边界，请改用文本或 HEX 日志。</value>
   </data>
@@ -1752,6 +1803,12 @@ Ctrl+W	关闭标签页
 Ctrl+Tab	下一个标签页（加 Shift 反向）
 Esc	关闭设置
 F1	显示此列表</value>
+  </data>
+  <data name="AutoReply_EmptyStateTitle.Text" xml:space="preserve">
+    <value>暂无自动应答规则</value>
+  </data>
+  <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
+    <value>添加规则并启用总开关后，工具会自动回复设备的查询报文。</value>
   </data>
 </root>
 

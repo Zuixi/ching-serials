@@ -7,11 +7,11 @@
     DefaultButton="Primary"
     PrimaryButtonClick="OnPrimaryButtonClick">
 
-    <ScrollViewer MaxHeight="620" MinWidth="460" Padding="0,0,8,0">
-        <StackPanel Spacing="10">
+    <ScrollViewer MaxHeight="620" MinWidth="460" Padding="{StaticResource PaddingInlineTrailing}">
+        <StackPanel Spacing="{StaticResource Space5}">
             <TextBox x:Name="NameBox" />
 
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="{StaticResource Space4}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -46,12 +46,12 @@
 
             <TextBlock
                 x:Name="MixedHintText"
-                FontSize="11"
+                FontSize="{StaticResource FontCaption}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap"
                 Visibility="Collapsed" />
 
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="{StaticResource Space4}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -76,7 +76,7 @@
                     SelectionChanged="OnInputChanged" />
             </Grid>
 
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="{StaticResource Space4}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -101,8 +101,8 @@
                 x:Name="ExpectCheck"
                 Click="OnExpectationToggled" />
 
-            <StackPanel x:Name="ExpectationSection" Spacing="8">
-                <Grid ColumnSpacing="8">
+            <StackPanel x:Name="ExpectationSection" Spacing="{StaticResource Space4}">
+                <Grid ColumnSpacing="{StaticResource Space4}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
@@ -134,7 +134,7 @@
 
                 <CheckBox x:Name="CaseSensitiveCheck" Click="OnCheckBoxChanged" />
 
-                <Grid ColumnSpacing="8">
+                <Grid ColumnSpacing="{StaticResource Space4}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
@@ -159,7 +159,7 @@
                         SelectionChanged="OnInputChanged" />
                 </Grid>
 
-                <Grid ColumnSpacing="8">
+                <Grid ColumnSpacing="{StaticResource Space4}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
@@ -188,14 +188,14 @@
             <TextBlock
                 x:Name="PreviewText"
                 FontFamily="{StaticResource MonospaceFontFamily}"
-                FontSize="11"
+                FontSize="{StaticResource FontCaption}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap"
                 Visibility="Collapsed" />
 
             <TextBlock
                 x:Name="ErrorText"
-                FontSize="12"
+                FontSize="{StaticResource FontBody}"
                 Foreground="{ThemeResource ErrorStatusBrush}"
                 TextWrapping="Wrap"
                 Visibility="Collapsed" />

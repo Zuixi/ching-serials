@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using ChingSerials.App.Controls;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Input;
@@ -12,9 +13,12 @@ namespace ChingSerials.App.Blocks.ReceiveViewport;
 
 public sealed partial class ReceiveViewportView : UserControl
 {
-    private const double BottomStickyThreshold = 24.0;
+    private const double StickyThresholdLineFactor = 2.5;
+    private const double JumpPillBottomInset = 42;
+
     private readonly IMessenger _messenger;
-    private bool _scrollToBottomQueued;
+    private readonly AutoScrollController _autoScroll;
+    private RenderedFrameItem? _hoveredItem;
 
     public ReceiveViewportView(ReceiveViewportViewModel viewModel, IMessenger messenger)
     {
@@ -25,6 +29,11 @@ public sealed partial class ReceiveViewportView : UserControl
         _messenger = messenger;
         InitializeComponent();
 
+        // Lifetime is bound to this view: the controller only subscribes to FramesScrollViewer.
+        _autoScroll = new AutoScrollController(FramesScrollViewer);
+        _autoScroll.StateChanged += OnScrollFollowStateChanged;
+        ApplyViewportMetrics(ViewModel.ViewportFontSize);
+
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -33,12 +42,15 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _autoScroll.Attach();
         ViewModel.ScrollToBottomRequested += OnScrollToBottomRequested;
+        ViewModel.PinToBottomRequested += OnPinToBottomRequested;
         ViewModel.ScrollToIndexRequested += OnScrollToIndexRequested;
         ViewModel.FocusSearchBoxRequested += OnFocusSearchBoxRequested;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
-        FramesScrollViewer.FontSize = ViewModel.ViewportFontSize;
+        _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
+        UpdateBottomInset();
 
         if (DispatcherQueue is not null)
         {
@@ -49,39 +61,45 @@ public sealed partial class ReceiveViewportView : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.ScrollToBottomRequested -= OnScrollToBottomRequested;
+        ViewModel.PinToBottomRequested -= OnPinToBottomRequested;
         ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
         ViewModel.FocusSearchBoxRequested -= OnFocusSearchBoxRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _autoScroll.Detach();
+        ClearHoveredItem();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ReceiveViewportViewModel.ViewportFontSize))
         {
-            FramesScrollViewer.FontSize = ViewModel.ViewportFontSize;
+            ApplyViewportMetrics(ViewModel.ViewportFontSize);
+        }
+        else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
+        {
+            _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
+        }
+        else if (e.PropertyName == nameof(ReceiveViewportViewModel.ShowJumpToBottomPill))
+        {
+            UpdateBottomInset();
         }
     }
 
     private void OnScrollToBottomRequested(object? sender, EventArgs e)
     {
-        if (_scrollToBottomQueued)
-        {
-            return;
-        }
+        _autoScroll.NotifyContentAppended();
+    }
 
-        _scrollToBottomQueued = true;
-        // Coalesce onto low-priority UI pass so WinUI completes layout naturally without 30 Hz forced UpdateLayout().
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            _scrollToBottomQueued = false;
-            if (!ViewModel.IsScrollPaused && !ViewModel.IsUserScrolledUp)
-            {
-                FramesScrollViewer.ChangeView(null, FramesScrollViewer.ScrollableHeight, null, disableAnimation: true);
-            }
-        }))
-        {
-            _scrollToBottomQueued = false;
-        }
+    private void OnPinToBottomRequested(object? sender, EventArgs e)
+    {
+        // Never call FramesRepeater.GetOrCreateElement(lastIndex) before scrolling: without an
+        // immediate StartBringIntoView(), ItemsRepeater pins the tail as RecommendedAnchorIndex
+        // while the ScrollViewer is still scrolled up, causing StackLayout to clear the visible
+        // range and realize backward across the entire gap (stalling the UI and drifting layout
+        // bounds so scrolling back up shows blank space). Let ChangeView move the viewport first;
+        // EffectiveViewportChanged realizes the tail on demand and Content.SizeChanged re-pins if
+        // the measured extent adjusts.
+        _autoScroll.RequestPin();
     }
 
     private void OnScrollToIndexRequested(object? sender, int index)
@@ -101,11 +119,19 @@ public sealed partial class ReceiveViewportView : UserControl
         SearchQueryBox.SelectAll();
     }
 
-    private void OnScrollViewerViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+    private void OnScrollFollowStateChanged(object? sender, EventArgs e) =>
+        ViewModel.IsAnchored = _autoScroll.State == ScrollFollowState.Anchored;
+
+    private void ApplyViewportMetrics(double fontSize)
     {
-        var distanceFromBottom = FramesScrollViewer.ScrollableHeight - FramesScrollViewer.VerticalOffset;
-        ViewModel.NotifyUserScrollPosition(distanceFromBottom <= BottomStickyThreshold);
+        FramesScrollViewer.FontSize = fontSize;
+        _autoScroll.StickyThreshold = fontSize * StickyThresholdLineFactor;
     }
+
+    private void UpdateBottomInset() =>
+        FramesRepeater.Margin = ViewModel.ShowJumpToBottomPill
+            ? new Thickness(0, 0, 0, JumpPillBottomInset)
+            : new Thickness(0);
 
     private void OnScrollViewerPointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
@@ -181,6 +207,89 @@ public sealed partial class ReceiveViewportView : UserControl
             var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
             ViewModel.ToggleRowSelection(item, multiSelect: ctrlDown);
         }
+    }
+
+    private void OnRowPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
+        {
+            if (!ReferenceEquals(_hoveredItem, item))
+            {
+                ClearHoveredItem();
+                _hoveredItem = item;
+            }
+
+            item.IsHovered = true;
+        }
+    }
+
+    private void OnRowPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        // Exited also bubbles when moving onto a child (the copy button); keep the row hovered
+        // while the pointer is still inside its bounds.
+        if (sender is FrameworkElement { DataContext: RenderedFrameItem item } row)
+        {
+            var inside = IsPointerInside(row, e);
+            item.IsHovered = inside;
+            if (!inside && ReferenceEquals(_hoveredItem, item))
+            {
+                _hoveredItem = null;
+            }
+        }
+    }
+
+    private void OnScrollViewerPointerExited(object sender, PointerRoutedEventArgs e) =>
+        ClearHoveredItem();
+
+    private void OnFramesRepeaterElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (args.Element is FrameworkElement { DataContext: RenderedFrameItem item })
+        {
+            item.IsHovered = false;
+            if (ReferenceEquals(_hoveredItem, item))
+            {
+                _hoveredItem = null;
+            }
+        }
+    }
+
+    private void ClearHoveredItem()
+    {
+        if (_hoveredItem is not null)
+        {
+            _hoveredItem.IsHovered = false;
+            _hoveredItem = null;
+        }
+    }
+
+    private void OnRowCopyGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
+        {
+            item.IsActionFocused = true;
+        }
+    }
+
+    private void OnRowCopyLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
+        {
+            item.IsActionFocused = false;
+        }
+    }
+
+    private static bool IsPointerInside(FrameworkElement element, RoutedEventArgs e)
+    {
+        if (e is not PointerRoutedEventArgs pointerArgs)
+        {
+            return false;
+        }
+
+        var position = pointerArgs.GetCurrentPoint(element).Position;
+        return position.X >= 0
+            && position.Y >= 0
+            && position.X <= element.ActualWidth
+            && position.Y <= element.ActualHeight;
     }
 
     private void OnCopyRowClicked(object sender, RoutedEventArgs e)

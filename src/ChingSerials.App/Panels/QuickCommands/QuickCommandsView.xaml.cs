@@ -50,7 +50,7 @@ public sealed partial class QuickCommandsView : UserControl
         }
     }
 
-    private void OnCardDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void OnRowTapped(object sender, TappedRoutedEventArgs e)
     {
         if (IsInsideButton(e.OriginalSource as DependencyObject))
         {
@@ -64,7 +64,49 @@ public sealed partial class QuickCommandsView : UserControl
         }
     }
 
-    private void OnCardRightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void OnRowPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: QuickCommandListItem item })
+        {
+            item.IsHovered = true;
+        }
+    }
+
+    private void OnRowPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        // Exited bubbles when moving onto a child button; keep the row hot while inside its bounds.
+        if (sender is FrameworkElement { Tag: QuickCommandListItem item } row)
+        {
+            item.IsHovered = IsPointerInside(row, e);
+        }
+    }
+
+    private void OnRowActionGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: QuickCommandListItem item })
+        {
+            item.IsActionFocused = true;
+        }
+    }
+
+    private void OnRowActionLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: QuickCommandListItem item })
+        {
+            item.IsActionFocused = false;
+        }
+    }
+
+    private static bool IsPointerInside(FrameworkElement element, PointerRoutedEventArgs e)
+    {
+        var position = e.GetCurrentPoint(element).Position;
+        return position.X >= 0
+            && position.Y >= 0
+            && position.X <= element.ActualWidth
+            && position.Y <= element.ActualHeight;
+    }
+
+    private void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: QuickCommandListItem item } anchor)
         {

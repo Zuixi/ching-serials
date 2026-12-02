@@ -5,7 +5,7 @@
   - `M9.1` (Bus Monitor Core) requires `M7.0` and can run **in parallel** with `M7.1–M7.3`, `M8.2`, and `M10.1` (zero overlapping files).
   - `M9.2` (Bus Monitor Tab UI) requires **`M8.3` + `M9.1`** (runs sequentially after `M8.3` so `WaveformViewportView`, `ITabWorkspaceBase.Waveform`, `App.xaml.cs`, and `Strings/**` merge cleanly with zero conflicts).
 - **Required Reading**:
-  - [ADR-0006: Multi-Tab Shell & Strictly-Passive Bus Monitor](../adr/0006-multi-tab-per-session-di-scope.md)
+  - [ADR-0008: Multi-Tab Shell & Strictly-Passive Bus Monitor](../adr/0008-multi-tab-per-session-di-scope.md)
   - [Spec 10: Dual-Port Passive Bus Monitor](../specs/10-bus-monitor.md)
   - [Spec 06: Storage (`.bin` Rejection & Channel Aliases)](../specs/06-storage.md)
   - [Spec 07: Workbench Shell (`IBusMonitorWorkspace`)](../specs/07-ui-workbench.md)
@@ -94,6 +94,6 @@ pwsh scripts/verify.ps1 -Full
   `--demo` smoke launch exit 0. Manual dual-port hardware and ambiguous-dongle reconnect checks
   remain release-time manual tests.
 - M9.2 review fixes: auto-selected ports now sync to the workspace (F5 start works), Bus Monitor
-  close confirmation is recording-only per ADR-0006, `BusMonitorHost` registers F5/Ctrl+L/Ctrl+F/
+  close confirmation is recording-only per ADR-0008, `BusMonitorHost` registers F5/Ctrl+L/Ctrl+F/
   Ctrl+P, a first-reconnected slot is promoted from pending to leased while degraded, `.bin`
   export errors surface a banner, and demo descriptors only appear in the pickers while running.

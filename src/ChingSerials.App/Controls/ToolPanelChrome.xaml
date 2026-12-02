@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Controls.ToolPanelChrome"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Shared scaffold for every IToolPanel drawer. Panels fill slots instead of re-inventing
+        chrome, so all right-hand drawers share one header / filter / body / empty / footer rhythm.
+        Slot content and visibility are applied from code-behind (see ToolPanelChrome.xaml.cs).
+    -->
+    <Grid Padding="{StaticResource PaddingPanelRoot}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ContentPresenter x:Name="HeaderPresenter" Grid.Row="0" />
+
+        <ContentPresenter
+            x:Name="FilterPresenter"
+            Grid.Row="1"
+            Margin="{StaticResource MarginSlotGap}" />
+
+        <Grid Grid.Row="2" Margin="{StaticResource MarginSlotGap}">
+            <ContentPresenter x:Name="BodyPresenter" />
+            <ContentPresenter x:Name="EmptyStatePresenter" Visibility="Collapsed" />
+        </Grid>
+
+        <Border
+            x:Name="FooterBorder"
+            Grid.Row="3"
+            Margin="{StaticResource MarginSlotGap}"
+            Style="{StaticResource FooterBarStyle}"
+            Visibility="Collapsed">
+            <ContentPresenter x:Name="FooterPresenter" />
+        </Border>
+    </Grid>
+</UserControl>

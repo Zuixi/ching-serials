@@ -1,13 +1,13 @@
 ; Ching Serials — Inno Setup installer definition.
 ; Build (from the repository root, after `pwsh scripts/verify.ps1 -Release`):
-;   ISCC.exe /DAppVersion=1.1.0 packaging\inno\ChingSerials.iss
+;   ISCC.exe /DAppVersion=0.0.2 packaging\inno\ChingSerials.iss
 ; Optional overrides:
 ;   /DSourceDirPath=..\..\publish\win-x64   /DOutputDir=..\..\dist
 ; The portable ZIP remains the primary artifact; this installer simply wraps the
 ; same self-contained publish output and registers an uninstaller.
 
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "0.0.2"
 #endif
 
 #ifndef SourceDirPath
@@ -23,9 +23,9 @@ AppId={{B4B7C0A1-6D2F-4C6B-9F2A-3E8D5A1C7B90}
 AppName=Ching Serials
 AppVersion={#AppVersion}
 AppPublisher=Ching Serials
-AppPublisherURL=https://github.com/zee/ching-serials
-AppSupportURL=https://github.com/zee/ching-serials/issues
-AppUpdatesURL=https://github.com/zee/ching-serials/releases
+AppPublisherURL=https://github.com/Zuixi/ching-serials
+AppSupportURL=https://github.com/Zuixi/ching-serials/issues
+AppUpdatesURL=https://github.com/Zuixi/ching-serials/releases
 LicenseFile=..\..\LICENSE
 DefaultDirName={autopf}\Ching Serials
 DefaultGroupName=Ching Serials

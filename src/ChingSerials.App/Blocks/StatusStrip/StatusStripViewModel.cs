@@ -55,6 +55,13 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string TrafficText { get; set; }
 
+    /// <summary>
+    /// Session totals ride in the traffic tooltip: the strip itself stays short enough to fit the
+    /// 720 DIP minimum window (DESIGN.md anatomy shows rates + frame count only).
+    /// </summary>
+    [ObservableProperty]
+    public partial string TrafficTotalsText { get; set; }
+
     [ObservableProperty]
     public partial bool IsRecording { get; set; }
 
@@ -81,7 +88,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         SessionState = SessionState.Disconnected;
         StatusText = string.Empty;
         IsDisconnected = true;
-        TrafficText = string.Empty;
+        TrafficText = FormatTraffic(0, 0, 0);
+        TrafficTotalsText = FormatTrafficTotals(0, 0);
         RecordButtonText = string.Empty;
 
         if (_workspace is ISessionWorkspace serial)
@@ -296,6 +304,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         long rxBytes;
         long txBytes;
         double rxBytesPerSecond;
+        double txBytesPerSecond;
 
         if (_workspace is IBusMonitorWorkspace bus)
         {
@@ -303,6 +312,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             rxBytes = snapshot.CombinedRxBytes;
             txBytes = snapshot.ChannelA.TxBytes + snapshot.ChannelB.TxBytes;
             rxBytesPerSecond = snapshot.CombinedBytesPerSecond;
+            txBytesPerSecond = 0;
         }
         else if (_workspace is ISessionWorkspace serial)
         {
@@ -310,6 +320,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             rxBytes = snapshot.RxBytes;
             txBytes = snapshot.TxBytes;
             rxBytesPerSecond = snapshot.RxBytesPerSecond;
+            txBytesPerSecond = snapshot.TxBytesPerSecond;
         }
         else
         {
@@ -340,14 +351,19 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         IsRxLedActive = _rxLedDecayTicks > 0;
         IsTxLedActive = _txLedDecayTicks > 0;
 
-        var rxText = FormatBytes(rxBytes);
-        var txText = FormatBytes(txBytes);
-        var rateSuffix = rxBytesPerSecond >= 1.0
-            ? _localization.Format("StatusStrip_RateSuffixFormat", FormatBytes((long)rxBytesPerSecond))
-            : string.Empty;
-
-        TrafficText = _localization.Format("StatusStrip_TrafficFormat", rxText, rateSuffix, txText);
+        TrafficText = FormatTraffic(rxBytesPerSecond, txBytesPerSecond, _workspace.Frames.Count);
+        TrafficTotalsText = FormatTrafficTotals(rxBytes, txBytes);
     }
+
+    private string FormatTraffic(double rxRate, double txRate, int frameCount) =>
+        _localization.Format(
+            "StatusStrip_TrafficFormat",
+            FormatBytes((long)rxRate),
+            FormatBytes((long)txRate),
+            frameCount.ToString("N0", CultureInfo.CurrentCulture));
+
+    private string FormatTrafficTotals(long rxBytes, long txBytes) =>
+        _localization.Format("StatusStrip_TrafficTotalsFormat", FormatBytes(rxBytes), FormatBytes(txBytes));
 
     private void UpdateStateLabels()
     {

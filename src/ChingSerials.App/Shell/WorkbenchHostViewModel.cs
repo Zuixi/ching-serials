@@ -44,11 +44,20 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     private bool _bannerCanRetry;
     private Guid? _bannerSwitchToTabId;
 
+    private CancellationTokenSource? _shelfPersistDebounceCts;
+    private Task _pendingShelfPersistTask = Task.CompletedTask;
+
     [ObservableProperty]
     public partial bool IsToolShelfOpen { get; set; }
 
     [ObservableProperty]
+    public partial double ToolShelfWidth { get; set; }
+
+    [ObservableProperty]
     public partial string? ActiveToolPanelId { get; set; }
+
+    [ObservableProperty]
+    public partial string ActiveToolPanelTitle { get; set; }
 
     [ObservableProperty]
     public partial UIElement? ActiveToolPanelView { get; set; }
@@ -96,6 +105,8 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         BannerMessage = string.Empty;
         BannerActionLabel = string.Empty;
         BannerSeverity = InfoBarSeverity.Error;
+        ActiveToolPanelTitle = string.Empty;
+        ToolShelfWidth = 320.0;
 
         ToolPanels = new ObservableCollection<ToolPanelTabItem>();
         RebuildToolPanelTabs();
@@ -114,6 +125,10 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 
     public void ApplySavedLayout(AppSettings settings)
     {
+        ToolShelfWidth = double.IsFinite(settings.ToolShelfWidth)
+            ? Math.Clamp(settings.ToolShelfWidth, 240.0, 560.0)
+            : 320.0;
+
         if (settings.IsToolShelfOpen)
         {
             var panelId = !string.IsNullOrWhiteSpace(settings.ActiveToolPanelId)
@@ -130,6 +145,32 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         }
     }
 
+    public void CommitToolShelfWidth(double width)
+    {
+        var clamped = double.IsFinite(width) ? Math.Clamp(width, 240.0, 560.0) : 320.0;
+        ToolShelfWidth = clamped;
+        SchedulePersistShelfState(debounced: true);
+    }
+
+    public async Task CancelPendingShelfPersistenceAsync()
+    {
+        var cts = Interlocked.Exchange(ref _shelfPersistDebounceCts, null);
+        if (cts is not null)
+        {
+            await cts.CancelAsync();
+            cts.Dispose();
+        }
+
+        try
+        {
+            await _pendingShelfPersistTask;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or StorageException or ObjectDisposedException)
+        {
+            // Non-fatal; shutdown will write the authoritative settings snapshot next.
+        }
+    }
+
     [RelayCommand]
     public void ToggleToolShelf()
     {
@@ -137,7 +178,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         {
             IsToolShelfOpen = false;
             UpdateActiveTabFlags();
-            PersistShelfStateAsync().Forget();
+            SchedulePersistShelfState(debounced: false);
             return;
         }
 
@@ -162,7 +203,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         {
             IsToolShelfOpen = false;
             UpdateActiveTabFlags();
-            PersistShelfStateAsync().Forget();
+            SchedulePersistShelfState(debounced: false);
             return;
         }
 
@@ -233,9 +274,10 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         // Lazy view creation: panel views are only instantiated on first open.
         ActiveToolPanelView = _panelRegistry.GetOrCreateView(panel.Id);
         ActiveToolPanelId = panel.Id;
+        ActiveToolPanelTitle = _localization.GetString(panel.TitleResourceKey);
         IsToolShelfOpen = true;
         UpdateActiveTabFlags();
-        PersistShelfStateAsync().Forget();
+        SchedulePersistShelfState(debounced: false);
     }
 
     private void UpdateActiveTabFlags()
@@ -248,20 +290,50 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         }
     }
 
-    private async Task PersistShelfStateAsync()
+    private void SchedulePersistShelfState(bool debounced)
+    {
+        var nextCts = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _shelfPersistDebounceCts, nextCts);
+        if (previous is not null)
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
+
+        var delayMs = debounced ? 250 : 0;
+        var isOpen = IsToolShelfOpen;
+        var panelId = ActiveToolPanelId;
+        var width = ToolShelfWidth;
+        _pendingShelfPersistTask = PersistShelfStateAsync(isOpen, panelId, width, delayMs, nextCts.Token);
+    }
+
+    private async Task PersistShelfStateAsync(
+        bool isOpen,
+        string? panelId,
+        double width,
+        int delayMs,
+        CancellationToken ct)
     {
         try
         {
+            if (delayMs > 0)
+            {
+                await Task.Delay(delayMs, ct);
+            }
+
+            ct.ThrowIfCancellationRequested();
+
             var updated = _settingsStore.Current with
             {
-                IsToolShelfOpen = IsToolShelfOpen,
-                ActiveToolPanelId = ActiveToolPanelId,
+                IsToolShelfOpen = isOpen,
+                ActiveToolPanelId = panelId,
+                ToolShelfWidth = width,
             };
-            await _settingsStore.SaveAsync(updated);
+            await _settingsStore.SaveAsync(updated, ct);
         }
-        catch (StorageException)
+        catch (Exception ex) when (ex is OperationCanceledException or StorageException or ObjectDisposedException)
         {
-            // Non-fatal UI layout preference save failure.
+            // Non-fatal UI layout preference save failure or superseded by a newer update / shutdown.
         }
     }
 
@@ -365,10 +437,22 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
                 IsActive = IsToolShelfOpen && string.Equals(panel.Id, ActiveToolPanelId, StringComparison.OrdinalIgnoreCase),
             });
         }
+
+        ActiveToolPanelTitle = ToolPanels
+            .FirstOrDefault(tab => string.Equals(tab.Id, ActiveToolPanelId, StringComparison.OrdinalIgnoreCase))
+            ?.Title
+            ?? string.Empty;
     }
 
     public void Dispose()
     {
+        var cts = Interlocked.Exchange(ref _shelfPersistDebounceCts, null);
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
         _workspace.Session.ErrorOccurred -= OnSessionError;
         _workspace.Recorder.ErrorOccurred -= OnRecorderError;
         _localization.LanguageChanged -= OnLanguageChanged;

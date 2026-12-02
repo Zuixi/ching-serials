@@ -25,7 +25,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
 
-    private readonly string _initialLanguage;
     private ITabWorkspaceBase? _observedTab;
     private ISessionWorkspace? _observedSerialTab;
     private bool _isSyncing;
@@ -34,9 +33,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial SettingsSectionKind ActiveSection { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowLanguageRestartNotice { get; set; }
 
     [ObservableProperty]
     public partial double FontSize { get; set; }
@@ -101,7 +97,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
-        _initialLanguage = _localization.CurrentLanguage;
 
         NavItems =
         [
@@ -248,7 +243,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         SyncSelection(LanguageOptions, languageKey);
         _localization.SetLanguage(languageKey);
-        ShowLanguageRestartNotice = !string.Equals(languageKey, _initialLanguage, StringComparison.OrdinalIgnoreCase);
         PersistSettingsAsync(s => s with { Language = languageKey }).Forget();
     }
 
@@ -532,7 +526,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         var version = assembly.GetName().Version;
-        return version is not null ? $"v{version.Major}.{version.Minor}.{version.Build}" : "v1.1.0";
+        return version is not null ? $"v{version.Major}.{version.Minor}.{version.Build}" : "v0.0.2";
     }
 
     private static int NormalizeHistoryLimit(int value) => value switch

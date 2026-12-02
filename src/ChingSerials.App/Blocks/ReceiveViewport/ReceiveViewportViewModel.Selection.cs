@@ -15,7 +15,7 @@ public sealed partial class ReceiveViewportViewModel
     public partial bool IsScrollPaused { get; set; }
 
     [ObservableProperty]
-    public partial bool IsUserScrolledUp { get; set; }
+    public partial bool IsAnchored { get; set; }
 
     [ObservableProperty]
     public partial int PendingNewCount { get; set; }
@@ -23,34 +23,24 @@ public sealed partial class ReceiveViewportViewModel
     [ObservableProperty]
     public partial string JumpToBottomText { get; set; }
 
-    public bool ShowJumpToBottomPill => (IsScrollPaused || IsUserScrolledUp) && Items.Count > 0;
+    public bool ShowJumpToBottomPill => (IsScrollPaused || IsAnchored) && Items.Count > 0;
 
     public event EventHandler? ScrollToBottomRequested;
 
+    public event EventHandler? PinToBottomRequested;
+
     public event EventHandler<int>? ScrollToIndexRequested;
 
-    public void NotifyUserScrollPosition(bool isAtBottom)
+    // Anchored state is owned by the view-layer AutoScrollController; it is the single writer.
+    partial void OnIsAnchoredChanged(bool value)
     {
-        if (isAtBottom)
+        if (!value)
         {
-            if (IsUserScrolledUp)
-            {
-                IsUserScrolledUp = false;
-                if (!IsScrollPaused)
-                {
-                    PendingNewCount = 0;
-                }
+            PendingNewCount = 0;
+        }
 
-                UpdateJumpToBottomText();
-                OnPropertyChanged(nameof(ShowJumpToBottomPill));
-            }
-        }
-        else if (!IsUserScrolledUp)
-        {
-            IsUserScrolledUp = true;
-            UpdateJumpToBottomText();
-            OnPropertyChanged(nameof(ShowJumpToBottomPill));
-        }
+        UpdateJumpToBottomText();
+        OnPropertyChanged(nameof(ShowJumpToBottomPill));
     }
 
     public void ToggleRowSelection(RenderedFrameItem item, bool multiSelect)
@@ -120,9 +110,10 @@ public sealed partial class ReceiveViewportViewModel
         IsScrollPaused = !IsScrollPaused;
         if (!IsScrollPaused)
         {
-            IsUserScrolledUp = false;
             PendingNewCount = 0;
-            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+            EnsureBatchTimerRunning();
+            PullDeltaFramesNow(notifyScroll: false);
+            PinToBottomRequested?.Invoke(this, EventArgs.Empty);
         }
 
         UpdateJumpToBottomText();
@@ -133,11 +124,12 @@ public sealed partial class ReceiveViewportViewModel
     public void JumpToBottom()
     {
         IsScrollPaused = false;
-        IsUserScrolledUp = false;
         PendingNewCount = 0;
+        EnsureBatchTimerRunning();
+        PullDeltaFramesNow(notifyScroll: false);
         UpdateJumpToBottomText();
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
-        ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+        PinToBottomRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -157,6 +149,11 @@ public sealed partial class ReceiveViewportViewModel
         _garbledSampleControlBytes = 0;
         _pumpEngine.ResetCursor(_workspace.Frames.LatestSequenceId, 0);
         UpdateMatchCountText();
+        if (!IsScrollPaused)
+        {
+            PinToBottomRequested?.Invoke(this, EventArgs.Empty);
+        }
+
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
 
         if (_workspace.Recorder.IsRecording)

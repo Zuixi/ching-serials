@@ -12,10 +12,10 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class MainWindow : Window
 {
-    private const int DefaultWindowWidth = 1476;
-    private const int DefaultWindowHeight = 1000;
-    private const int MinWindowWidth = 720;
-    private const int MinWindowHeight = 480;
+    private const int DefaultWindowWidthDip = 1240;
+    private const int DefaultWindowHeightDip = 820;
+    private const int MinWindowWidthDip = 720;
+    private const int MinWindowHeightDip = 480;
 
     private readonly IUiDispatcher _dispatcher;
     private readonly ILocalizationService _localization;
@@ -38,6 +38,9 @@ public sealed partial class MainWindow : Window
     private bool _isSyncingSelection;
     private bool _xamlRootSubscribed;
     private WindowBounds? _lastNormalBounds;
+    private bool _applyingSavedBounds;
+    private int _appliedMinWidth = -1;
+    private int _appliedMinHeight = -1;
 
     public MainWindow(
         IUiDispatcher dispatcher,
@@ -121,6 +124,11 @@ public sealed partial class MainWindow : Window
             var current = _settingsStore.Current;
             var display = activeSerial?.DisplayOptions;
 
+            if (activeHost is not null)
+            {
+                await activeHost.ViewModel.CancelPendingShelfPersistenceAsync();
+            }
+
             var updatedSettings = current with
             {
                 Language = _localization.CurrentLanguage,
@@ -133,6 +141,7 @@ public sealed partial class MainWindow : Window
                 AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect,
                 IsToolShelfOpen = activeHost?.ViewModel.IsToolShelfOpen ?? current.IsToolShelfOpen,
                 ActiveToolPanelId = activeHost?.ViewModel.ActiveToolPanelId ?? current.ActiveToolPanelId,
+                ToolShelfWidth = activeHost?.ViewModel.ToolShelfWidth ?? current.ToolShelfWidth,
                 MainWindowBounds = CaptureWindowBounds() ?? current.MainWindowBounds,
             };
             await _settingsStore.SaveAsync(updatedSettings);

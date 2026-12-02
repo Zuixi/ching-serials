@@ -18,21 +18,35 @@
 3. **Native Windows 11 Surface**:
    - Use **Mica** (`MicaBackdrop`) on Windows 11 with automatic graceful fallback to solid theme brush on Windows 10 (1809+).
    - Support **System / Light / Dark** themes via WinUI ThemeResources (`ApplicationPageBackgroundThemeBrush`, `CardBackgroundFillColorDefaultBrush`, `TextFillColorPrimaryBrush`). Never hardcode `#FFFFFF` or `#000000` in XAML.
-   - Respect custom title bar (`ExtendsContentIntoTitleBar = true`) with proper drag region and caption buttons, or clean standard title bar if layout is tighter.
+   - Use the **standard system title bar** (`ExtendsContentIntoTitleBar` stays off) so native caption buttons and snap layouts stay clean and never compete with `ConnectionBar` (see [DESIGN.md](../../DESIGN.md)).
 4. **Typography**:
    - UI chrome: `Segoe UI Variable` (WinUI default).
    - Receive viewport, Hex input, timestamps, byte counters: **Monospace font** (`Cascadia Mono`, fallback `Consolas`), with `Ctrl + MouseWheel` / `Ctrl + (+/-)` zoom (10pt–24pt) and `Ctrl + 0` reset.
 5. **Semantic Color Tokens** (defined in `App/Styles/ThemeTokens.xaml` for both Light & Dark):
    - `RxBadgeBrush` (cool teal/blue), `TxBadgeBrush` (amber/orange), `MarkerBadgeBrush` (neutral subtle gray), `ErrorStatusBrush` (semantic red), `ConnectedStatusBrush` (semantic green), `ReconnectingStatusBrush` (semantic gold).
+6. **Design Tokens & Shared Control Styles** (mandatory — this is what keeps Blocks and Panels visually aligned):
+   - `App/Styles/DesignTokens.xaml` owns the spacing scale (`Space1..Space8`), type scale (`FontMicro` 10 / `FontCaption` 11 / `FontBody` 12 / `FontSubhead` 13 / `FontTitle` 14), icon sizes (`IconSizeChip` / `IconSizeToolbar` / `IconSizeEmptyState` / `IconSizeHero`), control metrics (`HeightRow` 22 / `HeightCardAction` 24 / `HeightCompactControl` 28 / `HeightToolbar` 32 / `HeightInputLine` 32 / `HeightInputMax` 64), corner radii, and padding presets.
+   - `App/Styles/ControlStyles.xaml` owns the shared control styles: `ToolbarStripStyle`, `ToolbarIconButtonStyle`, `ToolbarIconToggleButtonStyle`, `ToolbarPillToggleStyle`, `ToolbarPillButtonStyle`, `ToolbarAccentButtonStyle`, `SegmentedToggleStyle`, `SegmentedChipToggleStyle`, `ChipBorderStyle`, `ChipTextStyle`, `CardBorderStyle`, `CardTitleStyle`, `CardPayloadStyle`, `CardActionButtonStyle`, `CardOverflowButtonStyle`, `PanelListItemStyle`, `FooterBarStyle`, `EmptyState*Style`, `FloatingPillButtonStyle`, `InlineLabelStyle`. Segmented toggles fill the checked segment with `SurfaceToggleOnBrush`, never the accent.
+   - **Never hardcode a numeric `FontSize` in `Blocks/**`, `Panels/**`, `Shell/**`, or `Controls/**` XAML** — reference a token. Enforced by `UiStyleGuardTests.AppXaml_FontSizes_ComeFromDesignTokens`.
+   - New UI adds a token or a shared style instead of inventing a one-off value; if two Blocks need the same rhythm, that rhythm belongs in the token layer.
 
 ---
 
 ## 2. XAML Engineering Standards
 
 - **Prefer `{x:Bind}` over `{Binding}`** everywhere for compile-time validation and zero reflection overhead (especially inside `ItemsRepeater` item templates!).
+- **Localize with `res:Res.Key`, never `x:Uid`** — `x:Uid` is resolved once at load and cannot hot-swap, so runtime language switching would leave XAML strings in the startup language. See [ADR-0006](../adr/0006-live-localization-via-res-key.md) and [localization.md](localization.md). Enforced by `UiStyleGuardTests.AppXaml_UsesResKeyInsteadOfXamlUid`.
+- **Tool panels use the shared chrome**: every `IToolPanel` view MUST be hosted in `Controls/ToolPanelChrome` and fill the `Header` / `Filter` / `Body` / `EmptyState` / `Footer` slots instead of re-inventing panel scaffolding (all four v1.1 drawers — Quick Commands, Periodic Send, Line Signals, Auto Reply — are hosted; `QuickCommandsView` is the reference implementation). Slot visibility is driven by `IsEmpty` / `IsFooterVisible` and by whether a slot was supplied.
+- **Never hardcode numeric `Padding` / `Spacing` / `CornerRadius` in `Panels/**` XAML** — reference a spacing/radius/padding token so shelf drawers share one rhythm. Enforced by `UiStyleGuardTests.PanelsXaml_SpacingComesFromDesignTokens`.
+- **Log-style scrolling is intent-driven**: viewport auto-follow lives in `Controls/AutoScrollController`, which derives `Following` / `Anchored` / `Frozen` from user intent (offset decrease that is not caused by content growth or layout shrink), never from raw distance-to-bottom geometry. Blocks must not re-implement sticky scrolling.
 - **Avoid heavy visual trees in list items**: Each row in `ReceiveViewport` must use a minimal layout container (`Grid` with fixed columns, no nested `Border` + `StackPanel` + `DropShadow` stacks).
+- **Row information hierarchy**: dense shelf lists (Quick Commands) render one 32 px row per item with at most two inline chips (primary = format, secondary = shortcut or group) and hover-revealed actions. Remaining metadata (checksum, line ending, full payload) belongs in the row tooltip and the edit dialog, not in competing badges. Cards group secondary settings and reference content only - never dense lists.
+- **Hover-revealed actions fade, they never collapse**: row actions that appear on hover or keyboard focus (Quick Commands send + overflow, the viewport's per-row copy button) bind `Opacity` through `Controls/BoolToOpacityConverter`. `Visibility=Collapsed` would drop the button out of the tab order — no keyboard path — and reflow the row on every hover. Hover and focus are tracked as separate flags (`IsHovered` / `IsActionFocused`) so losing focus never clears a row the pointer is still inside. Enforced by `UiStyleGuardTests.AppXaml_HoverRevealedRowActionsStayFocusable`.
+- **The data plane stays opaque**: `Blocks/**` XAML must not reach for `AcrylicBackgroundFillColor` or `MicaBackdrop`; translucency belongs to true overlays (flyouts, menus, combobox popups, dialogs) only. Enforced by `UiStyleGuardTests.BlocksXaml_DataPlaneStaysOpaque`.
+- **No orphan design tokens**: every `CornerRadius` token declared in `DesignTokens.xaml` must have at least one consumer, so the shape table in `DESIGN.md` stays honest. Enforced by `UiStyleGuardTests.DesignTokens_RadiusTokensAreConsumed`.
 - **Lazy creation for `IToolPanel`**: Panels must NOT be instantiated in XAML during `MainWindow` construction. Call `IToolPanel.CreateView()` only on first selection.
 - **Responsive layout**: Minimum window size `720 × 480` DIPs. At narrow widths (`< 900` DIPs), secondary toolbar labels collapse to icon-only with `ToolTipService.ToolTip`, and `ToolShelf` overlays or auto-collapses cleanly.
+- **Compact composer**: `SendComposer` is a single-row command bar (format pills, auto-growing input capped at two lines, icon-first options cluster, Send). Validation state and byte count render as an overlay chip inside the input so the composer never grows a second row.
 - **High DPI**: Never hardcode pixel bitmaps; use `FontIcon` (Segoe Fluent Icons) or vector `PathIcon`.
 
 ---
@@ -52,6 +66,7 @@ Every high-frequency embedded debugging workflow must work without leaving the k
 | `Enter` | Send current payload (configurable: `Enter` sends, `Shift+Enter` inserts newline; or swapped in settings) | Send Composer |
 | `Up` / `Down` | Cycle Send History (when single-line or at first/last line) | Send Composer |
 | `Ctrl+1..9` | Trigger Quick Command #1–#9 (when enabled) | Active Tab |
+| `Ctrl+,` | Open / toggle Settings window | Window-wide |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom viewport font in / out / reset | Receive Viewport |
 | `Ctrl+T` | Open new Serial Session tab (v2.0 `M7`) | Window-wide |
 | `Ctrl+Shift+T` | Open new Passive Bus Monitor tab (v2.0 `M9`) | Window-wide |

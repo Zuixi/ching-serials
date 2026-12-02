@@ -31,7 +31,8 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
             ShowTxFrames: false,
             MainWindowBounds: new WindowBounds(120, 80, 1440, 900, IsMaximized: true),
             DefaultCenterLayout: "split",
-            DefaultWaveformSplitRatio: 0.99));
+            DefaultWaveformSplitRatio: 0.99,
+            ToolShelfWidth: 999.0));
 
         Assert.Equal(24.0, store1.Current.ViewportFontSize);
         Assert.Equal(500, store1.Current.MaxBufferedFrames);
@@ -39,6 +40,7 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store1.Current.MainWindowBounds);
         Assert.Equal("Split", store1.Current.DefaultCenterLayout);
         Assert.Equal(0.85, store1.Current.DefaultWaveformSplitRatio);
+        Assert.Equal(560.0, store1.Current.ToolShelfWidth);
         Assert.Single(changedNotifications);
         Assert.Equal(store1.Current, changedNotifications[0]);
 
@@ -54,7 +56,18 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store2.Current.MainWindowBounds);
         Assert.Equal("Split", store2.Current.DefaultCenterLayout);
         Assert.Equal(0.85, store2.Current.DefaultWaveformSplitRatio);
+        Assert.Equal(560.0, store2.Current.ToolShelfWidth);
         Assert.Equal(store2.Current, loadedNotification);
+
+        await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.NaN });
+        Assert.Equal(320.0, store2.Current.ToolShelfWidth);
+
+        await store2.SaveAsync(store2.Current with { ToolShelfWidth = 100.0 });
+        Assert.Equal(240.0, store2.Current.ToolShelfWidth);
+
+        await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.PositiveInfinity, ViewportFontSize = double.NaN });
+        Assert.Equal(320.0, store2.Current.ToolShelfWidth);
+        Assert.Equal(13.0, store2.Current.ViewportFontSize);
 
         // Invalid layout/ratio values (including 0 and NaN) fall back safely to defaults.
         await store2.SaveAsync(store2.Current with
@@ -97,6 +110,7 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.False(store.Current.EnterSends);
         Assert.Equal("LogOnly", store.Current.DefaultCenterLayout);
         Assert.Equal(0.45, store.Current.DefaultWaveformSplitRatio);
+        Assert.Equal(320.0, store.Current.ToolShelfWidth);
     }
 
     [Fact]

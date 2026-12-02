@@ -80,7 +80,8 @@ public sealed record AppSettings(
     bool ShowTxFrames = true,
     WindowBounds? MainWindowBounds = null,   // multi-monitor-clamped window bounds + maximized state
     string DefaultCenterLayout = "LogOnly",  // v2.0 (M8): seed for newly opened tabs ONLY ("LogOnly" on fresh install, "Split", "PlotOnly") — never overwrites already-open tabs via Changed
-    double DefaultWaveformSplitRatio = 0.45);// v2.0 (M8): seed split ratio for newly opened tabs ONLY
+    double DefaultWaveformSplitRatio = 0.45,// v2.0 (M8): seed split ratio for newly opened tabs ONLY
+    double ToolShelfWidth = 320.0);          // clamped to 240–560 DIP
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

@@ -79,7 +79,8 @@ public sealed record AppSettings(
     bool ShowTxFrames = true,
     WindowBounds? MainWindowBounds = null,
     string DefaultCenterLayout = "LogOnly",
-    double DefaultWaveformSplitRatio = 0.45);
+    double DefaultWaveformSplitRatio = 0.45,
+    double ToolShelfWidth = 320.0);
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

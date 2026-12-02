@@ -2,7 +2,7 @@
 
 - **Owned Directories**: `src/ChingSerials.Core/Session/BusMonitor*`, `src/ChingSerials.Core/Session/NullFrameStore.cs`, `src/ChingSerials.Core/Transport/ReadOnlySerialTransportDecorator.cs`, `src/ChingSerials.App/Blocks/BusMonitorBar/`, `src/ChingSerials.App/Shell/BusMonitor*`
 - **Scope Milestone**: v2.0 (`M9`)
-- **Related ADRs**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0006](../adr/0006-multi-tab-per-session-di-scope.md)
+- **Related ADRs**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md)
 
 ---
 

@@ -6,7 +6,7 @@ namespace ChingSerials.Core.Tests;
 
 public sealed partial class LocalizationParityTests
 {
-    [GeneratedRegex(@"x:Uid\s*=\s*""([^""]+)""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:x:Uid|\w+:Res\.Key)\s*=\s*""([^""]+)""", RegexOptions.CultureInvariant)]
     private static partial Regex XamlUidRegex();
 
     [GeneratedRegex(@"(?:_localization|localization|loc)\.(?:GetString|Format)\(\s*""([^""]+)""", RegexOptions.CultureInvariant)]
@@ -63,7 +63,7 @@ public sealed partial class LocalizationParityTests
     }
 
     [Fact]
-    public void AppXamlUidReferences_AllExistInBothReswFiles()
+    public void AppXamlLocalizationKeys_AllExistInBothReswFiles()
     {
         var enUs = LoadResw(GetReswPath("en-US"));
         var zhCn = LoadResw(GetReswPath("zh-CN"));

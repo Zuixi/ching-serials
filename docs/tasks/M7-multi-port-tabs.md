@@ -6,7 +6,7 @@
   - Complete **`M7.0`** first (~15 min shared-seam & file-split commit).
   - Once `M7.0` lands, **`M7.1–M7.3` (`App/**`)**, **`M8.2` (`Core/Waveform/**`)**, **`M9.1` (`Core/Session/BusMonitor*` + `ReadOnlySerialTransportDecorator`)**, and **`M10.1` (`Core/Automation/InteractiveSequence*`)** have **100% disjoint `Owned Paths`** and can run in parallel.
 - **Required Reading**:
-  - [ADR-0006: Multi-Tab Shell & Per-Tab DI Scope](../adr/0006-multi-tab-per-session-di-scope.md)
+  - [ADR-0008: Multi-Tab Shell & Per-Tab DI Scope](../adr/0008-multi-tab-per-session-di-scope.md)
   - [Spec 02: Transport](../specs/02-transport.md)
   - [Spec 04: Session (`IPortLeaseRegistry`)](../specs/04-session.md)
   - [Spec 06: Storage (`IAppSettingsStore.Changed`)](../specs/06-storage.md)
