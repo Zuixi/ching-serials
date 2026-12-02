@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 0.0.1-alpha.1)'
+        description: 'Release version (e.g. 0.0.1)'
         required: true
-        default: '0.0.1-alpha.1'
+        default: '0.0.1'
 
 permissions:
   contents: write
@@ -40,7 +40,7 @@ jobs:
           } else {
             $ver = "${{ github.ref_name }}".TrimStart('v')
           }
-          $isPrerelease = ($ver -match '-') -or ($ver -match '^0\.')
+          $isPrerelease = ($ver -match '-')
           "value=$ver" >> $env:GITHUB_OUTPUT
           "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 

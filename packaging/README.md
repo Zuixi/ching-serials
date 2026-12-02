@@ -15,8 +15,8 @@ Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`, pre-inst
 `windows-latest`). Build after a release publish:
 
 ```powershell
-pwsh scripts/verify.ps1 -Release -Version 0.0.1-alpha.1
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.1-alpha.1 packaging\inno\ChingSerials.iss
+pwsh scripts/verify.ps1 -Release -Version 0.0.1
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.1 packaging\inno\ChingSerials.iss
 ```
 
 Output: `dist/ChingSerials-<ver>-win-x64-setup.exe`. The installer is per-user by default
@@ -36,4 +36,4 @@ in the repository:
    the publisher identity reserved on `winget-pkgs`.
 
 The job submits stable (non-prerelease) releases' `ChingSerials-*-setup.exe` and tags the manifest with the
-release version. If the variables are unset or the release is a pre-release (`0.x` or `-alpha`/`-beta`/`-rc`), the job is skipped.
+release version. If the variables are unset or the release is a pre-release (`-alpha`/`-beta`/`-rc`), the job is skipped.

@@ -22,7 +22,7 @@ param(
     [switch]$Release,
     [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6')]
     [string]$Milestone = '',
-    [string]$Version = '0.0.1-alpha.1'
+    [string]$Version = '0.0.1'
 )
 
 Set-StrictMode -Version Latest
