@@ -88,13 +88,13 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnPinToBottomRequested(object? sender, EventArgs e)
     {
-        if (ViewModel.Items.Count > 0)
-        {
-            // Realize the tail item so ItemsRepeater measures its real height instead of an estimate
-            // without touching HorizontalOffset.
-            _ = FramesRepeater.GetOrCreateElement(ViewModel.Items.Count - 1);
-        }
-
+        // Never call FramesRepeater.GetOrCreateElement(lastIndex) before scrolling: without an
+        // immediate StartBringIntoView(), ItemsRepeater pins the tail as RecommendedAnchorIndex
+        // while the ScrollViewer is still scrolled up, causing StackLayout to clear the visible
+        // range and realize backward across the entire gap (stalling the UI and drifting layout
+        // bounds so scrolling back up shows blank space). Let ChangeView move the viewport first;
+        // EffectiveViewportChanged realizes the tail on demand and Content.SizeChanged re-pins if
+        // the measured extent adjusts.
         _autoScroll.RequestPin();
     }
 
