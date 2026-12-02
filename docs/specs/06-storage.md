@@ -77,7 +77,8 @@ public sealed record AppSettings(
     string? LastDeviceFingerprint = null,
     int[]? RecentBaudRates = null,           // most-recent-first, sanitized to <= 5 valid rates
     bool ShowTxFrames = true,
-    WindowBounds? MainWindowBounds = null);  // multi-monitor-clamped window bounds + maximized state
+    WindowBounds? MainWindowBounds = null,   // multi-monitor-clamped window bounds + maximized state
+    double ToolShelfWidth = 320.0);          // clamped to 240–560 DIP
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

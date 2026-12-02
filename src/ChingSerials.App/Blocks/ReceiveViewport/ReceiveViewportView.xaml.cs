@@ -38,7 +38,9 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _autoScroll.Attach();
         ViewModel.ScrollToBottomRequested += OnScrollToBottomRequested;
+        ViewModel.PinToBottomRequested += OnPinToBottomRequested;
         ViewModel.ScrollToIndexRequested += OnScrollToIndexRequested;
         ViewModel.FocusSearchBoxRequested += OnFocusSearchBoxRequested;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -55,9 +57,11 @@ public sealed partial class ReceiveViewportView : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.ScrollToBottomRequested -= OnScrollToBottomRequested;
+        ViewModel.PinToBottomRequested -= OnPinToBottomRequested;
         ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
         ViewModel.FocusSearchBoxRequested -= OnFocusSearchBoxRequested;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _autoScroll.Detach();
         ClearHoveredItem();
     }
 
@@ -80,6 +84,18 @@ public sealed partial class ReceiveViewportView : UserControl
     private void OnScrollToBottomRequested(object? sender, EventArgs e)
     {
         _autoScroll.NotifyContentAppended();
+    }
+
+    private void OnPinToBottomRequested(object? sender, EventArgs e)
+    {
+        if (ViewModel.Items.Count > 0)
+        {
+            // Realize the tail item so ItemsRepeater measures its real height instead of an estimate
+            // without touching HorizontalOffset.
+            _ = FramesRepeater.GetOrCreateElement(ViewModel.Items.Count - 1);
+        }
+
+        _autoScroll.RequestPin();
     }
 
     private void OnScrollToIndexRequested(object? sender, int index)

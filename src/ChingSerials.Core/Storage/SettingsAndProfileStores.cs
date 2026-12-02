@@ -78,9 +78,14 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
         {
             Language = string.IsNullOrWhiteSpace(settings.Language) ? "system" : settings.Language.Trim(),
             Theme = string.IsNullOrWhiteSpace(settings.Theme) ? "system" : settings.Theme.Trim(),
-            ViewportFontSize = Math.Clamp(settings.ViewportFontSize, 10.0, 24.0),
+            ViewportFontSize = double.IsFinite(settings.ViewportFontSize)
+                ? Math.Clamp(settings.ViewportFontSize, 10.0, 24.0)
+                : 13.0,
             MaxBufferedFrames = Math.Clamp(settings.MaxBufferedFrames, 500, 100_000),
             RecentBaudRates = BaudRateRules.NormalizeRecent(settings.RecentBaudRates),
+            ToolShelfWidth = double.IsFinite(settings.ToolShelfWidth)
+                ? Math.Clamp(settings.ToolShelfWidth, 240.0, 560.0)
+                : 320.0,
         };
 }
 

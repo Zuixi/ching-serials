@@ -90,6 +90,12 @@
   <data name="ToolShelf_CloseButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>关闭工具面板</value>
   </data>
+  <data name="ToolShelf_ResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>拖动以调整工具面板宽度</value>
+  </data>
+  <data name="ToolShelf_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>调整工具面板宽度</value>
+  </data>
   <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
     <value>串口参数配置</value>
   </data>

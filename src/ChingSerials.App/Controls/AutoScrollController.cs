@@ -1,5 +1,7 @@
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace ChingSerials.App.Controls;
 
@@ -17,31 +19,38 @@ public enum ScrollFollowState
 /// Follow state is derived from user intent, never from geometry alone: while following, the only
 /// way the vertical offset can decrease is a user scrolling upward (content growth leaves the offset
 /// untouched and programmatic pins only move it down). Layout-induced offset changes — ring buffer
-/// eviction, window resize, font zoom — always shrink <c>ScrollableHeight</c> first, so they are
-/// filtered out instead of being mistaken for a scroll gesture. This removes the race where a batch
-/// append made the viewport look "scrolled up" and silently disabled auto-follow.
+/// eviction, window resize, font zoom — shrink <c>ScrollableHeight</c> first, so they are filtered
+/// out instead of being mistaken for a scroll gesture. Re-pinning after virtualized extent updates
+/// (for example <c>ItemsRepeater</c> realizing tail rows or bottom-inset changes) is driven by the
+/// scroll content's <see cref="FrameworkElement.SizeChanged"/> event rather than blind dispatcher
+/// retries, ensuring XAML layout has actually updated <c>ScrollableHeight</c> before pinning again.
 /// </remarks>
 public sealed class AutoScrollController
 {
     private const double OffsetEpsilon = 0.5;
     private const double MinStickyThreshold = 24.0;
+    private const int MaxSizeChangedFollowups = 6;
 
     private readonly DispatcherQueue _dispatcherQueue;
     private readonly ScrollViewer _viewer;
+    private readonly FrameworkElement? _content;
+    private readonly PointerEventHandler _pointerWheelHandler;
 
     private double _lastScrollableHeight;
     private double _lastVerticalOffset;
+    private double? _pendingPinTarget;
+    private int _remainingSizeFollowups;
     private bool _pinQueued;
+    private bool _attached;
     private double _stickyThreshold = MinStickyThreshold;
-    private bool _suppressNextViewChanged;
 
     public AutoScrollController(ScrollViewer viewer)
     {
         _viewer = viewer;
         _dispatcherQueue = viewer.DispatcherQueue;
-        _lastVerticalOffset = viewer.VerticalOffset;
-        _lastScrollableHeight = viewer.ScrollableHeight;
-        _viewer.ViewChanged += OnViewChanged;
+        _content = viewer.Content as FrameworkElement;
+        _pointerWheelHandler = OnPointerWheelChanged;
+        Attach();
     }
 
     public event EventHandler? StateChanged;
@@ -62,6 +71,7 @@ public sealed class AutoScrollController
     {
         if (State == ScrollFollowState.Following)
         {
+            _remainingSizeFollowups = MaxSizeChangedFollowups;
             QueuePin();
         }
     }
@@ -71,6 +81,8 @@ public sealed class AutoScrollController
     {
         if (frozen)
         {
+            _pendingPinTarget = null;
+            _remainingSizeFollowups = 0;
             if (State != ScrollFollowState.Frozen)
             {
                 SetState(ScrollFollowState.Frozen);
@@ -79,6 +91,7 @@ public sealed class AutoScrollController
             return;
         }
 
+        _remainingSizeFollowups = MaxSizeChangedFollowups;
         SetState(ScrollFollowState.Following);
         QueuePin();
     }
@@ -86,8 +99,47 @@ public sealed class AutoScrollController
     /// <summary>Jump-to-bottom pill: resumes following and pins immediately.</summary>
     public void RequestPin()
     {
+        _remainingSizeFollowups = MaxSizeChangedFollowups;
         SetState(ScrollFollowState.Following);
         QueuePin();
+    }
+
+    public void Attach()
+    {
+        if (_attached)
+        {
+            return;
+        }
+
+        _attached = true;
+        _lastVerticalOffset = _viewer.VerticalOffset;
+        _lastScrollableHeight = _viewer.ScrollableHeight;
+        _viewer.ViewChanged += OnViewChanged;
+        _viewer.DirectManipulationStarted += OnDirectManipulationStarted;
+        _viewer.AddHandler(UIElement.PointerWheelChangedEvent, _pointerWheelHandler, handledEventsToo: true);
+        if (_content is not null)
+        {
+            _content.SizeChanged += OnContentSizeChanged;
+        }
+    }
+
+    public void Detach()
+    {
+        if (!_attached)
+        {
+            return;
+        }
+
+        _attached = false;
+        _pendingPinTarget = null;
+        _remainingSizeFollowups = 0;
+        _viewer.ViewChanged -= OnViewChanged;
+        _viewer.DirectManipulationStarted -= OnDirectManipulationStarted;
+        _viewer.RemoveHandler(UIElement.PointerWheelChangedEvent, _pointerWheelHandler);
+        if (_content is not null)
+        {
+            _content.SizeChanged -= OnContentSizeChanged;
+        }
     }
 
     private void SetState(ScrollFollowState next)
@@ -101,6 +153,33 @@ public sealed class AutoScrollController
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private void OnDirectManipulationStarted(object? sender, object e)
+    {
+        // Any active user pan/touch/scrollbar manipulation immediately cancels programmatic suppression.
+        _pendingPinTarget = null;
+    }
+
+    private void OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        // Clear pending pin suppression before the resulting ViewChanged fires so a skipped
+        // programmatic ViewChanged can never swallow a subsequent wheel scroll-up.
+        _pendingPinTarget = null;
+    }
+
+    private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (State != ScrollFollowState.Following || _remainingSizeFollowups <= 0)
+        {
+            return;
+        }
+
+        if (Math.Abs(_viewer.ScrollableHeight - _viewer.VerticalOffset) > OffsetEpsilon)
+        {
+            _remainingSizeFollowups--;
+            QueuePin();
+        }
+    }
+
     private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
         var offset = _viewer.VerticalOffset;
@@ -111,10 +190,25 @@ public sealed class AutoScrollController
         _lastVerticalOffset = offset;
         _lastScrollableHeight = scrollableHeight;
 
-        if (_suppressNextViewChanged)
+        if (_pendingPinTarget is { } pendingTarget)
         {
-            _suppressNextViewChanged = false;
-            return;
+            // If the user scrolled significantly upward (e.g. via keyboard PageUp) after WinUI
+            // skipped/coalesced the programmatic ViewChanged, do not swallow their upward intent.
+            var movedAwayFromPin = offsetDecreased
+                && !viewportShrank
+                && offset < pendingTarget - _stickyThreshold;
+
+            if (!movedAwayFromPin)
+            {
+                if (!e.IsIntermediate)
+                {
+                    _pendingPinTarget = null;
+                }
+
+                return;
+            }
+
+            _pendingPinTarget = null;
         }
 
         switch (State)
@@ -122,6 +216,7 @@ public sealed class AutoScrollController
             case ScrollFollowState.Following:
                 if (offsetDecreased && !viewportShrank)
                 {
+                    _remainingSizeFollowups = 0;
                     SetState(ScrollFollowState.Anchored);
                 }
 
@@ -130,6 +225,7 @@ public sealed class AutoScrollController
             case ScrollFollowState.Anchored:
                 if (scrollableHeight - offset <= _stickyThreshold)
                 {
+                    _remainingSizeFollowups = MaxSizeChangedFollowups;
                     SetState(ScrollFollowState.Following);
                     QueuePin();
                 }
@@ -162,14 +258,26 @@ public sealed class AutoScrollController
         _pinQueued = false;
         if (State != ScrollFollowState.Following)
         {
+            _pendingPinTarget = null;
+            _remainingSizeFollowups = 0;
             return;
         }
 
         var target = _viewer.ScrollableHeight;
-        _suppressNextViewChanged = Math.Abs(target - _viewer.VerticalOffset) > OffsetEpsilon;
-        _viewer.ChangeView(null, target, null, disableAnimation: true);
-
-        _lastVerticalOffset = target;
-        _lastScrollableHeight = target;
+        if (Math.Abs(target - _viewer.VerticalOffset) > OffsetEpsilon)
+        {
+            if (_viewer.ChangeView(null, target, null, disableAnimation: true))
+            {
+                _pendingPinTarget = target;
+                _lastVerticalOffset = target;
+                _lastScrollableHeight = target;
+            }
+        }
+        else
+        {
+            _pendingPinTarget = null;
+            _lastVerticalOffset = _viewer.VerticalOffset;
+            _lastScrollableHeight = target;
+        }
     }
 }

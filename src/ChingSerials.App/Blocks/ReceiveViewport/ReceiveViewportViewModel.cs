@@ -249,6 +249,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     public event EventHandler? ScrollToBottomRequested;
 
+    public event EventHandler? PinToBottomRequested;
+
     public event EventHandler<int>? ScrollToIndexRequested;
 
     public event EventHandler? FocusSearchBoxRequested;
@@ -360,7 +362,9 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         if (!IsScrollPaused)
         {
             PendingNewCount = 0;
-            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+            EnsureBatchTimerRunning();
+            PullDeltaFramesNow(notifyScroll: false);
+            PinToBottomRequested?.Invoke(this, EventArgs.Empty);
         }
 
         UpdateJumpToBottomText();
@@ -372,9 +376,11 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     {
         IsScrollPaused = false;
         PendingNewCount = 0;
+        EnsureBatchTimerRunning();
+        PullDeltaFramesNow(notifyScroll: false);
         UpdateJumpToBottomText();
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
-        ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+        PinToBottomRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -394,6 +400,11 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _garbledSampleControlBytes = 0;
         _pumpEngine.ResetCursor(_workspace.Session.Frames.LatestSequenceId, 0);
         UpdateMatchCountText();
+        if (!IsScrollPaused)
+        {
+            PinToBottomRequested?.Invoke(this, EventArgs.Empty);
+        }
+
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
 
         if (_workspace.Recorder.IsRecording)
@@ -734,9 +745,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             return;
         }
 
-        var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
-        var tickResult = _pumpEngine.PullDelta(store, _workspace.DisplayOptions, _compiledFilter, _tickBuffer);
-        if (!tickResult.WasReset && tickResult.AddedCount == 0)
+        if (!PullDeltaFramesNow())
         {
             if (_workspace.Session.State == SessionState.Disconnected
                 && !_workspace.IsLoopbackFloodRunning
@@ -752,8 +761,17 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             {
                 _idleDisconnectedTicks = 0;
             }
+        }
+    }
 
-            return;
+    private bool PullDeltaFramesNow(bool notifyScroll = true)
+    {
+        var store = _workspace.Session.Frames;
+        var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
+        var tickResult = _pumpEngine.PullDelta(store, _workspace.DisplayOptions, _compiledFilter, _tickBuffer);
+        if (!tickResult.WasReset && tickResult.AddedCount == 0)
+        {
+            return false;
         }
 
         _idleDisconnectedTicks = 0;
@@ -785,9 +803,13 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             PendingNewCount = 0;
         }
 
-        ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+        if (notifyScroll)
+        {
+            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+        }
 
         OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        return true;
     }
 
     private void UpdateGarbledDetection(int rawBytes, int escapedBytes, int controlBytes)

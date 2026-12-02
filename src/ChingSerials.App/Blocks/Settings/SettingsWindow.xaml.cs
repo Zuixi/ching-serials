@@ -1,9 +1,7 @@
-using System.Runtime.InteropServices;
 using ChingSerials.App.Services;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Windows.Graphics;
-using WinRT.Interop;
 
 namespace ChingSerials.App.Blocks.Settings;
 
@@ -49,31 +47,20 @@ public sealed partial class SettingsWindow : Window
 
     private void ConfigureFixedWindowChrome(Window? ownerWindow)
     {
-        var hwnd = WindowNative.GetWindowHandle(this);
-        var dpi = GetDpiForWindow(hwnd);
-        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
-
-        var targetWidth = (int)Math.Round(LogicalWidthDip * scale);
-        var targetHeight = (int)Math.Round(LogicalHeightDip * scale);
-
         var displayArea = ownerWindow is not null
             ? DisplayArea.GetFromWindowId(ownerWindow.AppWindow.Id, DisplayAreaFallback.Primary)
             : DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
 
         var workArea = displayArea.WorkArea;
+        var scale = workArea.Width > 0 && workArea.Height > 0
+            ? WindowDpiHelper.GetDisplayScale(workArea)
+            : WindowDpiHelper.GetWindowScale(this);
+
+        var targetWidth = (int)Math.Round(LogicalWidthDip * scale);
+        var targetHeight = (int)Math.Round(LogicalHeightDip * scale);
+
         var clampedWidth = Math.Min(targetWidth, Math.Max(640, workArea.Width - 48));
         var clampedHeight = Math.Min(targetHeight, Math.Max(460, workArea.Height - 48));
-
-        AppWindow.Resize(new SizeInt32(clampedWidth, clampedHeight));
-
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = false;
-            presenter.IsMinimizable = false;
-            presenter.PreferredMinimumWidth = clampedWidth;
-            presenter.PreferredMinimumHeight = clampedHeight;
-        }
 
         // Center over the owner workbench window (clamped inside work area) while leaving owner size untouched.
         int x;
@@ -93,7 +80,17 @@ public sealed partial class SettingsWindow : Window
 
         x = Math.Clamp(x, workArea.X, workArea.X + Math.Max(0, workArea.Width - clampedWidth));
         y = Math.Clamp(y, workArea.Y, workArea.Y + Math.Max(0, workArea.Height - clampedHeight));
-        AppWindow.Move(new PointInt32(x, y));
+
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.IsResizable = false;
+            presenter.IsMaximizable = false;
+            presenter.IsMinimizable = false;
+            presenter.PreferredMinimumWidth = clampedWidth;
+            presenter.PreferredMinimumHeight = clampedHeight;
+        }
+
+        AppWindow.MoveAndResize(new RectInt32(x, y, clampedWidth, clampedHeight));
     }
 
     private void UpdateWindowTitle() =>
@@ -108,8 +105,4 @@ public sealed partial class SettingsWindow : Window
         _localization.LanguageChanged -= OnLanguageChanged;
         _themeService.DetachSecondaryWindow(this);
     }
-
-    [DllImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern uint GetDpiForWindow(IntPtr hwnd);
 }

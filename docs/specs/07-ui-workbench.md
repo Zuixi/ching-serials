@@ -149,7 +149,7 @@ public interface IUiDispatcher
 | **Saved window bounds point to a disconnected monitor** | `MainWindow` resolves the nearest active `DisplayArea.WorkArea` and clamps width, height, and `(X, Y)` before `MoveAndResize` (ignoring minimized `-32000` coordinates). |
 | **Selected COM port is unplugged while `Disconnected`** | Port list updates cleanly; ComboBox clears selection or selects next available port without crashing. |
 | **Invalid custom baud rate typed in Flyout** (e.g., `"abc"` or `"-1"`) | Inline validation message inside Flyout; prevents applying invalid value. |
-| **Narrow window (`720 px`) with ToolShelf open** | ToolShelf switches to a compact 280 px overlay and leaves at least 440 px of viewport visible; the scrim closes the drawer on click. |
+| **Narrow window (`720 px`) with ToolShelf open** | ToolShelf switches to a resizable 240–520 DIP overlay, opening at `clamp(width - 440, 240, 320)`, and keeps at least a 120 DIP scrim strip exposed (190 DIP at the 720 DIP minimum width); the scrim closes the drawer on click. |
 
 ---
 

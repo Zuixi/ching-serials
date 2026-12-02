@@ -75,7 +75,8 @@ public sealed record AppSettings(
     string? LastDeviceFingerprint = null,
     int[]? RecentBaudRates = null,
     bool ShowTxFrames = true,
-    WindowBounds? MainWindowBounds = null);
+    WindowBounds? MainWindowBounds = null,
+    double ToolShelfWidth = 320.0);
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,

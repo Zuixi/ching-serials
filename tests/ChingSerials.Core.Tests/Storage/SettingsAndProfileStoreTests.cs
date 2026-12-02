@@ -26,12 +26,14 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
             ViewportFontSize: 99.0,
             MaxBufferedFrames: 5,
             ShowTxFrames: false,
-            MainWindowBounds: new WindowBounds(120, 80, 1440, 900, IsMaximized: true)));
+            MainWindowBounds: new WindowBounds(120, 80, 1440, 900, IsMaximized: true),
+            ToolShelfWidth: 999.0));
 
         Assert.Equal(24.0, store1.Current.ViewportFontSize);
         Assert.Equal(500, store1.Current.MaxBufferedFrames);
         Assert.False(store1.Current.ShowTxFrames);
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store1.Current.MainWindowBounds);
+        Assert.Equal(560.0, store1.Current.ToolShelfWidth);
 
         var store2 = new AppSettingsStore(_paths, _jsonStore);
         await store2.LoadAsync();
@@ -41,6 +43,42 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal(500, store2.Current.MaxBufferedFrames);
         Assert.False(store2.Current.ShowTxFrames);
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store2.Current.MainWindowBounds);
+        Assert.Equal(560.0, store2.Current.ToolShelfWidth);
+
+        await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.NaN });
+        Assert.Equal(320.0, store2.Current.ToolShelfWidth);
+
+        await store2.SaveAsync(store2.Current with { ToolShelfWidth = 100.0 });
+        Assert.Equal(240.0, store2.Current.ToolShelfWidth);
+
+        await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.PositiveInfinity, ViewportFontSize = double.NaN });
+        Assert.Equal(320.0, store2.Current.ToolShelfWidth);
+        Assert.Equal(13.0, store2.Current.ViewportFontSize);
+    }
+
+    [Fact]
+    public async Task AppSettingsStore_LegacySettingsWithoutToolShelfWidth_DefaultsTo320()
+    {
+        Directory.CreateDirectory(_paths.DataDirectory);
+        await File.WriteAllTextAsync(
+            _paths.SettingsFilePath,
+            """
+            {
+              "schemaVersion": 1,
+              "data": {
+                "language": "en-US",
+                "theme": "light",
+                "viewportFontSize": 14
+              }
+            }
+            """);
+
+        var store = new AppSettingsStore(_paths, _jsonStore);
+        await store.LoadAsync();
+
+        Assert.Equal("en-US", store.Current.Language);
+        Assert.Equal(14.0, store.Current.ViewportFontSize);
+        Assert.Equal(320.0, store.Current.ToolShelfWidth);
     }
 
     [Fact]

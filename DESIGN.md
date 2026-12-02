@@ -148,10 +148,10 @@ metrics:
   shelf-default: 320
   shelf-docked-min: 240
   shelf-docked-max: 560
-  shelf-overlay-min: 280
-  shelf-overlay-max: 380
+  shelf-overlay-min: 240
+  shelf-overlay-max: 520
   responsive-breakpoint: 900
-  window-default: "1476x1000"
+  window-default: "1240x820"
   window-min: "720x480"
 components: # Theme-agnostic semantic bindings (resolve via active theme dictionary)
   button-primary:
@@ -509,8 +509,8 @@ guard enforced by `UiStyleGuardTests.PanelsXaml_SpacingComesFromDesignTokens`):
 | Composer input | `HeightInputLine`..`HeightInputMax` | 32–64 (auto-grows to 2 lines, then scrolls) |
 | Dense shelf row (Quick Commands) | `HeightInputLine` | 32 min height |
 | ToolShelf width (docked) | — | 320 default, resizable 240–560 (clamped to keep viewport wide) |
-| ToolShelf width (overlay `< 900`) | — | 280–380 (leaves `>= 440` viewport visible) |
-| Window default | — | 1476 × 1000 |
+| ToolShelf width (overlay `< 900`) | — | Opens at `clamp(width - 440, 240, 320)`, resizable 240–520; scrim keeps `>= 120` DIP exposed |
+| Window default | — | 1240 × 820 |
 | Window minimum | — | 720 × 480 |
 
 ### Responsive behavior
@@ -518,9 +518,11 @@ guard enforced by `UiStyleGuardTests.PanelsXaml_SpacingComesFromDesignTokens`):
 Aligned with `WorkbenchHost.xaml.cs`, `SendComposerView.xaml`, and [Spec 07](docs/specs/07-ui-workbench.md):
 
 - **`< 900 DIP` width:**
-  - `ToolShelf` switches from docked split to a compact right-edge overlay (`280–380` DIP,
-    `8,0,0,8` corner radius) with a click-to-dismiss scrim (`SmokeFillColorDefaultBrush`),
-    always leaving at least `440` DIP of viewport visible.
+  - `ToolShelf` switches from docked split to a right-edge overlay (opens at
+    `clamp(width - 440, 240, 320)`, resizable `240–520` DIP, `8,0,0,8` corner radius)
+    with a click-to-dismiss scrim (`SmokeFillColorDefaultBrush`) that keeps at least a
+    `120` DIP strip exposed (`190` DIP at the `720` DIP minimum width). The `>= 440` DIP
+    viewport guarantee applies to docked mode only.
   - `SendComposer` collapses inline Line Ending and Checksum dropdowns into a top-aligned
     **Send Options** flyout behind an ellipsis button (`ComposerOptionsButton`), keeping
     the payload input wide and single-row.

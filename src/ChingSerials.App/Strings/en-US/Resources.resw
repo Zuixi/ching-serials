@@ -90,6 +90,12 @@
   <data name="ToolShelf_CloseButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Close tool panel</value>
   </data>
+  <data name="ToolShelf_ResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag to resize tool panel</value>
+  </data>
+  <data name="ToolShelf_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>Resize tool panel</value>
+  </data>
   <data name="ConnectionBar_FlyoutTitle.Text" xml:space="preserve">
     <value>Serial Port Configuration</value>
   </data>
