@@ -2,7 +2,6 @@ using System.ComponentModel;
 using ChingSerials.App.Controls;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -17,12 +16,17 @@ public sealed partial class ReceiveViewportView : UserControl
     private const double StickyThresholdLineFactor = 2.5;
     private const double JumpPillBottomInset = 42;
 
+    private readonly IMessenger _messenger;
     private readonly AutoScrollController _autoScroll;
     private RenderedFrameItem? _hoveredItem;
 
-    public ReceiveViewportView()
+    public ReceiveViewportView(ReceiveViewportViewModel viewModel, IMessenger messenger)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<ReceiveViewportViewModel>();
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(messenger);
+
+        ViewModel = viewModel;
+        _messenger = messenger;
         InitializeComponent();
 
         // Lifetime is bound to this view: the controller only subscribes to FramesScrollViewer.
@@ -141,7 +145,7 @@ public sealed partial class ReceiveViewportView : UserControl
         if (delta != 0)
         {
             e.Handled = true;
-            WeakReferenceMessenger.Default.Send(new ZoomViewportMessage(delta > 0 ? 1.0 : -1.0));
+            _messenger.Send(new ZoomViewportMessage(delta > 0 ? 1.0 : -1.0));
         }
     }
 
@@ -160,17 +164,17 @@ public sealed partial class ReceiveViewportView : UserControl
         else if (e.Key is VirtualKey.Add or (VirtualKey)187)
         {
             e.Handled = true;
-            WeakReferenceMessenger.Default.Send(new ZoomViewportMessage(1.0));
+            _messenger.Send(new ZoomViewportMessage(1.0));
         }
         else if (e.Key is VirtualKey.Subtract or (VirtualKey)189)
         {
             e.Handled = true;
-            WeakReferenceMessenger.Default.Send(new ZoomViewportMessage(-1.0));
+            _messenger.Send(new ZoomViewportMessage(-1.0));
         }
         else if (e.Key is VirtualKey.Number0 or VirtualKey.NumberPad0)
         {
             e.Handled = true;
-            WeakReferenceMessenger.Default.Send(new ZoomViewportMessage(0, Reset: true));
+            _messenger.Send(new ZoomViewportMessage(0, Reset: true));
         }
     }
 

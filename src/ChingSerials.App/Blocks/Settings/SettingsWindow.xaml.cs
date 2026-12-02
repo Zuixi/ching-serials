@@ -13,17 +13,21 @@ public sealed partial class SettingsWindow : Window
     private readonly IThemeService _themeService;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly SettingsView _contentView;
 
     public SettingsWindow(
         IThemeService themeService,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        SettingsView contentView)
     {
         _themeService = themeService;
         _localization = localization;
         _dispatcher = dispatcher;
+        _contentView = contentView;
 
         InitializeComponent();
+        ContentSlot.Content = _contentView;
 
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
         if (File.Exists(iconPath))
@@ -42,7 +46,7 @@ public sealed partial class SettingsWindow : Window
     public void PrepareForShow(Window? ownerWindow)
     {
         ConfigureFixedWindowChrome(ownerWindow);
-        ContentView.RefreshState();
+        _contentView.RefreshState();
     }
 
     private void ConfigureFixedWindowChrome(Window? ownerWindow)

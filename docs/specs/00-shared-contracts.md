@@ -28,7 +28,8 @@ public readonly record struct DataFrame(
     long SequenceId,
     DateTimeOffset Timestamp,
     FrameDirection Direction,
-    ReadOnlyMemory<byte> Payload);
+    ReadOnlyMemory<byte> Payload,
+    byte ChannelId = 0); // v2.0 (M9): 0 = Default single-port, 1 = Bus Channel A, 2 = Bus Channel B (fits in struct alignment padding with 0-byte size overhead)
 
 public enum SerialParity : byte { None, Odd, Even, Mark, Space }
 public enum SerialStopBits : byte { One, OnePointFive, Two }

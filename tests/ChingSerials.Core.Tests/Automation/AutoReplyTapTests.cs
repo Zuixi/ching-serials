@@ -452,6 +452,8 @@ public sealed class AutoReplyTapTests
 
         public bool AutoReconnectEnabled { get; set; }
 
+        public Func<PortDescriptor, bool>? ReconnectPortClaimer { get; set; }
+
         public event EventHandler<SessionStateChangedEventArgs>? StateChanged;
 
         public event EventHandler<SessionErrorEventArgs>? ErrorOccurred { add { } remove { } }

@@ -37,6 +37,7 @@ public sealed class StoragePaths : IStoragePaths
         QuickCommandsFilePath = Path.Combine(DataDirectory, "quick-commands.json");
         AutoReplyRulesFilePath = Path.Combine(DataDirectory, "auto-reply-rules.json");
         SendHistoryFilePath = Path.Combine(DataDirectory, "send-history.json");
+        SequencesFilePath = Path.Combine(DataDirectory, "sequences.json");
     }
 
     public bool IsPortableMode { get; }
@@ -52,4 +53,6 @@ public sealed class StoragePaths : IStoragePaths
     public string AutoReplyRulesFilePath { get; }
 
     public string SendHistoryFilePath { get; }
+
+    public string SequencesFilePath { get; }
 }

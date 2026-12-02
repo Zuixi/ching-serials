@@ -1,4 +1,9 @@
 using System.ComponentModel;
+using ChingSerials.App.Blocks.ConnectionBar;
+using ChingSerials.App.Blocks.ReceiveViewport;
+using ChingSerials.App.Blocks.SendComposer;
+using ChingSerials.App.Blocks.StatusStrip;
+using ChingSerials.App.Blocks.Waveform;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +16,8 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class WorkbenchHost : UserControl
 {
+    private const double MinPaneRatio = 0.15;
+    private const double MaxPaneRatio = 0.85;
     private const double OverlayThreshold = 900;
     private const double MinShelfWidth = 240;
     private const double MaxShelfWidth = 560;
@@ -20,14 +27,40 @@ public sealed partial class WorkbenchHost : UserControl
     private const double MinViewportWidth = 440;
     private const double ShelfSizerWidth = 10;
 
+    private readonly IMessenger _messenger;
+    private readonly ISessionWorkspace _workspace;
+    private readonly ConnectionBarView _connectionBar;
+
     private double _preferredDockedWidth = DefaultShelfWidth;
     private double _overlayShelfWidth = DefaultShelfWidth;
     private bool _isOverlayMode;
 
-    public WorkbenchHost()
+    public WorkbenchHost(IServiceProvider tabServices)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<WorkbenchHostViewModel>();
+        ArgumentNullException.ThrowIfNull(tabServices);
+
+        _messenger = tabServices.GetRequiredService<IMessenger>();
+        _workspace = tabServices.GetRequiredService<ISessionWorkspace>();
+        ViewModel = tabServices.GetRequiredService<WorkbenchHostViewModel>();
+        _connectionBar = tabServices.GetRequiredService<ConnectionBarView>();
+        var receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
+        var waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
+        var sendComposer = tabServices.GetRequiredService<SendComposerView>();
+        var statusStrip = tabServices.GetRequiredService<StatusStripView>();
+
         InitializeComponent();
+
+        _connectionBar.ToolShelfToggleRequested += OnToolShelfToggleRequested;
+        ConnectionBarSlot.Content = _connectionBar;
+        ReceiveViewportSlot.Content = receiveViewport;
+        WaveformSlot.Content = waveformViewport;
+        SendComposerSlot.Content = sendComposer;
+        StatusStripSlot.Content = statusStrip;
+
+        WaveformSplitter.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnWaveformSplitterPointerReleased), true);
+        WaveformSplitter.AddHandler(KeyUpEvent, new KeyEventHandler(OnWaveformSplitterKeyUp), true);
+        _workspace.CenterLayoutChanged += OnCenterLayoutChanged;
+        ApplyCenterLayout(_workspace.CenterLayout, _workspace.WaveformSplitRatio);
 
         // VirtualKey has no named OemComma member in WinRT XAML, so register Ctrl+, in code-behind.
         var settingsAccelerator = new KeyboardAccelerator
@@ -46,8 +79,17 @@ public sealed partial class WorkbenchHost : UserControl
 
     public void InitializeAfterSettingsLoaded(AppSettings settings)
     {
-        ConnectionBar.ViewModel.InitializeFromSettings(settings);
+        _connectionBar.ViewModel.InitializeFromSettings(settings);
         ViewModel.ApplySavedLayout(settings);
+
+        // Seed this tab only; other open tabs keep their own live layout. This must not write
+        // settings.json back on startup or when a new tab is created.
+        if (_workspace is SessionWorkspace workspace)
+        {
+            workspace.ApplySeededLayout(settings);
+        }
+
+        ApplyCenterLayout(_workspace.CenterLayout, _workspace.WaveformSplitRatio);
         _preferredDockedWidth = Math.Clamp(ViewModel.ToolShelfWidth, MinShelfWidth, MaxShelfWidth);
         UpdateShelfLayout();
     }
@@ -174,7 +216,7 @@ public sealed partial class WorkbenchHost : UserControl
                 ? Math.Clamp(_overlayShelfWidth, MinShelfWidth, maxOverlayWidth)
                 : defaultOverlayWidth;
 
-            Grid.SetColumnSpan(ReceiveViewport, 3);
+            Grid.SetColumnSpan(CenterPane, 3);
             ToolShelfContainer.MinWidth = MinShelfWidth;
             ToolShelfContainer.MaxWidth = maxOverlayWidth;
             ToolShelfContainer.Width = _overlayShelfWidth;
@@ -190,7 +232,7 @@ public sealed partial class WorkbenchHost : UserControl
                 Math.Min(MaxShelfWidth, width - MinViewportWidth - ShelfSizerWidth));
             var effectiveDockedWidth = Math.Clamp(_preferredDockedWidth, MinShelfWidth, maxDockedWidth);
 
-            Grid.SetColumnSpan(ReceiveViewport, 1);
+            Grid.SetColumnSpan(CenterPane, 1);
             ToolShelfContainer.MinWidth = MinShelfWidth;
             ToolShelfContainer.MaxWidth = maxDockedWidth;
             ToolShelfContainer.Width = effectiveDockedWidth;
@@ -209,42 +251,40 @@ public sealed partial class WorkbenchHost : UserControl
         ViewModel.ToggleSettings();
     }
 
-    // XAML compiler emits `this.Handler` for KeyboardAccelerator.Invoked, so these cannot be static.
-#pragma warning disable CA1822
     private void OnToggleConnectAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new ToggleConnectMessage());
+        _messenger.Send(new ToggleConnectMessage());
     }
 
     private void OnFocusPortPickerAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new FocusPortPickerMessage());
+        _messenger.Send(new FocusPortPickerMessage());
     }
 
     private void OnClearViewportAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new ClearViewportMessage());
+        _messenger.Send(new ClearViewportMessage());
     }
 
     private void OnFocusSearchAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new FocusSearchMessage());
+        _messenger.Send(new FocusSearchMessage());
     }
 
     private void OnTogglePauseAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new TogglePauseScrollMessage());
+        _messenger.Send(new TogglePauseScrollMessage());
     }
 
     private void OnFocusSendComposerAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        WeakReferenceMessenger.Default.Send(new FocusSendComposerMessage());
+        _messenger.Send(new FocusSendComposerMessage());
     }
 
     private void OnQuickSlotAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -266,8 +306,89 @@ public sealed partial class WorkbenchHost : UserControl
         if (slot > 0)
         {
             args.Handled = true;
-            WeakReferenceMessenger.Default.Send(new TriggerQuickCommandSlotMessage(slot));
+            _messenger.Send(new TriggerQuickCommandSlotMessage(slot));
         }
     }
-#pragma warning restore CA1822
+
+    private void OnCycleWaveformLayoutAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        var next = _workspace.CenterLayout switch
+        {
+            CenterLayoutMode.LogOnly => CenterLayoutMode.Split,
+            CenterLayoutMode.Split => CenterLayoutMode.PlotOnly,
+            _ => CenterLayoutMode.LogOnly,
+        };
+        _workspace.SetCenterLayout(next);
+    }
+
+    private void OnCenterLayoutChanged(object? sender, CenterLayoutMode mode)
+    {
+        if (DispatcherQueue.HasThreadAccess)
+        {
+            ApplyCenterLayout(mode, _workspace.WaveformSplitRatio);
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(() => ApplyCenterLayout(mode, _workspace.WaveformSplitRatio));
+    }
+
+    private void ApplyCenterLayout(CenterLayoutMode mode, double ratio)
+    {
+        var clamped = Math.Clamp(ratio, MinPaneRatio, MaxPaneRatio);
+        switch (mode)
+        {
+            case CenterLayoutMode.Split:
+                LogRow.Height = new GridLength(1 - clamped, GridUnitType.Star);
+                LogRow.MinHeight = 120;
+                PlotRow.Height = new GridLength(clamped, GridUnitType.Star);
+                PlotRow.MinHeight = 120;
+                ReceiveViewportSlot.Visibility = Visibility.Visible;
+                WaveformContainer.Visibility = Visibility.Visible;
+                WaveformSplitter.Visibility = Visibility.Visible;
+                break;
+
+            case CenterLayoutMode.PlotOnly:
+                LogRow.Height = new GridLength(0);
+                LogRow.MinHeight = 0;
+                PlotRow.Height = new GridLength(1, GridUnitType.Star);
+                PlotRow.MinHeight = 120;
+                ReceiveViewportSlot.Visibility = Visibility.Collapsed;
+                WaveformContainer.Visibility = Visibility.Visible;
+                WaveformSplitter.Visibility = Visibility.Collapsed;
+                break;
+
+            default:
+                LogRow.Height = new GridLength(1, GridUnitType.Star);
+                LogRow.MinHeight = 120;
+                PlotRow.Height = new GridLength(0);
+                PlotRow.MinHeight = 0;
+                ReceiveViewportSlot.Visibility = Visibility.Visible;
+                WaveformContainer.Visibility = Visibility.Collapsed;
+                WaveformSplitter.Visibility = Visibility.Collapsed;
+                break;
+        }
+    }
+
+    private void OnWaveformSplitterPointerReleased(object sender, PointerRoutedEventArgs e) =>
+        CommitSplitRatio();
+
+    private void OnWaveformSplitterKeyUp(object sender, KeyRoutedEventArgs e) =>
+        CommitSplitRatio();
+
+    private void CommitSplitRatio()
+    {
+        if (_workspace.CenterLayout != CenterLayoutMode.Split)
+        {
+            return;
+        }
+
+        var total = LogRow.ActualHeight + PlotRow.ActualHeight;
+        if (total <= 0)
+        {
+            return;
+        }
+
+        _workspace.WaveformSplitRatio = Math.Clamp(PlotRow.ActualHeight / total, MinPaneRatio, MaxPaneRatio);
+    }
 }

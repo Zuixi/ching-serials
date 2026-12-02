@@ -79,6 +79,79 @@ public sealed class FrameExporterTests : IDisposable
         Assert.Equal(payload1, await File.ReadAllBytesAsync(rxOnlyPath));
     }
 
+    [Fact]
+    public async Task ExportDualChannelAliases_RendersChannelLabelsInLogAndCsv()
+    {
+        var ts = new DateTimeOffset(2026, 12, 2, 9, 30, 0, TimeSpan.Zero);
+        var frames = new[]
+        {
+            new DataFrame(1, ts, FrameDirection.Rx, Encoding.UTF8.GetBytes("host-request"), BusChannelIds.ChannelA),
+            new DataFrame(2, ts.AddMilliseconds(3), FrameDirection.Rx, Encoding.UTF8.GetBytes("mcu-reply"), BusChannelIds.ChannelB),
+            new DataFrame(3, ts.AddMilliseconds(4), FrameDirection.Marker, Encoding.UTF8.GetBytes("marker:device_removed:COM5"), BusChannelIds.ChannelA),
+        };
+
+        var options = new ExportOptions(
+            ExportFormat.TimestampedLog,
+            ChannelAAlias: "Host",
+            ChannelBAlias: "MCU");
+        var logPath = Path.Combine(_tempRoot, "bus.log");
+        await _exporter.ExportAsync(frames, logPath, options);
+
+        var logLines = await File.ReadAllLinesAsync(logPath);
+        Assert.Contains("[RX] [Host] host-request", logLines[0], StringComparison.Ordinal);
+        Assert.Contains("[RX] [MCU] mcu-reply", logLines[1], StringComparison.Ordinal);
+        Assert.Contains("[SYS] [Host] marker:device_removed:COM5", logLines[2], StringComparison.Ordinal);
+
+        var csvPath = Path.Combine(_tempRoot, "bus.csv");
+        await _exporter.ExportAsync(frames, csvPath, options with { Format = ExportFormat.Csv });
+
+        var csvLines = await File.ReadAllLinesAsync(csvPath);
+        Assert.Equal("SequenceId,Timestamp,Direction,Channel,ByteLength,Payload", csvLines[0]);
+        Assert.StartsWith("1,", csvLines[1], StringComparison.Ordinal);
+        Assert.Contains(",RX,Host,12,host-request", csvLines[1], StringComparison.Ordinal);
+        Assert.Contains(",RX,MCU,9,mcu-reply", csvLines[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExportRawBinaryWithDualChannelAliases_ThrowsArgumentException()
+    {
+        var frames = new[]
+        {
+            new DataFrame(1, DateTimeOffset.UtcNow, FrameDirection.Rx, new byte[] { 0x01 }, BusChannelIds.ChannelA),
+        };
+        var binPath = Path.Combine(_tempRoot, "bus.bin");
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _exporter.ExportAsync(
+                frames,
+                binPath,
+                new ExportOptions(ExportFormat.RawBinary, ChannelAAlias: "Host", ChannelBAlias: "MCU")));
+
+        Assert.Equal("options", ex.ParamName);
+        Assert.False(File.Exists(binPath));
+    }
+
+    [Fact]
+    public async Task ExportNormalizesAliasesAndFallsBackForMissingChannel()
+    {
+        var ts = new DateTimeOffset(2026, 12, 2, 9, 30, 0, TimeSpan.Zero);
+        var frames = new[]
+        {
+            new DataFrame(1, ts, FrameDirection.Rx, Encoding.UTF8.GetBytes("host-request"), BusChannelIds.ChannelA),
+            new DataFrame(2, ts.AddMilliseconds(1), FrameDirection.Rx, Encoding.UTF8.GetBytes("mcu-reply"), BusChannelIds.ChannelB),
+        };
+
+        var logPath = Path.Combine(_tempRoot, "normalized.log");
+        await _exporter.ExportAsync(
+            frames,
+            logPath,
+            new ExportOptions(ExportFormat.TimestampedLog, ChannelAAlias: "  Host  ", ChannelBAlias: "   "));
+
+        var logLines = await File.ReadAllLinesAsync(logPath);
+        Assert.Contains("[RX] [Host] host-request", logLines[0], StringComparison.Ordinal);
+        Assert.Contains("[RX] [CH-B] mcu-reply", logLines[1], StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

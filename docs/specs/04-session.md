@@ -12,6 +12,9 @@
   - `RawFrameStore` (implements `IRawFrameStore`): thread-safe, bounded ring buffer storing immutable `DataFrame`s with delta-pull APIs for UI batching.
   - `TrafficCounterTap`: computes RX/TX byte/frame totals and rolling 1-second throughput rates.
   - `ReconnectCoordinator`: watches `IPortDiscoveryService.PortsChanged` while in `Reconnecting` state and reconnects automatically when the same `DeviceIdentity` returns (even under a different COM number!).
+  - **v2.0 Additions (`M7` & `M9`)**:
+    - `IPortLeaseRegistry` / `PortLeaseRegistry`: process-wide atomic port lease table (`TryAcquire` / `UpdateState` / `Release`) preventing two tabs in the same window from racing on `OpenAsync` and powering cross-tab *"In use in Tab X"* badges.
+    - `NullFrameStore` (`IRawFrameStore`): zero-retention discard store injected into internal `PortSession` instances of `BusMonitorSession` via `PortSession`'s `internal` `IRawFrameStore` constructor seam so dual-port monitoring never triple-buffers frames (see [Spec 10](10-bus-monitor.md)).
 - **Does NOT own**: WinUI timers (`DispatcherQueueTimer` lives in `App`), file serialization (lives in `Storage`), or periodic send UI.
 
 ---
@@ -74,6 +77,13 @@ public interface IPortSession : IAsyncDisposable
     TrafficSnapshot Traffic { get; }
     bool AutoReconnectEnabled { get; set; }
 
+    // v2.0 (M7): Optional pre-open reconnect port claimer invoked on a background thread inside
+    // _lifecycleLock BEFORE TransitionState(Connecting) and BEFORE OpenTransportAndStartLoopsLockedAsync.
+    // Must be fast/non-blocking, must NOT call back into IPortSession lifecycle methods (deadlock risk),
+    // and must marshal any UI notifications to the UI dispatcher. Returning false (or throwing) aborts
+    // reconnect immediately without flashing Connecting, touching the OS handle, or retrying backoff.
+    Func<PortDescriptor, bool>? ReconnectPortClaimer { get; set; }
+
     event EventHandler<SessionStateChangedEventArgs>? StateChanged;
     event EventHandler<SessionErrorEventArgs>? ErrorOccurred;
     event EventHandler<PinSignals>? PinChanged;
@@ -92,6 +102,30 @@ public interface IPortSession : IAsyncDisposable
 
     void AttachTap(ISessionTap tap);
     void DetachTap(string tapId);
+}
+
+// --- v2.0 (M7): Process-Wide Atomic Cross-Tab Port Lease Registry ---
+public readonly record struct PortLeaseEntry(
+    string PortName, // Normalized via DeviceIdentityParser.NormalizePortName ("COM5")
+    Guid OwnerTabId,
+    string OwnerTabTitle,
+    SessionState State);
+
+public interface IPortLeaseRegistry
+{
+    // Rules:
+    // 1. Normalizes portName via DeviceIdentityParser.NormalizePortName ("com5", "COM5", @"\\.\COM5" -> "COM5").
+    // 2. Virtual non-exclusive ports (prefix "DEMO-", e.g. DEMO-LOOPBACK / DEMO-BUS-A / DEMO-BUS-B) bypass
+    //    exclusivity: TryAcquire returns true without inserting a lock entry; TryGetOwner returns null.
+    // 3. Re-entrant same-tab acquire: if OwnerTabId == tabId already holds portName, TryAcquire succeeds
+    //    (returns true) and updates OwnerTabTitle / State in place.
+    bool TryAcquire(string portName, Guid tabId, string tabTitle, SessionState initialState, out PortLeaseEntry existingOwner);
+    void UpdateState(string portName, Guid tabId, string tabTitle, SessionState state);
+    void Release(string portName, Guid tabId);
+    void ReleaseAllForTab(Guid tabId);
+    PortLeaseEntry? TryGetOwner(string portName);
+    IReadOnlyList<PortLeaseEntry> GetAll();
+    event EventHandler? Changed;
 }
 ```
 
@@ -125,8 +159,12 @@ public interface IPortSession : IAsyncDisposable
 2. Captures full session context: `(targetIdentity, targetConfig, activeDtr, activeRts)` — **active `ISessionTap`s including `FileRecorderTap` remain attached and uninterrupted across reconnects**.
 3. Listens to `IPortDiscoveryService.PortsChanged`. When a port arrives whose `Identity.Fingerprint == targetIdentity.Fingerprint` (even if `COM5` became `COM9`!):
    - Waits **300 ms driver settle delay** (per `serial-quirks.md`).
-   - Attempts `ConnectAsync(matchedPort, restoredConfig)` with **capped exponential backoff** (`300 ms -> 600 ms -> 1200 ms -> 2000 ms`) while reporting `ReconnectAttempt` via `StateChanged` so the user sees live progress.
-   - Restores explicit DTR/RTS state and transitions `Reconnecting -> Connected`, updating `CurrentPort` to the new COM number.
+   - The backoff loop stays in `ReconnectCoordinator` **outside** `_lifecycleLock` (`300 ms -> 600 ms -> 1200 ms -> 2000 ms`). Each attempt calls `TryReconnectMatchedPortAsync` **once**. Do **not** loop the three `Open` calls inside a single lock hold.
+   - Each attempt, after `_lifecycleLock` is taken and **before** `TransitionState(Connecting)` and **before** `OpenTransportAndStartLoopsLockedAsync`, invokes `ReconnectPortClaimer?.Invoke(matchedPort)` (if set):
+     - If it returns `false` (e.g., another tab already leased `COM9` in `IPortLeaseRegistry`), `PortSession` **does NOT open the OS handle** (avoiding DTR/RTS glitches and a `PortBusy` retry storm), does **not** run the remaining attempts, stops `ReconnectCoordinator` immediately, emits `marker:disconnected`, and transitions `Reconnecting -> Disconnected` (without emitting a redundant generic `ErrorOccurred(PortBusy)` that would overwrite the claiming workspace's targeted tab-conflict banner).
+     - If it returns `true`, transition to `Connecting` and call `OpenTransportAndStartLoopsLockedAsync` **once** for this attempt. A rejected claim must not flash `Connecting`.
+   - If that `Open` throws, transition back to `Reconnecting` on the **original** target port (Spec 07 releases `_pendingReconnectLeasePort` on that fallback) and return `false`. The coordinator may delay and invoke the next attempt, which **must call `ReconnectPortClaimer` again**. A lease released by the failed attempt does not cover a later `Open`.
+   - On success, restores explicit DTR/RTS state and transitions `Reconnecting -> Connected`, updating `CurrentPort` to the new COM number. `ReconnectAttempt` is reported via `StateChanged`.
 4. Calling `DisconnectAsync()` while in `Reconnecting` immediately cancels waiting and transitions to `Disconnected`.
 
 ### Strict Shutdown Ordering (`DisconnectAsync` / `DisposeAsync`)

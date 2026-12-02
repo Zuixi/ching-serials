@@ -1,6 +1,6 @@
 # Milestone Task Board & Multi-Agent Handoff Protocol
 
-> This folder breaks Ching Serials v1.0 into **small, independently verifiable work packages** organized by milestone (`M0` through `M5`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
+> This folder breaks Ching Serials v1.0, v1.1, and v2.0 into **small, independently verifiable work packages** organized by milestone (`M0` through `M10`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
 
 ---
 
@@ -19,11 +19,20 @@ flowchart LR
     M3 & M4A & M4B --> M4C["M4.3: Tool Panels & Recording UI"]
     M4C --> M5["M5: Polish, i18n, Release & Manual Matrix"]
     M5 --> M6["M6: v1.1 Auto-Reply, Survey & Distribution"]
+    M6 --> M70["M7.0: File Splits & v2 Shared Seams"]
+    M70 --> M7["M7.1-7.3: Multi-Port Tabs & Scoped DI"]
+    M70 --> M8Core["M8.1-8.2: Waveform Core & ScottPlot Probe"]
+    M70 --> M9Core["M9.1: Bus Monitor Core & NullFrameStore"]
+    M70 --> M10Core["M10.1: InteractiveSequence Core"]
+    M7 & M8Core --> M8UI["M8.3: Split Waveform Viewport"]
+    M8UI & M9Core --> M9UI["M9.2: Bus Monitor Tab UI"]
+    M9UI & M10Core --> M10UI["M10.2: Sequence Runner Panel"]
+    M10UI --> M10Rel["M10.3: v2.0 Release Gate"]
 ```
 
 - **Parallelizable lanes**:
-  - After `M1.1`, **three agents can build `M1.2` (Discovery), `M1.3` (Transport), and `M1.4` (Processing) completely in parallel** (zero overlapping source files!).
-  - After `M2`, **`M3` (Workbench MVP), `M4.1` (Storage Core), and `M4.2` (Automation Core) can run in parallel**.
+  - **v1.0**: After `M1.1`, `M1.2` (Discovery), `M1.3` (Transport), and `M1.4` (Processing) run in parallel; after `M2`, `M3`, `M4.1`, and `M4.2` run in parallel.
+  - **v2.0**: After the small `M7.0` shared-seam & file-split commit lands, **four lanes (`M7.1–M7.3` in `App/**`, `M8.2` in `Core/Waveform/**`, `M9.1` in `Core/Session/BusMonitor*` + `ReadOnlySerialTransportDecorator`, and `M10.1` in `Core/Automation/InteractiveSequence*`) have 100% disjoint `Owned Paths`** and can run in parallel; after `M7` completes, UI integration executes **strictly sequentially (`M8.3 -> M9.2 -> M10.2 -> M10.3`)** because those three steps share `CoreServiceCollectionExtensions.cs`, `App.xaml.cs`, `SessionWorkspace.cs`, and `Strings/**`.
 
 ---
 
@@ -38,6 +47,10 @@ flowchart LR
 | **M4** | [M4-debug-tools-and-storage.md](M4-debug-tools-and-storage.md) | `[x] Completed` | `AtomicJsonStore`, Portable mode, Per-Device profiles, `FileRecorderTap`, Exporters, `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel` |
 | **M5** | [M5-polish-i18n-and-release.md](M5-polish-i18n-and-release.md) | `[x] Completed` | Full `zh-CN`/`en-US` audit, themes/DPI/shortcuts polish, `THIRD-PARTY-NOTICES.md`, GitHub Actions CI/release, portable ZIP packaging & pre-release matrix |
 | **M6** | [M6-v1.1-auto-reply-and-release.md](M6-v1.1-auto-reply-and-release.md) | `[x] Complete` | v1.1: `AutoReplyTap` engine + `AutoReplyPanel` (OFF-by-default safety), extra checksums, competitive survey, Inno installer + opt-in winget automation |
+| **M7** | [M7-multi-port-tabs.md](M7-multi-port-tabs.md) | `[x] Completed` | v2.0 P0: File splits, Title-bar `TabView`, per-tab `AsyncServiceScope` & `IMessenger`, `IPortLeaseRegistry`, `.Status` close guard |
+| **M8** | [M8-live-waveform.md](M8-live-waveform.md) | `[x] Completed` | v2.0 P0: `ScottPlot.WinUI` publish probe, `WaveformTap` (`CsvFireWater` / `KeyValueRegex` / resyncing `JustFloat`), split `WaveformViewport` (`SignalXY` + per-channel `IYAxis`) |
+| **M9** | [M9-bus-monitor.md](M9-bus-monitor.md) | `[x] Completed` | v2.0 P1: Strictly-passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` arrival-order merger, Bus Monitor Tab) |
+| **M10** | [M10-sequence-runner.md](M10-sequence-runner.md) | `[x] Completed` | v2.0 P1: Interactive `Send + Expect` `SequenceRunnerPanel` (`IInteractiveSequenceRunner` async matcher, AutoReply/TX mutual exclusion, single-step) & v2.0 release gate |
 
 ---
 

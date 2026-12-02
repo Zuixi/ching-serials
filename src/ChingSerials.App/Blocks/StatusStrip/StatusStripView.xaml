@@ -27,7 +27,11 @@
                     </Grid>
                     <TextBlock FontFamily="{StaticResource MonospaceFontFamily}" FontSize="{StaticResource FontCaption}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="RX" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}" VerticalAlignment="Center">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="{StaticResource Space2}"
+                    VerticalAlignment="Center"
+                    Visibility="{x:Bind ViewModel.ShowsTxLed, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid Width="8" Height="8" VerticalAlignment="Center">
                         <Ellipse Fill="{ThemeResource LedInactiveBrush}" />
                         <Ellipse

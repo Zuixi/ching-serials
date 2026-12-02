@@ -5,12 +5,23 @@ namespace ChingSerials.App.Shell;
 
 public sealed class SwitchableSerialTransportFactory : ISerialTransportFactory
 {
+    public const string DemoPortPrefix = "DEMO-";
     public const string DemoPortName = "DEMO-LOOPBACK";
     public const string DemoFingerprint = "demo:loopback:v1";
 
     private readonly Lock _lock = new();
-    private bool _useLoopbackForNextCreate;
-    private LoopbackSerialTransport? _activeLoopback;
+    private readonly Dictionary<string, LoopbackSerialTransport> _activeLoopbacks = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsDemoPortName(string? portName)
+    {
+        if (string.IsNullOrWhiteSpace(portName))
+        {
+            return false;
+        }
+
+        var normalized = DeviceIdentityParser.NormalizePortName(portName);
+        return normalized.StartsWith(DemoPortPrefix, StringComparison.OrdinalIgnoreCase);
+    }
 
     public static PortDescriptor CreateDemoPortDescriptor() =>
         new(
@@ -31,46 +42,40 @@ public sealed class SwitchableSerialTransportFactory : ISerialTransportFactory
                 UsbInterface: null,
                 LocationPath: null));
 
-    public LoopbackSerialTransport? ActiveLoopback
+    public ISerialTransport Create() => new SwitchableSerialTransport(this);
+
+    public LoopbackSerialTransport? TryGetActiveLoopback(string portName)
     {
-        get
+        if (string.IsNullOrWhiteSpace(portName))
         {
-            lock (_lock)
-            {
-                return _activeLoopback;
-            }
+            return null;
+        }
+
+        var normalized = DeviceIdentityParser.NormalizePortName(portName);
+        lock (_lock)
+        {
+            return _activeLoopbacks.TryGetValue(normalized, out var loopback) && loopback.IsOpen
+                ? loopback
+                : null;
         }
     }
 
-    public void SetNextTransportLoopback(bool useLoopback)
+    internal void RegisterActiveLoopback(string normalizedPortName, LoopbackSerialTransport loopback)
     {
         lock (_lock)
         {
-            _useLoopbackForNextCreate = useLoopback;
-            if (!useLoopback)
-            {
-                _activeLoopback = null;
-            }
+            _activeLoopbacks[normalizedPortName] = loopback;
         }
     }
 
-    public ISerialTransport Create()
+    internal void UnregisterActiveLoopback(string normalizedPortName, LoopbackSerialTransport loopback)
     {
         lock (_lock)
         {
-            if (_useLoopbackForNextCreate)
+            if (_activeLoopbacks.TryGetValue(normalizedPortName, out var current) && ReferenceEquals(current, loopback))
             {
-                var loopback = new LoopbackSerialTransport
-                {
-                    EchoWrites = true,
-                    LoopbackPins = true,
-                };
-                _activeLoopback = loopback;
-                return loopback;
+                _activeLoopbacks.Remove(normalizedPortName);
             }
-
-            _activeLoopback = null;
-            return new SerialPortStreamTransport();
         }
     }
 }

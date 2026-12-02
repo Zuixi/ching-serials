@@ -1,0 +1,499 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Blocks.BusMonitorBar.BusMonitorBarView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:res="using:ChingSerials.App.Services"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChingSerials.App.Blocks.BusMonitorBar">
+
+    <Grid>
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F5" Invoked="OnToggleMonitoringAccelerator" />
+        </Grid.KeyboardAccelerators>
+
+        <Border
+            Padding="12,8"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Channel A -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Padding="7,3" Background="{ThemeResource ChannelABadgeBrush}" CornerRadius="4">
+                        <TextBlock
+                            res:Res.Key="BusMonitorBar_ChannelABadge"
+                            FontSize="{StaticResource FontCaption}"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Border>
+                    <TextBox
+                        res:Res.Key="BusMonitorBar_AliasA"
+                        Width="84"
+                        FontSize="{StaticResource FontBody}"
+                        MaxLength="8"
+                        Text="{x:Bind ViewModel.AliasAText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button res:Res.Key="BusMonitorBar_AliasPresetsA" Padding="5,3">
+                        <FontIcon FontSize="{StaticResource FontMicro}" Glyph="&#xE70D;" />
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetHostItem"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetACommand}"
+                                    CommandParameter="Host" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetMcuItem"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetACommand}"
+                                    CommandParameter="MCU" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetTxItem"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetACommand}"
+                                    CommandParameter="TX" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetRxItem"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetACommand}"
+                                    CommandParameter="RX" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <DropDownButton
+                        res:Res.Key="BusMonitorBar_PortAPicker"
+                        MinWidth="150"
+                        MaxWidth="220"
+                        HorizontalContentAlignment="Stretch"
+                        IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}">
+                        <Grid>
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.SelectedPortAItem.PrimaryLabel, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind ViewModel.HasSelectedPortA, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.EmptyPortPlaceholder, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind ViewModel.HasSelectedPortA, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                        </Grid>
+                        <DropDownButton.Flyout>
+                            <Flyout
+                                x:Name="PortAFlyout"
+                                Placement="BottomEdgeAlignedLeft"
+                                ShouldConstrainToRootBounds="True">
+                                <Grid MinWidth="240">
+                                    <ListView
+                                        MaxHeight="340"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="OnPortAItemClicked"
+                                        ItemsSource="{x:Bind ViewModel.PortAOptions}"
+                                        SelectionMode="None"
+                                        Visibility="{x:Bind ViewModel.HasPorts, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ListView.ItemContainerStyle>
+                                            <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                                                <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="local:BusChannelPortItem">
+                                                <StackPanel Padding="4,6" Spacing="2">
+                                                    <Grid ColumnSpacing="8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            Grid.Column="0"
+                                                            FontWeight="SemiBold"
+                                                            Text="{x:Bind PrimaryLabel}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <Border
+                                                            Grid.Column="1"
+                                                            Padding="6,1"
+                                                            VerticalAlignment="Center"
+                                                            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                                            BorderBrush="{ThemeResource ReconnectingStatusBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Visibility="{x:Bind IsLeasedByOtherTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <TextBlock
+                                                                FontSize="{StaticResource FontMicro}"
+                                                                FontWeight="SemiBold"
+                                                                Foreground="{ThemeResource ReconnectingStatusBrush}"
+                                                                Text="{x:Bind LeaseBadgeText, Mode=OneWay}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                        </Border>
+                                                    </Grid>
+                                                    <TextBlock
+                                                        FontSize="{StaticResource FontCaption}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Text="{x:Bind SecondaryLabel}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <TextBlock
+                                        Padding="12,10"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind ViewModel.EmptyPortPlaceholder, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind ViewModel.HasPorts, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                                </Grid>
+                            </Flyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </StackPanel>
+
+                <!-- Channel B -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Padding="7,3" Background="{ThemeResource ChannelBBadgeBrush}" CornerRadius="4">
+                        <TextBlock
+                            res:Res.Key="BusMonitorBar_ChannelBBadge"
+                            FontSize="{StaticResource FontCaption}"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Border>
+                    <TextBox
+                        res:Res.Key="BusMonitorBar_AliasB"
+                        Width="84"
+                        FontSize="{StaticResource FontBody}"
+                        MaxLength="8"
+                        Text="{x:Bind ViewModel.AliasBText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button res:Res.Key="BusMonitorBar_AliasPresetsB" Padding="5,3">
+                        <FontIcon FontSize="{StaticResource FontMicro}" Glyph="&#xE70D;" />
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetHostItemB"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetBCommand}"
+                                    CommandParameter="Host" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetMcuItemB"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetBCommand}"
+                                    CommandParameter="MCU" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetTxItemB"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetBCommand}"
+                                    CommandParameter="TX" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="BusMonitorBar_AliasPresetRxItemB"
+                                    Command="{x:Bind ViewModel.ApplyAliasPresetBCommand}"
+                                    CommandParameter="RX" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <DropDownButton
+                        res:Res.Key="BusMonitorBar_PortBPicker"
+                        MinWidth="150"
+                        MaxWidth="220"
+                        HorizontalContentAlignment="Stretch"
+                        IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}">
+                        <Grid>
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.SelectedPortBItem.PrimaryLabel, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind ViewModel.HasSelectedPortB, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.EmptyPortPlaceholder, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind ViewModel.HasSelectedPortB, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                        </Grid>
+                        <DropDownButton.Flyout>
+                            <Flyout
+                                x:Name="PortBFlyout"
+                                Placement="BottomEdgeAlignedLeft"
+                                ShouldConstrainToRootBounds="True">
+                                <Grid MinWidth="240">
+                                    <ListView
+                                        MaxHeight="340"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="OnPortBItemClicked"
+                                        ItemsSource="{x:Bind ViewModel.PortBOptions}"
+                                        SelectionMode="None"
+                                        Visibility="{x:Bind ViewModel.HasPorts, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ListView.ItemContainerStyle>
+                                            <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                                                <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="local:BusChannelPortItem">
+                                                <StackPanel Padding="4,6" Spacing="2">
+                                                    <Grid ColumnSpacing="8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            Grid.Column="0"
+                                                            FontWeight="SemiBold"
+                                                            Text="{x:Bind PrimaryLabel}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <Border
+                                                            Grid.Column="1"
+                                                            Padding="6,1"
+                                                            VerticalAlignment="Center"
+                                                            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                                            BorderBrush="{ThemeResource ReconnectingStatusBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Visibility="{x:Bind IsLeasedByOtherTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <TextBlock
+                                                                FontSize="{StaticResource FontMicro}"
+                                                                FontWeight="SemiBold"
+                                                                Foreground="{ThemeResource ReconnectingStatusBrush}"
+                                                                Text="{x:Bind LeaseBadgeText, Mode=OneWay}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                        </Border>
+                                                    </Grid>
+                                                    <TextBlock
+                                                        FontSize="{StaticResource FontCaption}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Text="{x:Bind SecondaryLabel}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <TextBlock
+                                        Padding="12,10"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind ViewModel.EmptyPortPlaceholder, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind ViewModel.HasPorts, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                                </Grid>
+                            </Flyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </StackPanel>
+
+                <Button
+                    res:Res.Key="BusMonitorBar_SwapButton"
+                    Grid.Column="2"
+                    Padding="8"
+                    Command="{x:Bind ViewModel.SwapChannelsCommand}"
+                    IsEnabled="{x:Bind ViewModel.CanSwapChannels, Mode=OneWay}">
+                    <FontIcon FontSize="{StaticResource FontSubhead}" Glyph="&#xE8AB;" />
+                </Button>
+
+                <TextBlock
+                    Grid.Column="3"
+                    MaxWidth="180"
+                    VerticalAlignment="Center"
+                    FontSize="{StaticResource FontCaption}"
+                    Foreground="{ThemeResource ErrorStatusBrush}"
+                    Text="{x:Bind ViewModel.PortConflictError, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.HasPortConflict, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!-- Config Pill -->
+                <Button
+                    Grid.Column="4"
+                    Padding="12,6"
+                    AutomationProperties.Name="{x:Bind ViewModel.ConfigSummary, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.ConfigSummary, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.ConfigSummary, Mode=OneWay}" />
+                        <FontIcon FontSize="{StaticResource FontMicro}" Glyph="&#xE70D;" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom" ShouldConstrainToRootBounds="True">
+                            <StackPanel Width="340" Spacing="10">
+                                <TextBlock res:Res.Key="BusMonitorBar_ConfigTitle" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <TextBlock
+                                    res:Res.Key="BusMonitorBar_PassiveNotice"
+                                    FontSize="{StaticResource FontCaption}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+
+                                <TextBlock res:Res.Key="BusMonitorBar_SharedConfigTitle" FontSize="{StaticResource FontBody}" FontWeight="SemiBold" />
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock res:Res.Key="BusMonitorBar_BaudRateLabel" FontSize="{StaticResource FontBody}" />
+                                    <TextBox
+                                        res:Res.Key="BusMonitorBar_BaudRateBox"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                        Text="{x:Bind ViewModel.BaudRateText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource ErrorStatusBrush}"
+                                        Text="{x:Bind ViewModel.BaudValidationErrorA, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind ViewModel.HasValidBaudA, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                                </StackPanel>
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock res:Res.Key="BusMonitorBar_DataBitsLabel" FontSize="{StaticResource FontBody}" />
+                                        <ComboBox
+                                            HorizontalAlignment="Stretch"
+                                            IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                            ItemsSource="{x:Bind local:BusMonitorBarViewModel.DataBitsOptions}"
+                                            SelectedItem="{x:Bind ViewModel.DataBits, Mode=TwoWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock res:Res.Key="BusMonitorBar_ParityLabel" FontSize="{StaticResource FontBody}" />
+                                        <ComboBox
+                                            HorizontalAlignment="Stretch"
+                                            IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                            ItemsSource="{x:Bind local:BusMonitorBarViewModel.ParityOptions}"
+                                            SelectedItem="{x:Bind ViewModel.Parity, Mode=TwoWay}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock res:Res.Key="BusMonitorBar_StopBitsLabel" FontSize="{StaticResource FontBody}" />
+                                        <ComboBox
+                                            HorizontalAlignment="Stretch"
+                                            IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                            ItemsSource="{x:Bind local:BusMonitorBarViewModel.StopBitsOptions}"
+                                            SelectedItem="{x:Bind ViewModel.StopBits, Mode=TwoWay}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ToggleSwitch
+                                    res:Res.Key="BusMonitorBar_IndependentB"
+                                    IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                    IsOn="{x:Bind ViewModel.UseIndependentChannelBConfig, Mode=TwoWay}" />
+
+                                <StackPanel
+                                    Spacing="8"
+                                    Visibility="{x:Bind ViewModel.UseIndependentChannelBConfig, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock res:Res.Key="BusMonitorBar_BaudRateLabelB" FontSize="{StaticResource FontBody}" />
+                                        <TextBox
+                                            res:Res.Key="BusMonitorBar_BaudRateBoxB"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                            Text="{x:Bind ViewModel.BaudRateTextB, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock
+                                            FontSize="{StaticResource FontCaption}"
+                                            Foreground="{ThemeResource ErrorStatusBrush}"
+                                            Text="{x:Bind ViewModel.BaudValidationErrorB, Mode=OneWay}"
+                                            TextWrapping="Wrap"
+                                            Visibility="{x:Bind ViewModel.HasValidBaudB, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock res:Res.Key="BusMonitorBar_DataBitsLabelB" FontSize="{StaticResource FontBody}" />
+                                            <ComboBox
+                                                HorizontalAlignment="Stretch"
+                                                IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                                ItemsSource="{x:Bind local:BusMonitorBarViewModel.DataBitsOptions}"
+                                                SelectedItem="{x:Bind ViewModel.DataBitsB, Mode=TwoWay}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock res:Res.Key="BusMonitorBar_ParityLabelB" FontSize="{StaticResource FontBody}" />
+                                            <ComboBox
+                                                HorizontalAlignment="Stretch"
+                                                IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                                ItemsSource="{x:Bind local:BusMonitorBarViewModel.ParityOptions}"
+                                                SelectedItem="{x:Bind ViewModel.ParityB, Mode=TwoWay}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock res:Res.Key="BusMonitorBar_StopBitsLabelB" FontSize="{StaticResource FontBody}" />
+                                            <ComboBox
+                                                HorizontalAlignment="Stretch"
+                                                IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                                ItemsSource="{x:Bind local:BusMonitorBarViewModel.StopBitsOptions}"
+                                                SelectedItem="{x:Bind ViewModel.StopBitsB, Mode=TwoWay}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+
+                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock res:Res.Key="BusMonitorBar_PinsHint" FontSize="{StaticResource FontCaption}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Text="{x:Bind ViewModel.ChannelPinsAText, Mode=OneWay}" />
+                                    <TextBlock
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Text="{x:Bind ViewModel.ChannelPinsBText, Mode=OneWay}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <ToggleButton
+                    res:Res.Key="BusMonitorBar_DemoButton" Style="{StaticResource ToolbarPillToggleStyle}"
+                    Grid.Column="5"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Padding="8,5"
+                    Command="{x:Bind ViewModel.ToggleDemoBusCommand}"
+                    IsChecked="{x:Bind ViewModel.IsDemoBusRunning, Mode=OneWay}" />
+
+                <!-- Center layout pill -->
+                <Border
+                    Grid.Column="6"
+                    Padding="2"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.LayoutTooltip, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <ToggleButton res:Res.Key="ConnectionBar_LayoutLogButton" Command="{x:Bind ViewModel.SetLogLayoutCommand}" IsChecked="{x:Bind ViewModel.IsLogLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton res:Res.Key="ConnectionBar_LayoutSplitButton" Command="{x:Bind ViewModel.SetSplitLayoutCommand}" IsChecked="{x:Bind ViewModel.IsSplitLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton res:Res.Key="ConnectionBar_LayoutPlotButton" Command="{x:Bind ViewModel.SetPlotLayoutCommand}" IsChecked="{x:Bind ViewModel.IsPlotLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <Button
+                    res:Res.Key="BusMonitorBar_SettingsButton"
+                    Grid.Column="7"
+                    Padding="8"
+                    Command="{x:Bind ViewModel.OpenSettingsDialogCommand}">
+                    <FontIcon FontSize="{StaticResource FontTitle}" Glyph="&#xE713;" />
+                </Button>
+
+                <Button
+                    Grid.Column="8"
+                    MinWidth="132"
+                    AutomationProperties.Name="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleMonitoringCommand}"
+                    IsEnabled="{x:Bind ViewModel.CanToggleMonitoring, Mode=OneWay}"
+                    Style="{ThemeResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ProgressRing
+                            Width="14"
+                            Height="14"
+                            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <TextBlock Text="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

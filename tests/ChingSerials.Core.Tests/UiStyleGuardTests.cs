@@ -81,6 +81,7 @@ public sealed partial class UiStyleGuardTests
         ["Styles/ControlStyles.xaml"] = 3,
         ["Styles/ThemeTokens.xaml"] = 8,
         ["Blocks/ConnectionBar/ConnectionBarView.xaml"] = 1,
+        ["Blocks/BusMonitorBar/BusMonitorBarView.xaml"] = 1,
         ["Blocks/SendComposer/SendComposerView.xaml"] = 1,
         ["Blocks/ReceiveViewport/ReceiveViewportView.xaml"] = 1,
         ["Blocks/Settings/SettingsView.xaml"] = 1,

@@ -78,6 +78,15 @@ public interface IPortSession : IAsyncDisposable
 
     bool AutoReconnectEnabled { get; set; }
 
+    /// <summary>
+    /// Optional pre-open reconnect port claimer invoked on a background thread while the session holds
+    /// its internal lifecycle lock, before transitioning to <see cref="SessionState.Connecting"/> or opening
+    /// the transport. Implementations must be fast and non-blocking, must not call back into
+    /// <see cref="IPortSession"/> lifecycle methods (such as <see cref="DisconnectAsync"/> or
+    /// <see cref="ConnectAsync"/>), and must marshal any UI updates to the UI dispatcher.
+    /// </summary>
+    Func<PortDescriptor, bool>? ReconnectPortClaimer { get; set; }
+
     event EventHandler<SessionStateChangedEventArgs>? StateChanged;
 
     event EventHandler<SessionErrorEventArgs>? ErrorOccurred;
@@ -107,4 +116,32 @@ public interface IPortSession : IAsyncDisposable
     void AttachTap(ISessionTap tap);
 
     void DetachTap(string tapId);
+}
+
+public readonly record struct PortLeaseEntry(
+    string PortName,
+    Guid OwnerTabId,
+    string OwnerTabTitle,
+    SessionState State);
+
+public interface IPortLeaseRegistry
+{
+    bool TryAcquire(
+        string portName,
+        Guid tabId,
+        string tabTitle,
+        SessionState initialState,
+        out PortLeaseEntry existingOwner);
+
+    void UpdateState(string portName, Guid tabId, string tabTitle, SessionState state);
+
+    void Release(string portName, Guid tabId);
+
+    void ReleaseAllForTab(Guid tabId);
+
+    PortLeaseEntry? TryGetOwner(string portName);
+
+    IReadOnlyList<PortLeaseEntry> GetAll();
+
+    event EventHandler? Changed;
 }

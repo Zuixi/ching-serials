@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="ChingSerials.App.Panels.QuickCommands.QuickCommandsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -214,6 +214,7 @@
                                     res:Res.Key="QuickCommands_SendTooltip"
                                     Grid.Column="6"
                                     Click="OnSendItemClicked"
+                                    IsEnabled="{x:Bind IsSendEnabled, Mode=OneWay}"
                                     GotFocus="OnRowActionGotFocus"
                                     LostFocus="OnRowActionLostFocus"
                                     Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"

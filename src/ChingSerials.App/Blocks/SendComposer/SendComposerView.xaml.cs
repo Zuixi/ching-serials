@@ -1,6 +1,5 @@
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,9 +14,15 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
     private const double TrailingInsetDefault = 60;
     private const double TrailingInsetGap = 20;
 
-    public SendComposerView()
+    private readonly IMessenger _messenger;
+
+    public SendComposerView(SendComposerViewModel viewModel, IMessenger messenger)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<SendComposerViewModel>();
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(messenger);
+
+        ViewModel = viewModel;
+        _messenger = messenger;
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -52,12 +57,16 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        WeakReferenceMessenger.Default.Register(this);
+        if (!_messenger.IsRegistered<FocusSendComposerMessage>(this))
+        {
+            _messenger.Register(this);
+        }
+
         UpdateInputTrailingInset();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
 
 
     private void OnInputPreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -73,7 +82,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
                 e.Handled = true;
                 if (ViewModel.CanSend)
                 {
-                    _ = ViewModel.SendCommand.ExecuteAsync(null);
+                    ViewModel.SendCommand.ExecuteAsync(null).Forget();
                 }
             }
 
@@ -108,7 +117,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
     {
         if (sender is FrameworkElement { Tag: SendHistoryItemViewModel item })
         {
-            _ = ViewModel.TogglePinHistoryItemCommand.ExecuteAsync(item);
+            ViewModel.TogglePinHistoryItemCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -116,7 +125,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
     {
         if (sender is FrameworkElement { Tag: SendHistoryItemViewModel item })
         {
-            _ = ViewModel.DeleteHistoryItemCommand.ExecuteAsync(item);
+            ViewModel.DeleteHistoryItemCommand.ExecuteAsync(item).Forget();
         }
     }
 }

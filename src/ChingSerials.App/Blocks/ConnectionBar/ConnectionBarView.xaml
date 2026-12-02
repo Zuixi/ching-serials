@@ -70,13 +70,42 @@
                                 SelectedItem="{x:Bind ViewModel.SelectedPortItem, Mode=OneWay}"
                                 SelectionMode="Single"
                                 Visibility="{x:Bind ViewModel.HasPorts, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <ListView.ItemContainerStyle>
+                                    <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                                        <!-- Ports leased by another tab are disabled: no click, arrow-key, Enter or focus selection. -->
+                                        <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="local:PortPickerItem">
-                                        <StackPanel Padding="4,6" Spacing="1">
-                                            <TextBlock
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind PrimaryLabel}"
-                                                TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Padding="4,6" Spacing="2">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    Grid.Column="0"
+                                                    FontWeight="SemiBold"
+                                                    Text="{x:Bind PrimaryLabel}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <Border
+                                                    Grid.Column="1"
+                                                    Padding="6,1"
+                                                    VerticalAlignment="Center"
+                                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                                    BorderBrush="{ThemeResource ReconnectingStatusBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Visibility="{x:Bind IsLeasedByOtherTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <TextBlock
+                                                        FontSize="{StaticResource FontMicro}"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource ReconnectingStatusBrush}"
+                                                        Text="{x:Bind LeaseBadgeText, Mode=OneWay}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </Border>
+                                            </Grid>
                                             <TextBlock
                                                 FontSize="{StaticResource FontCaption}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -270,8 +299,13 @@
                 </StackPanel>
             </Button>
 
+            <Grid Grid.Column="4" ColumnSpacing="{StaticResource Space4}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
             <Border
-                Grid.Column="4"
+                Grid.Column="0"
                 MaxWidth="240"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Center"
@@ -300,6 +334,24 @@
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Border>
+
+            <Border
+                Grid.Column="1"
+                Padding="2"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                ToolTipService.ToolTip="{x:Bind ViewModel.LayoutTooltip, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <ToggleButton res:Res.Key="ConnectionBar_LayoutLogButton" Command="{x:Bind ViewModel.SetLogLayoutCommand}" IsChecked="{x:Bind ViewModel.IsLogLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton res:Res.Key="ConnectionBar_LayoutSplitButton" Command="{x:Bind ViewModel.SetSplitLayoutCommand}" IsChecked="{x:Bind ViewModel.IsSplitLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton res:Res.Key="ConnectionBar_LayoutPlotButton" Command="{x:Bind ViewModel.SetPlotLayoutCommand}" IsChecked="{x:Bind ViewModel.IsPlotLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
+                </StackPanel>
+            </Border>
+            </Grid>
 
             <Button
                 res:Res.Key="ConnectionBar_ToolShelfButton"

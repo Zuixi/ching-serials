@@ -1,18 +1,22 @@
 using System.Diagnostics;
+using ChingSerials.App.Blocks.BusMonitorBar;
 using ChingSerials.App.Blocks.ConnectionBar;
 using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Blocks.StatusStrip;
+using ChingSerials.App.Blocks.Waveform;
 using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
 using ChingSerials.App.Panels.PeriodicSend;
 using ChingSerials.App.Panels.QuickCommands;
+using ChingSerials.App.Panels.SequenceRunner;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
+using ChingSerials.Core.Waveform;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
@@ -53,7 +57,7 @@ public sealed partial class App : Application
         var cmdArgs = Environment.GetCommandLineArgs();
         if (cmdArgs.Any(static a => a.Equals("--demo", StringComparison.OrdinalIgnoreCase)))
         {
-            _services.GetRequiredService<ISessionWorkspace>().IsDemoMode = true;
+            _services.GetRequiredService<TabShellCoordinator>().InitialDemoMode = true;
         }
 
         _mainWindow = _services.GetRequiredService<MainWindow>();
@@ -65,57 +69,87 @@ public sealed partial class App : Application
     {
         services.AddChingSerialsCore();
 
-        // Replace default transport factory with switchable factory supporting Demo/Loopback + 921600 flood mode.
-        services.AddSingleton<SwitchableSerialTransportFactory>();
-        services.AddSingleton<ISerialTransportFactory>(static sp => sp.GetRequiredService<SwitchableSerialTransportFactory>());
+        // Per-tab waveform engine: one scoped instance shared by SessionWorkspace and the viewport VM.
+        services.AddScoped<IWaveformEngine, WaveformTap>();
 
-        // App services
+        // Root singletons (process-wide shell, services, and Settings window)
         services.AddSingleton<IUiDispatcher, WinUiDispatcher>();
         services.AddSingleton<ILocalizationService, MrtLocalizationService>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<IDialogService, WinUiDialogService>();
         services.AddSingleton<ISettingsWindowService, SettingsWindowService>();
-
-        // Workbench shell & workspace
-        services.AddSingleton<ISessionWorkspace, SessionWorkspace>();
-        services.AddSingleton<IToolPanelRegistry, ToolPanelRegistry>();
-        services.AddSingleton<WorkbenchHostViewModel>();
+        services.AddSingleton<TabShellCoordinator>();
+        services.AddSingleton<ITabShellCoordinator>(static sp => sp.GetRequiredService<TabShellCoordinator>());
+        services.AddSingleton<SettingsViewModel>();
+        services.AddTransient<SettingsView>();
+        services.AddTransient<SettingsWindow>();
         services.AddTransient<MainWindow>();
 
-        // Independent UI blocks
-        services.AddSingleton<ConnectionBarViewModel>();
-        services.AddSingleton<ReceiveViewportViewModel>();
-        services.AddSingleton<SendComposerViewModel>();
-        services.AddSingleton<StatusStripViewModel>();
-        services.AddSingleton<SettingsViewModel>();
-        services.AddTransient<SettingsWindow>();
+        // Per-tab scoped messaging & transport routing (zero cross-tab shared state)
+        services.AddScoped<IMessenger>(static _ => new WeakReferenceMessenger());
+        services.AddScoped<SwitchableSerialTransportFactory>();
+        services.AddScoped<ISerialTransportFactory>(static sp => sp.GetRequiredService<SwitchableSerialTransportFactory>());
 
-        // Lazy-loaded IToolPanel plugins (views are only resolved when CreateView() is called)
-        services.AddSingleton<IToolPanel, QuickCommandsPanel>();
-        services.AddSingleton<IToolPanel, PeriodicSendPanel>();
-        services.AddSingleton<IToolPanel, LineSignalsPanel>();
-        services.AddSingleton<IToolPanel, AutoReplyPanel>();
+        // Per-tab scoped workbench shell & workspace
+        services.AddScoped<TabScopeContext>();
+        services.AddScoped<ISessionWorkspace, SessionWorkspace>();
+        services.AddScoped<BusMonitorWorkspace>();
+        services.AddScoped<IBusMonitorWorkspace>(static sp => sp.GetRequiredService<BusMonitorWorkspace>());
+        services.AddScoped<ITabWorkspaceBase>(static sp =>
+        {
+            var context = sp.GetRequiredService<TabScopeContext>();
+            return context.Kind == TabKind.BusMonitor
+                ? sp.GetRequiredService<IBusMonitorWorkspace>()
+                : sp.GetRequiredService<ISessionWorkspace>();
+        });
+        services.AddScoped<IToolPanelRegistry, ToolPanelRegistry>();
+        services.AddScoped<WorkbenchHostViewModel>();
+        services.AddScoped<BusMonitorHostViewModel>();
 
-        services.AddSingleton<QuickCommandsViewModel>();
+        // Per-tab scoped independent UI blocks (views resolved transiently within the tab's scope)
+        services.AddScoped<ConnectionBarViewModel>();
+        services.AddTransient<ConnectionBarView>();
+        services.AddScoped<BusMonitorBarViewModel>();
+        services.AddTransient<BusMonitorBarView>();
+        services.AddScoped<ReceiveViewportViewModel>();
+        services.AddTransient<ReceiveViewportView>();
+        services.AddScoped<WaveformViewportViewModel>();
+        services.AddTransient<WaveformViewportView>();
+        services.AddScoped<SendComposerViewModel>();
+        services.AddTransient<SendComposerView>();
+        services.AddScoped<StatusStripViewModel>();
+        services.AddTransient<StatusStripView>();
+
+        // Lazy-loaded per-tab IToolPanel plugins (views are only resolved when CreateView() is called)
+        services.AddScoped<IToolPanel, QuickCommandsPanel>();
+        services.AddScoped<IToolPanel, PeriodicSendPanel>();
+        services.AddScoped<IToolPanel, LineSignalsPanel>();
+        services.AddScoped<IToolPanel, AutoReplyPanel>();
+        services.AddScoped<IToolPanel, SequenceRunnerPanel>();
+
+        services.AddScoped<QuickCommandsViewModel>();
         services.AddTransient<QuickCommandsView>();
-        services.AddSingleton<PeriodicSendViewModel>();
+        services.AddScoped<PeriodicSendViewModel>();
         services.AddTransient<PeriodicSendView>();
-        services.AddSingleton<LineSignalsViewModel>();
+        services.AddScoped<LineSignalsViewModel>();
         services.AddTransient<LineSignalsView>();
-        services.AddSingleton<AutoReplyViewModel>();
+        services.AddScoped<AutoReplyViewModel>();
         services.AddTransient<AutoReplyView>();
+        services.AddScoped<SequenceRunnerViewModel>();
+        services.AddTransient<SequenceRunnerView>();
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         var ex = e.Exception;
         var loc = _services.GetService<ILocalizationService>();
+        var activeMessenger = _services.GetService<ITabShellCoordinator>()?.ActiveTabMessenger;
 
         if (ex is SerialTransportException serialEx && loc is not null)
         {
             e.Handled = true;
             var message = ErrorMessageMapper.FormatSerialError(loc, serialEx.Kind, detail: serialEx.Message);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            activeMessenger?.Send(new ShowBannerMessage(
                 loc.GetString("Banner_ErrorTitle"),
                 message,
                 InfoBarSeverity.Error));
@@ -126,7 +160,7 @@ public sealed partial class App : Application
         {
             e.Handled = true;
             var message = ErrorMessageMapper.FormatStorageError(loc, storageEx.Kind, storageEx.Message, storageEx.FilePath);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            activeMessenger?.Send(new ShowBannerMessage(
                 loc.GetString("Banner_ErrorTitle"),
                 message,
                 InfoBarSeverity.Error));
@@ -137,7 +171,7 @@ public sealed partial class App : Application
         {
             e.Handled = true;
             var message = ErrorMessageMapper.FormatStorageError(loc, StorageErrorKind.IoFailure, ex.Message);
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            activeMessenger?.Send(new ShowBannerMessage(
                 loc.GetString("Banner_ErrorTitle"),
                 message,
                 InfoBarSeverity.Error));
@@ -183,11 +217,11 @@ public sealed partial class App : Application
         var dispatcherQueue = _mainWindow?.DispatcherQueue;
         if (dispatcherQueue is not null)
         {
-            dispatcherQueue.TryEnqueue(() => _ = ShutdownAndCloseAsync(sender));
+            dispatcherQueue.TryEnqueue(() => ShutdownAndCloseAsync(sender).Forget());
         }
         else
         {
-            _ = ShutdownAndCloseAsync(sender);
+            ShutdownAndCloseAsync(sender).Forget();
         }
     }
 
@@ -195,6 +229,25 @@ public sealed partial class App : Application
     {
         var windowToClose = _mainWindow;
         var dispatcherQueue = windowToClose?.DispatcherQueue;
+        if (windowToClose is not null)
+        {
+            var confirmed = false;
+            try
+            {
+                confirmed = await windowToClose.ConfirmWindowCloseAsync();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[ChingSerials.App] Failed displaying close confirmation dialog: {ex.Message}");
+            }
+
+            if (!confirmed)
+            {
+                _isShuttingDown = false;
+                return;
+            }
+        }
+
         try
         {
             if (windowToClose is not null)

@@ -20,6 +20,16 @@ public sealed class FrameExporter : IFrameExporter
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(options);
 
+        var channelAAlias = NormalizeAlias(options.ChannelAAlias);
+        var channelBAlias = NormalizeAlias(options.ChannelBAlias);
+        var hasChannelAliases = channelAAlias is not null || channelBAlias is not null;
+        if (options.Format == ExportFormat.RawBinary && hasChannelAliases)
+        {
+            throw new ArgumentException(
+                "Raw binary export cannot represent dual-channel bus traffic; choose a timestamped log or CSV format.",
+                nameof(options));
+        }
+
         var directory = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -45,7 +55,9 @@ public sealed class FrameExporter : IFrameExporter
 
             if (options.Format == ExportFormat.Csv)
             {
-                await writer.WriteLineAsync("SequenceId,Timestamp,Direction,ByteLength,Payload");
+                await writer.WriteLineAsync(hasChannelAliases
+                    ? "SequenceId,Timestamp,Direction,Channel,ByteLength,Payload"
+                    : "SequenceId,Timestamp,Direction,ByteLength,Payload");
             }
 
             foreach (var frame in frames)
@@ -67,15 +79,21 @@ public sealed class FrameExporter : IFrameExporter
                     case ExportFormat.TimestampedLog:
                         var timestamp = frame.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
                         var dir = GetDirectionTag(frame.Direction);
-                        await writer.WriteLineAsync($"[{timestamp}] [{dir}] {rendered}");
+                        var channelTag = hasChannelAliases
+                            ? GetChannelTag(frame.ChannelId, channelAAlias, channelBAlias)
+                            : string.Empty;
+                        await writer.WriteLineAsync($"[{timestamp}] [{dir}] {channelTag}{rendered}");
                         break;
 
                     case ExportFormat.Csv:
                         var iso = frame.Timestamp.ToString("O", CultureInfo.InvariantCulture);
                         var dirCsv = GetDirectionTag(frame.Direction);
+                        var channelField = hasChannelAliases
+                            ? $"{EscapeCsvField(GetChannelLabel(frame.ChannelId, channelAAlias, channelBAlias))},"
+                            : string.Empty;
                         var line = string.Create(
                             CultureInfo.InvariantCulture,
-                            $"{frame.SequenceId},{EscapeCsvField(iso)},{dirCsv},{frame.Payload.Length},{EscapeCsvField(rendered)}");
+                            $"{frame.SequenceId},{EscapeCsvField(iso)},{dirCsv},{channelField}{frame.Payload.Length},{EscapeCsvField(rendered)}");
                         await writer.WriteLineAsync(line);
                         break;
 
@@ -182,4 +200,21 @@ public sealed class FrameExporter : IFrameExporter
             FrameDirection.Marker => "SYS",
             _ => "UNK",
         };
+
+    private static string GetChannelTag(byte channelId, string? channelAAlias, string? channelBAlias)
+    {
+        var label = GetChannelLabel(channelId, channelAAlias, channelBAlias);
+        return label is null ? string.Empty : $"[{label}] ";
+    }
+
+    private static string? GetChannelLabel(byte channelId, string? channelAAlias, string? channelBAlias) =>
+        channelId switch
+        {
+            BusChannelIds.ChannelA => channelAAlias ?? "CH-A",
+            BusChannelIds.ChannelB => channelBAlias ?? "CH-B",
+            _ => null,
+        };
+
+    private static string? NormalizeAlias(string? alias) =>
+        string.IsNullOrWhiteSpace(alias) ? null : alias.Trim();
 }

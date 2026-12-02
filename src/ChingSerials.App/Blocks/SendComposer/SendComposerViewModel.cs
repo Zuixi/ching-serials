@@ -63,6 +63,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     private readonly ISendHistoryStore _historyStore;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private IReadOnlyList<SendHistoryEntry> _allHistory = [];
     private int _historyCursor = -1;
@@ -107,18 +108,27 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     [ObservableProperty]
     public partial bool IsPeriodicRunning { get; set; }
 
+    /// <summary>True while the interactive sequence runner owns the port; manual TX is locked.</summary>
+    [ObservableProperty]
+    public partial bool IsManualTxBlocked { get; set; }
+
+    [ObservableProperty]
+    public partial string SequenceLockText { get; set; }
+
     public SendComposerViewModel(
         ISessionWorkspace workspace,
         IChecksumRegistry checksumRegistry,
         ISendHistoryStore historyStore,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _checksumRegistry = checksumRegistry;
         _historyStore = historyStore;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         FilteredHistory = new ObservableCollection<SendHistoryItemViewModel>();
         LineEndingOptions = new ObservableCollection<LineEndingOptionItem>();
@@ -135,6 +145,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             ValidationErrorText = string.Empty;
             PlaceholderText = string.Empty;
             PeriodicBadgeText = string.Empty;
+            SequenceLockText = string.Empty;
             RebuildLineEndingOptions(LineEndingKind.CrLf);
             RebuildChecksumOptions();
             SelectedChecksum = ChecksumOptions[0];
@@ -147,13 +158,16 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged += OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged += OnDisplayOptionsChanged;
+        _workspace.ManualTxBlockedChanged += OnManualTxBlockedChanged;
         _historyStore.Changed += OnHistoryStoreChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
-        WeakReferenceMessenger.Default.Register<PopulateSendComposerMessage>(this);
-        WeakReferenceMessenger.Default.Register<RequestComposerSnapshotMessage>(this);
+        _messenger.Register<PopulateSendComposerMessage>(this);
+        _messenger.Register<RequestComposerSnapshotMessage>(this);
 
         IsConnected = _workspace.Session.State == SessionState.Connected;
+        IsManualTxBlocked = _workspace.IsManualTxBlocked;
+        UpdateSequenceLockText();
         RebuildFilteredHistory();
         UpdatePeriodicStatus(_workspace.PeriodicSender.Status);
         UpdatePlaceholder();
@@ -174,7 +188,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public bool IsMixedMode => SelectedFormat == PayloadFormat.Mixed;
 
-    public bool CanSend => IsConnected && IsInputValid && !string.IsNullOrEmpty(InputText);
+    public bool CanSend => IsConnected && IsInputValid && !IsManualTxBlocked && !string.IsNullOrEmpty(InputText);
 
     public bool CanSaveQuickCommand => IsInputValid && !string.IsNullOrWhiteSpace(InputText);
 
@@ -201,7 +215,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             return;
         }
 
-        WeakReferenceMessenger.Default.Send(new SaveToQuickCommandMessage(BuildSendRequest()));
+        _messenger.Send(new SaveToQuickCommandMessage(BuildSendRequest()));
     }
 
     [RelayCommand]
@@ -217,30 +231,27 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         {
             await _workspace.Session.SendAsync(request);
             _historyCursor = -1;
-            _ = RecordHistorySafeAsync(request);
+            RecordHistorySafeAsync(request).Forget();
         }
         catch (SerialTransportException ex)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_ErrorTitle"),
                 ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
                 InfoBarSeverity.Error));
         }
         catch (InvalidOperationException)
         {
-            WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+            _messenger.Send(new ShowBannerMessage(
                 _localization.GetString("Banner_WarningTitle"),
                 _localization.GetString("Error_NotConnected"),
                 InfoBarSeverity.Warning));
         }
     }
 
-    // RelayCommand target bound via ViewModel instance in XAML.
-#pragma warning disable CA1822
     [RelayCommand]
     public void OpenPeriodicPanel() =>
-        WeakReferenceMessenger.Default.Send(new OpenToolPanelMessage("periodic-send"));
-#pragma warning restore CA1822
+        _messenger.Send(new OpenToolPanelMessage("periodic-send"));
 
     [RelayCommand]
     public void SelectHistoryItem(SendHistoryItemViewModel? item)
@@ -364,7 +375,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
                 SelectedChecksum = checksumMatch;
             }
 
-            WeakReferenceMessenger.Default.Send(new FocusSendComposerMessage());
+            _messenger.Send(new FocusSendComposerMessage());
         });
 
     public void Receive(RequestComposerSnapshotMessage message) =>
@@ -395,6 +406,17 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     partial void OnSelectedChecksumChanged(ChecksumOptionItem value) => ValidateAndComputePreview();
 
     partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(CanSend));
+
+    partial void OnIsManualTxBlockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        UpdateSequenceLockText();
+    }
+
+    private void UpdateSequenceLockText() =>
+        SequenceLockText = IsManualTxBlocked
+            ? _localization.GetString("SequenceRunner_ManualTxLockedShort")
+            : string.Empty;
 
     private void ValidateAndComputePreview()
     {
@@ -605,6 +627,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     private void OnPeriodicStatusChanged(object? sender, PeriodicSendStatus status) =>
         _dispatcher.Enqueue(() => UpdatePeriodicStatus(status));
 
+    private void OnManualTxBlockedChanged(object? sender, bool blocked) =>
+        _dispatcher.Enqueue(() => IsManualTxBlocked = blocked);
+
     private void OnDisplayOptionsChanged(object? sender, DisplayOptions options) =>
         _dispatcher.Enqueue(ValidateAndComputePreview);
 
@@ -615,6 +640,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             RebuildChecksumOptions();
             UpdatePlaceholder();
             UpdatePeriodicStatus(_workspace.PeriodicSender.Status);
+            UpdateSequenceLockText();
             ValidateAndComputePreview();
         });
 
@@ -623,8 +649,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged -= OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged -= OnDisplayOptionsChanged;
+        _workspace.ManualTxBlockedChanged -= OnManualTxBlockedChanged;
         _historyStore.Changed -= OnHistoryStoreChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 }

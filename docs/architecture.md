@@ -3,7 +3,7 @@
 > **North Star**: A world-class, effortless Windows serial debugging tool built on **high-cohesion, low-coupling, composable building blocks** — clean and simple on the surface, rock-solid at 921600 baud underneath, and extensible from v1.0 to v2 without modifying core plumbing.
 
 ### Related Documentation
-- **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md)
+- **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md) · [09-waveform](specs/09-waveform.md) · [10-bus-monitor](specs/10-bus-monitor.md) · [11-sequence-runner](specs/11-sequence-runner.md)
 - **Standards**: [Coding & MVVM](standards/coding-and-mvvm.md) · [Acceptance Gates](standards/acceptance-gates.md) · [WinUI 3 & UX](standards/winui3-and-ux.md) · [Localization](standards/localization.md) · [Serial Quirks](standards/serial-quirks.md)
 - **Decisions & Tasks**: [ADRs](adr/README.md) · [Milestone Task Board](tasks/README.md) · [Test Strategy](testing/test-strategy.md)
 
@@ -13,16 +13,18 @@
 
 Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching Serials keeps **2 production assemblies** (`ChingSerials.Core` + `ChingSerials.App`) and **2 test assemblies** (`ChingSerials.Core.Tests` + `ChingSerials.IntegrationTests`), organizing internals along three orthogonal composable axes:
 
-1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`).
-2. **Data Pipeline & Tap Blocks**: Pluggable TX/RX processors and side-channel consumers (`IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `ISessionTap`) attached to `PortSession`.
-3. **Workbench UI Blocks (`ChingSerials.App`)**: A thin WinUI 3 `Shell` hosting independent, non-coupled UI blocks (`ConnectionBar`, `ReceiveViewport`, `SendComposer`, `StatusStrip`) plus a lazy-loaded `ToolShelf` (`IToolPanel`).
+1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`, and v2.0 `Waveform`).
+2. **Data Pipeline & Tap Blocks**: Pluggable TX/RX processors and side-channel consumers (`IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `ISessionTap`, `IWaveformParser`) attached to `PortSession` (or `BusMonitorSession`).
+3. **Workbench UI Blocks (`ChingSerials.App`)**: A title-bar `TabView` `MainWindow` (v2.0 `ADR-0008`) hosting per-tab DI-scoped `WorkbenchHost` / `BusMonitorHost` instances with independent UI blocks (`ConnectionBar`, `BusMonitorBar`, `ReceiveViewport`, center split `WaveformViewport`, `SendComposer`, `StatusStrip`) plus a lazy-loaded `ToolShelf` (`IToolPanel`).
 
 ```mermaid
 flowchart TB
     subgraph App["ChingSerials.App (WinUI 3)"]
-        Shell["Workbench Shell (Layout & Lifecycle)"]
-        UI_Conn["ConnectionBar Block"]
+        Tabs["MainWindow Title-Bar TabView (v2.0 Per-Tab DI Scope)"]
+        Shell["WorkbenchHost / BusMonitorHost"]
+        UI_Conn["ConnectionBar / BusMonitorBar Block"]
         UI_Recv["ReceiveViewport Block"]
+        UI_Wave["WaveformViewport Block (v2.0 Split / ScottPlot 5)"]
         UI_Send["SendComposer Block"]
         UI_Shelf["ToolShelf Slot (IToolPanel)"]
         UI_Status["StatusStrip Block"]
@@ -30,9 +32,12 @@ flowchart TB
         P_Timer["PeriodicSend Panel (v1.0)"]
         P_Pins["LineSignals Panel (v1.0)"]
         P_Auto["AutoReply Panel (v1.1)"]
+        P_Seq["SequenceRunner Panel (v2.0)"]
 
+        Tabs --> Shell
         Shell --> UI_Conn
         Shell --> UI_Recv
+        Shell --> UI_Wave
         Shell --> UI_Send
         Shell --> UI_Shelf
         Shell --> UI_Status
@@ -40,45 +45,49 @@ flowchart TB
         UI_Shelf -.-> P_Timer
         UI_Shelf -.-> P_Pins
         UI_Shelf -.-> P_Auto
+        UI_Shelf -.-> P_Seq
     end
 
     subgraph Core["ChingSerials.Core (Zero UI Dependencies)"]
-        Session["Session Orchestrator (PortSession)"]
+        Session["Session Orchestrator (PortSession / BusMonitorSession)"]
         Discovery["Discovery Block (CfgMgr32/SetupAPI)"]
-        Transport["Transport Block (SerialPortStream)"]
+        Transport["Transport Block (SerialPortStream + ReadOnlyDecorator)"]
         Processing["Processing Block (Framer/Codec/CRC/ANSI)"]
-        Automation["Automation Block (QuickCmd/Periodic/AutoReply)"]
+        Automation["Automation Block (QuickCmd/Periodic/AutoReply/Sequence)"]
+        Waveform["Waveform Block (v2.0 Parsers + Ring Buffer)"]
         Storage["Storage Block (Profiles/Export/Recorder)"]
 
         Session --> Transport
         Session --> Processing
         Session --> Discovery
         Automation -.->|"ISessionTap / IPortSession"| Session
+        Waveform -.->|"ISessionTap"| Session
         Storage -.->|"ISessionTap / IRawFrameStore"| Session
     end
 
-    App -->|"DI + Interfaces & Events"| Core
+    App -->|"DI Scopes + Interfaces & Events"| Core
 ```
 
 ### Non-Negotiable Boundary Rules
 
-1. **One-way dependency**: `App -> Core`. Zero WinUI / WindowsAppSDK references in `Core`.
-2. **No cross-block UI coupling**: UI blocks never hold references to each other. Shared state flows through `ISessionWorkspace`; rare cross-block UI actions (e.g., focus search bar, load snippet into composer) use `WeakReferenceMessenger`.
-3. **Extend by slot, not by surgery**: New checksums implement `IChecksumProvider`; new RX consumers implement `ISessionTap`; new tool drawers implement `IToolPanel`. All register via DI.
-4. **No global singleton session**: `PortSession` is a normal instantiable object. v1.0 hosts one `ActiveSession` (and allows launching multiple app instances concurrently); v2 upgrades to multi-port tabs by hosting a collection of `PortSession`s with zero Core changes.
+1. **One-way dependency**: `App -> Core`. Zero WinUI / WindowsAppSDK / SkiaSharp references in `Core`.
+2. **No cross-block UI coupling**: UI blocks never hold references to each other. Shared tab state flows through `ISessionWorkspace`; intra-tab UI intents use a **per-tab scoped `IMessenger`** (`ADR-0008`) so keyboard shortcuts and banners never leak across tabs.
+3. **Extend by slot, not by surgery**: New checksums implement `IChecksumProvider`; new RX consumers implement `ISessionTap`; new telemetry formats implement `IWaveformParser`; new tool drawers implement `IToolPanel`. All register via DI.
+4. **No global singleton session**: `PortSession` is a normal instantiable object. v1.x hosted one `ActiveSession`; v2.0 hosts N isolated `AsyncServiceScope` tabs (both standard Serial tabs and strictly-passive Dual-Port Bus Monitor tabs) with `PortSession`'s RX/TX pipeline untouched (adding only the optional `ReconnectPortClaimer` property and an `internal IRawFrameStore` constructor seam so `BusMonitorSession` injects a zero-retention `NullFrameStore`).
 
 ---
 
-## 2. Core Layer: Six High-Cohesion Building Blocks
+## 2. Core Layer: High-Cohesion Building Blocks
 
 | Block | Responsibility | Public Contracts | Encapsulated Internals |
 |---|---|---|---|
 | **1. `Discovery`** | Fast port enumeration, hot-plug notifications, stable device fingerprinting | `IPortDiscoveryService`, `PortDescriptor`, `DeviceIdentity` | Win32 `CfgMgr32` / `SetupAPI` P/Invoke (`CM_Get_Device_Interface_List`, `DEVPKEY_Device_*`, `CM_Register_Notification`) — no WMI dependency |
 | **2. `Transport`** | Serial open/close/read/write, explicit DTR/RTS, line status, error classification | `ISerialTransport`, `SerialConfig`, `PinSignals`, `SerialErrorKind` | `SerialPortStream` adapter, `\\.\COMn` handling, exception-to-domain error mapping (`PortBusy`, `DeviceRemoved`, `AccessDenied`, `InvalidConfig`) |
 | **3. `Processing`** | Framing, codecs, checksums, ANSI SGR parsing (pure logic, 100% unit-testable) | `IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `AnsiSgrParser` | Smart framing (`Timeout`, `Delimiter`, `Immediate`), forgiving Hex parser, UTF-8/GBK/ASCII codecs, CRC16-Modbus/CCITT |
-| **4. `Session`** | Lifecycle state machine, TX/RX pipeline, raw frame ring buffer, auto-reconnect | `IPortSession`, `ISessionTap`, `IRawFrameStore`, `DataFrame` | Bounded `Channel<T>` (drop-oldest + visible data-loss `Marker` frames), atomic sequence IDs, bounded ring buffer, `ReconnectCoordinator` (matches returning `DeviceIdentity` even on new COM number) |
-| **5. `Automation`** | Periodic sending, quick command snippets, (v1.1) auto-reply | `IPeriodicSender`, `IQuickCommandStore`, (v1.1) `IAutoReplyEngine` | High-precision timer, snippet groups per device/workspace, (v1.1) loop-safe auto-reply tap |
+| **4. `Session`** | Lifecycle state machine, TX/RX pipeline, raw frame ring buffer, auto-reconnect, (v2.0) passive dual-port bus merger | `IPortSession`, `IBusMonitorSession`, `ISessionTap`, `IRawFrameStore`, `DataFrame` | Bounded `Channel<T>` (drop-oldest + visible data-loss `Marker` frames), atomic sequence IDs, bounded ring buffer, `ReconnectCoordinator`, `ReadOnlySerialTransportDecorator` |
+| **5. `Automation`** | Periodic sending, quick command snippets, (v1.1) auto-reply, (v2.0) interactive `Send + Expect` sequences | `IPeriodicSender`, `IQuickCommandStore`, `IQuickCommandSequenceRunner`, `IAutoReplyEngine`, (v2.0) `IInteractiveSequenceRunner`, `ISequenceDefinitionStore` | High-precision timer, snippet groups, loop-safe auto-reply tap, Arm-Before-Send interactive sequence runner |
 | **6. `Storage`** | Per-device settings memory, Portable mode, log export, direct-to-file recording | `IAppSettingsStore`, `IDeviceProfileStore`, `IFrameExporter`, `IFileRecorder` | Atomic JSON file writes (multi-instance safe), Portable folder detection (`portable.txt`), `.txt`/`.csv`/`.bin` export, async streaming `FileRecorderTap` |
+| **7. `Waveform` (v2.0)** | Streaming telemetry protocol parsing & bounded multi-channel sample buffering | `IWaveformEngine`, `IWaveformParser`, `WaveformParserOptions`, `WaveformSamplePoint` | `CsvFireWater`, `KeyValueRegex`, and stateful `JustFloat` binary sync + `NaN`/`Infinity` guard (`MaxChannels = 16`) |
 
 ---
 
@@ -98,19 +107,19 @@ flowchart LR
     subgraph RX["RX Pipeline (Framing + Tap Fan-Out)"]
         R1["ISerialTransport Read Loop"] --> R2["Bounded Channel"]
         R2 --> R3["IPacketFramer"]
-        R3 --> R4["DataFrame (Seq, Time, Dir, RawBytes)"]
+        R3 --> R4["DataFrame (Seq, Time, Dir, RawBytes, ChannelId)"]
     end
 
     R4 --> Store["Tap 1: RawFrameStore (Bounded Ring Buffer)"]
     R4 --> Counter["Tap 2: TrafficCounter (Bytes & Rate)"]
     R4 --> Recorder["Tap 3: FileRecorderTap (Optional Disk Stream)"]
-    R4 -.-> FutureAuto["v1.1 Tap: AutoReplyTap"]
-    R4 -.-> FutureV2["v2 Taps: Waveform / Script"]
+    R4 --> AutoReply["Tap 4: AutoReplyTap (v1.1 Loop-Safe)"]
+    R4 -.-> FutureV2["v2.0 Taps: WaveformTap / InteractiveSequenceRunner"]
 ```
 
 ### Key Pipeline Decisions
 
-1. **Raw-First Frame Store**: `RawFrameStore` stores immutable raw frames `DataFrame(SequenceId, Timestamp, Direction, ReadOnlyMemory<byte> Payload)` rather than pre-formatted text.
+1. **Raw-First Frame Store**: `RawFrameStore` stores immutable raw frames `DataFrame(SequenceId, Timestamp, Direction, ReadOnlyMemory<byte> Payload, byte ChannelId)` rather than pre-formatted text.
    - Switching `Text / Hex / Hex+ASCII`, changing encoding (`UTF-8` <-> `GBK`), toggling timestamps or ANSI stripping **instantly and losslessly re-renders existing history**.
 2. **Smart Default Framing (Settled)**:
    - **Auto mode (default)**: adapts to the active view mode — in **Text** mode, splits on `\n` with an idle timeout fallback (so partial prompts without `\n` still appear promptly); in **HEX / HEX+ASCII** mode, splits on a **20 ms idle timeout** so binary packets (Modbus, custom frames) stay intact instead of shattering across `Read()` calls.
@@ -130,7 +139,8 @@ public readonly record struct DataFrame(
     long SequenceId,
     DateTimeOffset Timestamp,
     FrameDirection Direction,
-    ReadOnlyMemory<byte> Payload);
+    ReadOnlyMemory<byte> Payload,
+    byte ChannelId = 0); // v2.0 (M9): 0 = Default, 1 = Bus Channel A, 2 = Bus Channel B
 
 public interface ISerialTransport : IAsyncDisposable
 {
@@ -192,13 +202,16 @@ public interface IPortSession : IAsyncDisposable
 
 ### Layout Blueprint
 
-- **Top — `ConnectionBarBlock`**: Port picker (friendly name + VID/PID badge), compact config pill (`115200 · 8N1`) that expands into a Flyout for full settings (custom baud, data/parity/stop bits, flow control, initial DTR/RTS), and a prominent Open/Release button (`F5`, firmware-flashing friendly).
-- **Center — `ReceiveViewportBlock`**: View mode switcher (`Text | HEX | HEX+ASCII`), encoding picker (`UTF-8 / GBK / ASCII`), timestamp & ANSI toggle, `Ctrl+F` floating search/filter bar, virtualized `ItemsRepeater` driven by a **33 ms UI batch pump**, pause-scroll indicator, and ergonomic copy actions (single-frame, multi-select `Ctrl+C`, copy visible view).
-- **Bottom — `SendComposerBlock`**: `Text | HEX` input with Enter-to-send / Shift+Enter newline, inline byte preview, compact pills for Line Ending / Checksum / History / Periodic toggle.
+- **Window Title Bar (`v2.0 M7`)**: Integrated `TabView` (`Ctrl+T` Serial Tab, `Ctrl+Shift+T` Passive Bus Monitor Tab, `Ctrl+W` close with conditional active-recording/automation confirmation) backed by per-tab `AsyncServiceScope` isolation ([ADR-0008](adr/0008-multi-tab-per-session-di-scope.md)).
+- **Top — `ConnectionBarBlock` (or `BusMonitorBarBlock` in Bus Monitor Tabs)**: Port picker (friendly name + VID/PID + cross-tab in-use badge), compact config pill (`115200 · 8N1`) that expands into a Flyout for full settings (custom baud, data/parity/stop bits, flow control, explicit DTR/RTS), and a prominent Open/Release button (`F5`, firmware-flashing friendly).
+- **Center — `ReceiveViewportBlock` + Resizable Split `WaveformViewportBlock` (`v2.0 M8`)**:
+  - `ReceiveViewportBlock`: View mode switcher (`Text | HEX | HEX+ASCII`), encoding picker (`UTF-8 / GBK / GB18030 / ASCII`), timestamp & ANSI toggle, `Ctrl+F` floating search/filter bar, virtualized `ItemsRepeater` driven by a **33 ms UI batch pump**, pause-scroll indicator, and ergonomic copy actions.
+  - `WaveformViewportBlock` ([ADR-0007](adr/0007-waveform-split-viewport-and-scottplot5.md)): Switchable `LogOnly` (default) / `Split` / `PlotOnly` modes (`Alt+W`), `ScottPlot.WinUI` 33 ms streaming canvas, `CsvFireWater` / `KeyValueRegex` / `VOFA+ JustFloat` parsers, channel legend, crosshair readout, and CSV/PNG export.
+- **Bottom — `SendComposerBlock`** *(omitted in strictly-passive Bus Monitor Tabs)*: `Text | HEX | MIX` input with Enter-to-send / Shift+Enter newline, inline byte preview, compact pills for Line Ending / Checksum / Persisted Searchable History / Periodic toggle.
 - **Side Drawer (Collapsible) — `ToolShelfBlock`**: Hosts lazy-loaded `IToolPanel` plugins:
   - v1.0: `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`
   - v1.1: `AutoReplyPanel`
-  - v2: `WaveformPanel`, `ScriptPanel`
+  - v2.0: `SequenceRunnerPanel` (interactive `Send + Expect` sequences; waveform lives in the wide center split pane per `ADR-0007`)
 - **Footer — `StatusStripBlock`**: Connection state, RX/TX byte counts & live throughput, buffer usage, active file-recording indicator, portable-mode badge.
 
 ### UI Tool Panel Contract
@@ -221,9 +234,9 @@ public interface IToolPanel
 | Execution Context | Responsibility | Forbidden |
 |---|---|---|
 | **Serial Read Loop** | Calls `ISerialTransport.ReadAsync`, pushes raw chunks into bounded `Channel` | No text decoding, regex, disk I/O, or UI dispatch |
-| **Session Pipeline Task** | Drains `Channel`, runs `IPacketFramer` (with idle timeout), emits `DataFrame` to `ISessionTap`s | No blocking synchronous I/O (`FileRecorderTap` owns its own async writer queue) |
+| **Session Pipeline Task** | Drains `Channel`, runs `IPacketFramer` (with idle timeout), emits `DataFrame` to `ISessionTap`s | No blocking synchronous I/O or regex (`FileRecorderTap`, `AutoReplyTap`, `WaveformTap`, and `InteractiveSequenceRunner` hand off via `O(1)` channels to async workers) |
 | **Discovery Watcher** | Handles Win32 `CM_Register_Notification`, debounces (~150 ms), updates port list | Never opens/closes ports directly inside notification callback |
-| **UI Thread** | 33 ms `DispatcherQueueTimer` pulls delta frames `(LastSeq..CurrentSeq]`, projects & updates virtualized list | Never touches `SerialPortStream`, never performs sync file or WMI queries |
+| **UI Thread** | 33 ms `DispatcherQueueTimer` pulls delta frames/samples `(LastSeq..CurrentSeq]`, projects & updates virtualized list / plot | Never touches `SerialPortStream`, never performs sync file or WMI queries |
 
 ```mermaid
 stateDiagram-v2
@@ -241,7 +254,7 @@ stateDiagram-v2
 
 ## 7. Multi-Instance, Portability & Distribution
 
-- **Multi-instance allowed**: No single-instance mutex. Users debugging two devices simultaneously in v1.0 simply open two windows; `AtomicJsonStore` (write temp + replace + short retry) keeps settings/snippets corruption-free.
+- **Multi-instance & Multi-tab**: Users can open multiple tabs in one window (v2.0 `M7`) AND launch multiple windows concurrently; `AtomicJsonStore` (write temp + replace + short retry) keeps settings/snippets corruption-free.
 - **Portable Mode**: If `portable.txt` (or `portable`) exists beside the executable, all profiles and snippets are stored locally under `./data/`; otherwise under `%LocalAppData%\ChingSerials\`.
 - **Distribution**: Unpackaged self-contained WinUI 3 **portable ZIP** (honest packaging — WinUI 3 does not support true single-file exe), paired with an installer and `winget` manifest via GitHub Actions CI.
 
@@ -258,22 +271,27 @@ ching-serials/
   src/
     ChingSerials.Core/
       Discovery/       # CfgMgr32/SetupAPI enumerator, hot-plug watcher, DeviceIdentity
-      Transport/       # ISerialTransport, SerialPortStream adapter, PinSignals, error classifier
+      Transport/       # ISerialTransport, SerialPortStream adapter, ReadOnlySerialTransportDecorator (v2.0)
       Processing/      # IPacketFramer, IByteCodec (Text/Hex/GBK/UTF-8), IChecksumProvider, AnsiSgrParser
-      Session/         # PortSession, RawFrameStore, ISessionTap, ReconnectCoordinator
-      Automation/      # PeriodicSender, QuickCommandStore, (v1.1) AutoReplyTap
+      Session/         # PortSession, RawFrameStore, ISessionTap, ReconnectCoordinator, BusMonitorSession (v2.0)
+      Automation/      # PeriodicSender, QuickCommandStore, AutoReplyTap (v1.1), InteractiveSequenceRunner (v2.0)
+      Waveform/        # (v2.0) IWaveformParser (CsvFireWater/KeyValueRegex/JustFloat), WaveformTap, RingBuffer
       Storage/         # AtomicJsonStore, DeviceProfileStore, PortableResolver, Exporters, FileRecorderTap
     ChingSerials.App/
-      Shell/           # MainWindow, WorkbenchHost, IToolPanel registry
+      Shell/           # MainWindow (Title-bar TabView), WorkbenchHost, BusMonitorHost, Per-Tab DI Scope
       Blocks/
         ConnectionBar/
+        BusMonitorBar/ # (v2.0) Dual-port passive monitor top bar
         ReceiveViewport/
+        Waveform/      # (v2.0) Center split ScottPlot 5 streaming viewport
         SendComposer/
         StatusStrip/
       Panels/
         QuickCommands/
         PeriodicSend/
         LineSignals/
+        AutoReply/
+        SequenceRunner/# (v2.0) Interactive Send + Expect sequence runner
       Services/        # Dispatcher, Theme, Localization, Dialogs
       Strings/
         zh-CN/Resources.resw
@@ -289,6 +307,7 @@ ching-serials/
 
 | Version | Focus | Core Impact |
 |---|---|---|
-| **v1.0** | Rock-solid single-port debugging: Port Discovery (`CfgMgr32`), Smart Framing, Text/HEX/HEX+ASCII, UTF-8/GBK, basic ANSI SGR, Search/Filter, Quick Commands, Periodic Send, CRC16, Streaming Recording & Export, Per-Device Profiles, Multi-instance & Portable mode, zh-CN/en-US | Establishes all 6 Core blocks & Workbench Shell |
-| **v1.1** | Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), extra checksums, `winget` release automation | Plug-in only — zero changes to `PortSession` |
-| **v2.0** | Multi-port tabs, live waveform plotting (`WaveformTap` + `WaveformPanel`), scripting, dual-port bus monitor, MCP/AI control | Reuses `PortSession` & all UI blocks untouched |
+| **v1.0 (Done)** | Rock-solid single-port debugging: Port Discovery (`CfgMgr32`), Smart Framing, Text/HEX/HEX+ASCII, UTF-8/GBK, basic ANSI SGR, Search/Filter, Quick Commands, Periodic Send, CRC16, Streaming Recording & Export, Per-Device Profiles, Multi-instance & Portable mode, zh-CN/en-US | Establishes 6 Core blocks & Workbench Shell |
+| **v1.1 (Done)** | Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), 10 checksums, persisted Send History, Inno installer + `winget` release automation | Plug-in only — zero changes to `PortSession` |
+| **v2.0 (Planned: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
+| **v2.1+ (Deferred)** | Sandboxed scripting engine, MCP/AI assistant integration, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |

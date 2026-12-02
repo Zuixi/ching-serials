@@ -3,9 +3,10 @@ using ChingSerials.App.Services;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Storage;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.Foundation.Collections;
 
 namespace ChingSerials.App.Shell;
 
@@ -21,19 +22,25 @@ public sealed partial class MainWindow : Window
     private readonly IThemeService _themeService;
     private readonly IDialogService _dialogService;
     private readonly ISettingsWindowService _settingsWindowService;
-    private readonly ISessionWorkspace _workspace;
+    private readonly TabShellCoordinator _tabCoordinator;
     private readonly IPortDiscoveryService _discovery;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IDeviceProfileStore _profileStore;
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly IAutoReplyRuleStore _autoReplyRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
+    private readonly ISequenceDefinitionStore _sequenceDefinitionStore;
+    private readonly Dictionary<Guid, TabBinding> _tabBindings = [];
 
     private bool _postActivationStarted;
+    private bool _isClosing;
+    private bool _isSyncingTabs;
+    private bool _isSyncingSelection;
+    private bool _xamlRootSubscribed;
+    private WindowBounds? _lastNormalBounds;
     private bool _applyingSavedBounds;
     private int _appliedMinWidth = -1;
     private int _appliedMinHeight = -1;
-    private WindowBounds? _lastNormalBounds;
 
     public MainWindow(
         IUiDispatcher dispatcher,
@@ -41,26 +48,28 @@ public sealed partial class MainWindow : Window
         IThemeService themeService,
         IDialogService dialogService,
         ISettingsWindowService settingsWindowService,
-        ISessionWorkspace workspace,
+        TabShellCoordinator tabCoordinator,
         IPortDiscoveryService discovery,
         IAppSettingsStore settingsStore,
         IDeviceProfileStore profileStore,
         IQuickCommandStore quickCommandStore,
         IAutoReplyRuleStore autoReplyRuleStore,
-        ISendHistoryStore sendHistoryStore)
+        ISendHistoryStore sendHistoryStore,
+        ISequenceDefinitionStore sequenceDefinitionStore)
     {
         _dispatcher = dispatcher;
         _localization = localization;
         _themeService = themeService;
         _dialogService = dialogService;
         _settingsWindowService = settingsWindowService;
-        _workspace = workspace;
+        _tabCoordinator = tabCoordinator;
         _discovery = discovery;
         _settingsStore = settingsStore;
         _profileStore = profileStore;
         _quickCommandStore = quickCommandStore;
         _autoReplyRuleStore = autoReplyRuleStore;
         _sendHistoryStore = sendHistoryStore;
+        _sequenceDefinitionStore = sequenceDefinitionStore;
 
         InitializeComponent();
 
@@ -71,41 +80,69 @@ public sealed partial class MainWindow : Window
 
         ConfigureWindowChrome();
 
-        Title = _localization.GetString("App_DisplayName");
+        _tabCoordinator.TabsChanged += OnCoordinatorTabsChanged;
+        _tabCoordinator.ActiveTabChanged += OnCoordinatorActiveTabChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         Activated += OnWindowActivated;
+
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+        SyncTabsToView();
+        SyncActiveTabSelection();
+        UpdateWindowTitle();
     }
+
+    public Task<bool> ConfirmWindowCloseAsync() => _tabCoordinator.ConfirmCloseAllTabsAsync();
 
     public async Task ShutdownGracefullyAsync()
     {
+        _isClosing = true;
+        _tabCoordinator.TabsChanged -= OnCoordinatorTabsChanged;
+        _tabCoordinator.ActiveTabChanged -= OnCoordinatorActiveTabChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         Activated -= OnWindowActivated;
         AppWindow.Changed -= OnAppWindowChanged;
+
+        ShellTabView.Loaded -= OnTabViewLoaded;
+        ShellTabView.SizeChanged -= OnTabViewSizeChanged;
+        ShellTabView.SelectionChanged -= OnTabSelectionChanged;
+        ShellTabView.TabItemsChanged -= OnTabItemsChanged;
+        TabStripHeaderRegion.SizeChanged -= OnDragRegionSizeChanged;
+        CustomDragRegion.SizeChanged -= OnDragRegionSizeChanged;
+
+        if (_xamlRootSubscribed && ShellTabView.XamlRoot is { } xamlRoot)
+        {
+            xamlRoot.Changed -= OnXamlRootChanged;
+            _xamlRootSubscribed = false;
+        }
+
         _settingsWindowService.CloseIfOpen();
 
         try
         {
-            await _workspace.StopLoopbackFloodAsync();
-            await _workspace.PeriodicSender.StopAsync();
-            await _workspace.Recorder.StopAsync();
-            await _workspace.PersistActiveProfileAsync();
-            await Host.ViewModel.CancelPendingShelfPersistenceAsync();
+            var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
+            var activeHost = _tabCoordinator.GetActiveWorkbenchHost();
+            var current = _settingsStore.Current;
+            var display = activeSerial?.DisplayOptions;
 
-            var display = _workspace.DisplayOptions;
-            var updatedSettings = _settingsStore.Current with
+            if (activeHost is not null)
+            {
+                await activeHost.ViewModel.CancelPendingShelfPersistenceAsync();
+            }
+
+            var updatedSettings = current with
             {
                 Language = _localization.CurrentLanguage,
                 Theme = _themeService.CurrentTheme,
-                ViewportFontSize = display.FontSize,
-                ShowTimestamps = display.ShowTimestamps,
-                ShowTxFrames = display.ShowTxFrames,
-                ParseAnsiColors = display.ParseAnsiColors,
-                EnterSends = _workspace.EnterSends,
-                AutoReconnect = _workspace.Session.AutoReconnectEnabled,
-                IsToolShelfOpen = Host.ViewModel.IsToolShelfOpen,
-                ActiveToolPanelId = Host.ViewModel.ActiveToolPanelId,
-                ToolShelfWidth = Host.ViewModel.ToolShelfWidth,
-                MainWindowBounds = CaptureWindowBounds() ?? _settingsStore.Current.MainWindowBounds,
+                ViewportFontSize = display?.FontSize ?? current.ViewportFontSize,
+                ShowTimestamps = display?.ShowTimestamps ?? current.ShowTimestamps,
+                ShowTxFrames = display?.ShowTxFrames ?? current.ShowTxFrames,
+                ParseAnsiColors = display?.ParseAnsiColors ?? current.ParseAnsiColors,
+                EnterSends = activeSerial?.EnterSends ?? current.EnterSends,
+                AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect,
+                IsToolShelfOpen = activeHost?.ViewModel.IsToolShelfOpen ?? current.IsToolShelfOpen,
+                ActiveToolPanelId = activeHost?.ViewModel.ActiveToolPanelId ?? current.ActiveToolPanelId,
+                ToolShelfWidth = activeHost?.ViewModel.ToolShelfWidth ?? current.ToolShelfWidth,
+                MainWindowBounds = CaptureWindowBounds() ?? current.MainWindowBounds,
             };
             await _settingsStore.SaveAsync(updatedSettings);
         }
@@ -114,13 +151,15 @@ public sealed partial class MainWindow : Window
             Trace.TraceWarning($"[ChingSerials.App] Failed saving workspace state during shutdown: {ex.Message}");
         }
 
+        DetachAllTabBindings();
+
         try
         {
-            await _workspace.DisconnectAsync();
+            await _tabCoordinator.ShutdownAllTabsAsync();
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning($"[ChingSerials.App] Failed disconnecting session during shutdown: {ex.Message}");
+            Trace.TraceWarning($"[ChingSerials.App] Failed shutting down open tabs: {ex.Message}");
         }
 
         try
@@ -133,226 +172,315 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ConfigureWindowChrome()
+    private void OnTabViewLoaded(object sender, RoutedEventArgs e)
     {
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-        if (File.Exists(iconPath))
+        if (!_xamlRootSubscribed && ShellTabView.XamlRoot is { } xamlRoot)
         {
-            AppWindow.SetIcon(iconPath);
+            xamlRoot.Changed += OnXamlRootChanged;
+            _xamlRootSubscribed = true;
         }
 
-        var scale = GetWindowScale();
-        var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var scaledMinWidth = ScaleMinimum(MinWindowWidthDip, scale, workArea.Width);
-        var scaledMinHeight = ScaleMinimum(MinWindowHeightDip, scale, workArea.Height);
-        var targetWidth = (int)Math.Round(DefaultWindowWidthDip * scale);
-        var targetHeight = (int)Math.Round(DefaultWindowHeightDip * scale);
-        var margin = (int)Math.Round(64 * scale);
-
-        var initialWidth = Math.Min(targetWidth, Math.Max(scaledMinWidth, workArea.Width - margin));
-        var initialHeight = Math.Min(targetHeight, Math.Max(scaledMinHeight, workArea.Height - margin));
-        AppWindow.Resize(new SizeInt32(initialWidth, initialHeight));
-        UpdatePreferredMinimum(scale, workArea);
-
-        AppWindow.Changed += OnAppWindowChanged;
+        ScheduleDragRectanglesUpdate();
     }
 
-    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    private void OnTabViewSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ScheduleDragRectanglesUpdate();
+
+    private void OnDragRegionSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ScheduleDragRectanglesUpdate();
+
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) =>
+        ScheduleDragRectanglesUpdate();
+
+    private void OnAddTabButtonClick(TabView sender, object args) =>
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+
+    private void OnTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
     {
-        if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange)
+        if (args.Tab?.Tag is Guid tabId)
         {
-            return;
-        }
-
-        if (_applyingSavedBounds)
-        {
-            return;
-        }
-
-        if (args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange)
-        {
-            var movedWork = DisplayArea.GetFromWindowId(sender.Id, DisplayAreaFallback.Primary).WorkArea;
-            if (movedWork.Width > 0 && movedWork.Height > 0)
-            {
-                UpdatePreferredMinimum(GetWindowScale(), movedWork);
-            }
-        }
-
-        if (sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-        {
-            var size = sender.Size;
-            var work = DisplayArea.GetFromWindowId(sender.Id, DisplayAreaFallback.Primary).WorkArea;
-            var scale = GetWindowScale();
-            if (size.Width >= ScaleMinimum(MinWindowWidthDip, scale, work.Width)
-                && size.Height >= ScaleMinimum(MinWindowHeightDip, scale, work.Height))
-            {
-                var pos = sender.Position;
-                _lastNormalBounds = new WindowBounds(pos.X, pos.Y, size.Width, size.Height, IsMaximized: false);
-            }
+            _tabCoordinator.RequestCloseTabAsync(tabId).Forget();
         }
     }
 
-    private void ApplySavedWindowBounds(WindowBounds? saved)
+    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // Width/height are physical pixels. Below 720×480 physical is under the DIP
-        // minimum at every scale >= 100%, so keep rejecting that as corrupt.
-        if (saved is null || saved.Width < MinWindowWidthDip || saved.Height < MinWindowHeightDip)
+        if (_isSyncingSelection)
         {
             return;
         }
 
-        var targetRect = new RectInt32(saved.X, saved.Y, saved.Width, saved.Height);
-        var displayArea = DisplayArea.GetFromRect(targetRect, DisplayAreaFallback.Nearest);
-        var work = displayArea.WorkArea;
-        if (work.Width <= 0 || work.Height <= 0)
+        if (ShellTabView.SelectedItem is TabViewItem { Tag: Guid tabId })
         {
-            return;
+            _tabCoordinator.ActivateTab(tabId);
+            UpdateWindowTitle();
+        }
+    }
+
+    private void OnTabItemsChanged(TabView sender, IVectorChangedEventArgs args)
+    {
+        if (!_isSyncingTabs)
+        {
+            var orderedIds = ShellTabView.TabItems
+                .OfType<TabViewItem>()
+                .Select(static item => item.Tag)
+                .OfType<Guid>()
+                .ToArray();
+            _tabCoordinator.SyncTabOrder(orderedIds);
         }
 
-        var scale = WindowDpiHelper.GetDisplayScale(work);
-        var placed = FitToWorkArea(saved.X, saved.Y, saved.Width, saved.Height, scale, work);
+        ScheduleDragRectanglesUpdate();
+    }
 
-        _applyingSavedBounds = true;
+    private void OnNewTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+    }
+
+    private void OnShortcutsAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ShowShortcutsAsync().Forget();
+    }
+
+    private void OnShortcutsMenuItemClick(object sender, RoutedEventArgs e) => ShowShortcutsAsync().Forget();
+
+    private async Task ShowShortcutsAsync()
+    {
+        var rows = new StackPanel { Spacing = 4 };
+        foreach (var line in _localization.GetString("Shortcuts_Body").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = line.TrimEnd('\r').Split('\t', 2);
+            var row = new Grid { ColumnSpacing = 16 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var key = new TextBlock
+            {
+                Text = parts[0],
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            };
+            var description = new TextBlock { Text = parts.Length > 1 ? parts[1] : string.Empty, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(description, 1);
+            row.Children.Add(key);
+            row.Children.Add(description);
+            rows.Children.Add(row);
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = _localization.GetString("Shortcuts_DialogTitle"),
+            CloseButtonText = _localization.GetString("Shortcuts_CloseButton"),
+            DefaultButton = ContentDialogButton.Close,
+            Content = new ScrollViewer { Content = rows, MaxHeight = 420 },
+        };
+        await _dialogService.ShowContentDialogAsync(dialog);
+    }
+
+    private void OnNewBusMonitorTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = _tabCoordinator.CreateBusMonitorTab(activate: true);
+    }
+
+    private void OnNewSerialTabMenuItemClick(object sender, RoutedEventArgs e) =>
+        _ = _tabCoordinator.CreateSerialTab(activate: true);
+
+    private void OnNewBusMonitorTabMenuItemClick(object sender, RoutedEventArgs e) =>
+        _ = _tabCoordinator.CreateBusMonitorTab(activate: true);
+
+    private void OnCloseTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (_tabCoordinator.ActiveTab is { } activeTab)
+        {
+            _tabCoordinator.RequestCloseTabAsync(activeTab.TabId).Forget();
+        }
+    }
+
+    private void OnNextTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _tabCoordinator.ActivateAdjacentTab(+1);
+    }
+
+    private void OnPreviousTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _tabCoordinator.ActivateAdjacentTab(-1);
+    }
+
+    private void OnCoordinatorTabsChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (_isClosing)
+            {
+                return;
+            }
+
+            SyncTabsToView();
+            SyncActiveTabSelection();
+            UpdateWindowTitle();
+            ScheduleDragRectanglesUpdate();
+        });
+
+    private void OnCoordinatorActiveTabChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (_isClosing)
+            {
+                return;
+            }
+
+            SyncActiveTabSelection();
+            UpdateWindowTitle();
+        });
+
+    private void SyncTabsToView()
+    {
+        var openTabs = _tabCoordinator.OpenTabs;
+        var openIds = openTabs.Select(static t => t.TabId).ToHashSet();
+        var headerTemplate = (DataTemplate)RootGrid.Resources["ShellTabHeaderTemplate"];
+
+        _isSyncingTabs = true;
+        _isSyncingSelection = true;
         try
         {
-            // Lower the startup minimum only as far as the target display requires,
-            // and never above the current size, so the move is neither rejected nor
-            // grown on the monitor we are leaving.
-            PreparePreferredMinimum(
-                ScaleMinimum(MinWindowWidthDip, scale, work.Width),
-                ScaleMinimum(MinWindowHeightDip, scale, work.Height));
-            AppWindow.MoveAndResize(placed);
-            placed = EnforceMinimumAfterMove();
-
-            if (saved.IsMaximized && AppWindow.Presenter is OverlappedPresenter presenter)
+            // Remove TabViewItems whose workspace was closed.
+            for (var i = ShellTabView.TabItems.Count - 1; i >= 0; i--)
             {
-                presenter.Maximize();
+                if (ShellTabView.TabItems[i] is TabViewItem { Tag: Guid existingId } && !openIds.Contains(existingId))
+                {
+                    ShellTabView.TabItems.RemoveAt(i);
+                    DetachTabBinding(existingId);
+                }
+            }
+
+            // Ensure every open tab has a TabViewItem in exact coordinator order.
+            for (var i = 0; i < openTabs.Count; i++)
+            {
+                var workspace = openTabs[i];
+                if (!_tabBindings.TryGetValue(workspace.TabId, out var binding))
+                {
+                    binding = CreateTabBinding(workspace, headerTemplate);
+                    _tabBindings[workspace.TabId] = binding;
+                }
+
+                var currentIndex = ShellTabView.TabItems.IndexOf(binding.Item);
+                if (currentIndex < 0)
+                {
+                    ShellTabView.TabItems.Insert(Math.Min(i, ShellTabView.TabItems.Count), binding.Item);
+                }
+                else if (currentIndex != i)
+                {
+                    ShellTabView.TabItems.RemoveAt(currentIndex);
+                    ShellTabView.TabItems.Insert(Math.Min(i, ShellTabView.TabItems.Count), binding.Item);
+                }
             }
         }
         finally
         {
-            _applyingSavedBounds = false;
+            _isSyncingTabs = false;
+            _isSyncingSelection = false;
         }
-
-        _lastNormalBounds = new WindowBounds(placed.X, placed.Y, placed.Width, placed.Height, IsMaximized: false);
     }
 
-    private WindowBounds? CaptureWindowBounds()
+    private void SyncActiveTabSelection()
     {
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        var activeTab = _tabCoordinator.ActiveTab;
+        if (activeTab is null || !_tabBindings.TryGetValue(activeTab.TabId, out var binding))
         {
-            if (presenter.State == OverlappedPresenterState.Maximized)
+            return;
+        }
+
+        if (ReferenceEquals(ShellTabView.SelectedItem, binding.Item))
+        {
+            return;
+        }
+
+        _isSyncingSelection = true;
+        try
+        {
+            ShellTabView.SelectedItem = binding.Item;
+        }
+        finally
+        {
+            _isSyncingSelection = false;
+        }
+    }
+
+    private TabBinding CreateTabBinding(ITabWorkspaceBase workspace, DataTemplate headerTemplate)
+    {
+        var header = new ShellTabHeader(workspace.TabId);
+        header.Refresh(workspace, _localization);
+
+        var host = _tabCoordinator.GetOrCreateTabContent(workspace.TabId);
+        var item = new TabViewItem
+        {
+            Tag = workspace.TabId,
+            Header = header,
+            HeaderTemplate = headerTemplate,
+            Content = host,
+            IsClosable = true,
+        };
+
+        void OnMetadataChanged(object? sender, EventArgs args) =>
+            _dispatcher.Enqueue(() =>
             {
-                if (_lastNormalBounds is not null)
+                if (!_isClosing && _tabBindings.ContainsKey(workspace.TabId))
                 {
-                    return _lastNormalBounds with { IsMaximized = true };
+                    header.Refresh(workspace, _localization);
+                    if (_tabCoordinator.ActiveTab?.TabId == workspace.TabId)
+                    {
+                        UpdateWindowTitle();
+                    }
                 }
+            });
 
-                var scale = GetWindowScale();
-                return new WindowBounds(
-                    0,
-                    0,
-                    (int)Math.Round(DefaultWindowWidthDip * scale),
-                    (int)Math.Round(DefaultWindowHeightDip * scale),
-                    IsMaximized: true);
-            }
+        workspace.TabMetadataChanged += OnMetadataChanged;
+        return new TabBinding(workspace, header, item, OnMetadataChanged);
+    }
 
-            if (presenter.State == OverlappedPresenterState.Minimized)
+    private void DetachTabBinding(Guid tabId)
+    {
+        if (_tabBindings.Remove(tabId, out var binding))
+        {
+            binding.Workspace.TabMetadataChanged -= binding.MetadataHandler;
+            binding.Item.Content = null;
+        }
+    }
+
+    private void DetachAllTabBindings()
+    {
+        _isSyncingTabs = true;
+        _isSyncingSelection = true;
+        try
+        {
+            ShellTabView.TabItems.Clear();
+            foreach (var binding in _tabBindings.Values)
             {
-                return _lastNormalBounds;
+                binding.Workspace.TabMetadataChanged -= binding.MetadataHandler;
+                binding.Item.Content = null;
             }
-        }
 
-        var size = AppWindow.Size;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var windowScale = GetWindowScale();
-        if (size.Width >= ScaleMinimum(MinWindowWidthDip, windowScale, work.Width)
-            && size.Height >= ScaleMinimum(MinWindowHeightDip, windowScale, work.Height))
+            _tabBindings.Clear();
+        }
+        finally
         {
-            var pos = AppWindow.Position;
-            return new WindowBounds(pos.X, pos.Y, size.Width, size.Height, IsMaximized: false);
+            _isSyncingTabs = false;
+            _isSyncingSelection = false;
         }
-
-        return _lastNormalBounds;
     }
 
-    private static int ScaleMinimum(int dip, double scale, int workAreaExtent)
+    private void UpdateWindowTitle()
     {
-        var scaled = (int)Math.Round(dip * scale);
-        return workAreaExtent > 0 ? Math.Min(scaled, workAreaExtent) : scaled;
+        var appName = _localization.GetString("App_DisplayName");
+        var activeTitle = _tabCoordinator.ActiveTab?.TabTitle;
+        Title = string.IsNullOrWhiteSpace(activeTitle)
+            ? appName
+            : $"{activeTitle} — {appName}";
     }
-
-    private static RectInt32 FitToWorkArea(int x, int y, int width, int height, double scale, RectInt32 work)
-    {
-        var fittedWidth = Math.Clamp(width, ScaleMinimum(MinWindowWidthDip, scale, work.Width), work.Width);
-        var fittedHeight = Math.Clamp(height, ScaleMinimum(MinWindowHeightDip, scale, work.Height), work.Height);
-        var fittedX = Math.Clamp(x, work.X, work.X + Math.Max(0, work.Width - fittedWidth));
-        var fittedY = Math.Clamp(y, work.Y, work.Y + Math.Max(0, work.Height - fittedHeight));
-        return new RectInt32(fittedX, fittedY, fittedWidth, fittedHeight);
-    }
-
-    private void PreparePreferredMinimum(int minWidth, int minHeight)
-    {
-        if (AppWindow.Presenter is not OverlappedPresenter presenter)
-        {
-            return;
-        }
-
-        var size = AppWindow.Size;
-        UpdatePreferredMinimum(
-            presenter,
-            Math.Min(minWidth, Math.Max(1, size.Width)),
-            Math.Min(minHeight, Math.Max(1, size.Height)));
-    }
-
-    private RectInt32 EnforceMinimumAfterMove()
-    {
-        var size = AppWindow.Size;
-        var pos = AppWindow.Position;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        if (work.Width <= 0 || work.Height <= 0)
-        {
-            return new RectInt32(pos.X, pos.Y, size.Width, size.Height);
-        }
-
-        // Post-move window DPI wins when it disagrees with the target monitor query.
-        var fitted = FitToWorkArea(pos.X, pos.Y, size.Width, size.Height, GetWindowScale(), work);
-        if (fitted.X != pos.X || fitted.Y != pos.Y || fitted.Width != size.Width || fitted.Height != size.Height)
-        {
-            AppWindow.MoveAndResize(fitted);
-        }
-
-        UpdatePreferredMinimum(GetWindowScale(), work);
-        return fitted;
-    }
-
-    private void UpdatePreferredMinimum(double scale, RectInt32 workArea)
-    {
-        if (AppWindow.Presenter is not OverlappedPresenter presenter)
-        {
-            return;
-        }
-
-        UpdatePreferredMinimum(
-            presenter,
-            ScaleMinimum(MinWindowWidthDip, scale, workArea.Width),
-            ScaleMinimum(MinWindowHeightDip, scale, workArea.Height));
-    }
-
-    private void UpdatePreferredMinimum(OverlappedPresenter presenter, int minWidth, int minHeight)
-    {
-        if (minWidth == _appliedMinWidth && minHeight == _appliedMinHeight)
-        {
-            return;
-        }
-
-        presenter.PreferredMinimumWidth = minWidth;
-        presenter.PreferredMinimumHeight = minHeight;
-        _appliedMinWidth = minWidth;
-        _appliedMinHeight = minHeight;
-    }
-
-    private double GetWindowScale() => WindowDpiHelper.GetWindowScale(this);
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
@@ -363,7 +491,7 @@ public sealed partial class MainWindow : Window
 
         _postActivationStarted = true;
         // Post-activation async initialization so the window paints first (< 600 ms budget).
-        _ = InitializeWorkspaceAsync();
+        InitializeWorkspaceAsync().Forget();
     }
 
     private async Task InitializeWorkspaceAsync()
@@ -375,30 +503,30 @@ public sealed partial class MainWindow : Window
                 _profileStore.LoadAsync(),
                 _quickCommandStore.LoadAsync(),
                 _autoReplyRuleStore.LoadAsync(),
-                _sendHistoryStore.LoadAsync());
+                _sendHistoryStore.LoadAsync(),
+                _sequenceDefinitionStore.LoadAsync());
 
             var settings = _settingsStore.Current;
-            _workspace.Session.Frames.SetCapacity(Math.Max(500, settings.MaxBufferedFrames));
             _dispatcher.Enqueue(() =>
             {
+                if (_isClosing)
+                {
+                    return;
+                }
+
                 ApplySavedWindowBounds(settings.MainWindowBounds);
                 _localization.SetLanguage(settings.Language);
                 _themeService.ApplyTheme(settings.Theme);
-                Title = _localization.GetString("App_DisplayName");
-
-                _workspace.EnterSends = settings.EnterSends;
-                _workspace.UpdateDisplayOptions(d => d with
-                {
-                    FontSize = settings.ViewportFontSize,
-                    ShowTimestamps = settings.ShowTimestamps,
-                    ShowTxFrames = settings.ShowTxFrames,
-                    ParseAnsiColors = settings.ParseAnsiColors,
-                });
-
-                Host.InitializeAfterSettingsLoaded(settings);
+                _tabCoordinator.InitializeOpenTabsFromSettings(settings);
+                RefreshAllTabHeaders();
+                UpdateWindowTitle();
+                ScheduleDragRectanglesUpdate();
             });
 
-            _discovery.StartWatching();
+            if (!_isClosing)
+            {
+                _discovery.StartWatching();
+            }
         }
         catch (Exception ex)
         {
@@ -407,5 +535,37 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnLanguageChanged(object? sender, string language) =>
-        _dispatcher.Enqueue(() => Title = _localization.GetString("App_DisplayName"));
+        _dispatcher.Enqueue(() =>
+        {
+            if (_isClosing)
+            {
+                return;
+            }
+
+            RefreshAllTabHeaders();
+            UpdateWindowTitle();
+        });
+
+    private void RefreshAllTabHeaders()
+    {
+        foreach (var binding in _tabBindings.Values)
+        {
+            binding.Header.Refresh(binding.Workspace, _localization);
+        }
+    }
+
+    private sealed class TabBinding(
+        ITabWorkspaceBase workspace,
+        ShellTabHeader header,
+        TabViewItem item,
+        EventHandler metadataHandler)
+    {
+        public ITabWorkspaceBase Workspace { get; } = workspace;
+
+        public ShellTabHeader Header { get; } = header;
+
+        public TabViewItem Item { get; } = item;
+
+        public EventHandler MetadataHandler { get; } = metadataHandler;
+    }
 }

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -6,9 +5,10 @@ namespace ChingSerials.App.Blocks.StatusStrip;
 
 public sealed partial class StatusStripView : UserControl
 {
-    public StatusStripView()
+    public StatusStripView(StatusStripViewModel viewModel)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<StatusStripViewModel>();
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ViewModel = viewModel;
         InitializeComponent();
         Loaded += OnLoaded;
     }

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace ChingSerials.Core.Tests;
@@ -74,11 +75,16 @@ public sealed class ContractsTests
 
         var frame1 = new DataFrame(1, timestamp, FrameDirection.Rx, payload);
         var frame2 = new DataFrame(1, timestamp, FrameDirection.Rx, payload);
+        var frameChannelA = frame1 with { ChannelId = BusChannelIds.ChannelA };
         var marker = new DataFrame(2, timestamp, FrameDirection.Marker, ReadOnlyMemory<byte>.Empty);
 
+        Assert.Equal(BusChannelIds.Default, frame1.ChannelId);
         Assert.Equal(frame1, frame2);
+        Assert.NotEqual(frame1, frameChannelA);
         Assert.NotEqual(frame1, marker);
         Assert.True(marker.Payload.IsEmpty);
+        // Adding byte ChannelId fits inside existing x64 struct alignment padding (<= 48 bytes).
+        Assert.True(Unsafe.SizeOf<DataFrame>() <= 48, $"Unexpected DataFrame size: {Unsafe.SizeOf<DataFrame>()} bytes.");
 
         var pins1 = new PinSignals(true, false, true, false, false, false);
         var pins2 = new PinSignals(true, false, true, false, false, false);

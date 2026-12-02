@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Panels.SequenceRunner.SequenceStatusBadge"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border
+        Padding="{StaticResource PaddingChip}"
+        VerticalAlignment="Center"
+        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+        CornerRadius="{StaticResource RadiusControl}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="StatusStates">
+                <VisualState x:Name="None" />
+                <VisualState x:Name="Passed">
+                    <VisualState.Setters>
+                        <Setter Target="StatusTextBlock.Foreground" Value="{ThemeResource ConnectedStatusBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Failed">
+                    <VisualState.Setters>
+                        <Setter Target="StatusTextBlock.Foreground" Value="{ThemeResource ErrorStatusBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Waiting">
+                    <VisualState.Setters>
+                        <Setter Target="StatusTextBlock.Foreground" Value="{ThemeResource ReconnectingStatusBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Inactive">
+                    <VisualState.Setters>
+                        <Setter Target="StatusTextBlock.Foreground" Value="{ThemeResource DisconnectedStatusBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <TextBlock
+            x:Name="StatusTextBlock"
+            FontFamily="{StaticResource MonospaceFontFamily}"
+            FontSize="{StaticResource FontMicro}"
+            Text="{x:Bind Text, Mode=OneWay}" />
+    </Border>
+</UserControl>

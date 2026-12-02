@@ -27,19 +27,22 @@ public sealed partial class ToolPanelTabItem : ObservableObject
 public sealed partial class WorkbenchHostViewModel : ObservableObject,
     IRecipient<ShowBannerMessage>,
     IRecipient<OpenToolPanelMessage>,
-    IRecipient<OpenSettingsMessage>,
-    IRecipient<CloseSettingsMessage>,
     IRecipient<TriggerQuickCommandSlotMessage>,
     IRecipient<SaveToQuickCommandMessage>,
     IDisposable
 {
     private readonly ISessionWorkspace _workspace;
     private readonly IToolPanelRegistry _panelRegistry;
+    private readonly ITabShellCoordinator _tabShellCoordinator;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly ISettingsWindowService _settingsWindowService;
+    private readonly IMessenger _messenger;
+
+    private bool _bannerCanRetry;
+    private Guid? _bannerSwitchToTabId;
 
     private CancellationTokenSource? _shelfPersistDebounceCts;
     private Task _pendingShelfPersistTask = Task.CompletedTask;
@@ -72,27 +75,35 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public partial InfoBarSeverity BannerSeverity { get; set; }
 
     [ObservableProperty]
-    public partial bool BannerCanRetry { get; set; }
+    public partial bool HasBannerAction { get; set; }
+
+    [ObservableProperty]
+    public partial string BannerActionLabel { get; set; }
 
     public WorkbenchHostViewModel(
         ISessionWorkspace workspace,
         IToolPanelRegistry panelRegistry,
+        ITabShellCoordinator tabShellCoordinator,
         ILocalizationService localization,
         IUiDispatcher dispatcher,
         IAppSettingsStore settingsStore,
         IQuickCommandStore quickCommandStore,
-        ISettingsWindowService settingsWindowService)
+        ISettingsWindowService settingsWindowService,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _panelRegistry = panelRegistry;
+        _tabShellCoordinator = tabShellCoordinator;
         _localization = localization;
         _dispatcher = dispatcher;
         _settingsStore = settingsStore;
         _quickCommandStore = quickCommandStore;
         _settingsWindowService = settingsWindowService;
+        _messenger = messenger;
 
         BannerTitle = string.Empty;
         BannerMessage = string.Empty;
+        BannerActionLabel = string.Empty;
         BannerSeverity = InfoBarSeverity.Error;
         ActiveToolPanelTitle = string.Empty;
         ToolShelfWidth = 320.0;
@@ -104,12 +115,10 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _workspace.Recorder.ErrorOccurred += OnRecorderError;
         _localization.LanguageChanged += OnLanguageChanged;
 
-        WeakReferenceMessenger.Default.Register<ShowBannerMessage>(this);
-        WeakReferenceMessenger.Default.Register<OpenToolPanelMessage>(this);
-        WeakReferenceMessenger.Default.Register<OpenSettingsMessage>(this);
-        WeakReferenceMessenger.Default.Register<CloseSettingsMessage>(this);
-        WeakReferenceMessenger.Default.Register<TriggerQuickCommandSlotMessage>(this);
-        WeakReferenceMessenger.Default.Register<SaveToQuickCommandMessage>(this);
+        _messenger.Register<ShowBannerMessage>(this);
+        _messenger.Register<OpenToolPanelMessage>(this);
+        _messenger.Register<TriggerQuickCommandSlotMessage>(this);
+        _messenger.Register<SaveToQuickCommandMessage>(this);
     }
 
     public ObservableCollection<ToolPanelTabItem> ToolPanels { get; }
@@ -205,10 +214,19 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public void DismissBanner() => IsBannerOpen = false;
 
     [RelayCommand]
-    public void RetryConnect()
+    public void ExecuteBannerAction()
     {
         IsBannerOpen = false;
-        WeakReferenceMessenger.Default.Send(new ToggleConnectMessage());
+        if (_bannerSwitchToTabId is { } targetTabId)
+        {
+            _tabShellCoordinator.ActivateTab(targetTabId);
+            return;
+        }
+
+        if (_bannerCanRetry)
+        {
+            _messenger.Send(new ToggleConnectMessage());
+        }
     }
 
     public void Receive(ShowBannerMessage message) =>
@@ -217,18 +235,14 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
             BannerTitle = message.Title;
             BannerMessage = message.Message;
             BannerSeverity = message.Severity;
-            BannerCanRetry = message.AllowRetryConnect;
+            _bannerSwitchToTabId = message.SwitchToTabId;
+            _bannerCanRetry = message.AllowRetryConnect && message.SwitchToTabId is null;
+            RefreshBannerActionState();
             IsBannerOpen = true;
         });
 
     public void Receive(OpenToolPanelMessage message) =>
         _dispatcher.Enqueue(() => OpenPanel(message.PanelId));
-
-    public void Receive(OpenSettingsMessage message) =>
-        _dispatcher.Enqueue(OpenSettings);
-
-    public void Receive(CloseSettingsMessage message) =>
-        _dispatcher.Enqueue(CloseSettings);
 
     [RelayCommand]
     public void OpenSettings() => _settingsWindowService.ShowOrActivate();
@@ -239,13 +253,13 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public void ToggleSettings() => _settingsWindowService.Toggle();
 
     public void Receive(TriggerQuickCommandSlotMessage message) =>
-        _ = SendQuickCommandSlotAsync(message.Slot);
+        SendQuickCommandSlotAsync(message.Slot).Forget();
 
     public void Receive(SaveToQuickCommandMessage message) =>
         _dispatcher.Enqueue(() =>
         {
             OpenPanel("quick-commands");
-            WeakReferenceMessenger.Default.Send(new CreateQuickCommandFromDraftMessage(message.Draft));
+            _messenger.Send(new CreateQuickCommandFromDraftMessage(message.Draft));
         });
 
     private void OpenPanel(string panelId)
@@ -331,6 +345,15 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
             return;
         }
 
+        if (_workspace.IsManualTxBlocked)
+        {
+            Receive(new ShowBannerMessage(
+                _localization.GetString("Banner_WarningTitle"),
+                _localization.GetString("SequenceRunner_ManualTxBlockedNotice"),
+                InfoBarSeverity.Warning));
+            return;
+        }
+
         if (_workspace.Session.State != SessionState.Connected)
         {
             Receive(new ShowBannerMessage(
@@ -376,7 +399,30 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     }
 
     private void OnLanguageChanged(object? sender, string e) =>
-        _dispatcher.Enqueue(RebuildToolPanelTabs);
+        _dispatcher.Enqueue(() =>
+        {
+            RebuildToolPanelTabs();
+            RefreshBannerActionState();
+        });
+
+    private void RefreshBannerActionState()
+    {
+        if (_bannerSwitchToTabId is not null)
+        {
+            BannerActionLabel = _localization.GetString("Banner_SwitchToTabButton");
+            HasBannerAction = true;
+        }
+        else if (_bannerCanRetry)
+        {
+            BannerActionLabel = _localization.GetString("Banner_RetryButton.Content");
+            HasBannerAction = true;
+        }
+        else
+        {
+            BannerActionLabel = string.Empty;
+            HasBannerAction = false;
+        }
+    }
 
     private void RebuildToolPanelTabs()
     {
@@ -410,6 +456,6 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _workspace.Session.ErrorOccurred -= OnSessionError;
         _workspace.Recorder.ErrorOccurred -= OnRecorderError;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _messenger.UnregisterAll(this);
     }
 }

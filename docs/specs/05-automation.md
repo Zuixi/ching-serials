@@ -1,7 +1,7 @@
 # Spec 05: Automation Block (`ChingSerials.Core.Automation`)
 
 - **Owned Directory**: `src/ChingSerials.Core/Automation/`
-- **Scope Milestone**: v1.0 (`QuickCommandStore`, `PeriodicSender`); v1.1 (`AutoReplyTap`, `AutoReplyRule`, `IAutoReplyRuleStore`, `AutoReplyPanel`).
+- **Scope Milestone**: v1.0 (`QuickCommandStore`, `QuickCommandSequenceRunner`, `PeriodicSender`); v1.1 (`AutoReplyTap`, `AutoReplyRule`, `IAutoReplyRuleStore`, `SendHistoryStore`); v2.0 interactive `Send + Expect` sequences (`IInteractiveSequenceRunner`, `ISequenceDefinitionStore`) are specified in [Spec 11](11-sequence-runner.md).
 
 ---
 
@@ -239,6 +239,24 @@ public static class AutoReplyMatcher
 6. **Counters**: successful sends increment `RepliesSent` and set `LastRuleName`/`LastReplyUtc`; both counters and `IsEnabled` surface through `StatusChanged`.
 
 ---
+
+### TX Arbitration Gate (`TxArbitrationGate`)
+
+UI-free async mutual-exclusion gate used by `SessionWorkspace` to serialize every automated TX transition (interactive sequence, periodic send, quick-command group run, Auto-Reply arming).
+
+```csharp
+public sealed class TxArbitrationGate : IAsyncDisposable
+{
+    bool IsDisposed { get; }
+    CancellationTokenSource? TryCreateLinkedSource(CancellationToken ct);   // null once disposed
+    Task<TxArbitrationLease?> TryEnterAsync(CancellationToken ct = default); // null once disposed / while disposing
+    ValueTask DisposeAsync();                                                // cancels waiters + owners' tokens, drains the gate
+}
+public sealed class TxArbitrationLease : IDisposable { CancellationToken Token { get; } }
+```
+
+- Disposal is a normal outcome, never an exception: late fire-and-forget callers (e.g. Auto-Reply arming during tab close) receive `null` and no-op, so no `ObjectDisposedException` or unobserved task exception can occur.
+- `ct` cancellation on a live gate still throws `OperationCanceledException`.
 
 ## 4. Edge Cases & Defensive Matrix
 

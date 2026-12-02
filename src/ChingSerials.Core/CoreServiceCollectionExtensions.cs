@@ -4,6 +4,7 @@ using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
+using ChingSerials.Core.Waveform;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ChingSerials.Core;
@@ -40,12 +41,22 @@ public static class CoreServiceCollectionExtensions
         services.AddTransient<IPeriodicSender, PeriodicSender>();
         services.AddTransient<IQuickCommandSequenceRunner, QuickCommandSequenceRunner>();
 
+        // Waveform block (parser + ring buffer + WaveformTap engine)
+        services.AddWaveformCore();
+
         // v1.1 Auto-Reply: rules persist; the engine master switch always starts OFF.
         services.AddSingleton<IAutoReplyRuleStore, AutoReplyRuleStore>();
         services.AddTransient<IAutoReplyEngine, AutoReplyTap>();
 
         // PortSession is intentionally instantiable (Transient), never a global singleton.
+        services.AddSingleton<IPortLeaseRegistry, PortLeaseRegistry>();
         services.AddTransient<IPortSession, PortSession>();
+
+        // v2.0 Dual-Port Passive Bus Monitor (strictly read-only; shares the tab's transport factory).
+        services.AddBusMonitorCore();
+
+        // v2.0 Interactive Send + Expect sequence runner and its atomic-JSON definition store.
+        services.AddInteractiveSequenceCore();
 
         return services;
     }

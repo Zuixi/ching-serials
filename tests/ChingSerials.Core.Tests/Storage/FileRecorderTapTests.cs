@@ -143,6 +143,105 @@ public sealed class FileRecorderTapTests : IDisposable
         Assert.Equal(frameCount * payload.Length, sink.Length);
     }
 
+    [Fact]
+    public async Task DualChannelAliases_SerializeChannelLabelsInTimestampedLogs()
+    {
+        var textPath = Path.Combine(_tempRoot, "bus.log");
+        await using (var recorder = new FileRecorderTap())
+        {
+            await recorder.StartAsync(
+                textPath,
+                RecordingFormat.TimestampedTextLog,
+                TextEncodingKind.Utf8,
+                "Host",
+                "MCU");
+
+            var shapeA = new DataFrame(
+                1,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Rx,
+                Encoding.UTF8.GetBytes("hello"),
+                BusChannelIds.ChannelA);
+            var shapeB = new DataFrame(
+                2,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Rx,
+                Encoding.UTF8.GetBytes("world"),
+                BusChannelIds.ChannelB);
+            var marker = new DataFrame(
+                3,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Marker,
+                Encoding.UTF8.GetBytes("marker:device_removed:COM5"),
+                BusChannelIds.ChannelA);
+
+            recorder.OnFrame(in shapeA);
+            recorder.OnFrame(in shapeB);
+            recorder.OnFrame(in marker);
+        }
+
+        var lines = await File.ReadAllLinesAsync(textPath);
+        Assert.Equal(3, lines.Length);
+        Assert.Contains("[RX] [Host] hello", lines[0], StringComparison.Ordinal);
+        Assert.Contains("[RX] [MCU] world", lines[1], StringComparison.Ordinal);
+        Assert.Contains("[SYS] [Host] marker:device_removed:COM5", lines[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SingleChannelAlias_FallsBackToDefaultLabelForOtherChannel()
+    {
+        var textPath = Path.Combine(_tempRoot, "single-alias.log");
+        await using (var recorder = new FileRecorderTap())
+        {
+            await recorder.StartAsync(
+                textPath,
+                RecordingFormat.TimestampedTextLog,
+                TextEncodingKind.Utf8,
+                "Host",
+                channelBAlias: null);
+
+            var shapeA = new DataFrame(
+                1,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Rx,
+                Encoding.UTF8.GetBytes("hello"),
+                BusChannelIds.ChannelA);
+            var shapeB = new DataFrame(
+                2,
+                DateTimeOffset.UtcNow,
+                FrameDirection.Rx,
+                Encoding.UTF8.GetBytes("world"),
+                BusChannelIds.ChannelB);
+
+            recorder.OnFrame(in shapeA);
+            recorder.OnFrame(in shapeB);
+        }
+
+        var lines = await File.ReadAllLinesAsync(textPath);
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("[RX] [Host] hello", lines[0], StringComparison.Ordinal);
+        Assert.Contains("[RX] [CH-B] world", lines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RawBinaryWithDualChannelAliases_ThrowsArgumentException()
+    {
+        var filePath = Path.Combine(_tempRoot, "bus.bin");
+        await using var recorder = new FileRecorderTap();
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            recorder.StartAsync(
+                filePath,
+                RecordingFormat.RawBinary,
+                TextEncodingKind.Utf8,
+                "Host",
+                "MCU"));
+
+        Assert.False(recorder.IsRecording);
+        Assert.False(File.Exists(filePath));
+        Assert.Equal("format", ex.ParamName);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

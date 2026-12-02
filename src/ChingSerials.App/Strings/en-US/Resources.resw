@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -67,7 +67,7 @@
     <value>Refresh port list</value>
   </data>
   <data name="ConnectionBar_ConfigPill.ToolTipService.ToolTip" xml:space="preserve">
-    <value>Configure baud rate, framing, flow control and initial DTR/RTS</value>
+    <value>Serial settings: baud rate, data bits, parity, stop bits (8N1 = 8 data bits, no parity, 1 stop bit), flow control and initial DTR/RTS</value>
   </data>
   <data name="ConnectionBar_OpenLabel" xml:space="preserve">
     <value>Open (F5)</value>
@@ -274,7 +274,7 @@
     <value>Ready to inspect serial traffic</value>
   </data>
   <data name="ReceiveViewport_EmptyStateSubtitle.Text" xml:space="preserve">
-    <value>Select a COM port and press F5 to open, or enable Demo Loopback in Settings.</value>
+    <value>Select a COM port and press F5 to open it. No hardware? Click Try Demo. Press F1 for keyboard shortcuts.</value>
   </data>
   <data name="SendComposer_ModeText.Content" xml:space="preserve">
     <value>Text</value>
@@ -1098,6 +1098,712 @@
   <data name="AutoReply_ExportSuccessFormat" xml:space="preserve">
     <value>Exported {0} auto-reply rule(s).</value>
   </data>
+  <data name="Tab_NewSessionTitle" xml:space="preserve">
+    <value>New Session</value>
+  </data>
+  <data name="Tab_StatusConnected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="Tab_StatusConnecting" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="Tab_StatusReconnecting" xml:space="preserve">
+    <value>Reconnecting…</value>
+  </data>
+  <data name="Tab_StatusDisconnected" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="Tab_RecordingTooltip" xml:space="preserve">
+    <value>Recording to disk</value>
+  </data>
+  <data name="ConnectionBar_AllPortsInUsePlaceholder" xml:space="preserve">
+    <value>All serial ports are in use in other tabs</value>
+  </data>
+  <data name="ConnectionBar_PortInUseBadgeFormat" xml:space="preserve">
+    <value>In use in {0}</value>
+  </data>
+  <data name="Banner_PortInUseTitle" xml:space="preserve">
+    <value>Port In Use</value>
+  </data>
+  <data name="Banner_PortInUseMessage" xml:space="preserve">
+    <value>{0} is already in use in "{1}". Switch to that tab or release the port first.</value>
+  </data>
+  <data name="Banner_SwitchToTabButton" xml:space="preserve">
+    <value>Switch to Tab</value>
+  </data>
+  <data name="Dialog_CloseTabTitle" xml:space="preserve">
+    <value>Close Tab?</value>
+  </data>
+  <data name="Dialog_CloseTabActiveWorkFormat" xml:space="preserve">
+    <value>"{0}" has active recording or automation running. Closing this tab will stop it and release the serial port.</value>
+  </data>
+  <data name="Dialog_CloseTabConfirm" xml:space="preserve">
+    <value>Close Tab</value>
+  </data>
+  <data name="Dialog_CloseWindowTitle" xml:space="preserve">
+    <value>Exit Ching Serials?</value>
+  </data>
+  <data name="Dialog_CloseWindowSingleActiveFormat" xml:space="preserve">
+    <value>Tab "{0}" has active recording or automation running. Exiting will stop it and close all serial ports.</value>
+  </data>
+  <data name="Dialog_CloseWindowMultiActiveFormat" xml:space="preserve">
+    <value>{0} tabs have active recording or automation running. Exiting will stop them and close all serial ports.</value>
+  </data>
+  <data name="Dialog_CloseWindowConfirm" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="ConnectionBar_LayoutPillTooltip" xml:space="preserve">
+    <value>Center waveform layout: {0} (Alt+W cycles)</value>
+  </data>
+  <data name="ConnectionBar_LayoutLog" xml:space="preserve">
+    <value>Log</value>
+  </data>
+  <data name="ConnectionBar_LayoutSplit" xml:space="preserve">
+    <value>Split</value>
+  </data>
+  <data name="ConnectionBar_LayoutPlot" xml:space="preserve">
+    <value>Plot</value>
+  </data>
+  <data name="ConnectionBar_LayoutLogButton.Content" xml:space="preserve">
+    <value>Log</value>
+  </data>
+  <data name="ConnectionBar_LayoutSplitButton.Content" xml:space="preserve">
+    <value>Split</value>
+  </data>
+  <data name="ConnectionBar_LayoutPlotButton.Content" xml:space="preserve">
+    <value>Plot</value>
+  </data>
+  <data name="Waveform_PauseLabel" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Waveform_ResumeLabel" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Waveform_StatusFormat" xml:space="preserve">
+    <value>{0} rows · {1} ch · {2} resync · {3} dropped</value>
+  </data>
+  <data name="Waveform_RegexErrorFormat" xml:space="preserve">
+    <value>Parser error: {0}</value>
+  </data>
+  <data name="Waveform_CrosshairFormat" xml:space="preserve">
+    <value>X = {0:0.###}</value>
+  </data>
+  <data name="Waveform_ExportErrorFormat" xml:space="preserve">
+    <value>Export failed: {0}</value>
+  </data>
+  <data name="Waveform_CsvFileType" xml:space="preserve">
+    <value>CSV file</value>
+  </data>
+  <data name="Waveform_PngFileType" xml:space="preserve">
+    <value>PNG image</value>
+  </data>
+  <data name="Waveform_ProtocolCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Waveform protocol</value>
+  </data>
+  <data name="Waveform_ProtocolCsv.Content" xml:space="preserve">
+    <value>CSV / FireWater</value>
+  </data>
+  <data name="Waveform_ProtocolKeyValue.Content" xml:space="preserve">
+    <value>Key = Value</value>
+  </data>
+  <data name="Waveform_ProtocolJustFloat.Content" xml:space="preserve">
+    <value>JustFloat</value>
+  </data>
+  <data name="Waveform_ConfigButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Waveform parser settings</value>
+  </data>
+  <data name="Waveform_ConfigButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Waveform parser settings</value>
+  </data>
+  <data name="Waveform_ConfigTitle.Text" xml:space="preserve">
+    <value>Parser settings</value>
+  </data>
+  <data name="Waveform_CsvPrefixLabel.Text" xml:space="preserve">
+    <value>CSV prefix filter</value>
+  </data>
+  <data name="Waveform_CsvPrefixBox.PlaceholderText" xml:space="preserve">
+    <value>e.g. pid</value>
+  </data>
+  <data name="Waveform_CustomRegexLabel.Text" xml:space="preserve">
+    <value>Custom regex (named groups)</value>
+  </data>
+  <data name="Waveform_CustomRegexBox.PlaceholderText" xml:space="preserve">
+    <value>e.g. (?&lt;V&gt;-?\d+(\.\d+)?)</value>
+  </data>
+  <data name="Waveform_CapacityLabel.Text" xml:space="preserve">
+    <value>Samples per channel</value>
+  </data>
+  <data name="Waveform_ApplyButton.Content" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Waveform_XAxisCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>X axis mode</value>
+  </data>
+  <data name="Waveform_XAxisTime.Content" xml:space="preserve">
+    <value>Time (s)</value>
+  </data>
+  <data name="Waveform_XAxisSampleIndex.Content" xml:space="preserve">
+    <value>Sample #</value>
+  </data>
+  <data name="Waveform_YScaleCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Y scale mode</value>
+  </data>
+  <data name="Waveform_YScaleIndependent.Content" xml:space="preserve">
+    <value>Per-channel Y</value>
+  </data>
+  <data name="Waveform_YScaleShared.Content" xml:space="preserve">
+    <value>Shared Y</value>
+  </data>
+  <data name="Waveform_YScaleLocked.Content" xml:space="preserve">
+    <value>Locked Y</value>
+  </data>
+  <data name="Waveform_WindowCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Time window</value>
+  </data>
+  <data name="Waveform_Window5s.Content" xml:space="preserve">
+    <value>5 s</value>
+  </data>
+  <data name="Waveform_Window10s.Content" xml:space="preserve">
+    <value>10 s</value>
+  </data>
+  <data name="Waveform_Window30s.Content" xml:space="preserve">
+    <value>30 s</value>
+  </data>
+  <data name="Waveform_Window60s.Content" xml:space="preserve">
+    <value>60 s</value>
+  </data>
+  <data name="Waveform_WindowAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Waveform_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pause or resume (Space)</value>
+  </data>
+  <data name="Waveform_PauseButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Pause or resume waveform</value>
+  </data>
+  <data name="Waveform_AutoYButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Auto-scale Y and resume</value>
+  </data>
+  <data name="Waveform_AutoYButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Auto-scale Y and resume</value>
+  </data>
+  <data name="Waveform_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Clear waveform only (Ctrl+L clears the log)</value>
+  </data>
+  <data name="Waveform_ClearButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Clear waveform only</value>
+  </data>
+  <data name="Waveform_ExportCsvButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Export waveform CSV</value>
+  </data>
+  <data name="Waveform_ExportCsvButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Export waveform CSV</value>
+  </data>
+  <data name="Waveform_ExportPngButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Export waveform PNG</value>
+  </data>
+  <data name="Waveform_ExportPngButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Export waveform PNG</value>
+  </data>
+  <data name="Waveform_EmptyHint.Text" xml:space="preserve">
+    <value>Open a port and send comma-separated or key=value telemetry to plot it here.</value>
+  </data>
+  <data name="Waveform_LegendFocusButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Focus this channel Y axis</value>
+  </data>
+  <data name="Waveform_LegendFocusButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Focus this channel Y axis</value>
+  </data>
+  <data name="Waveform_LegendVisibilityButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show or hide this channel</value>
+  </data>
+  <data name="Waveform_LegendVisibilityButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Show or hide this channel</value>
+  </data>
+  <data name="MainWindow_NewTabMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>New tab</value>
+  </data>
+  <data name="MainWindow_NewSerialTabMenuItem.Text" xml:space="preserve">
+    <value>New Serial Tab (Ctrl+T)</value>
+  </data>
+  <data name="MainWindow_NewBusMonitorTabMenuItem.Text" xml:space="preserve">
+    <value>New Bus Monitor Tab (Ctrl+Shift+T)</value>
+  </data>
+  <data name="Tab_StatusMonitoring" xml:space="preserve">
+    <value>Monitoring both channels</value>
+  </data>
+  <data name="Tab_NewBusMonitorTitle" xml:space="preserve">
+    <value>Bus Monitor</value>
+  </data>
+  <data name="Tab_NoPortSelected" xml:space="preserve">
+    <value>No port</value>
+  </data>
+  <data name="Tab_BusMonitorTitleFormat" xml:space="preserve">
+    <value>{0}: {1} ↔ {2}: {3}</value>
+  </data>
+  <data name="Status_BusMonitoringFormat" xml:space="preserve">
+    <value>Monitoring {0}: {1} · {2}: {3}</value>
+  </data>
+  <data name="Status_BusConnecting" xml:space="preserve">
+    <value>Connecting both channels…</value>
+  </data>
+  <data name="Status_BusDegradedReconnecting" xml:space="preserve">
+    <value>One channel disconnected; reconnecting…</value>
+  </data>
+  <data name="StatusStrip_RawBinaryUnsupported" xml:space="preserve">
+    <value>Raw binary recordings cannot preserve channel boundaries. Choose a text or HEX log instead.</value>
+  </data>
+  <data name="Error_BusMonitorSamePort" xml:space="preserve">
+    <value>Channel A and Channel B must use different ports.</value>
+  </data>
+  <data name="Error_BusMonitorAmbiguousReconnect" xml:space="preserve">
+    <value>Both channels were unplugged and cannot be told apart safely, so auto-reconnect stopped. Start monitoring again after reconnecting both adapters.</value>
+  </data>
+  <data name="BusMonitor_DemoChannelAFriendlyName" xml:space="preserve">
+    <value>Demo Bus Channel A</value>
+  </data>
+  <data name="BusMonitor_DemoChannelBFriendlyName" xml:space="preserve">
+    <value>Demo Bus Channel B</value>
+  </data>
+  <data name="ReceiveViewport_BusFilterAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="ReceiveViewport_BusFilterA.Content" xml:space="preserve">
+    <value>A</value>
+  </data>
+  <data name="ReceiveViewport_BusFilterB.Content" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="Waveform_SourceChannelCombo.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Waveform source channel</value>
+  </data>
+  <data name="Waveform_SourceAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Waveform_SourceA.Content" xml:space="preserve">
+    <value>A</value>
+  </data>
+  <data name="Waveform_SourceB.Content" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="BusMonitorBar_ChannelABadge.Text" xml:space="preserve">
+    <value>A</value>
+  </data>
+  <data name="BusMonitorBar_ChannelBBadge.Text" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="BusMonitorBar_AliasA.PlaceholderText" xml:space="preserve">
+    <value>CH-A</value>
+  </data>
+  <data name="BusMonitorBar_AliasB.PlaceholderText" xml:space="preserve">
+    <value>CH-B</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetsA.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Channel A alias presets</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetsB.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Channel B alias presets</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetHostItem.Text" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetMcuItem.Text" xml:space="preserve">
+    <value>MCU</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetTxItem.Text" xml:space="preserve">
+    <value>TX</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetRxItem.Text" xml:space="preserve">
+    <value>RX</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetHostItemB.Text" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetMcuItemB.Text" xml:space="preserve">
+    <value>MCU</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetTxItemB.Text" xml:space="preserve">
+    <value>TX</value>
+  </data>
+  <data name="BusMonitorBar_AliasPresetRxItemB.Text" xml:space="preserve">
+    <value>RX</value>
+  </data>
+  <data name="BusMonitorBar_PortAPicker.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choose the Channel A port</value>
+  </data>
+  <data name="BusMonitorBar_PortBPicker.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choose the Channel B port</value>
+  </data>
+  <data name="BusMonitorBar_SwapButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Swap Channel A and Channel B</value>
+  </data>
+  <data name="BusMonitorBar_ConfigTitle.Text" xml:space="preserve">
+    <value>Bus configuration</value>
+  </data>
+  <data name="BusMonitorBar_PassiveNotice.Text" xml:space="preserve">
+    <value>Strictly passive: TX, DTR, and RTS are locked off.</value>
+  </data>
+  <data name="BusMonitorBar_SharedConfigTitle.Text" xml:space="preserve">
+    <value>Channel A / shared parameters</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateLabel.Text" xml:space="preserve">
+    <value>Baud rate</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateBox.PlaceholderText" xml:space="preserve">
+    <value>115200</value>
+  </data>
+  <data name="BusMonitorBar_DataBitsLabel.Text" xml:space="preserve">
+    <value>Data bits</value>
+  </data>
+  <data name="BusMonitorBar_ParityLabel.Text" xml:space="preserve">
+    <value>Parity</value>
+  </data>
+  <data name="BusMonitorBar_StopBitsLabel.Text" xml:space="preserve">
+    <value>Stop bits</value>
+  </data>
+  <data name="BusMonitorBar_DataBitsLabelB.Text" xml:space="preserve">
+    <value>Data bits</value>
+  </data>
+  <data name="BusMonitorBar_ParityLabelB.Text" xml:space="preserve">
+    <value>Parity</value>
+  </data>
+  <data name="BusMonitorBar_StopBitsLabelB.Text" xml:space="preserve">
+    <value>Stop bits</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateLabelB.Text" xml:space="preserve">
+    <value>Channel B baud rate</value>
+  </data>
+  <data name="BusMonitorBar_BaudRateBoxB.PlaceholderText" xml:space="preserve">
+    <value>115200</value>
+  </data>
+  <data name="BusMonitorBar_IndependentB.Header" xml:space="preserve">
+    <value>Independent Channel B parameters</value>
+  </data>
+  <data name="BusMonitorBar_PinsHint.Text" xml:space="preserve">
+    <value>Live line signals (read-only)</value>
+  </data>
+  <data name="BusMonitorBar_DemoButton.Content" xml:space="preserve">
+    <value>Demo Bus</value>
+  </data>
+  <data name="BusMonitorBar_SettingsButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="BusMonitorBar_StartAction" xml:space="preserve">
+    <value>Start Monitor (F5)</value>
+  </data>
+  <data name="BusMonitorBar_StopAction" xml:space="preserve">
+    <value>Stop (F5)</value>
+  </data>
+  <data name="BusMonitorBar_PassiveBadge" xml:space="preserve">
+    <value>Passive</value>
+  </data>
+  <data name="BusMonitorBar_ConfigSummaryFormat" xml:space="preserve">
+    <value>{0} · {1} · {2}</value>
+  </data>
+  <data name="BusMonitorBar_InvalidBaudError" xml:space="preserve">
+    <value>Enter a baud rate between {0} and {1}.</value>
+  </data>
+  <data name="Panel_SequenceRunner" xml:space="preserve">
+    <value>Sequence Runner</value>
+  </data>
+  <data name="SequenceRunner_Selector.PlaceholderText" xml:space="preserve">
+    <value>Select a sequence</value>
+  </data>
+  <data name="SequenceRunner_NewButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>New sequence</value>
+  </data>
+  <data name="SequenceRunner_MoreButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>More actions</value>
+  </data>
+  <data name="SequenceRunner_RunButton.Content" xml:space="preserve">
+    <value>▶ Run</value>
+  </data>
+  <data name="SequenceRunner_StopButton.Content" xml:space="preserve">
+    <value>■ Stop</value>
+  </data>
+  <data name="SequenceRunner_StepButton.Content" xml:space="preserve">
+    <value>⏭ Step</value>
+  </data>
+  <data name="SequenceRunner_ResetButton.Content" xml:space="preserve">
+    <value>↺ Reset</value>
+  </data>
+  <data name="SequenceRunner_LoopLabel.Text" xml:space="preserve">
+    <value>Loop</value>
+  </data>
+  <data name="SequenceRunner_LoopOneButton.Content" xml:space="preserve">
+    <value>1×</value>
+  </data>
+  <data name="SequenceRunner_LoopTenButton.Content" xml:space="preserve">
+    <value>10×</value>
+  </data>
+  <data name="SequenceRunner_LoopInfiniteButton.Content" xml:space="preserve">
+    <value>∞</value>
+  </data>
+  <data name="SequenceRunner_LoopCustomBox.Header" xml:space="preserve">
+    <value>Custom loop count (0 = ∞)</value>
+  </data>
+  <data name="SequenceRunner_EmptyState.Text" xml:space="preserve">
+    <value>No sequences yet. Create one with + or import a Quick Command group.</value>
+  </data>
+  <data name="SequenceRunner_NoSteps.Text" xml:space="preserve">
+    <value>This sequence has no steps yet. Add a step below.</value>
+  </data>
+  <data name="SequenceRunner_EditStepButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Edit step</value>
+  </data>
+  <data name="SequenceRunner_DeleteStepButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Delete step</value>
+  </data>
+  <data name="SequenceRunner_AddStepButton.Content" xml:space="preserve">
+    <value>Add step</value>
+  </data>
+  <data name="SequenceRunner_AutoReplyDisarmedNotice" xml:space="preserve">
+    <value>Auto-Reply was disarmed because the interactive sequence runner is active.</value>
+  </data>
+  <data name="SequenceRunner_ManualTxBlockedNotice" xml:space="preserve">
+    <value>Manual send is locked while the sequence runner is active.</value>
+  </data>
+  <data name="SequenceRunner_ManualTxLockedShort" xml:space="preserve">
+    <value>Sequence running — manual send locked</value>
+  </data>
+  <data name="SequenceRunner_StatusPassFormat" xml:space="preserve">
+    <value>PASS {0} ms</value>
+  </data>
+  <data name="SequenceRunner_StatusTimeout" xml:space="preserve">
+    <value>TIMEOUT</value>
+  </data>
+  <data name="SequenceRunner_StatusLostRx" xml:space="preserve">
+    <value>RX OVERFLOW</value>
+  </data>
+  <data name="SequenceRunner_StatusError" xml:space="preserve">
+    <value>ERROR</value>
+  </data>
+  <data name="SequenceRunner_StatusCancelled" xml:space="preserve">
+    <value>CANCELLED</value>
+  </data>
+  <data name="SequenceRunner_StatusSkipped" xml:space="preserve">
+    <value>SKIPPED</value>
+  </data>
+  <data name="SequenceRunner_StatusWait" xml:space="preserve">
+    <value>WAIT…</value>
+  </data>
+  <data name="SequenceRunner_SummaryIdle" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="SequenceRunner_SummaryFormat" xml:space="preserve">
+    <value>Pass {0}/{1} · Loop {2}/{3}</value>
+  </data>
+  <data name="SequenceRunner_LoopInfinite" xml:space="preserve">
+    <value>∞</value>
+  </data>
+  <data name="SequenceRunner_LoopPillFormat" xml:space="preserve">
+    <value>{0}×</value>
+  </data>
+  <data name="SequenceRunner_BadgeText" xml:space="preserve">
+    <value>TXT</value>
+  </data>
+  <data name="SequenceRunner_BadgeHex" xml:space="preserve">
+    <value>HEX</value>
+  </data>
+  <data name="SequenceRunner_BadgeMixed" xml:space="preserve">
+    <value>MIX</value>
+  </data>
+  <data name="SequenceRunner_WaitBadgeFormat" xml:space="preserve">
+    <value>{0} "{1}" · {2} ms</value>
+  </data>
+  <data name="SequenceRunner_NewSequenceName" xml:space="preserve">
+    <value>New Sequence</value>
+  </data>
+  <data name="SequenceRunner_CopySuffix" xml:space="preserve">
+    <value>copy</value>
+  </data>
+  <data name="SequenceRunner_RenameTitle" xml:space="preserve">
+    <value>Rename sequence</value>
+  </data>
+  <data name="SequenceRunner_NamePromptPlaceholder" xml:space="preserve">
+    <value>Sequence name</value>
+  </data>
+  <data name="SequenceRunner_ConfirmDeleteTitle" xml:space="preserve">
+    <value>Delete sequence?</value>
+  </data>
+  <data name="SequenceRunner_ConfirmDeleteFormat" xml:space="preserve">
+    <value>Delete "{0}"? This cannot be undone.</value>
+  </data>
+  <data name="SequenceRunner_ImportQuickGroupTitle" xml:space="preserve">
+    <value>Import from Quick Command Group</value>
+  </data>
+  <data name="SequenceRunner_NoQuickGroupsWarning" xml:space="preserve">
+    <value>No Quick Command groups are available.</value>
+  </data>
+  <data name="SequenceRunner_ImportSuccessFormat" xml:space="preserve">
+    <value>Imported {0} sequence(s).</value>
+  </data>
+  <data name="SequenceRunner_ExportSuccessFormat" xml:space="preserve">
+    <value>Exported {0} sequence(s).</value>
+  </data>
+  <data name="SequenceRunner_NoEnabledStepsWarning" xml:space="preserve">
+    <value>Enable at least one step before running the sequence.</value>
+  </data>
+  <data name="SequenceRunner_ActionImportQuickGroup" xml:space="preserve">
+    <value>Import from Quick Command Group</value>
+  </data>
+  <data name="SequenceRunner_ActionDuplicate" xml:space="preserve">
+    <value>Duplicate</value>
+  </data>
+  <data name="SequenceRunner_ActionRename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SequenceRunner_ActionImportJson" xml:space="preserve">
+    <value>Import JSON</value>
+  </data>
+  <data name="SequenceRunner_ActionExportCurrent" xml:space="preserve">
+    <value>Export Current</value>
+  </data>
+  <data name="SequenceRunner_ActionExportAll" xml:space="preserve">
+    <value>Export All</value>
+  </data>
+  <data name="SequenceRunner_ActionDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Dialog_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Dialog_Import" xml:space="preserve">
+    <value>Import</value>
+  </data>
+  <data name="SequenceStep_Unnamed" xml:space="preserve">
+    <value>(unnamed step)</value>
+  </data>
+  <data name="SequenceStep_DialogAddTitle" xml:space="preserve">
+    <value>Add step</value>
+  </data>
+  <data name="SequenceStep_DialogEditTitle" xml:space="preserve">
+    <value>Edit step</value>
+  </data>
+  <data name="SequenceStep_NameLabel" xml:space="preserve">
+    <value>Step name</value>
+  </data>
+  <data name="SequenceStep_NamePlaceholder" xml:space="preserve">
+    <value>e.g. AT command</value>
+  </data>
+  <data name="SequenceStep_FormatLabel" xml:space="preserve">
+    <value>Payload format</value>
+  </data>
+  <data name="SequenceStep_EncodingLabel" xml:space="preserve">
+    <value>Encoding</value>
+  </data>
+  <data name="SequenceStep_PayloadLabel" xml:space="preserve">
+    <value>TX payload</value>
+  </data>
+  <data name="SequenceStep_PayloadPlaceholder" xml:space="preserve">
+    <value>Payload to send</value>
+  </data>
+  <data name="SequenceStep_LineEndingLabel" xml:space="preserve">
+    <value>Line ending</value>
+  </data>
+  <data name="SequenceStep_ChecksumLabel" xml:space="preserve">
+    <value>Checksum</value>
+  </data>
+  <data name="SequenceStep_DelayAfterLabel" xml:space="preserve">
+    <value>Delay after (ms)</value>
+  </data>
+  <data name="SequenceStep_StepEnabledLabel" xml:space="preserve">
+    <value>Step enabled</value>
+  </data>
+  <data name="SequenceStep_ExpectToggle" xml:space="preserve">
+    <value>Wait for expected RX response</value>
+  </data>
+  <data name="SequenceStep_ExpectModeLabel" xml:space="preserve">
+    <value>Match mode</value>
+  </data>
+  <data name="SequenceStep_ExpectEncodingLabel" xml:space="preserve">
+    <value>Encoding</value>
+  </data>
+  <data name="SequenceStep_ExpectPatternLabel" xml:space="preserve">
+    <value>Expected pattern</value>
+  </data>
+  <data name="SequenceStep_ExpectPatternPlaceholder" xml:space="preserve">
+    <value>e.g. OK</value>
+  </data>
+  <data name="SequenceStep_CaseSensitiveLabel" xml:space="preserve">
+    <value>Case sensitive</value>
+  </data>
+  <data name="SequenceStep_TimeoutLabel" xml:space="preserve">
+    <value>Timeout (ms)</value>
+  </data>
+  <data name="SequenceStep_OnFailureLabel" xml:space="preserve">
+    <value>On failure</value>
+  </data>
+  <data name="SequenceStep_FailureStop" xml:space="preserve">
+    <value>Stop sequence</value>
+  </data>
+  <data name="SequenceStep_FailureRetryThenStop" xml:space="preserve">
+    <value>Retry, then stop</value>
+  </data>
+  <data name="SequenceStep_FailureContinue" xml:space="preserve">
+    <value>Continue</value>
+  </data>
+  <data name="SequenceStep_MaxRetriesLabel" xml:space="preserve">
+    <value>Retries</value>
+  </data>
+  <data name="SequenceStep_RetryDelayLabel" xml:space="preserve">
+    <value>Retry delay (ms)</value>
+  </data>
+  <data name="SequenceStep_PreviewFormat" xml:space="preserve">
+    <value>{0} bytes</value>
+  </data>
+  <data name="SequenceStep_PreviewWithCrcFormat" xml:space="preserve">
+    <value>{0} bytes + {1} ({2})</value>
+  </data>
+  <data name="SequenceStep_ErrorNameRequired" xml:space="preserve">
+    <value>Enter a step name.</value>
+  </data>
+  <data name="SequenceStep_ErrorPayloadRequired" xml:space="preserve">
+    <value>Enter a TX payload.</value>
+  </data>
+  <data name="SequenceStep_ErrorExpectPatternRequired" xml:space="preserve">
+    <value>Enter the expected RX pattern or turn off the expectation.</value>
+  </data>
+  <data name="SequenceStep_ErrorInvalidExpectPattern" xml:space="preserve">
+    <value>The expected RX pattern is invalid.</value>
+  </data>
+  <data name="SequenceRunner_TransportFailedNotice" xml:space="preserve">
+    <value>The sequence stopped because the serial port could not send data. Check the connection and run it again.</value>
+  </data>
+  <data name="ReceiveViewport_TryDemoButton.Content" xml:space="preserve">
+    <value>Try Demo</value>
+  </data>
+  <data name="ReceiveViewport_TryDemoButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Open a built-in virtual loopback port, no hardware needed</value>
+  </data>
+  <data name="ReceiveViewport_BusEmptyHint.Text" xml:space="preserve">
+    <value>Pick two adapters wired in parallel to the lines you want to observe (RX only, nothing is ever transmitted), then press F5. No hardware? Click Demo Bus above. Press F1 for keyboard shortcuts.</value>
+  </data>
+  <data name="MainWindow_ShortcutsMenuItem.Text" xml:space="preserve">
+    <value>Keyboard shortcuts (F1)</value>
+  </data>
+  <data name="Shortcuts_DialogTitle" xml:space="preserve">
+    <value>Keyboard shortcuts</value>
+  </data>
+  <data name="Shortcuts_CloseButton" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Shortcuts_Body" xml:space="preserve">
+    <value>F5	Open / release the port
+Ctrl+K	Focus the port picker
+Ctrl+E	Focus the send box
+Ctrl+F	Search and filter
+Ctrl+L	Clear the log
+Ctrl+P	Pause / resume scrolling
+Ctrl+1..9	Run a Quick Command slot
+Alt+W	Cycle Text / Split / Plot layout
+Ctrl+T	New serial tab
+Ctrl+Shift+T	New Bus Monitor tab
+Ctrl+W	Close tab
+Ctrl+Tab	Next tab (Shift reverses)
+Esc	Close Settings
+F1	Show this list</value>
+  </data>
   <data name="AutoReply_EmptyStateTitle.Text" xml:space="preserve">
     <value>No auto-reply rules</value>
   </data>
@@ -1105,3 +1811,4 @@
     <value>Add a rule and arm the switch to answer device queries automatically.</value>
   </data>
 </root>
+

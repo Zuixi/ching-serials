@@ -45,6 +45,8 @@ public interface IStoragePaths
     string AutoReplyRulesFilePath { get; }
 
     string SendHistoryFilePath { get; }
+
+    string SequencesFilePath { get; }
 }
 
 public interface IAtomicJsonStore
@@ -76,6 +78,8 @@ public sealed record AppSettings(
     int[]? RecentBaudRates = null,
     bool ShowTxFrames = true,
     WindowBounds? MainWindowBounds = null,
+    string DefaultCenterLayout = "LogOnly",
+    double DefaultWaveformSplitRatio = 0.45,
     double ToolShelfWidth = 320.0);
 
 public sealed record DeviceProfile(
@@ -91,6 +95,8 @@ public sealed record DeviceProfile(
 public interface IAppSettingsStore
 {
     AppSettings Current { get; }
+
+    event EventHandler<AppSettings>? Changed;
 
     Task LoadAsync(CancellationToken ct = default);
 
@@ -121,7 +127,9 @@ public sealed record ExportOptions(
     ReceiveViewMode ViewMode = ReceiveViewMode.Text,
     TextEncodingKind Encoding = TextEncodingKind.Utf8,
     bool IncludeTx = true,
-    bool StripAnsi = true);
+    bool StripAnsi = true,
+    string? ChannelAAlias = null,
+    string? ChannelBAlias = null);
 
 public interface IFrameExporter
 {
@@ -162,6 +170,20 @@ public interface IFileRecorder : ISessionTap, IAsyncDisposable
         string filePath,
         RecordingFormat format,
         TextEncodingKind encoding = TextEncodingKind.Utf8,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Dual-channel Bus Monitor overload. When <paramref name="channelAAlias"/> or
+    /// <paramref name="channelBAlias"/> is supplied, <see cref="RecordingFormat.RawBinary"/> is
+    /// rejected with <see cref="ArgumentException"/> because raw bytes cannot represent channel
+    /// boundaries irreversibly.
+    /// </summary>
+    Task StartAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias,
         CancellationToken ct = default);
 
     Task StopAsync();

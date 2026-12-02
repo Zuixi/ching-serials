@@ -751,6 +751,336 @@ public sealed class PortSessionTests
         }
     }
 
+    [Fact]
+    public async Task ReconnectPortClaimer_ReturningFalse_AbortsWithoutConnectingOrOpeningTransport()
+    {
+        var discovery = new FakeDiscoveryService();
+        var transport1 = new LoopbackSerialTransport();
+        var factoryCreateCount = 0;
+        var factory = new FuncTransportFactory(() =>
+        {
+            var count = Interlocked.Increment(ref factoryCreateCount);
+            return count == 1 ? transport1 : throw new InvalidOperationException("Transport should not be created after claimer rejection.");
+        });
+
+        await using var session = new PortSession(
+            factory,
+            discovery,
+            new ChecksumRegistry(),
+            new RawFrameStore(),
+            reconnectSettleDelay: TimeSpan.FromMilliseconds(10),
+            reconnectBackoffDelays: [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)]);
+
+        var portCom5 = CreatePort("COM5", "usb:10C4:EA60:sn:CLAIM1");
+        var portCom9 = CreatePort("COM9", "usb:10C4:EA60:sn:CLAIM1");
+
+        var observedStatesAfterUnplug = new List<SessionState>();
+        var errors = new List<SessionErrorEventArgs>();
+        var claimCalls = 0;
+        var trackStates = false;
+
+        session.StateChanged += (_, e) =>
+        {
+            if (trackStates)
+            {
+                lock (observedStatesAfterUnplug)
+                {
+                    observedStatesAfterUnplug.Add(e.NewState);
+                }
+            }
+        };
+        session.ErrorOccurred += (_, e) =>
+        {
+            lock (errors)
+            {
+                errors.Add(e);
+            }
+        };
+
+        await session.ConnectAsync(portCom5, new SerialConfig(115200));
+        session.ReconnectPortClaimer = matched =>
+        {
+            Interlocked.Increment(ref claimCalls);
+            Assert.Equal("COM9", matched.PortName);
+            return false;
+        };
+
+        transport1.SimulateDeviceRemoved();
+        await WaitUntilAsync(() => session.State == SessionState.Reconnecting);
+
+        trackStates = true;
+        discovery.RaisePortsChanged([portCom9], [portCom9], []);
+
+        await WaitUntilAsync(() => session.State == SessionState.Disconnected);
+        await Task.Delay(80); // Confirm no delayed retry fires after coordinator stop.
+
+        Assert.Equal(1, Volatile.Read(ref claimCalls));
+        Assert.Equal(1, Volatile.Read(ref factoryCreateCount));
+        lock (observedStatesAfterUnplug)
+        {
+            Assert.DoesNotContain(SessionState.Connecting, observedStatesAfterUnplug);
+            Assert.Equal([SessionState.Disconnected], observedStatesAfterUnplug);
+        }
+
+        lock (errors)
+        {
+            // Claimer already owns conflict UX (e.g., "In use in Tab X [Switch to Tab]");
+            // PortSession must NOT overwrite it with a generic PortBusy ErrorOccurred event.
+            Assert.DoesNotContain(errors, e => e.Kind == SerialErrorKind.PortBusy);
+        }
+
+        var markers = session.Frames.SnapshotAll()
+            .Where(static f => f.Direction == FrameDirection.Marker)
+            .Select(static f => Encoding.UTF8.GetString(f.Payload.Span))
+            .ToArray();
+        Assert.Contains("marker:disconnected", markers);
+    }
+
+    [Fact]
+    public async Task ReconnectPortClaimer_ThrowingException_AbortsToDisconnectedWithoutWedging()
+    {
+        var discovery = new FakeDiscoveryService();
+        var transport1 = new LoopbackSerialTransport();
+        var factoryCreateCount = 0;
+        var factory = new FuncTransportFactory(() =>
+        {
+            var count = Interlocked.Increment(ref factoryCreateCount);
+            return count == 1 ? transport1 : throw new InvalidOperationException("Transport should not open after claimer throw.");
+        });
+
+        await using var session = new PortSession(
+            factory,
+            discovery,
+            new ChecksumRegistry(),
+            new RawFrameStore(),
+            reconnectSettleDelay: TimeSpan.FromMilliseconds(10),
+            reconnectBackoffDelays: [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)]);
+
+        var portCom5 = CreatePort("COM5", "usb:10C4:EA60:sn:CLAIMERR");
+        var portCom9 = CreatePort("COM9", "usb:10C4:EA60:sn:CLAIMERR");
+
+        var observedStatesAfterUnplug = new List<SessionState>();
+        var errors = new List<SessionErrorEventArgs>();
+        var claimCalls = 0;
+        var trackStates = false;
+
+        session.StateChanged += (_, e) =>
+        {
+            if (trackStates)
+            {
+                lock (observedStatesAfterUnplug)
+                {
+                    observedStatesAfterUnplug.Add(e.NewState);
+                }
+            }
+        };
+        session.ErrorOccurred += (_, e) =>
+        {
+            lock (errors)
+            {
+                errors.Add(e);
+            }
+        };
+
+        await session.ConnectAsync(portCom5, new SerialConfig(115200));
+        session.ReconnectPortClaimer = _ =>
+        {
+            Interlocked.Increment(ref claimCalls);
+            throw new InvalidOperationException("Simulated claimer bug.");
+        };
+
+        transport1.SimulateDeviceRemoved();
+        await WaitUntilAsync(() => session.State == SessionState.Reconnecting);
+
+        trackStates = true;
+        discovery.RaisePortsChanged([portCom9], [portCom9], []);
+
+        await WaitUntilAsync(() => session.State == SessionState.Disconnected);
+        await Task.Delay(80);
+
+        Assert.Equal(1, Volatile.Read(ref claimCalls));
+        Assert.Equal(1, Volatile.Read(ref factoryCreateCount));
+        lock (observedStatesAfterUnplug)
+        {
+            Assert.DoesNotContain(SessionState.Connecting, observedStatesAfterUnplug);
+            Assert.Equal([SessionState.Disconnected], observedStatesAfterUnplug);
+        }
+
+        lock (errors)
+        {
+            Assert.Contains(errors, e => e.Kind == SerialErrorKind.Unknown && e.Detail is not null && e.Detail.Contains("Simulated claimer bug.", StringComparison.Ordinal));
+        }
+
+        var markers = session.Frames.SnapshotAll()
+            .Where(static f => f.Direction == FrameDirection.Marker)
+            .Select(static f => Encoding.UTF8.GetString(f.Payload.Span))
+            .ToArray();
+        Assert.Contains("marker:disconnected", markers);
+    }
+
+    [Fact]
+    public async Task ReconnectPortClaimer_InvokedBeforeEachBackoffAttempt()
+    {
+        var discovery = new FakeDiscoveryService();
+        var transport1 = new LoopbackSerialTransport();
+        var transport2 = new LoopbackSerialTransport();
+        var createAttempt = 0;
+
+        var factory = new FuncTransportFactory(() =>
+        {
+            var attempt = Interlocked.Increment(ref createAttempt);
+            return attempt switch
+            {
+                1 => transport1,
+                2 => new FailingOpenTransport(SerialErrorKind.PortBusy),
+                _ => transport2,
+            };
+        });
+
+        await using var session = new PortSession(
+            factory,
+            discovery,
+            new ChecksumRegistry(),
+            new RawFrameStore(),
+            reconnectSettleDelay: TimeSpan.FromMilliseconds(10),
+            reconnectBackoffDelays: [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10)]);
+
+        var portCom5 = CreatePort("COM5", "usb:10C4:EA60:sn:CLAIM2");
+        var portCom9 = CreatePort("COM9", "usb:10C4:EA60:sn:CLAIM2");
+
+        var claimCalls = 0;
+        session.ReconnectPortClaimer = _ =>
+        {
+            Interlocked.Increment(ref claimCalls);
+            return true;
+        };
+
+        await session.ConnectAsync(portCom5, new SerialConfig(115200));
+        transport1.SimulateDeviceRemoved();
+        await WaitUntilAsync(() => session.State == SessionState.Reconnecting);
+
+        discovery.RaisePortsChanged([portCom9], [portCom9], []);
+        await WaitUntilAsync(() => session.State == SessionState.Connected);
+
+        // Attempt 1 failed open -> Attempt 2 succeeded; claimer must have run once per attempt.
+        Assert.Equal(2, Volatile.Read(ref claimCalls));
+        Assert.Equal("COM9", session.CurrentPort?.PortName);
+    }
+
+    [Fact]
+    public async Task InternalConstructor_AcceptsCustomIRawFrameStoreAndDefaultChannelId()
+    {
+        var discovery = new FakeDiscoveryService();
+        var transport = new LoopbackSerialTransport();
+        var customStore = new DiscardFrameStore();
+
+        await using var session = new PortSession(
+            new SingleTransportFactory(transport),
+            discovery,
+            new ChecksumRegistry(),
+            customStore);
+
+        var port = CreatePort("COM11", "usb:10C4:EA60:sn:DISCARD");
+        await session.ConnectAsync(port, new SerialConfig(115200));
+        transport.InjectRx("PING\n"u8.ToArray());
+
+        await WaitUntilAsync(() => customStore.AppendedFrames.Any(static f => f.Direction == FrameDirection.Rx));
+
+        Assert.Same(customStore, session.Frames);
+        Assert.All(customStore.AppendedFrames, static f => Assert.Equal(BusChannelIds.Default, f.ChannelId));
+    }
+
+    private sealed class FailingOpenTransport(SerialErrorKind errorKind) : ISerialTransport
+    {
+        public bool IsOpen => false;
+
+        public string? PortName => null;
+
+        public PinSignals CurrentPins => default;
+
+        public event EventHandler<PinSignals>? PinChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public Task OpenAsync(string portName, SerialConfig config, CancellationToken ct = default) =>
+            throw new SerialTransportException(errorKind, $"Simulated {errorKind} on {portName}");
+
+        public Task CloseAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => ValueTask.FromResult(0);
+
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct = default) => ValueTask.CompletedTask;
+
+        public void SetDtr(bool enabled)
+        {
+        }
+
+        public void SetRts(bool enabled)
+        {
+        }
+
+        public Task SendBreakAsync(int durationMs = 250, CancellationToken ct = default) => Task.CompletedTask;
+
+        public void FlushBuffers()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class DiscardFrameStore : IRawFrameStore
+    {
+        private readonly Lock _lock = new();
+        private readonly List<DataFrame> _seen = [];
+
+        public IReadOnlyList<DataFrame> AppendedFrames
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return [.. _seen];
+                }
+            }
+        }
+
+        public int Count => 0;
+
+        public long TotalBytes => 0;
+
+        public long EvictedFrameCount => 0;
+
+        public long LatestSequenceId => 0;
+
+        public long OldestSequenceId => 0;
+
+        public int MaxFrames => 0;
+
+        public long MaxTotalBytes => 0;
+
+        public void Append(in DataFrame frame)
+        {
+            lock (_lock)
+            {
+                _seen.Add(frame);
+            }
+        }
+
+        public int CopySince(long afterSequenceId, List<DataFrame> destination, int maxCount = 2000) => 0;
+
+        public IReadOnlyList<DataFrame> SnapshotAll() => [];
+
+        public void SetCapacity(int maxFrames, long? maxTotalBytes = null)
+        {
+        }
+
+        public void Clear()
+        {
+        }
+    }
+
     private static PortSession CreateSession(LoopbackSerialTransport transport, IPortDiscoveryService discovery) =>
         new(
             new SingleTransportFactory(transport),

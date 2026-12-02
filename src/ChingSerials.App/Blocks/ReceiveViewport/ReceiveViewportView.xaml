@@ -131,20 +131,48 @@
                     </Button.Flyout>
                 </Button>
 
-                <Border
+                <StackPanel
                     Grid.Column="3"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Padding="{StaticResource PaddingToolbarPill}"
-                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                    CornerRadius="{StaticResource RadiusFloating}"
-                    Visibility="{x:Bind ViewModel.ShowTrimmedPill, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock
-                        FontSize="{StaticResource FontCaption}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.TrimmedPillText, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis" />
-                </Border>
+                    Orientation="Horizontal"
+                    Spacing="{StaticResource Space4}">
+                    <Border
+                        Padding="{StaticResource PaddingToolbarPill}"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="{StaticResource RadiusFloating}"
+                        Visibility="{x:Bind ViewModel.IsBusMonitor, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space1}">
+                            <ToggleButton
+                                res:Res.Key="ReceiveViewport_BusFilterAll"
+                                Command="{x:Bind ViewModel.SetBusFilterAllCommand}"
+                                IsChecked="{x:Bind ViewModel.IsBusFilterAll, Mode=OneWay}"
+                                Style="{StaticResource SegmentedToggleStyle}" />
+                            <ToggleButton
+                                res:Res.Key="ReceiveViewport_BusFilterA"
+                                Command="{x:Bind ViewModel.SetBusFilterACommand}"
+                                IsChecked="{x:Bind ViewModel.IsBusFilterA, Mode=OneWay}"
+                                Style="{StaticResource SegmentedToggleStyle}" />
+                            <ToggleButton
+                                res:Res.Key="ReceiveViewport_BusFilterB"
+                                Command="{x:Bind ViewModel.SetBusFilterBCommand}"
+                                IsChecked="{x:Bind ViewModel.IsBusFilterB, Mode=OneWay}"
+                                Style="{StaticResource SegmentedToggleStyle}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        Padding="{StaticResource PaddingToolbarPill}"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="{StaticResource RadiusFloating}"
+                        Visibility="{x:Bind ViewModel.ShowTrimmedPill, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock
+                            FontSize="{StaticResource FontCaption}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.TrimmedPillText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Border>
+                </StackPanel>
 
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource Space2}">
                     <ToggleButton
@@ -353,7 +381,7 @@
                                     ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="34" />
+                                        <ColumnDefinition Width="Auto" MinWidth="34" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -389,6 +417,22 @@
                                             Foreground="{ThemeResource MarkerBadgeBrush}"
                                             Text="{x:Bind DirectionBadge}"
                                             Visibility="{x:Bind IsMarker, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <TextBlock
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="{StaticResource FontCaption}"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource ChannelABadgeBrush}"
+                                            Text="{x:Bind DirectionBadge}"
+                                            TextTrimming="CharacterEllipsis"
+                                            Visibility="{x:Bind IsChannelA, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <TextBlock
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="{StaticResource FontCaption}"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource ChannelBBadgeBrush}"
+                                            Text="{x:Bind DirectionBadge}"
+                                            TextTrimming="CharacterEllipsis"
+                                            Visibility="{x:Bind IsChannelB, Converter={StaticResource BoolToVisibilityConverter}}" />
                                     </Grid>
 
                                     <TextBlock
@@ -448,7 +492,26 @@
                     res:Res.Key="ReceiveViewport_EmptyStateSubtitle"
                     HorizontalAlignment="Center"
                     FontSize="{StaticResource FontBody}"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.IsSerialTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <TextBlock
+                    res:Res.Key="ReceiveViewport_BusEmptyHint"
+                    MaxWidth="460"
+                    HorizontalAlignment="Center"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.IsBusMonitor, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Button
+                    res:Res.Key="ReceiveViewport_TryDemoButton"
+                    Margin="0,6,0,0"
+                    HorizontalAlignment="Center"
+                    Command="{x:Bind ViewModel.TryDemoCommand}"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    Visibility="{x:Bind ViewModel.IsSerialTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
             </StackPanel>
 
             <!--

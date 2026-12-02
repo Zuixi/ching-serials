@@ -36,6 +36,8 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
     public FrameDirection Direction { get; init; }
 
+    public byte ChannelId { get; init; }
+
     public string TimestampText { get; init; } = string.Empty;
 
     public bool ShowTimestamp { get; init; } = true;
@@ -124,11 +126,18 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
         }
     }
 
-    public bool IsRx => Direction == FrameDirection.Rx;
+    // Serial frames carry ChannelId 0; bus frames are always Rx and get a channel badge instead.
+    public bool IsRx => Direction == FrameDirection.Rx && ChannelId == BusChannelIds.Default;
 
-    public bool IsTx => Direction == FrameDirection.Tx;
+    public bool IsTx => Direction == FrameDirection.Tx && ChannelId == BusChannelIds.Default;
 
-    public bool IsMarker => Direction == FrameDirection.Marker;
+    public bool IsMarker => Direction == FrameDirection.Marker && ChannelId == BusChannelIds.Default;
+
+    public bool IsBusChannel => ChannelId != BusChannelIds.Default;
+
+    public bool IsChannelA => ChannelId == BusChannelIds.ChannelA;
+
+    public bool IsChannelB => ChannelId == BusChannelIds.ChannelB;
 
     public string FormatForCopy(bool includeTimestamp) =>
         includeTimestamp
@@ -224,7 +233,9 @@ public static class FrameViewProjector
         CompiledSearchFilter filter,
         out int rawByteCount,
         out int escapedByteCount,
-        out int controlByteCount)
+        out int controlByteCount,
+        string? channelAAlias = null,
+        string? channelBAlias = null)
     {
         ArgumentNullException.ThrowIfNull(display);
         ArgumentNullException.ThrowIfNull(filter);
@@ -232,6 +243,13 @@ public static class FrameViewProjector
         rawByteCount = 0;
         escapedByteCount = 0;
         controlByteCount = 0;
+
+        // Bus Monitor channel filter: hide frames from the other channel. SequenceId ordering is
+        // preserved because filtering only drops rows; it never sorts or reorders them.
+        if (display.BusChannelFilter != 0 && frame.ChannelId != display.BusChannelFilter)
+        {
+            return null;
+        }
 
         if (!display.ShowTxFrames && frame.Direction == FrameDirection.Tx)
         {
@@ -288,18 +306,24 @@ public static class FrameViewProjector
             return null;
         }
 
-        var badge = frame.Direction switch
+        var badge = frame.ChannelId switch
         {
-            FrameDirection.Rx => "RX",
-            FrameDirection.Tx => "TX",
-            FrameDirection.Marker => "SYS",
-            _ => "UNK",
+            BusChannelIds.ChannelA => string.IsNullOrWhiteSpace(channelAAlias) ? "A" : channelAAlias,
+            BusChannelIds.ChannelB => string.IsNullOrWhiteSpace(channelBAlias) ? "B" : channelBAlias,
+            _ => frame.Direction switch
+            {
+                FrameDirection.Rx => "RX",
+                FrameDirection.Tx => "TX",
+                FrameDirection.Marker => "SYS",
+                _ => "UNK",
+            },
         };
 
         return new RenderedFrameItem
         {
             SequenceId = frame.SequenceId,
             Direction = frame.Direction,
+            ChannelId = frame.ChannelId,
             TimestampText = frame.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
             ShowTimestamp = display.ShowTimestamps,
             DirectionBadge = badge,
@@ -314,6 +338,15 @@ public static class FrameViewProjector
         IReadOnlyList<DataFrame> frames,
         DisplayOptions display,
         CompiledSearchFilter filter,
+        CancellationToken ct = default) =>
+        ProjectAll(frames, display, filter, channelAAlias: null, channelBAlias: null, ct);
+
+    public static List<RenderedFrameItem> ProjectAll(
+        IReadOnlyList<DataFrame> frames,
+        DisplayOptions display,
+        CompiledSearchFilter filter,
+        string? channelAAlias,
+        string? channelBAlias,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(frames);
@@ -325,7 +358,15 @@ public static class FrameViewProjector
         {
             ct.ThrowIfCancellationRequested();
             var frame = frames[i];
-            var projected = Project(in frame, display, filter, out _, out _, out _);
+            var projected = Project(
+                in frame,
+                display,
+                filter,
+                out _,
+                out _,
+                out _,
+                channelAAlias,
+                channelBAlias);
             if (projected is not null)
             {
                 result.Add(projected);
@@ -401,7 +442,9 @@ public sealed class FrameBatchPumpEngine
         DisplayOptions display,
         CompiledSearchFilter filter,
         List<RenderedFrameItem> outItems,
-        int maxPullPerTick = DefaultMaxPullPerTick)
+        int maxPullPerTick = DefaultMaxPullPerTick,
+        string? channelAAlias = null,
+        string? channelBAlias = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(display);
@@ -438,7 +481,15 @@ public sealed class FrameBatchPumpEngine
             for (var i = 0; i < all.Count; i++)
             {
                 var frame = all[i];
-                var projected = FrameViewProjector.Project(in frame, display, filter, out var raw, out var escaped, out var ctrl);
+                var projected = FrameViewProjector.Project(
+                    in frame,
+                    display,
+                    filter,
+                    out var raw,
+                    out var escaped,
+                    out var ctrl,
+                    channelAAlias,
+                    channelBAlias);
                 rawTotal += raw;
                 escapedTotal += escaped;
                 controlTotal += ctrl;
@@ -467,7 +518,15 @@ public sealed class FrameBatchPumpEngine
         for (var i = 0; i < _scratch.Count; i++)
         {
             var frame = _scratch[i];
-            var projected = FrameViewProjector.Project(in frame, display, filter, out var raw, out var escaped, out var ctrl);
+            var projected = FrameViewProjector.Project(
+                in frame,
+                display,
+                filter,
+                out var raw,
+                out var escaped,
+                out var ctrl,
+                channelAAlias,
+                channelBAlias);
             rawBytes += raw;
             escapedBytes += escaped;
             controlBytes += ctrl;

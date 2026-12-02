@@ -53,6 +53,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <StackPanel
@@ -317,9 +318,25 @@
                 <FontIcon Glyph="&#xE734;" Style="{StaticResource ToolbarGlyphStyle}" />
             </Button>
 
+            <Border
+                Grid.Column="8"
+                Padding="{StaticResource PaddingChip}"
+                VerticalAlignment="Center"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                CornerRadius="{StaticResource RadiusChip}"
+                Visibility="{x:Bind ViewModel.IsManualTxBlocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE72E;" />
+                    <TextBlock
+                        FontSize="{StaticResource FontMicro}"
+                        Text="{x:Bind ViewModel.SequenceLockText, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+
             <Button
                 res:Res.Key="SendComposer_SendButton"
-                Grid.Column="8"
+                Grid.Column="9"
                 MinWidth="76"
                 Command="{x:Bind ViewModel.SendCommand}"
                 IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"

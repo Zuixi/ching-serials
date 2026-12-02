@@ -48,6 +48,7 @@ public interface IStoragePaths
     string QuickCommandsFilePath { get; }
     string AutoReplyRulesFilePath { get; }
     string SendHistoryFilePath { get; }
+    string SequencesFilePath { get; }          // v2.0 (M10): "sequences.json"
 }
 
 public interface IAtomicJsonStore
@@ -78,6 +79,8 @@ public sealed record AppSettings(
     int[]? RecentBaudRates = null,           // most-recent-first, sanitized to <= 5 valid rates
     bool ShowTxFrames = true,
     WindowBounds? MainWindowBounds = null,   // multi-monitor-clamped window bounds + maximized state
+    string DefaultCenterLayout = "LogOnly",  // v2.0 (M8): seed for newly opened tabs ONLY ("LogOnly" on fresh install, "Split", "PlotOnly") — never overwrites already-open tabs via Changed
+    double DefaultWaveformSplitRatio = 0.45,// v2.0 (M8): seed split ratio for newly opened tabs ONLY
     double ToolShelfWidth = 320.0);          // clamped to 240–560 DIP
 
 public sealed record DeviceProfile(
@@ -93,6 +96,9 @@ public sealed record DeviceProfile(
 public interface IAppSettingsStore
 {
     AppSettings Current { get; }
+    // v2.0 (M7): broadcasts global setting updates monotonically (never delivering a stale snapshot
+    // after a newer commit) on both LoadAsync and SaveAsync; subscribers must tolerate the startup LoadAsync fire.
+    event EventHandler<AppSettings>? Changed;
     Task LoadAsync(CancellationToken ct = default);
     Task SaveAsync(AppSettings settings, CancellationToken ct = default);
 }
@@ -112,7 +118,9 @@ public sealed record ExportOptions(
     ReceiveViewMode ViewMode = ReceiveViewMode.Text,
     TextEncodingKind Encoding = TextEncodingKind.Utf8,
     bool IncludeTx = true,
-    bool StripAnsi = true);
+    bool StripAnsi = true,
+    string? ChannelAAlias = null,            // v2.0 (M9): formats ChannelId=1 as [AliasA]; non-null rejects ExportFormat.RawBinary
+    string? ChannelBAlias = null);           // v2.0 (M9): formats ChannelId=2 as [AliasB]
 
 public interface IFrameExporter
 {
@@ -138,7 +146,22 @@ public interface IFileRecorder : ISessionTap, IAsyncDisposable
     event EventHandler? StateChanged;
     event EventHandler<FileRecorderErrorEventArgs>? ErrorOccurred;
 
-    Task StartAsync(string filePath, RecordingFormat format, TextEncodingKind encoding = TextEncodingKind.Utf8, CancellationToken ct = default);
+    Task StartAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding = TextEncodingKind.Utf8,
+        CancellationToken ct = default);
+
+    // v2.0 (M9): Dual-channel Bus Monitor overload (keeps CancellationToken last per CA1068).
+    // When channelAAlias/channelBAlias are supplied, RecordingFormat.RawBinary throws ArgumentException
+    // because unframed raw bytes lose channel boundaries irreversibly.
+    Task StartAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias,
+        CancellationToken ct = default);
     Task StopAsync();
 }
 ```

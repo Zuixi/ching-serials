@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
@@ -14,11 +13,24 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.ConnectionBar;
 
-public sealed class PortPickerItem
+public sealed partial class PortPickerItem : ObservableObject
 {
     public required PortDescriptor Descriptor { get; init; }
 
     public required string PrimaryLabel { get; init; }
+
+    [ObservableProperty]
+    public partial string LeaseBadgeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectable))]
+    public partial bool IsLeasedByOtherTab { get; set; }
+
+    [ObservableProperty]
+    public partial Guid? LeaseOwnerTabId { get; set; }
+
+    /// <summary>A port leased by another tab can never be selected.</summary>
+    public bool IsSelectable => !IsLeasedByOtherTab;
 
     public string SecondaryLabel
     {
@@ -55,42 +67,22 @@ public sealed class PortPickerItem
 
 public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipient<ToggleConnectMessage>, IDisposable
 {
-    public static readonly int[] DataBitsOptions = [5, 6, 7, 8];
-
-    public static readonly SerialParity[] ParityOptions =
-    [
-        SerialParity.None,
-        SerialParity.Odd,
-        SerialParity.Even,
-        SerialParity.Mark,
-        SerialParity.Space,
-    ];
-
-    public static readonly SerialStopBits[] StopBitsOptions =
-    [
-        SerialStopBits.One,
-        SerialStopBits.OnePointFive,
-        SerialStopBits.Two,
-    ];
-
-    public static readonly SerialFlowControl[] FlowControlOptions =
-    [
-        SerialFlowControl.None,
-        SerialFlowControl.RtsCts,
-        SerialFlowControl.XonXoff,
-        SerialFlowControl.RtsCtsXonXoff,
-    ];
-
     private const int ProfileSaveDebounceMs = 400;
 
     private readonly ISessionWorkspace _workspace;
     private readonly IPortDiscoveryService _discovery;
+    private readonly IPortLeaseRegistry _leaseRegistry;
     private readonly IDeviceProfileStore _profileStore;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly ISettingsWindowService _settingsWindowService;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
+    private readonly IMessenger _messenger;
 
     private bool _isUpdatingFromProfile;
+    private bool _isAutoSelectingPort;
+    private string? _preferredPortName;
+    private string? _preferredFingerprint;
     private CancellationTokenSource? _profileSaveDebounceCts;
     private int[] _recentBaudRates = [];
 
@@ -99,6 +91,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     [ObservableProperty]
     public partial bool HasPorts { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAllPortsLeased { get; set; }
 
     [ObservableProperty]
     public partial bool HasSelectedPort { get; set; }
@@ -113,36 +108,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public partial string EmptyPortPlaceholder { get; set; }
 
     [ObservableProperty]
-    public partial string BaudRateText { get; set; }
-
-    [ObservableProperty]
-    public partial string BaudRatePlaceholder { get; set; }
-
-    [ObservableProperty]
-    public partial string BaudValidationError { get; set; }
-
-    [ObservableProperty]
-    public partial int DataBits { get; set; }
-
-    [ObservableProperty]
-    public partial SerialParity Parity { get; set; }
-
-    [ObservableProperty]
-    public partial SerialStopBits StopBits { get; set; }
-
-    [ObservableProperty]
-    public partial SerialFlowControl FlowControl { get; set; }
-
-    [ObservableProperty]
-    public partial bool InitialDtr { get; set; }
-
-    [ObservableProperty]
-    public partial bool InitialRts { get; set; }
-
-    [ObservableProperty]
-    public partial bool AutoReconnect { get; set; }
-
-    [ObservableProperty]
     public partial SessionState SessionState { get; set; }
 
     [ObservableProperty]
@@ -150,12 +115,6 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
-    public partial string ConfigSummary { get; set; }
-
-    [ObservableProperty]
-    public partial string ConfigPresetBadge { get; set; }
 
     [ObservableProperty]
     public partial string PrimaryActionLabel { get; set; }
@@ -186,23 +145,26 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _ => _localization.GetString("Status_Disconnected"),
     };
 
-    [ObservableProperty]
-    public partial bool HasValidBaud { get; set; }
-
     public ConnectionBarViewModel(
         ISessionWorkspace workspace,
         IPortDiscoveryService discovery,
+        IPortLeaseRegistry leaseRegistry,
         IDeviceProfileStore profileStore,
         IAppSettingsStore settingsStore,
+        ISettingsWindowService settingsWindowService,
         ILocalizationService localization,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        IMessenger messenger)
     {
         _workspace = workspace;
         _discovery = discovery;
+        _leaseRegistry = leaseRegistry;
         _profileStore = profileStore;
         _settingsStore = settingsStore;
+        _settingsWindowService = settingsWindowService;
         _localization = localization;
         _dispatcher = dispatcher;
+        _messenger = messenger;
 
         Ports = new ObservableCollection<PortPickerItem>();
         BaudRateOptions = new ObservableCollection<string>();
@@ -220,7 +182,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             Parity = SerialParity.None;
             StopBits = SerialStopBits.One;
             FlowControl = SerialFlowControl.None;
-            AutoReconnect = true;
+            AutoReconnect = _settingsStore.Current.AutoReconnect;
+            _recentBaudRates = _settingsStore.Current.RecentBaudRates ?? [];
             SessionState = SessionState.Disconnected;
             ConfigSummary = "115200 · 8N1";
             ConfigPresetBadge = _localization.GetString("ConnectionBar_CommonConfigBadge");
@@ -234,10 +197,14 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         _discovery.PortsChanged += OnPortsChanged;
+        _leaseRegistry.Changed += OnPortLeasesChanged;
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.DemoModeChanged += OnDemoModeChanged;
+        _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
-        WeakReferenceMessenger.Default.Register(this);
+        _workspace.CenterLayoutChanged += OnWorkspaceCenterLayoutChanged;
+        CenterLayout = _workspace.CenterLayout;
+        _messenger.Register(this);
 
         RefreshActionText();
         RebuildBaudRateOptions();
@@ -246,11 +213,12 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
     public ObservableCollection<PortPickerItem> Ports { get; }
 
-    public ObservableCollection<string> BaudRateOptions { get; }
+    /// <summary>Raised on the UI thread after lease badges / selectability were recomputed.</summary>
+    public event EventHandler? PortSelectabilityChanged;
 
     public bool CanToggleConnection =>
         (SessionState is SessionState.Connected or SessionState.Reconnecting)
-        || (!IsBusy && SelectedPortItem is not null && HasValidBaud);
+        || (!IsBusy && SelectedPortItem is { IsSelectable: true } && HasValidBaud);
 
     public void InitializeFromSettings(AppSettings settings)
     {
@@ -288,7 +256,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             return;
         }
 
-        if (SelectedPortItem is null || !HasValidBaud)
+        if (SelectedPortItem is not { IsSelectable: true } || !HasValidBaud)
         {
             return;
         }
@@ -302,6 +270,11 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         try
         {
             await _workspace.ConnectSelectedAsync();
+
+            if (_workspace.Session.State != SessionState.Connected)
+            {
+                return;
+            }
 
             // Persist each concern under its own condition, then write the settings once.
             var updated = _settingsStore.Current;
@@ -349,18 +322,22 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
     }
 
-    // RelayCommand target bound via ViewModel instance in XAML.
-#pragma warning disable CA1822
     [RelayCommand]
-    public void OpenSettingsDialog() =>
-        WeakReferenceMessenger.Default.Send(new OpenSettingsMessage());
-#pragma warning restore CA1822
+    public void OpenSettingsDialog() => _settingsWindowService.ShowOrActivate();
 
     public void Receive(ToggleConnectMessage message) =>
-        _dispatcher.Enqueue(() => _ = ToggleConnectAsync());
+        _dispatcher.Enqueue(() => ToggleConnectAsync().Forget());
 
     partial void OnSelectedPortItemChanged(PortPickerItem? value)
     {
+        if (value is not null && !_isAutoSelectingPort)
+        {
+            // Remember the user's intent so an automatic fallback (preferred port leased elsewhere)
+            // can restore it once the port is released.
+            _preferredPortName = value.Descriptor.PortName;
+            _preferredFingerprint = value.Descriptor.Identity.Fingerprint;
+        }
+
         _workspace.SelectedPort = value?.Descriptor;
         UpdateSelectedPortDisplay(value);
         OnPropertyChanged(nameof(CanToggleConnection));
@@ -377,191 +354,11 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
     }
 
-    partial void OnBaudRateTextChanged(string value)
-    {
-        if (BaudRateRules.TryParse(value, out _))
-        {
-            HasValidBaud = true;
-            BaudValidationError = string.Empty;
-            ApplyConfigToWorkspace();
-        }
-        else
-        {
-            HasValidBaud = false;
-            BaudValidationError = _localization.Format(
-                "ConnectionBar_InvalidBaudError",
-                BaudRateRules.MinBaudRate,
-                BaudRateRules.MaxBaudRate);
-        }
-
-        OnPropertyChanged(nameof(CanToggleConnection));
-    }
-
-    partial void OnDataBitsChanged(int value) => ApplyConfigToWorkspace();
-
-    partial void OnParityChanged(SerialParity value) => ApplyConfigToWorkspace();
-
-    partial void OnStopBitsChanged(SerialStopBits value) => ApplyConfigToWorkspace();
-
-    partial void OnFlowControlChanged(SerialFlowControl value) => ApplyConfigToWorkspace();
-
-    partial void OnInitialDtrChanged(bool value) => ApplyConfigToWorkspace();
-
-    partial void OnInitialRtsChanged(bool value) => ApplyConfigToWorkspace();
-
-    partial void OnAutoReconnectChanged(bool value)
-    {
-        _workspace.Session.AutoReconnectEnabled = value;
-        if (!_isUpdatingFromProfile)
-        {
-            _ = PersistAutoReconnectSettingAsync(value);
-        }
-    }
-
-    private void ApplyDeviceProfile(DeviceProfile profile)
-    {
-        _isUpdatingFromProfile = true;
-        try
-        {
-            BaudRateText = profile.SerialConfig.BaudRate.ToString(CultureInfo.InvariantCulture);
-            DataBits = profile.SerialConfig.DataBits;
-            Parity = profile.SerialConfig.Parity;
-            StopBits = profile.SerialConfig.StopBits;
-            FlowControl = profile.SerialConfig.FlowControl;
-            InitialDtr = profile.SerialConfig.InitialDtr;
-            InitialRts = profile.SerialConfig.InitialRts;
-
-            _workspace.PendingConfig = profile.SerialConfig;
-            _workspace.UpdateDisplayOptions(d => d with
-            {
-                ViewMode = profile.ViewMode,
-                Encoding = profile.Encoding,
-            });
-
-            if (profile.Framing is not null)
-            {
-                _workspace.Session.UpdateFraming(profile.Framing, profile.ViewMode);
-            }
-
-            RebuildConfigSummary();
-        }
-        finally
-        {
-            _isUpdatingFromProfile = false;
-        }
-    }
-
-    private void ApplyConfigToWorkspace()
-    {
-        if (!BaudRateRules.TryParse(BaudRateText, out var baud))
-        {
-            return;
-        }
-
-        var config = new SerialConfig(
-            BaudRate: baud,
-            DataBits: DataBits,
-            Parity: Parity,
-            StopBits: StopBits,
-            FlowControl: FlowControl,
-            InitialDtr: InitialDtr,
-            InitialRts: InitialRts);
-
-        _workspace.PendingConfig = config;
-        RebuildConfigSummary();
-
-        if (!_isUpdatingFromProfile && SelectedPortItem is not null)
-        {
-            SchedulePersistActiveProfile();
-        }
-    }
-
-    private void SchedulePersistActiveProfile()
-    {
-        var previous = _profileSaveDebounceCts;
-        var next = new CancellationTokenSource();
-        _profileSaveDebounceCts = next;
-
-        if (previous is not null)
-        {
-            try
-            {
-                previous.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Already disposed.
-            }
-
-            previous.Dispose();
-        }
-
-        _ = PersistActiveProfileDebouncedAsync(next.Token);
-    }
-
-    private async Task PersistActiveProfileDebouncedAsync(CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(ProfileSaveDebounceMs, ct);
-            await _workspace.PersistActiveProfileAsync(ct);
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by newer config edit or ViewModel disposal.
-        }
-        catch (StorageException ex)
-        {
-            SurfaceStorageError(ex);
-        }
-    }
-
     private void SurfaceStorageError(StorageException ex) =>
-        WeakReferenceMessenger.Default.Send(new ShowBannerMessage(
+        _messenger.Send(new ShowBannerMessage(
             _localization.GetString("Banner_ErrorTitle"),
             ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
             InfoBarSeverity.Error));
-
-    private void RebuildConfigSummary()
-    {
-        var parityChar = Parity switch
-        {
-            SerialParity.None => "N",
-            SerialParity.Odd => "O",
-            SerialParity.Even => "E",
-            SerialParity.Mark => "M",
-            SerialParity.Space => "S",
-            _ => "N",
-        };
-
-        var stopText = StopBits switch
-        {
-            SerialStopBits.One => "1",
-            SerialStopBits.OnePointFive => "1.5",
-            SerialStopBits.Two => "2",
-            _ => "1",
-        };
-
-        var baudLabel = string.IsNullOrWhiteSpace(BaudRateText) ? "115200" : BaudRateText.Trim();
-        ConfigSummary = $"{baudLabel} · {DataBits}{parityChar}{stopText}";
-
-        var isCommon = BaudRateRules.TryParse(baudLabel, out var baud)
-            && baud == 115200
-            && DataBits == 8
-            && Parity == SerialParity.None
-            && StopBits == SerialStopBits.One;
-        ConfigPresetBadge = _localization.GetString(
-            isCommon ? "ConnectionBar_CommonConfigBadge" : "ConnectionBar_CustomConfigBadge");
-    }
-
-    private void RebuildBaudRateOptions()
-    {
-        BaudRateOptions.Clear();
-        foreach (var rate in BaudRateRules.BuildOptions(_recentBaudRates))
-        {
-            BaudRateOptions.Add(rate.ToString(CultureInfo.InvariantCulture));
-        }
-    }
 
     private void RefreshActionText()
     {
@@ -577,7 +374,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private void ApplyPortsList(IReadOnlyList<PortDescriptor> rawPorts)
     {
         var previousPortName = SelectedPortItem?.Descriptor.PortName;
-        var previousFingerprint = SelectedPortItem?.Descriptor.Identity.Fingerprint
+        var preferredPortName = _preferredPortName ?? previousPortName;
+        var preferredFingerprint = _preferredFingerprint
+            ?? SelectedPortItem?.Descriptor.Identity.Fingerprint
             ?? _settingsStore.Current.LastDeviceFingerprint;
 
         var combined = new List<PortDescriptor>(rawPorts.Count + 1);
@@ -591,45 +390,56 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         var labels = DeviceIdentityParser.DisambiguateDisplayNames(combined);
         for (var i = 0; i < combined.Count; i++)
         {
-            Ports.Add(new PortPickerItem { Descriptor = combined[i], PrimaryLabel = labels[i] });
+            var item = new PortPickerItem { Descriptor = combined[i], PrimaryLabel = labels[i] };
+            UpdatePortLeaseBadge(item);
+            Ports.Add(item);
         }
 
         HasPorts = Ports.Count > 0;
+        UpdateAllPortsLeasedState();
 
-        if (Ports.Count == 0)
-        {
-            SelectedPortItem = null;
-            return;
-        }
+        // Ports leased by another tab are never selectable; selection falls back to the first free port or null.
+        var chosen = PortSelectionPolicy.Choose(
+            combined,
+            p => Ports.First(i => ReferenceEquals(i.Descriptor, p)).IsSelectable,
+            preferredPortName,
+            preferredFingerprint,
+            previousPortName);
 
-        PortPickerItem? match = null;
-        if (!string.IsNullOrWhiteSpace(previousPortName))
-        {
-            match = Ports.FirstOrDefault(p => p.Descriptor.PortName.Equals(previousPortName, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (match is null && !string.IsNullOrWhiteSpace(previousFingerprint))
-        {
-            match = Ports.FirstOrDefault(p => p.Descriptor.Identity.Fingerprint.Equals(previousFingerprint, StringComparison.OrdinalIgnoreCase));
-        }
-
-        SelectedPortItem = match ?? Ports[0];
+        SetSelectedPortAutomatically(chosen >= 0 ? Ports[chosen] : null);
     }
 
-    private async Task PersistAutoReconnectSettingAsync(bool enabled)
+    private void SetSelectedPortAutomatically(PortPickerItem? item)
     {
+        _isAutoSelectingPort = true;
         try
         {
-            await _settingsStore.SaveAsync(_settingsStore.Current with { AutoReconnect = enabled });
+            SelectedPortItem = item;
         }
-        catch (StorageException)
+        finally
         {
-            // Ignore non-fatal settings write failure.
+            _isAutoSelectingPort = false;
+        }
+    }
+
+    private void UpdateAllPortsLeasedState()
+    {
+        var allLeased = Ports.Count > 0 && Ports.All(static p => !p.IsSelectable);
+        IsAllPortsLeased = allLeased;
+        EmptyPortPlaceholder = allLeased
+            ? _localization.GetString("ConnectionBar_AllPortsInUsePlaceholder")
+            : _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+        if (SelectedPortItem is null)
+        {
+            SelectedPortTooltip = EmptyPortPlaceholder;
         }
     }
 
     private void OnPortsChanged(object? sender, PortsChangedEventArgs e) =>
         _dispatcher.Enqueue(() => ApplyPortsList(e.CurrentPorts));
+
+    private void OnPortLeasesChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(RefreshPortLeaseBadges);
 
     private void OnDemoModeChanged(object? sender, bool isDemo) =>
         _dispatcher.Enqueue(RefreshPorts);
@@ -661,7 +471,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>
         {
-            EmptyPortPlaceholder = _localization.GetString("ConnectionBar_PortPicker.PlaceholderText");
+            UpdateAllPortsLeasedState();
             BaudRatePlaceholder = _localization.GetString("ConnectionBar_BaudRatePlaceholder");
             if (!HasValidBaud)
             {
@@ -672,11 +482,62 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             }
 
             RebuildConfigSummary();
-            UpdateSelectedPortDisplay(SelectedPortItem);
+            RefreshPortLeaseBadges();
             RefreshActionText();
             OnPropertyChanged(nameof(IsSessionActive));
             OnPropertyChanged(nameof(SessionStatusText));
         });
+
+    private void RefreshPortLeaseBadges()
+    {
+        for (var i = 0; i < Ports.Count; i++)
+        {
+            UpdatePortLeaseBadge(Ports[i]);
+        }
+
+        UpdateAllPortsLeasedState();
+
+        // Only an idle tab may be re-pointed; a Connected/Reconnecting tab owns its own lease.
+        if (SessionState == SessionState.Disconnected)
+        {
+            var descriptors = Ports.Select(static p => p.Descriptor).ToList();
+            var chosen = PortSelectionPolicy.Choose(
+                descriptors,
+                p => Ports.First(i => ReferenceEquals(i.Descriptor, p)).IsSelectable,
+                _preferredPortName ?? SelectedPortItem?.Descriptor.PortName,
+                _preferredFingerprint ?? SelectedPortItem?.Descriptor.Identity.Fingerprint,
+                SelectedPortItem?.Descriptor.PortName);
+            var target = chosen >= 0 ? Ports[chosen] : null;
+            if (!ReferenceEquals(target, SelectedPortItem))
+            {
+                SetSelectedPortAutomatically(target);
+            }
+        }
+
+        UpdateSelectedPortDisplay(SelectedPortItem);
+        OnPropertyChanged(nameof(CanToggleConnection));
+        PortSelectabilityChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdatePortLeaseBadge(PortPickerItem item)
+    {
+        var owner = _leaseRegistry.TryGetOwner(item.Descriptor.PortName);
+        if (owner is { } lease && lease.OwnerTabId != _workspace.TabId)
+        {
+            var ownerTitle = string.IsNullOrWhiteSpace(lease.OwnerTabTitle)
+                ? _localization.GetString("Tab_NewSessionTitle")
+                : lease.OwnerTabTitle;
+            item.IsLeasedByOtherTab = true;
+            item.LeaseOwnerTabId = lease.OwnerTabId;
+            item.LeaseBadgeText = _localization.Format("ConnectionBar_PortInUseBadgeFormat", ownerTitle);
+        }
+        else
+        {
+            item.IsLeasedByOtherTab = false;
+            item.LeaseOwnerTabId = null;
+            item.LeaseBadgeText = string.Empty;
+        }
+    }
 
     private void UpdateSelectedPortDisplay(PortPickerItem? item)
     {
@@ -691,10 +552,38 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         SelectedPortPrimaryLabel = item.PrimaryLabel.Contains(item.Descriptor.PortName, StringComparison.OrdinalIgnoreCase)
             ? item.PrimaryLabel
             : $"{item.Descriptor.PortName} · {item.PrimaryLabel}";
-        SelectedPortTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
+        var baseTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
             ? item.PrimaryLabel
             : $"{item.PrimaryLabel}\n{item.SecondaryLabel}";
+        SelectedPortTooltip = item.IsLeasedByOtherTab && !string.IsNullOrWhiteSpace(item.LeaseBadgeText)
+            ? $"{baseTooltip}\n{item.LeaseBadgeText}"
+            : baseTooltip;
     }
+
+    private void OnAppSettingsChanged(object? sender, AppSettings settings) =>
+        _dispatcher.Enqueue(() =>
+        {
+            var previousFlag = _isUpdatingFromProfile;
+            _isUpdatingFromProfile = true;
+            try
+            {
+                if (AutoReconnect != settings.AutoReconnect)
+                {
+                    AutoReconnect = settings.AutoReconnect;
+                }
+
+                var updatedRecent = settings.RecentBaudRates ?? [];
+                if (!_recentBaudRates.SequenceEqual(updatedRecent))
+                {
+                    _recentBaudRates = updatedRecent;
+                    RebuildBaudRateOptions();
+                }
+            }
+            finally
+            {
+                _isUpdatingFromProfile = previousFlag;
+            }
+        });
 
     public void Dispose()
     {
@@ -714,9 +603,12 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         }
 
         _discovery.PortsChanged -= OnPortsChanged;
+        _leaseRegistry.Changed -= OnPortLeasesChanged;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.DemoModeChanged -= OnDemoModeChanged;
+        _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
-        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _workspace.CenterLayoutChanged -= OnWorkspaceCenterLayoutChanged;
+        _messenger.UnregisterAll(this);
     }
 }

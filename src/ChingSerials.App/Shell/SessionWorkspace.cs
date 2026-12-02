@@ -1,25 +1,35 @@
 using System.Text;
+using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Waveform;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace ChingSerials.App.Shell;
 
-public sealed class SessionWorkspace : ISessionWorkspace
+public sealed partial class SessionWorkspace : ISessionWorkspace
 {
     private const int FloodChunkBytes = 920; // ~92 KB/s at 10 ms tick (921600 baud @ 8N1)
     private const int FloodTickMs = 10;
 
     private readonly SwitchableSerialTransportFactory _transportFactory;
+    private readonly IPortLeaseRegistry _leaseRegistry;
     private readonly IDeviceProfileStore _profileStore;
+    private readonly IAppSettingsStore _settingsStore;
+    private readonly ILocalizationService _localization;
+    private readonly IMessenger _messenger;
     private readonly Lock _stateLock = new();
 
-    private DisplayOptions _displayOptions = new();
+    private AppSettings _lastAppliedSettings;
+    private DisplayOptions _displayOptions;
     private SerialConfig _pendingConfig = new();
     private PortDescriptor? _selectedPort;
-    private bool _enterSends = true;
+    private string? _leasedPort;
+    private string? _pendingReconnectLeasePort;
+    private bool _enterSends;
     private bool _isDemoMode;
     private CancellationTokenSource? _floodCts;
     private Task? _floodTask;
@@ -31,29 +41,92 @@ public sealed class SessionWorkspace : ISessionWorkspace
         IPeriodicSender periodicSender,
         IQuickCommandSequenceRunner sequenceRunner,
         IAutoReplyEngine autoReply,
+        IInteractiveSequenceRunner interactiveSequenceRunner,
+        IWaveformEngine waveform,
         SwitchableSerialTransportFactory transportFactory,
-        IDeviceProfileStore profileStore)
+        IPortLeaseRegistry leaseRegistry,
+        IDeviceProfileStore profileStore,
+        IAppSettingsStore settingsStore,
+        ILocalizationService localization,
+        IMessenger messenger)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(recorder);
         ArgumentNullException.ThrowIfNull(periodicSender);
         ArgumentNullException.ThrowIfNull(sequenceRunner);
         ArgumentNullException.ThrowIfNull(autoReply);
+        ArgumentNullException.ThrowIfNull(interactiveSequenceRunner);
+        ArgumentNullException.ThrowIfNull(waveform);
         ArgumentNullException.ThrowIfNull(transportFactory);
+        ArgumentNullException.ThrowIfNull(leaseRegistry);
         ArgumentNullException.ThrowIfNull(profileStore);
+        ArgumentNullException.ThrowIfNull(settingsStore);
+        ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(messenger);
 
         Session = session;
         Recorder = recorder;
         PeriodicSender = periodicSender;
         SequenceRunner = sequenceRunner;
         AutoReply = autoReply;
+        InteractiveSequenceRunner = interactiveSequenceRunner;
+        Waveform = waveform;
         _transportFactory = transportFactory;
+        _leaseRegistry = leaseRegistry;
         _profileStore = profileStore;
+        _settingsStore = settingsStore;
+        _localization = localization;
+        _messenger = messenger;
+
+        var initialSettings = _settingsStore.Current;
+        _lastAppliedSettings = initialSettings;
+        _enterSends = initialSettings.EnterSends;
+        _displayOptions = new DisplayOptions(
+            ShowTimestamps: initialSettings.ShowTimestamps,
+            ParseAnsiColors: initialSettings.ParseAnsiColors,
+            ShowTxFrames: initialSettings.ShowTxFrames,
+            FontSize: Math.Clamp(initialSettings.ViewportFontSize, 10.0, 24.0));
+        SeedWaveformLayout(initialSettings);
+
+        Session.Frames.SetCapacity(Math.Max(500, initialSettings.MaxBufferedFrames));
+        Session.AutoReconnectEnabled = initialSettings.AutoReconnect;
+        Session.ReconnectPortClaimer = TryClaimReconnectPort;
 
         Session.AttachTap(Recorder);
         Session.AttachTap(AutoReply);
+        Session.AttachTap(InteractiveSequenceRunner);
+        Session.AttachTap(Waveform);
         AutoReply.Attach(session);
+
+        Session.StateChanged += OnSessionStateChanged;
+        Recorder.StateChanged += OnRecorderStateChanged;
+        _settingsStore.Changed += OnAppSettingsChanged;
+        _localization.LanguageChanged += OnLanguageChanged;
+        InitializeSequenceArbitration();
     }
+
+    public Guid TabId { get; } = Guid.NewGuid();
+
+    public TabKind Kind => TabKind.SerialSession;
+
+    public string TabTitle
+    {
+        get
+        {
+            if (Session.State is SessionState.Connected or SessionState.Connecting or SessionState.Reconnecting
+                && Session.CurrentPort is { } activePort)
+            {
+                return FormatLeaseTitle(activePort, Session.CurrentConfig);
+            }
+
+            var selected = SelectedPort;
+            return selected is not null && !string.IsNullOrWhiteSpace(selected.PortName)
+                ? selected.PortName
+                : _localization.GetString("Tab_NewSessionTitle");
+        }
+    }
+
+    public IRawFrameStore Frames => Session.Frames;
 
     public IPortSession Session { get; }
 
@@ -64,6 +137,15 @@ public sealed class SessionWorkspace : ISessionWorkspace
     public IQuickCommandSequenceRunner SequenceRunner { get; }
 
     public IAutoReplyEngine AutoReply { get; }
+
+    public IInteractiveSequenceRunner InteractiveSequenceRunner { get; }
+
+    public bool HasActiveWorkForCloseConfirmation =>
+        Recorder.IsRecording
+        || PeriodicSender.Status.IsRunning
+        || SequenceRunner.Status.IsRunning
+        || AutoReply.Status.IsEnabled
+        || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle;
 
     public DisplayOptions DisplayOptions
     {
@@ -147,9 +229,19 @@ public sealed class SessionWorkspace : ISessionWorkspace
 
         set
         {
+            var changed = false;
             lock (_stateLock)
             {
-                _selectedPort = value;
+                if (!Equals(_selectedPort, value))
+                {
+                    _selectedPort = value;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                TabMetadataChanged?.Invoke(this, EventArgs.Empty);
             }
         }
     }
@@ -173,6 +265,8 @@ public sealed class SessionWorkspace : ISessionWorkspace
             }
         }
     }
+
+    public event EventHandler? TabMetadataChanged;
 
     public event EventHandler<DisplayOptions>? DisplayOptionsChanged;
 
@@ -216,17 +310,50 @@ public sealed class SessionWorkspace : ISessionWorkspace
         }
 
         var config = PendingConfig;
-        var isDemoPort = port.PortName.Equals(SwitchableSerialTransportFactory.DemoPortName, StringComparison.OrdinalIgnoreCase);
-        _transportFactory.SetNextTransportLoopback(isDemoPort);
+        var leaseTitle = FormatLeaseTitle(port, config);
+        if (!_leaseRegistry.TryAcquire(port.PortName, TabId, leaseTitle, SessionState.Connecting, out var existingOwner))
+        {
+            NotifyPortConflict(port.PortName, existingOwner);
+            return;
+        }
 
-        Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
-        await Session.ConnectAsync(port, config, ct);
-        await PersistActiveProfileAsync(ct);
+        lock (_stateLock)
+        {
+            _leasedPort = port.PortName;
+            _pendingReconnectLeasePort = null;
+        }
+
+        try
+        {
+            Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
+            await Session.ConnectAsync(port, config, ct);
+            await PersistActiveProfileAsync(ct);
+        }
+        catch
+        {
+            if (Session.State == SessionState.Disconnected)
+            {
+                lock (_stateLock)
+                {
+                    if (AreSamePort(_leasedPort, port.PortName))
+                    {
+                        _leasedPort = null;
+                    }
+
+                    _pendingReconnectLeasePort = null;
+                }
+
+                _leaseRegistry.Release(port.PortName, TabId);
+            }
+
+            throw;
+        }
     }
 
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
         AutoReply.IsEnabled = false;
+        await InteractiveSequenceRunner.StopAsync();
         await StopLoopbackFloodAsync();
         await PeriodicSender.StopAsync();
         await SequenceRunner.StopAsync();
@@ -251,7 +378,7 @@ public sealed class SessionWorkspace : ISessionWorkspace
             await ConnectSelectedAsync();
         }
 
-        var loopback = _transportFactory.ActiveLoopback;
+        var loopback = _transportFactory.TryGetActiveLoopback(SwitchableSerialTransportFactory.DemoPortName);
         if (loopback is null || !loopback.IsOpen)
         {
             return;
@@ -347,18 +474,89 @@ public sealed class SessionWorkspace : ISessionWorkspace
             }
 
             _disposed = true;
+            _leasedPort = null;
+            _pendingReconnectLeasePort = null;
         }
 
-        await StopLoopbackFloodAsync();
-        await PeriodicSender.DisposeAsync();
-        await SequenceRunner.DisposeAsync();
-        Session.DetachTap(AutoReply.Id);
-        AutoReply.Detach();
-        await AutoReply.DisposeAsync();
-        Session.DetachTap(Recorder.Id);
-        await Recorder.DisposeAsync();
-        await Session.DisposeAsync();
+        Session.ReconnectPortClaimer = null;
+        _settingsStore.Changed -= OnAppSettingsChanged;
+        _localization.LanguageChanged -= OnLanguageChanged;
+        Session.StateChanged -= OnSessionStateChanged;
+        Recorder.StateChanged -= OnRecorderStateChanged;
+
+        try
+        {
+            await StopLoopbackFloodAsync();
+            await InteractiveSequenceRunner.StopAsync();
+            await DisposeSequenceArbitrationAsync();
+            await PeriodicSender.DisposeAsync();
+            await SequenceRunner.DisposeAsync();
+            Session.DetachTap(InteractiveSequenceRunner.Id);
+            await InteractiveSequenceRunner.DisposeAsync();
+            Session.DetachTap(AutoReply.Id);
+            AutoReply.Detach();
+            await AutoReply.DisposeAsync();
+            Session.DetachTap(Recorder.Id);
+            await Recorder.DisposeAsync();
+            Session.DetachTap(Waveform.Id);
+            await Waveform.DisposeAsync();
+            await Session.DisposeAsync();
+        }
+        finally
+        {
+            _leaseRegistry.ReleaseAllForTab(TabId);
+        }
     }
+
+    private void OnAppSettingsChanged(object? sender, AppSettings settings)
+    {
+        var applyAutoReconnect = false;
+        var applyFontSize = false;
+
+        lock (_stateLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var previous = _lastAppliedSettings;
+            _lastAppliedSettings = settings;
+
+            if (settings.EnterSends != previous.EnterSends)
+            {
+                _enterSends = settings.EnterSends;
+            }
+
+            if (settings.AutoReconnect != previous.AutoReconnect)
+            {
+                applyAutoReconnect = true;
+            }
+
+            if (Math.Abs(settings.ViewportFontSize - previous.ViewportFontSize) >= 0.05)
+            {
+                applyFontSize = true;
+            }
+        }
+
+        Session.Frames.SetCapacity(Math.Max(500, settings.MaxBufferedFrames));
+
+        if (applyAutoReconnect)
+        {
+            Session.AutoReconnectEnabled = settings.AutoReconnect;
+        }
+
+        if (applyFontSize)
+        {
+            UpdateDisplayOptions(d => d with { FontSize = settings.ViewportFontSize });
+        }
+    }
+
+    private void OnRecorderStateChanged(object? sender, EventArgs e) =>
+        TabMetadataChanged?.Invoke(this, EventArgs.Empty);
+
+    private void OnLanguageChanged(object? sender, string language) =>
+        TabMetadataChanged?.Invoke(this, EventArgs.Empty);
 
     private async Task RunLoopbackFloodAsync(Core.Transport.LoopbackSerialTransport loopback, CancellationToken ct)
     {

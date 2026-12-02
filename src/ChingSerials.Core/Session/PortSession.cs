@@ -14,7 +14,7 @@ public sealed class PortSession : IPortSession
     private readonly ISerialTransportFactory _transportFactory;
     private readonly IPortDiscoveryService _discovery;
     private readonly IChecksumRegistry _checksumRegistry;
-    private readonly RawFrameStore _frames;
+    private readonly IRawFrameStore _frames;
     private readonly TrafficCounterTap _trafficCounter;
     private readonly ReconnectCoordinator _reconnectCoordinator;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
@@ -44,6 +44,7 @@ public sealed class PortSession : IPortSession
     private int _framingVersion;
     private PinSignals _currentPins;
     private bool _autoReconnectEnabled = true;
+    private Func<PortDescriptor, bool>? _reconnectPortClaimer;
     private long _sequenceId;
     private ISessionTap[] _taps = [];
     private volatile bool _disposed;
@@ -68,7 +69,7 @@ public sealed class PortSession : IPortSession
         ISerialTransportFactory transportFactory,
         IPortDiscoveryService discovery,
         IChecksumRegistry checksumRegistry,
-        RawFrameStore frameStore,
+        IRawFrameStore frameStore,
         int rawChannelCapacity = DefaultRawChannelCapacity,
         TimeSpan? reconnectSettleDelay = null,
         TimeSpan[]? reconnectBackoffDelays = null,
@@ -179,6 +180,25 @@ public sealed class PortSession : IPortSession
             lock (_stateLock)
             {
                 _autoReconnectEnabled = value;
+            }
+        }
+    }
+
+    public Func<PortDescriptor, bool>? ReconnectPortClaimer
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _reconnectPortClaimer;
+            }
+        }
+
+        set
+        {
+            lock (_stateLock)
+            {
+                _reconnectPortClaimer = value;
             }
         }
     }
@@ -898,6 +918,37 @@ public sealed class PortSession : IPortSession
                 return false;
             }
 
+            // Lock ordering: _lifecycleLock -> _stateLock (never reversed; _stateLock is never held across awaits).
+            var claimer = ReconnectPortClaimer;
+            if (claimer is not null)
+            {
+                bool claimed;
+                try
+                {
+                    claimed = claimer(matchedPort);
+                }
+                catch (Exception ex)
+                {
+                    _reconnectCoordinator.Stop();
+                    ErrorOccurred?.Invoke(
+                        this,
+                        new SessionErrorEventArgs(
+                            SerialErrorKind.Unknown,
+                            $"Reconnect port claimer failed for '{matchedPort.PortName}': {ex.Message}"));
+                    EmitMarker("marker:disconnected");
+                    TransitionState(SessionState.Disconnected, context.TargetPort);
+                    return false;
+                }
+
+                if (!claimed)
+                {
+                    _reconnectCoordinator.Stop();
+                    EmitMarker("marker:disconnected");
+                    TransitionState(SessionState.Disconnected, context.TargetPort);
+                    return false;
+                }
+            }
+
             TransitionState(SessionState.Connecting, matchedPort, attempt);
             try
             {
@@ -905,7 +956,7 @@ public sealed class PortSession : IPortSession
                     matchedPort,
                     context.Config,
                     restorePins: (context.ActiveDtr, context.ActiveRts),
-                    ct);
+                    linkedCt.Token);
 
                 TransitionState(SessionState.Connected, matchedPort, attempt);
                 EmitMarker($"marker:reconnected:{matchedPort.PortName}");

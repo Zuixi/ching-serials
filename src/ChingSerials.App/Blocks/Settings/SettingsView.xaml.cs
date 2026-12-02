@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -7,9 +6,10 @@ namespace ChingSerials.App.Blocks.Settings;
 
 public sealed partial class SettingsView : UserControl
 {
-    public SettingsView()
+    public SettingsView(SettingsViewModel viewModel)
     {
-        ViewModel = App.CurrentApp.Services.GetRequiredService<SettingsViewModel>();
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ViewModel = viewModel;
         InitializeComponent();
     }
 

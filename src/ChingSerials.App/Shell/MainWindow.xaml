@@ -2,8 +2,120 @@
 <Window
     x:Class="ChingSerials.App.Shell.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="using:ChingSerials.App.Shell">
 
-    <shell:WorkbenchHost x:Name="Host" />
+    <Grid x:Name="RootGrid">
+        <Grid.Resources>
+            <DataTemplate x:Key="ShellTabHeaderTemplate" x:DataType="shell:ShellTabHeader">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="7"
+                    VerticalAlignment="Center">
+                    <Grid
+                        Width="8"
+                        Height="8"
+                        VerticalAlignment="Center"
+                        ToolTipService.ToolTip="{x:Bind StatusTooltip, Mode=OneWay}">
+                        <Ellipse
+                            Fill="{ThemeResource ConnectedStatusBrush}"
+                            Visibility="{x:Bind ConnectedDotVisibility, Mode=OneWay}" />
+                        <Ellipse
+                            Fill="{ThemeResource ReconnectingStatusBrush}"
+                            Visibility="{x:Bind ConnectingDotVisibility, Mode=OneWay}" />
+                        <Ellipse
+                            Fill="{ThemeResource DisconnectedStatusBrush}"
+                            Visibility="{x:Bind DisconnectedDotVisibility, Mode=OneWay}" />
+                    </Grid>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Text="{x:Bind Title, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis" />
+                    <Ellipse
+                        Width="7"
+                        Height="7"
+                        VerticalAlignment="Center"
+                        Fill="{ThemeResource RecordingBrush}"
+                        ToolTipService.ToolTip="{x:Bind RecordingTooltip, Mode=OneWay}"
+                        Visibility="{x:Bind RecordingDotVisibility, Mode=OneWay}" />
+                </StackPanel>
+            </DataTemplate>
+        </Grid.Resources>
+
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
+            <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="OnNewBusMonitorTabAccelerator" />
+            <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnNewTabAccelerator" />
+            <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="OnCloseTabAccelerator" />
+            <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="OnNextTabAccelerator" />
+            <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" Invoked="OnPreviousTabAccelerator" />
+        </Grid.KeyboardAccelerators>
+
+        <TabView
+            x:Name="ShellTabView"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            AddTabButtonClick="OnAddTabButtonClick"
+            CanDragTabs="True"
+            CanReorderTabs="True"
+            CloseButtonOverlayMode="Auto"
+            IsAddTabButtonVisible="True"
+            Loaded="OnTabViewLoaded"
+            SelectionChanged="OnTabSelectionChanged"
+            SizeChanged="OnTabViewSizeChanged"
+            TabCloseRequested="OnTabCloseRequested"
+            TabItemsChanged="OnTabItemsChanged"
+            TabWidthMode="Equal">
+            <TabView.TabStripHeader>
+                <Grid
+                    x:Name="TabStripHeaderRegion"
+                    Padding="12,0,8,0"
+                    VerticalAlignment="Stretch"
+                    Background="Transparent"
+                    SizeChanged="OnDragRegionSizeChanged">
+                    <Image
+                        x:Name="TitleBarIcon"
+                        Width="16"
+                        Height="16"
+                        VerticalAlignment="Center" />
+                </Grid>
+            </TabView.TabStripHeader>
+            <TabView.TabStripFooter>
+                <StackPanel
+                    Orientation="Horizontal"
+                    VerticalAlignment="Stretch">
+                    <Button
+                        res:Res.Key="MainWindow_NewTabMenuButton"
+                        Padding="8"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        VerticalAlignment="Center">
+                        <FontIcon FontSize="{StaticResource FontCaption}" Glyph="&#xE70D;" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem
+                                    res:Res.Key="MainWindow_NewSerialTabMenuItem"
+                                    Click="OnNewSerialTabMenuItemClick" />
+                                <MenuFlyoutItem
+                                    res:Res.Key="MainWindow_NewBusMonitorTabMenuItem"
+                                    Click="OnNewBusMonitorTabMenuItemClick" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem
+                                    res:Res.Key="MainWindow_ShortcutsMenuItem"
+                                    Click="OnShortcutsMenuItemClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Grid
+                        x:Name="CustomDragRegion"
+                        MinWidth="160"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        Background="Transparent"
+                        SizeChanged="OnDragRegionSizeChanged" />
+                </StackPanel>
+            </TabView.TabStripFooter>
+        </TabView>
+    </Grid>
 </Window>

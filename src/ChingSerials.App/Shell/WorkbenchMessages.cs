@@ -16,17 +16,15 @@ public sealed record ClearViewportMessage;
 
 public sealed record ToggleConnectMessage;
 
+public sealed record ToggleBusMonitorMessage;
+
 public sealed record OpenToolPanelMessage(string PanelId);
-
-public sealed record OpenSettingsMessage;
-
-public sealed record CloseSettingsMessage;
 
 public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);
 
-public sealed record BufferCapacityChangedMessage(int MaxBufferedFrames);
-
 public sealed record SyncFramingOptionsMessage;
+
+public sealed record BusChannelAliasesChangedMessage;
 
 public sealed record PopulateSendComposerMessage(
     string Payload,
@@ -44,6 +42,7 @@ public sealed record ShowBannerMessage(
     string Title,
     string Message,
     InfoBarSeverity Severity = InfoBarSeverity.Error,
-    bool AllowRetryConnect = false);
+    bool AllowRetryConnect = false,
+    Guid? SwitchToTabId = null);
 
 public sealed class RequestComposerSnapshotMessage : RequestMessage<SendRequest?>;

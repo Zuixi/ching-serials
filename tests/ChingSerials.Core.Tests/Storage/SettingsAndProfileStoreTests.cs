@@ -20,6 +20,9 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
     public async Task AppSettingsStore_SanitizesAndPersistsAcrossInstances()
     {
         var store1 = new AppSettingsStore(_paths, _jsonStore);
+        var changedNotifications = new List<AppSettings>();
+        store1.Changed += (_, s) => changedNotifications.Add(s);
+
         await store1.SaveAsync(new AppSettings(
             Language: "zh-CN",
             Theme: "dark",
@@ -27,15 +30,23 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
             MaxBufferedFrames: 5,
             ShowTxFrames: false,
             MainWindowBounds: new WindowBounds(120, 80, 1440, 900, IsMaximized: true),
+            DefaultCenterLayout: "split",
+            DefaultWaveformSplitRatio: 0.99,
             ToolShelfWidth: 999.0));
 
         Assert.Equal(24.0, store1.Current.ViewportFontSize);
         Assert.Equal(500, store1.Current.MaxBufferedFrames);
         Assert.False(store1.Current.ShowTxFrames);
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store1.Current.MainWindowBounds);
+        Assert.Equal("Split", store1.Current.DefaultCenterLayout);
+        Assert.Equal(0.85, store1.Current.DefaultWaveformSplitRatio);
         Assert.Equal(560.0, store1.Current.ToolShelfWidth);
+        Assert.Single(changedNotifications);
+        Assert.Equal(store1.Current, changedNotifications[0]);
 
         var store2 = new AppSettingsStore(_paths, _jsonStore);
+        AppSettings? loadedNotification = null;
+        store2.Changed += (_, s) => loadedNotification = s;
         await store2.LoadAsync();
         Assert.Equal("zh-CN", store2.Current.Language);
         Assert.Equal("dark", store2.Current.Theme);
@@ -43,7 +54,10 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal(500, store2.Current.MaxBufferedFrames);
         Assert.False(store2.Current.ShowTxFrames);
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store2.Current.MainWindowBounds);
+        Assert.Equal("Split", store2.Current.DefaultCenterLayout);
+        Assert.Equal(0.85, store2.Current.DefaultWaveformSplitRatio);
         Assert.Equal(560.0, store2.Current.ToolShelfWidth);
+        Assert.Equal(store2.Current, loadedNotification);
 
         await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.NaN });
         Assert.Equal(320.0, store2.Current.ToolShelfWidth);
@@ -54,31 +68,78 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.PositiveInfinity, ViewportFontSize = double.NaN });
         Assert.Equal(320.0, store2.Current.ToolShelfWidth);
         Assert.Equal(13.0, store2.Current.ViewportFontSize);
+
+        // Invalid layout/ratio values (including 0 and NaN) fall back safely to defaults.
+        await store2.SaveAsync(store2.Current with
+        {
+            DefaultCenterLayout = "UnknownMode",
+            DefaultWaveformSplitRatio = double.NaN,
+        });
+        Assert.Equal("LogOnly", store2.Current.DefaultCenterLayout);
+        Assert.Equal(0.45, store2.Current.DefaultWaveformSplitRatio);
+
+        await store2.SaveAsync(store2.Current with { DefaultWaveformSplitRatio = 0.0 });
+        Assert.Equal(0.45, store2.Current.DefaultWaveformSplitRatio);
     }
 
     [Fact]
-    public async Task AppSettingsStore_LegacySettingsWithoutToolShelfWidth_DefaultsTo320()
+    public async Task AppSettingsStore_LegacyV11JsonWithoutV2Fields_DefaultsCleanly()
     {
-        Directory.CreateDirectory(_paths.DataDirectory);
-        await File.WriteAllTextAsync(
-            _paths.SettingsFilePath,
-            """
+        var legacyJson = """
             {
-              "schemaVersion": 1,
-              "data": {
-                "language": "en-US",
-                "theme": "light",
-                "viewportFontSize": 14
-              }
+              "language": "en-US",
+              "theme": "light",
+              "viewportFontSize": 14.0,
+              "showTimestamps": true,
+              "parseAnsiColors": true,
+              "enterSends": false,
+              "autoReconnect": true,
+              "isToolShelfOpen": false,
+              "maxBufferedFrames": 8000,
+              "showTxFrames": true
             }
-            """);
+            """;
+        Directory.CreateDirectory(_paths.DataDirectory);
+        await File.WriteAllTextAsync(_paths.SettingsFilePath, legacyJson);
 
         var store = new AppSettingsStore(_paths, _jsonStore);
         await store.LoadAsync();
 
         Assert.Equal("en-US", store.Current.Language);
-        Assert.Equal(14.0, store.Current.ViewportFontSize);
+        Assert.Equal(8000, store.Current.MaxBufferedFrames);
+        Assert.False(store.Current.EnterSends);
+        Assert.Equal("LogOnly", store.Current.DefaultCenterLayout);
+        Assert.Equal(0.45, store.Current.DefaultWaveformSplitRatio);
         Assert.Equal(320.0, store.Current.ToolShelfWidth);
+    }
+
+    [Fact]
+    public async Task AppSettingsStore_ConcurrentSavesDeliverMonotonicChangedEvents()
+    {
+        var store = new AppSettingsStore(_paths, _jsonStore);
+        var observedBufferCapacities = new List<int>();
+        var listLock = new Lock();
+
+        store.Changed += (_, settings) =>
+        {
+            lock (listLock)
+            {
+                observedBufferCapacities.Add(settings.MaxBufferedFrames);
+            }
+        };
+
+        var saveTasks = Enumerable.Range(1, 10)
+            .Select(i => store.SaveAsync(new AppSettings(MaxBufferedFrames: 1000 + (i * 100))))
+            .ToArray();
+
+        await Task.WhenAll(saveTasks);
+
+        lock (listLock)
+        {
+            Assert.NotEmpty(observedBufferCapacities);
+            // Final delivered event MUST match the latest committed Current state (never overwritten by a stale thread).
+            Assert.Equal(store.Current.MaxBufferedFrames, observedBufferCapacities[^1]);
+        }
     }
 
     [Fact]
