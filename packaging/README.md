@@ -15,8 +15,8 @@ Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`, pre-inst
 `windows-latest`). Build after a release publish:
 
 ```powershell
-pwsh scripts/verify.ps1 -Release -Version 0.0.1
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.1 packaging\inno\ChingSerials.iss
+pwsh scripts/verify.ps1 -Release -Version 0.0.2
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.2 packaging\inno\ChingSerials.iss
 ```
 
 Output: `dist/ChingSerials-<ver>-win-x64-setup.exe`. The installer is per-user by default
