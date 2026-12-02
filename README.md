@@ -31,7 +31,7 @@ timed send, streaming recording, and per-device memory of your settings.
   `NullFrameStore` memory isolation, independent slot auto-reconnect, and `.txt`/`.csv` export.
 - **Interactive Command Sequence Runner** — `Send -> Expect RX -> Delay / Retry / Loop / Single-Step`
   panel with `O(1)` background matching, Arm-Before-Send race protection, live per-step `PASS (ms)` /
-  `WAIT` / `TIMEOUT` / `LOST RX` pills, one-click Quick Command group import, and full bidirectional
+  `WAIT` / `TIMEOUT` / `RX OVERFLOW` pills, one-click Quick Command group import, and full bidirectional
   TX & Auto-Reply mutual exclusion (safe OFF-by-default).
 - **Port explorer** — instant COM port enumeration via Win32 `CfgMgr32`/`SetupAPI` (no slow WMI)
   with friendly names, USB VID/PID and driver info; live hot-plug refresh; reconnects to a device

@@ -9,6 +9,32 @@ public sealed partial class ReceiveViewportViewModel : IRecipient<BusChannelAlia
 {
     public bool IsBusMonitor => _workspace.Kind == TabKind.BusMonitor;
 
+    public bool IsSerialTab => _workspace.Kind != TabKind.BusMonitor;
+
+    /// <summary>One-click path for first-time users without hardware: opens the built-in loopback port.</summary>
+    [RelayCommand]
+    public async Task TryDemoAsync()
+    {
+        if (_workspace is not ISessionWorkspace serial)
+        {
+            return;
+        }
+
+        try
+        {
+            serial.IsDemoMode = true;
+            serial.SelectedPort = SwitchableSerialTransportFactory.CreateDemoPortDescriptor();
+            await serial.ConnectSelectedAsync();
+        }
+        catch (ChingSerials.Core.Transport.SerialTransportException ex)
+        {
+            _messenger.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_ErrorTitle"),
+                ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, serial.Session.CurrentPort?.PortName, ex.Message),
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error));
+        }
+    }
+
     public bool IsBusFilterAll =>
         _workspace.Kind == TabKind.BusMonitor
         && _workspace.DisplayOptions.BusChannelFilter == BusChannelIds.Default;
@@ -35,7 +61,7 @@ public sealed partial class ReceiveViewportViewModel : IRecipient<BusChannelAlia
         {
             if (!_disposed)
             {
-                _ = ReprojectAllInBackgroundAsync();
+                ReprojectAllInBackgroundAsync().Forget();
             }
         });
 

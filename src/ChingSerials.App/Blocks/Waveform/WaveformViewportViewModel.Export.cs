@@ -34,7 +34,7 @@ public sealed partial class WaveformViewportViewModel
     [RelayCommand]
     public void ExportPng()
     {
-        _ = ExportPngAsync();
+        ExportPngAsync().Forget();
     }
 
     private async Task ExportPngAsync()

@@ -34,7 +34,7 @@ public sealed partial class QuickCommandsView : UserControl
     {
         if (sender is FrameworkElement { Tag: QuickCommandListItem item })
         {
-            _ = ViewModel.SendCommandItemCommand.ExecuteAsync(item);
+            ViewModel.SendCommandItemCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -81,7 +81,7 @@ public sealed partial class QuickCommandsView : UserControl
     {
         if (ViewModel.CanReorderItems)
         {
-            _ = ViewModel.CommitVisibleReorderAsync();
+            ViewModel.CommitVisibleReorderAsync().Forget();
         }
     }
 
@@ -106,7 +106,7 @@ public sealed partial class QuickCommandsView : UserControl
             Text = loc.GetString("QuickCommands_ActionEdit"),
             Icon = new FontIcon { Glyph = "\uE70F" },
         };
-        editItem.Click += (_, _) => _ = ViewModel.EditCommandCommand.ExecuteAsync(item);
+        editItem.Click += (_, _) => ViewModel.EditCommandCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(editItem);
 
         var duplicateItem = new MenuFlyoutItem
@@ -114,7 +114,7 @@ public sealed partial class QuickCommandsView : UserControl
             Text = loc.GetString("QuickCommands_ActionDuplicate"),
             Icon = new FontIcon { Glyph = "\uE8C8" },
         };
-        duplicateItem.Click += (_, _) => _ = ViewModel.DuplicateCommandCommand.ExecuteAsync(item);
+        duplicateItem.Click += (_, _) => ViewModel.DuplicateCommandCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(duplicateItem);
 
         var groups = ViewModel.AvailableGroups;
@@ -135,7 +135,7 @@ public sealed partial class QuickCommandsView : UserControl
 
                 var targetGroupId = group.Id;
                 var groupMenuItem = new MenuFlyoutItem { Text = group.Name };
-                groupMenuItem.Click += (_, _) => _ = ViewModel.MoveCommandToGroupAsync(item, targetGroupId);
+                groupMenuItem.Click += (_, _) => ViewModel.MoveCommandToGroupAsync(item, targetGroupId).Forget();
                 moveSub.Items.Add(groupMenuItem);
             }
 
@@ -152,7 +152,7 @@ public sealed partial class QuickCommandsView : UserControl
             Text = loc.GetString("QuickCommands_ActionDelete"),
             Icon = new FontIcon { Glyph = "\uE74D" },
         };
-        deleteItem.Click += (_, _) => _ = ViewModel.DeleteCommandCommand.ExecuteAsync(item);
+        deleteItem.Click += (_, _) => ViewModel.DeleteCommandCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(deleteItem);
 
         return flyout;

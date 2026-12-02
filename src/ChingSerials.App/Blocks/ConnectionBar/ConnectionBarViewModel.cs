@@ -309,7 +309,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public void OpenSettingsDialog() => _settingsWindowService.ShowOrActivate();
 
     public void Receive(ToggleConnectMessage message) =>
-        _dispatcher.Enqueue(() => _ = ToggleConnectAsync());
+        _dispatcher.Enqueue(() => ToggleConnectAsync().Forget());
 
     partial void OnSelectedPortItemChanged(PortPickerItem? value)
     {

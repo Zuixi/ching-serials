@@ -137,7 +137,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         {
             IsToolShelfOpen = false;
             UpdateActiveTabFlags();
-            _ = PersistShelfStateAsync();
+            PersistShelfStateAsync().Forget();
             return;
         }
 
@@ -162,7 +162,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         {
             IsToolShelfOpen = false;
             UpdateActiveTabFlags();
-            _ = PersistShelfStateAsync();
+            PersistShelfStateAsync().Forget();
             return;
         }
 
@@ -212,7 +212,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     public void ToggleSettings() => _settingsWindowService.Toggle();
 
     public void Receive(TriggerQuickCommandSlotMessage message) =>
-        _ = SendQuickCommandSlotAsync(message.Slot);
+        SendQuickCommandSlotAsync(message.Slot).Forget();
 
     public void Receive(SaveToQuickCommandMessage message) =>
         _dispatcher.Enqueue(() =>
@@ -235,7 +235,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         ActiveToolPanelId = panel.Id;
         IsToolShelfOpen = true;
         UpdateActiveTabFlags();
-        _ = PersistShelfStateAsync();
+        PersistShelfStateAsync().Forget();
     }
 
     private void UpdateActiveTabFlags()

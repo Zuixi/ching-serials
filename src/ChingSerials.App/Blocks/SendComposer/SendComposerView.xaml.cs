@@ -57,7 +57,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
                 e.Handled = true;
                 if (ViewModel.CanSend)
                 {
-                    _ = ViewModel.SendCommand.ExecuteAsync(null);
+                    ViewModel.SendCommand.ExecuteAsync(null).Forget();
                 }
             }
 
@@ -92,7 +92,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
     {
         if (sender is FrameworkElement { Tag: SendHistoryItemViewModel item })
         {
-            _ = ViewModel.TogglePinHistoryItemCommand.ExecuteAsync(item);
+            ViewModel.TogglePinHistoryItemCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -100,7 +100,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
     {
         if (sender is FrameworkElement { Tag: SendHistoryItemViewModel item })
         {
-            _ = ViewModel.DeleteHistoryItemCommand.ExecuteAsync(item);
+            ViewModel.DeleteHistoryItemCommand.ExecuteAsync(item).Forget();
         }
     }
 }

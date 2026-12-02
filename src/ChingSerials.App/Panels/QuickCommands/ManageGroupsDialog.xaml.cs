@@ -105,14 +105,14 @@ public sealed partial class ManageGroupsDialog : ContentDialog
         }
     }
 
-    private void OnAddGroupClicked(object sender, RoutedEventArgs e) => _ = CreateNewGroupAsync();
+    private void OnAddGroupClicked(object sender, RoutedEventArgs e) => CreateNewGroupAsync().Forget();
 
     private void OnNewGroupKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
-            _ = CreateNewGroupAsync();
+            CreateNewGroupAsync().Forget();
         }
     }
 
@@ -140,7 +140,7 @@ public sealed partial class ManageGroupsDialog : ContentDialog
         if (e.Key == VirtualKey.Enter && sender is FrameworkElement { Tag: ManageGroupRowItem row })
         {
             e.Handled = true;
-            _ = PersistRowChangesAsync(row);
+            PersistRowChangesAsync(row).Forget();
         }
     }
 
@@ -168,7 +168,7 @@ public sealed partial class ManageGroupsDialog : ContentDialog
             return;
         }
 
-        _ = PersistRowChangesAsync(row);
+        PersistRowChangesAsync(row).Forget();
     }
 
     private void OnGroupDelayChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -179,7 +179,7 @@ public sealed partial class ManageGroupsDialog : ContentDialog
         }
 
         row.EditableDelayMs = args.NewValue;
-        _ = PersistRowChangesAsync(row);
+        PersistRowChangesAsync(row).Forget();
     }
 
     private async Task PersistRowChangesAsync(ManageGroupRowItem row, bool refreshAfter = true)
@@ -222,7 +222,7 @@ public sealed partial class ManageGroupsDialog : ContentDialog
     {
         if (sender is FrameworkElement { Tag: ManageGroupRowItem row })
         {
-            _ = MoveGroupAsync(row, -1);
+            MoveGroupAsync(row, -1).Forget();
         }
     }
 
@@ -230,7 +230,7 @@ public sealed partial class ManageGroupsDialog : ContentDialog
     {
         if (sender is FrameworkElement { Tag: ManageGroupRowItem row })
         {
-            _ = MoveGroupAsync(row, 1);
+            MoveGroupAsync(row, 1).Forget();
         }
     }
 
@@ -258,7 +258,7 @@ public sealed partial class ManageGroupsDialog : ContentDialog
 
         if (row.CommandCount == 0)
         {
-            _ = DeleteGroupAsync(row.Id, deleteCommands: false);
+            DeleteGroupAsync(row.Id, deleteCommands: false).Forget();
             return;
         }
 
@@ -271,10 +271,10 @@ public sealed partial class ManageGroupsDialog : ContentDialog
     }
 
     private void OnDeleteMoveCommandsClicked(object sender, RoutedEventArgs e) =>
-        _ = DeletePendingGroupAsync(deleteCommands: false);
+        DeletePendingGroupAsync(deleteCommands: false).Forget();
 
     private void OnDeleteAllCommandsClicked(object sender, RoutedEventArgs e) =>
-        _ = DeletePendingGroupAsync(deleteCommands: true);
+        DeletePendingGroupAsync(deleteCommands: true).Forget();
 
     private async Task DeleteGroupAsync(string groupId, bool deleteCommands)
     {

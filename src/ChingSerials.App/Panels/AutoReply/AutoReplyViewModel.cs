@@ -150,7 +150,7 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            _ = ArmAutoReplyAsync();
+            ArmAutoReplyAsync().Forget();
         }
     }
 
@@ -436,7 +436,7 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         // Coalesce high-frequency counter bursts (~12 Hz max) so 921600 floods never saturate DispatcherQueue.
         if (Interlocked.CompareExchange(ref _statusFlushScheduled, 1, 0) == 0)
         {
-            _ = ScheduleStatusFlushAsync();
+            ScheduleStatusFlushAsync().Forget();
         }
     }
 

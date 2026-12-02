@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Transport;
 using Xunit;
 
 namespace ChingSerials.Core.Tests.Automation;
@@ -494,6 +495,31 @@ public sealed class InteractiveSequenceRunnerTests
         Assert.Equal(1, runner.Status.FailedCount);
     }
 
+    [Fact]
+    public async Task SendFailure_ReportsFailedTransportAndStopsRun()
+    {
+        var session = new FakeSession
+        {
+            SendHandler = _ => throw new SerialTransportException(SerialErrorKind.WriteFailed, "write failed"),
+        };
+        await using var runner = new InteractiveSequenceRunner(new ManualTimeProvider());
+        var sequence = new SequenceDefinition(
+            "seq",
+            "seq",
+            [Step("s1", payload: "FIRST", expect: "OK"), Step("s2", payload: "SECOND")],
+            LoopCount: 1,
+            LoopIntervalMs: 10);
+
+        await runner.StartAsync(session, sequence).WaitAsync(TimeSpan.FromSeconds(1));
+        await WaitUntilAsync(() => runner.Status.Mode == SequenceRunMode.Idle);
+
+        var result = Assert.Single(runner.Status.StepResults);
+        Assert.Equal(SequenceStepState.FailedTransport, result.State);
+        Assert.Equal("s1", result.StepId);
+        Assert.Equal(1, runner.Status.FailedCount);
+        var sent = Assert.Single(session.Sent);
+        Assert.Equal("FIRST", sent.RawInput);
+    }
     [Fact]
     public async Task StepNext_ProgressesThroughEnabledStepsOnly()
     {

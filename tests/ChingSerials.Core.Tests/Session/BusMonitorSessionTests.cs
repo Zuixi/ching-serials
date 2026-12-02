@@ -557,7 +557,9 @@ public sealed partial class BusMonitorSessionTests
 
         public int StartWatchingCount { get; private set; }
 
-        public IReadOnlyList<PortDescriptor> GetPorts() => [];
+        public IReadOnlyList<PortDescriptor> Ports { get; set; } = [];
+
+        public IReadOnlyList<PortDescriptor> GetPorts() => Ports;
 
         public void StartWatching() => StartWatchingCount++;
 

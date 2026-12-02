@@ -240,6 +240,24 @@ public static class AutoReplyMatcher
 
 ---
 
+### TX Arbitration Gate (`TxArbitrationGate`)
+
+UI-free async mutual-exclusion gate used by `SessionWorkspace` to serialize every automated TX transition (interactive sequence, periodic send, quick-command group run, Auto-Reply arming).
+
+```csharp
+public sealed class TxArbitrationGate : IAsyncDisposable
+{
+    bool IsDisposed { get; }
+    CancellationTokenSource? TryCreateLinkedSource(CancellationToken ct);   // null once disposed
+    Task<TxArbitrationLease?> TryEnterAsync(CancellationToken ct = default); // null once disposed / while disposing
+    ValueTask DisposeAsync();                                                // cancels waiters + owners' tokens, drains the gate
+}
+public sealed class TxArbitrationLease : IDisposable { CancellationToken Token { get; } }
+```
+
+- Disposal is a normal outcome, never an exception: late fire-and-forget callers (e.g. Auto-Reply arming during tab close) receive `null` and no-op, so no `ObjectDisposedException` or unobserved task exception can occur.
+- `ct` cancellation on a live gate still throws `OperationCanceledException`.
+
 ## 4. Edge Cases & Defensive Matrix
 
 | Edge Case | Required Handling |

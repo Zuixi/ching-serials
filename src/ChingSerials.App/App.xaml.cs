@@ -217,11 +217,11 @@ public sealed partial class App : Application
         var dispatcherQueue = _mainWindow?.DispatcherQueue;
         if (dispatcherQueue is not null)
         {
-            dispatcherQueue.TryEnqueue(() => _ = ShutdownAndCloseAsync(sender));
+            dispatcherQueue.TryEnqueue(() => ShutdownAndCloseAsync(sender).Forget());
         }
         else
         {
-            _ = ShutdownAndCloseAsync(sender);
+            ShutdownAndCloseAsync(sender).Forget();
         }
     }
 

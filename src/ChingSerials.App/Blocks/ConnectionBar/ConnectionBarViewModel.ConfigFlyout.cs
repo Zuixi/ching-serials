@@ -112,7 +112,7 @@ public sealed partial class ConnectionBarViewModel
         _workspace.Session.AutoReconnectEnabled = value;
         if (!_isUpdatingFromProfile)
         {
-            _ = PersistAutoReconnectSettingAsync(value);
+            PersistAutoReconnectSettingAsync(value).Forget();
         }
     }
 
@@ -194,7 +194,7 @@ public sealed partial class ConnectionBarViewModel
             previous.Dispose();
         }
 
-        _ = PersistActiveProfileDebouncedAsync(next.Token);
+        PersistActiveProfileDebouncedAsync(next.Token).Forget();
     }
 
     private async Task PersistActiveProfileDebouncedAsync(CancellationToken ct)

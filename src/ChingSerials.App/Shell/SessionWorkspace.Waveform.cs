@@ -121,7 +121,7 @@ public sealed partial class SessionWorkspace
             DefaultWaveformSplitRatio = WaveformSplitRatio,
         };
 
-        _ = PersistWaveformDefaultsAsync(settings);
+        PersistWaveformDefaultsAsync(settings).Forget();
     }
 
     private async Task PersistWaveformDefaultsAsync(AppSettings settings)

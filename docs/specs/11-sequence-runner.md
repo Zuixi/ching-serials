@@ -277,3 +277,7 @@ All lifecycle transitions serialize through an async `SemaphoreSlim(1, 1)` (`_co
   - Honors `Stop`, `RetryThenStop`, `Continue`, `StepNextAsync`, and re-entrant `StartAsync` / `StopAsync`.
 - `SequenceDefinitionStoreTests`:
   - Atomic JSON persistence round-trip (`sequences.json`), `CreateFromQuickCommandGroup` conversion, and merge/replace JSON import.
+
+### Transport Failure Surfacing
+
+A step whose send throws (``SerialTransportException`` etc.) ends as ``SequenceStepState.FailedTransport`` and stops the run (unless ``OnFailure == Continue``). ``SequenceRunnerViewModel`` raises one error banner (``SequenceRunner_TransportFailedNotice``) per failing step per run, in addition to the ``ERROR`` step badge. The overflow badge is labelled ``RX OVERFLOW`` (formerly ``LOST RX``).

@@ -231,7 +231,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         {
             await _workspace.Session.SendAsync(request);
             _historyCursor = -1;
-            _ = RecordHistorySafeAsync(request);
+            RecordHistorySafeAsync(request).Forget();
         }
         catch (SerialTransportException ex)
         {

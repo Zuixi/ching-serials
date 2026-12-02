@@ -140,7 +140,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         IsSequenceRunning || (!IsManualTxBlocked && IsConnected && FilteredCommands.Count > 0);
 
     public void Receive(CreateQuickCommandFromDraftMessage message) =>
-        _dispatcher.Enqueue(() => _ = ShowEditDialogAsync(existing: null, prefillDraft: message.Draft));
+        _dispatcher.Enqueue(() => ShowEditDialogAsync(existing: null, prefillDraft: message.Draft).Forget());
 
     partial void OnSelectedGroupFilterChanged(GroupFilterItem? value)
     {

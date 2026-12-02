@@ -40,6 +40,7 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
     private string? _selectedSequenceId;
     private bool _isSyncing;
     private bool _disposed;
+    private readonly HashSet<string> _reportedTransportFailures = new(StringComparer.Ordinal);
 
     [ObservableProperty]
     public partial SequenceOption? SelectedSequence { get; set; }
@@ -172,7 +173,7 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
         UpdateLoopPillText();
         if (!_isSyncing && CanEditSteps)
         {
-            _ = PersistStepsAsync();
+            PersistStepsAsync().Forget();
         }
     }
 
@@ -302,7 +303,7 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
             return;
         }
 
-        _ = PersistStepsAsync();
+        PersistStepsAsync().Forget();
     }
 
     private void ApplyStatus(InteractiveSequenceStatus status)
@@ -311,6 +312,7 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
         IsExecutingAll = status.Mode == SequenceRunMode.RunningAll;
         IsStepInFlight = status.IsStepInFlight;
 
+        ReportTransportFailures(status);
         var matchesSelected = SelectedSequence is { } selected
             && !string.IsNullOrEmpty(status.ActiveSequenceId)
             && string.Equals(status.ActiveSequenceId, selected.Definition.Id, StringComparison.OrdinalIgnoreCase);
@@ -346,6 +348,28 @@ public sealed partial class SequenceRunnerViewModel : ObservableObject, IDisposa
         RefreshCommandStates();
     }
 
+    /// <summary>
+    /// A background run that stops because the port rejected a write leaves only a small badge on
+    /// the step. Raise one banner per failing step per run so the user learns why it stopped.
+    /// </summary>
+    private void ReportTransportFailures(InteractiveSequenceStatus status)
+    {
+        if (status.Mode == SequenceRunMode.RunningAll && status.CurrentLoopIteration <= 1 && status.StepResults.Count == 0)
+        {
+            _reportedTransportFailures.Clear();
+        }
+
+        foreach (var result in status.StepResults)
+        {
+            if (result.State != SequenceStepState.FailedTransport
+                || !_reportedTransportFailures.Add(result.StepId))
+            {
+                continue;
+            }
+
+            ShowError(_localization.GetString("SequenceRunner_TransportFailedNotice"));
+        }
+    }
     private string BuildSummary(InteractiveSequenceStatus status)
     {
         if (status.Mode == SequenceRunMode.Idle && status.StepResults.Count == 0)

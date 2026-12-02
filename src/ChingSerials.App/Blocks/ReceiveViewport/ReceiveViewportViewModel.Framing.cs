@@ -208,7 +208,7 @@ public sealed partial class ReceiveViewportViewModel
 
             if (needsReproject)
             {
-                _ = ReprojectAllInBackgroundAsync();
+                ReprojectAllInBackgroundAsync().Forget();
             }
         });
 }

@@ -354,7 +354,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
     public void OpenSettingsDialog() => _settingsWindowService.ShowOrActivate();
 
     public void Receive(ToggleConnectMessage message) =>
-        _dispatcher.Enqueue(() => _ = ToggleMonitoringAsync());
+        _dispatcher.Enqueue(() => ToggleMonitoringAsync().Forget());
 
     partial void OnSelectedPortAItemChanged(BusChannelPortItem? value)
     {

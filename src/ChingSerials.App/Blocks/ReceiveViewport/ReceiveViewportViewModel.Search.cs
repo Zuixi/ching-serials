@@ -157,7 +157,7 @@ public sealed partial class ReceiveViewportViewModel
         IsRegexError = false;
         RegexErrorTooltip = string.Empty;
         _compiledFilter = compiled;
-        _ = ReprojectAllInBackgroundAsync();
+        ReprojectAllInBackgroundAsync().Forget();
     }
 
     private async Task ReprojectAllInBackgroundAsync()

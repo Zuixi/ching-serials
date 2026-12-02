@@ -235,7 +235,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         SyncSelection(ThemeOptions, themeKey);
         _themeService.ApplyTheme(themeKey);
-        _ = PersistSettingsAsync(s => s with { Theme = themeKey });
+        PersistSettingsAsync(s => s with { Theme = themeKey }).Forget();
     }
 
     public void SelectLanguage(string languageKey)
@@ -249,7 +249,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         SyncSelection(LanguageOptions, languageKey);
         _localization.SetLanguage(languageKey);
         ShowLanguageRestartNotice = !string.Equals(languageKey, _initialLanguage, StringComparison.OrdinalIgnoreCase);
-        _ = PersistSettingsAsync(s => s with { Language = languageKey });
+        PersistSettingsAsync(s => s with { Language = languageKey }).Forget();
     }
 
     public void SelectHistoryLimit(string limitKey)
@@ -273,7 +273,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             tab.Frames.SetCapacity(normalized);
         }
 
-        _ = PersistSettingsAsync(s => s with { MaxBufferedFrames = normalized });
+        PersistSettingsAsync(s => s with { MaxBufferedFrames = normalized }).Forget();
     }
 
     public void SelectFontSizePreset(string sizeKey)
@@ -350,7 +350,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             }
         }
 
-        _ = PersistSettingsAsync(s => s with { EnterSends = value });
+        PersistSettingsAsync(s => s with { EnterSends = value }).Forget();
     }
 
     partial void OnAutoReconnectChanged(bool value)
@@ -368,7 +368,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             }
         }
 
-        _ = PersistSettingsAsync(s => s with { AutoReconnect = value });
+        PersistSettingsAsync(s => s with { AutoReconnect = value }).Forget();
     }
 
     partial void OnIsDemoModeChanged(bool value)
@@ -389,7 +389,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         CancelAndDispose(ref _fontPersistCts);
         var cts = new CancellationTokenSource();
         _fontPersistCts = cts;
-        _ = PersistFontSizeDebouncedAsync(fontSize, cts.Token);
+        PersistFontSizeDebouncedAsync(fontSize, cts.Token).Forget();
     }
 
     private async Task PersistFontSizeDebouncedAsync(double fontSize, CancellationToken ct)
@@ -433,7 +433,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
             SavedFeedbackText = _localization.GetString("Settings_SavedBadge");
             ShowSavedFeedback = true;
-            _ = HideSavedFeedbackAfterDelayAsync(cts.Token);
+            HideSavedFeedbackAfterDelayAsync(cts.Token).Forget();
         });
     }
 

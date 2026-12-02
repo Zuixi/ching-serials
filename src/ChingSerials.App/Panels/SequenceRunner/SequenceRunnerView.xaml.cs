@@ -28,7 +28,7 @@ public sealed partial class SequenceRunnerView : UserControl
         // for an unchanged order.
         if (args.DropResult != DataPackageOperation.None)
         {
-            _ = ViewModel.CommitReorderAsync();
+            ViewModel.CommitReorderAsync().Forget();
         }
     }
 
@@ -36,7 +36,7 @@ public sealed partial class SequenceRunnerView : UserControl
     {
         if (sender is FrameworkElement { Tag: SequenceStepItem item })
         {
-            _ = ViewModel.EditStepCommand.ExecuteAsync(item);
+            ViewModel.EditStepCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -44,7 +44,7 @@ public sealed partial class SequenceRunnerView : UserControl
     {
         if (sender is FrameworkElement { Tag: SequenceStepItem item })
         {
-            _ = ViewModel.DeleteStepCommand.ExecuteAsync(item);
+            ViewModel.DeleteStepCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -67,7 +67,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uE8B5" },
             IsEnabled = ViewModel.CanEditSteps,
         };
-        importGroupItem.Click += (_, _) => _ = ViewModel.ImportQuickGroupCommand.ExecuteAsync(null);
+        importGroupItem.Click += (_, _) => ViewModel.ImportQuickGroupCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(importGroupItem);
 
         var duplicateItem = new MenuFlyoutItem
@@ -76,7 +76,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uE8C8" },
             IsEnabled = ViewModel.CanEditSteps && ViewModel.HasSelection,
         };
-        duplicateItem.Click += (_, _) => _ = ViewModel.DuplicateSequenceCommand.ExecuteAsync(null);
+        duplicateItem.Click += (_, _) => ViewModel.DuplicateSequenceCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(duplicateItem);
 
         var renameItem = new MenuFlyoutItem
@@ -85,7 +85,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uE8AC" },
             IsEnabled = ViewModel.CanEditSteps && ViewModel.HasSelection,
         };
-        renameItem.Click += (_, _) => _ = ViewModel.RenameSequenceCommand.ExecuteAsync(null);
+        renameItem.Click += (_, _) => ViewModel.RenameSequenceCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(renameItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -96,7 +96,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uE8B5" },
             IsEnabled = ViewModel.CanEditSteps,
         };
-        importJsonItem.Click += (_, _) => _ = ViewModel.ImportJsonCommand.ExecuteAsync(null);
+        importJsonItem.Click += (_, _) => ViewModel.ImportJsonCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(importJsonItem);
 
         var exportCurrentItem = new MenuFlyoutItem
@@ -105,7 +105,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uEDE1" },
             IsEnabled = ViewModel.HasSelection,
         };
-        exportCurrentItem.Click += (_, _) => _ = ViewModel.ExportCurrentCommand.ExecuteAsync(null);
+        exportCurrentItem.Click += (_, _) => ViewModel.ExportCurrentCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(exportCurrentItem);
 
         var exportAllItem = new MenuFlyoutItem
@@ -114,7 +114,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uEDE1" },
             IsEnabled = ViewModel.Sequences.Count > 0,
         };
-        exportAllItem.Click += (_, _) => _ = ViewModel.ExportAllCommand.ExecuteAsync(null);
+        exportAllItem.Click += (_, _) => ViewModel.ExportAllCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(exportAllItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -125,7 +125,7 @@ public sealed partial class SequenceRunnerView : UserControl
             Icon = new FontIcon { Glyph = "\uE74D" },
             IsEnabled = ViewModel.CanEditSteps && ViewModel.HasSelection,
         };
-        deleteItem.Click += (_, _) => _ = ViewModel.DeleteSequenceCommand.ExecuteAsync(null);
+        deleteItem.Click += (_, _) => ViewModel.DeleteSequenceCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(deleteItem);
 
         flyout.ShowAt(anchor);

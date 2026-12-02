@@ -43,6 +43,7 @@
         </Grid.Resources>
 
         <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
             <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="OnNewBusMonitorTabAccelerator" />
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnNewTabAccelerator" />
             <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="OnCloseTabAccelerator" />
@@ -98,6 +99,10 @@
                                 <MenuFlyoutItem
                                     x:Uid="MainWindow_NewBusMonitorTabMenuItem"
                                     Click="OnNewBusMonitorTabMenuItemClick" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem
+                                    x:Uid="MainWindow_ShortcutsMenuItem"
+                                    Click="OnShortcutsMenuItemClick" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>

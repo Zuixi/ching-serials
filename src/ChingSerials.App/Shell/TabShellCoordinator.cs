@@ -516,7 +516,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
             if (workspaceResolved)
             {
                 // Workspaces implement IAsyncDisposable only; avoid sync scope.Dispose() masking the original error.
-                _ = DisposeScopeInBackgroundAsync(scope);
+                DisposeScopeInBackgroundAsync(scope).Forget();
             }
             else
             {

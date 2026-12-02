@@ -18,7 +18,7 @@ public sealed partial class BusMonitorBarView : UserControl
     private void OnToggleMonitoringAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        _ = ViewModel.ToggleMonitoringAsync();
+        ViewModel.ToggleMonitoringAsync().Forget();
     }
 
     private void OnPortAItemClicked(object sender, ItemClickEventArgs e)

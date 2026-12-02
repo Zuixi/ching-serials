@@ -35,9 +35,67 @@ public sealed partial class BusMonitorSession
         SessionState oldB)
     {
         _state = ComputeMonitorStateLocked();
-        return oldState == _state && oldA == _stateA && oldB == _stateB
-            ? null
-            : new BusMonitorStateChangedEventArgs(oldState, _state, _stateA, _stateB);
+        if (oldState == _state && oldA == _stateA && oldB == _stateB)
+        {
+            return null;
+        }
+
+        // Enqueued while still holding _stateLock so queue order always equals transition order.
+        var args = new BusMonitorStateChangedEventArgs(oldState, _state, _stateA, _stateB);
+        _stateEventQueue.Enqueue(args);
+        return args;
+    }
+
+    /// <summary>
+    /// Delivers queued state transitions strictly in order. Exactly one thread drains at a time
+    /// (re-entrant and concurrent callers return immediately; the active drainer picks their
+    /// events up), so subscribers can never observe A→B after B→C.
+    /// </summary>
+    private void DrainStateEvents()
+    {
+        lock (_stateLock)
+        {
+            if (_isDrainingStateEvents)
+            {
+                return;
+            }
+
+            _isDrainingStateEvents = true;
+        }
+
+        try
+        {
+            while (true)
+            {
+                BusMonitorStateChangedEventArgs next;
+                lock (_stateLock)
+                {
+                    if (!_stateEventQueue.TryDequeue(out next!))
+                    {
+                        _isDrainingStateEvents = false;
+                        return;
+                    }
+                }
+
+                try
+                {
+                    StateChanged?.Invoke(this, next);
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError($"[ChingSerials.Core] Bus monitor StateChanged subscriber failed: {ex}");
+                }
+            }
+        }
+        catch
+        {
+            lock (_stateLock)
+            {
+                _isDrainingStateEvents = false;
+            }
+
+            throw;
+        }
     }
 
     private void OnSessionAStateChanged(object? sender, SessionStateChangedEventArgs e) =>
@@ -77,7 +135,7 @@ public sealed partial class BusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
     }
 
@@ -95,6 +153,33 @@ public sealed partial class BusMonitorSession
             return;
         }
 
+        // A slot that is retrying its re-open would otherwise raise one banner per attempt.
+        // Forward only the first error of each reconnect episode; log the rest.
+        lock (_stateLock)
+        {
+            var isPending = channelId == BusChannelIds.ChannelA ? _pendingA : _pendingB;
+            if (isPending)
+            {
+                var alreadyReported = channelId == BusChannelIds.ChannelA
+                    ? _reconnectErrorReportedA
+                    : _reconnectErrorReportedB;
+                if (alreadyReported)
+                {
+                    Trace.TraceWarning($"[ChingSerials.Core] Suppressed repeated reconnect error on channel {channelId}: {e.Kind} {e.Detail}");
+                    return;
+                }
+
+                if (channelId == BusChannelIds.ChannelA)
+                {
+                    _reconnectErrorReportedA = true;
+                }
+                else
+                {
+                    _reconnectErrorReportedB = true;
+                }
+            }
+        }
+
         ErrorOccurred?.Invoke(this, e);
     }
 
@@ -102,7 +187,7 @@ public sealed partial class BusMonitorSession
     {
         PortDescriptor? removedPort = null;
         CancellationTokenSource? abortCts = null;
-        Channel<IReadOnlyList<PortDescriptor>>? abortChannel = null;
+        Channel<IReadOnlyList<PortDescriptor>?>? abortChannel = null;
         bool autoReconnect;
         var ambiguousAbort = false;
 
@@ -125,6 +210,7 @@ public sealed partial class BusMonitorSession
                 if (autoReconnect)
                 {
                     _pendingA = true;
+                    _reconnectErrorReportedA = false;
                 }
                 else
                 {
@@ -143,6 +229,7 @@ public sealed partial class BusMonitorSession
                 if (autoReconnect)
                 {
                     _pendingB = true;
+                    _reconnectErrorReportedB = false;
                 }
                 else
                 {
@@ -231,12 +318,21 @@ public sealed partial class BusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
 
         if (autoReconnect && !ambiguousAbort)
         {
             _discovery.StartWatching();
+
+            // The device may already have re-enumerated before this slot was marked pending.
+            Channel<IReadOnlyList<PortDescriptor>?>? reconcileChannel;
+            lock (_stateLock)
+            {
+                reconcileChannel = _monitoring && !_reconnectAborted ? _reconnectChannel : null;
+            }
+
+            RequestReconcile(reconcileChannel);
         }
     }
 

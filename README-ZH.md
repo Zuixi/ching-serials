@@ -25,7 +25,7 @@
   （`ReadOnlySerialTransportDecorator`，零 TX 写入、强制关闭 DTR/RTS 与流控）实现按到达顺序合流、
   双通道自定义别名（`[CH-A]` / `[CH-B]`）与过滤、`NullFrameStore` 内存零冗余、单槽掉线自动重连以及 `.txt`/`.csv` 导出。
 - **交互式指令序列运行器** —— 支持 `Send -> Expect RX -> 延时 / 重试 / 循环 / 单步` 自动化调试，
-  采用 `O(1)` 后台通道匹配与先挂门后发送防竞态机制、实时 `PASS (ms)` / `WAIT` / `TIMEOUT` / `LOST RX`
+  采用 `O(1)` 后台通道匹配与先挂门后发送防竞态机制、实时 `PASS (ms)` / `WAIT` / `TIMEOUT` / `RX OVERFLOW`
   状态徽章、一键从快捷指令分组导入，以及与自动应答/周期发送/手动发送的完整双向互斥保护（默认关闭安全模型）。
 - **串口列表** —— 基于纯 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举（不依赖 WMI），实时显示 COM 口及友好名称、
   USB VID/PID、驱动信息；插拔自动刷新；设备换口号重新插入后仍能识别并自动重连。

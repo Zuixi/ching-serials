@@ -118,7 +118,7 @@ public sealed partial class BusMonitorWorkspace
             DefaultWaveformSplitRatio = WaveformSplitRatio,
         };
 
-        _ = PersistWaveformDefaultsAsync(settings);
+        PersistWaveformDefaultsAsync(settings).Forget();
     }
 
     private async Task PersistWaveformDefaultsAsync(AppSettings settings)

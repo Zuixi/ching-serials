@@ -190,7 +190,7 @@ public sealed partial class MainWindow : Window
     {
         if (args.Tab?.Tag is Guid tabId)
         {
-            _ = _tabCoordinator.RequestCloseTabAsync(tabId);
+            _tabCoordinator.RequestCloseTabAsync(tabId).Forget();
         }
     }
 
@@ -229,6 +229,46 @@ public sealed partial class MainWindow : Window
         _ = _tabCoordinator.CreateSerialTab(activate: true);
     }
 
+    private void OnShortcutsAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ShowShortcutsAsync().Forget();
+    }
+
+    private void OnShortcutsMenuItemClick(object sender, RoutedEventArgs e) => ShowShortcutsAsync().Forget();
+
+    private async Task ShowShortcutsAsync()
+    {
+        var rows = new StackPanel { Spacing = 4 };
+        foreach (var line in _localization.GetString("Shortcuts_Body").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = line.TrimEnd('\r').Split('\t', 2);
+            var row = new Grid { ColumnSpacing = 16 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var key = new TextBlock
+            {
+                Text = parts[0],
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            };
+            var description = new TextBlock { Text = parts.Length > 1 ? parts[1] : string.Empty, TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(description, 1);
+            row.Children.Add(key);
+            row.Children.Add(description);
+            rows.Children.Add(row);
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = _localization.GetString("Shortcuts_DialogTitle"),
+            CloseButtonText = _localization.GetString("Shortcuts_CloseButton"),
+            DefaultButton = ContentDialogButton.Close,
+            Content = new ScrollViewer { Content = rows, MaxHeight = 420 },
+        };
+        await _dialogService.ShowContentDialogAsync(dialog);
+    }
+
     private void OnNewBusMonitorTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
@@ -246,7 +286,7 @@ public sealed partial class MainWindow : Window
         args.Handled = true;
         if (_tabCoordinator.ActiveTab is { } activeTab)
         {
-            _ = _tabCoordinator.RequestCloseTabAsync(activeTab.TabId);
+            _tabCoordinator.RequestCloseTabAsync(activeTab.TabId).Forget();
         }
     }
 
@@ -442,7 +482,7 @@ public sealed partial class MainWindow : Window
 
         _postActivationStarted = true;
         // Post-activation async initialization so the window paints first (< 600 ms budget).
-        _ = InitializeWorkspaceAsync();
+        InitializeWorkspaceAsync().Forget();
     }
 
     private async Task InitializeWorkspaceAsync()

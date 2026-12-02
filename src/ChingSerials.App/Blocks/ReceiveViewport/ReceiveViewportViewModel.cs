@@ -417,7 +417,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         {
             if (!_disposed && Items.Count > settings.MaxBufferedFrames)
             {
-                _ = ReprojectAllInBackgroundAsync();
+                ReprojectAllInBackgroundAsync().Forget();
             }
         });
 

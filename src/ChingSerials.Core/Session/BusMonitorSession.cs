@@ -15,6 +15,15 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private const string DefaultAliasA = "CH-A";
     private const string DefaultAliasB = "CH-B";
 
+    /// <summary>Bounded backoff between re-open attempts of a returning slot whose open failed.</summary>
+    internal static readonly TimeSpan[] DefaultReconnectRetryDelays =
+    [
+        TimeSpan.FromMilliseconds(300),
+        TimeSpan.FromMilliseconds(600),
+        TimeSpan.FromMilliseconds(1200),
+        TimeSpan.FromMilliseconds(2000),
+    ];
+
     private readonly IPortDiscoveryService _discovery;
     private readonly PortSession _sessionA;
     private readonly PortSession _sessionB;
@@ -39,6 +48,10 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private bool _reconnectAborted;
     private bool _disposed;
     private bool _autoReconnectEnabled = true;
+    private bool _reconnectErrorReportedA;
+    private bool _reconnectErrorReportedB;
+    private readonly Queue<BusMonitorStateChangedEventArgs> _stateEventQueue = new();
+    private bool _isDrainingStateEvents;
 
     private PortDescriptor? _currentPortA;
     private PortDescriptor? _currentPortB;
@@ -53,7 +66,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private Func<byte, PortDescriptor, bool>? _reconnectPortClaimer;
     private Action<byte, string>? _reconnectPortReleaser;
     private CancellationTokenSource? _monitoringCts;
-    private Channel<IReadOnlyList<PortDescriptor>>? _reconnectChannel;
+    private Channel<IReadOnlyList<PortDescriptor>?>? _reconnectChannel;
     private Task? _reconnectTask;
     private Task? _deviceRemovalTeardownTask;
 
@@ -89,6 +102,9 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         _discovery.PortsChanged += OnPortsChanged;
     }
+
+    /// <summary>Test seam: shortens the retry backoff schedule (empty disables retries).</summary>
+    internal TimeSpan[] ReconnectRetryDelays { get; set; } = DefaultReconnectRetryDelays;
 
     internal IPortSession InternalSessionA => _sessionA;
 
@@ -344,7 +360,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
             if (connectingArgs is not null)
             {
-                StateChanged?.Invoke(this, connectingArgs);
+                DrainStateEvents();
             }
 
             _sessionA.UpdateFraming(framing, viewMode);
@@ -545,7 +561,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private async Task StopCoreLockedAsync()
     {
         CancellationTokenSource? monitoringCts;
-        Channel<IReadOnlyList<PortDescriptor>>? reconnectChannel;
+        Channel<IReadOnlyList<PortDescriptor>?>? reconnectChannel;
         Task? reconnectTask;
         Task? deviceRemovalTeardownTask;
         BusMonitorStateChangedEventArgs? args;
@@ -607,7 +623,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
     }
 
@@ -637,7 +653,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
     }
 
@@ -664,7 +680,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
     }
 
@@ -685,7 +701,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             // Session-scoped CTS + capacity-1 DropOldest channel: any PortsChanged burst while a
             // slot is reconnecting coalesces to the latest snapshot with zero lazy-CTS races.
             var monitoringCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
-            var channel = Channel.CreateBounded<IReadOnlyList<PortDescriptor>>(new BoundedChannelOptions(1)
+            var channel = Channel.CreateBounded<IReadOnlyList<PortDescriptor>?>(new BoundedChannelOptions(1)
             {
                 SingleReader = true,
                 SingleWriter = false,
@@ -703,7 +719,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
     }
 }

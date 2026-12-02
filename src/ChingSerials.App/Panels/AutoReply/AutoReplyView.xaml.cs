@@ -23,7 +23,7 @@ public sealed partial class AutoReplyView : UserControl
     {
         if (sender is FrameworkElement { Tag: AutoReplyRuleListItem item })
         {
-            _ = ViewModel.ToggleRuleEnabledCommand.ExecuteAsync(item);
+            ViewModel.ToggleRuleEnabledCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -31,7 +31,7 @@ public sealed partial class AutoReplyView : UserControl
     {
         if (sender is FrameworkElement { Tag: AutoReplyRuleListItem item })
         {
-            _ = ViewModel.EditRuleCommand.ExecuteAsync(item);
+            ViewModel.EditRuleCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -39,7 +39,7 @@ public sealed partial class AutoReplyView : UserControl
     {
         if (sender is FrameworkElement { Tag: AutoReplyRuleListItem item })
         {
-            _ = ViewModel.EditRuleCommand.ExecuteAsync(item);
+            ViewModel.EditRuleCommand.ExecuteAsync(item).Forget();
         }
     }
 
@@ -61,7 +61,7 @@ public sealed partial class AutoReplyView : UserControl
             Text = _localization.GetString("AutoReply_ActionEdit"),
             Icon = new FontIcon { Glyph = "\uE70F" },
         };
-        editItem.Click += (_, _) => _ = ViewModel.EditRuleCommand.ExecuteAsync(item);
+        editItem.Click += (_, _) => ViewModel.EditRuleCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(editItem);
 
         var duplicateItem = new MenuFlyoutItem
@@ -69,7 +69,7 @@ public sealed partial class AutoReplyView : UserControl
             Text = _localization.GetString("AutoReply_ActionDuplicate"),
             Icon = new FontIcon { Glyph = "\uE8C8" },
         };
-        duplicateItem.Click += (_, _) => _ = ViewModel.DuplicateRuleCommand.ExecuteAsync(item);
+        duplicateItem.Click += (_, _) => ViewModel.DuplicateRuleCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(duplicateItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -80,7 +80,7 @@ public sealed partial class AutoReplyView : UserControl
             Icon = new FontIcon { Glyph = "\uE74A" },
             IsEnabled = item.CanMoveUp,
         };
-        moveUpItem.Click += (_, _) => _ = ViewModel.MoveRuleUpCommand.ExecuteAsync(item);
+        moveUpItem.Click += (_, _) => ViewModel.MoveRuleUpCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(moveUpItem);
 
         var moveDownItem = new MenuFlyoutItem
@@ -89,7 +89,7 @@ public sealed partial class AutoReplyView : UserControl
             Icon = new FontIcon { Glyph = "\uE74B" },
             IsEnabled = item.CanMoveDown,
         };
-        moveDownItem.Click += (_, _) => _ = ViewModel.MoveRuleDownCommand.ExecuteAsync(item);
+        moveDownItem.Click += (_, _) => ViewModel.MoveRuleDownCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(moveDownItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -99,7 +99,7 @@ public sealed partial class AutoReplyView : UserControl
             Text = _localization.GetString("AutoReply_ActionDelete"),
             Icon = new FontIcon { Glyph = "\uE74D" },
         };
-        deleteItem.Click += (_, _) => _ = ViewModel.DeleteRuleCommand.ExecuteAsync(item);
+        deleteItem.Click += (_, _) => ViewModel.DeleteRuleCommand.ExecuteAsync(item).Forget();
         flyout.Items.Add(deleteItem);
 
         flyout.ShowAt(anchor);
@@ -108,7 +108,7 @@ public sealed partial class AutoReplyView : UserControl
     private void OnListDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
     {
         var orderedIds = ViewModel.Rules.Select(static r => r.Id).ToArray();
-        _ = ViewModel.ReorderRulesAsync(orderedIds);
+        ViewModel.ReorderRulesAsync(orderedIds).Forget();
     }
 
     private void OnPanelMenuClicked(object sender, RoutedEventArgs e)
@@ -129,7 +129,7 @@ public sealed partial class AutoReplyView : UserControl
             Text = _localization.GetString("AutoReply_ActionImport"),
             Icon = new FontIcon { Glyph = "\uE8B5" },
         };
-        importItem.Click += (_, _) => _ = ViewModel.ImportRulesCommand.ExecuteAsync(null);
+        importItem.Click += (_, _) => ViewModel.ImportRulesCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(importItem);
 
         var exportItem = new MenuFlyoutItem
@@ -138,7 +138,7 @@ public sealed partial class AutoReplyView : UserControl
             Icon = new FontIcon { Glyph = "\uEDE1" },
             IsEnabled = ViewModel.HasRules,
         };
-        exportItem.Click += (_, _) => _ = ViewModel.ExportRulesCommand.ExecuteAsync(null);
+        exportItem.Click += (_, _) => ViewModel.ExportRulesCommand.ExecuteAsync(null).Forget();
         flyout.Items.Add(exportItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());

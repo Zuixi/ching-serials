@@ -84,3 +84,9 @@ Every build of `ChingSerials.App.csproj` MUST preserve these three properties to
 - **Do NOT enable `PublishSingleFile=true`** — unsupported/broken with WinUI 3 native WinRT/MRT `.pri`/`.xbf` assets.
 - **Target RID**: `win-x64` for v1.0.
 - Verify `dotnet publish src/ChingSerials.App -c Release -r win-x64 --self-contained` produces a runnable `ChingSerials.App.exe` that launches cleanly on a machine without .NET 11 or Windows App Runtime installed.
+
+## 6. First-Run Affordances
+
+- The receive-viewport empty state MUST offer a one-click **Try Demo** button (serial tabs) that enables the built-in loopback port and connects; Bus Monitor tabs show the wiring hint and the existing **Demo Bus** button.
+- **F1** (and the new-tab dropdown) opens a localized keyboard-shortcuts dialog (``Shortcuts_Body``: one ``key<TAB>description`` row per line). Any new accelerator MUST be added to that list in both locales.
+- UI fire-and-forget calls MUST use ``Task.Forget()`` (``ChingSerials.App.TaskExtensions``) instead of ``_ = task`` so faults are traced, never unobserved.

@@ -40,7 +40,7 @@ public sealed partial class SessionWorkspace
         {
             // A mid-step unplug must abort the sequence immediately instead of waiting out the
             // expectation timeout with manual TX still locked.
-            _ = StopInteractiveForReverseExclusionAsync();
+            StopInteractiveForReverseExclusionAsync().Forget();
         }
 
         switch (e.NewState)

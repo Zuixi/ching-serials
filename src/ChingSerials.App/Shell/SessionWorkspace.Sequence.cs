@@ -12,14 +12,11 @@ namespace ChingSerials.App.Shell;
 /// </summary>
 public sealed partial class SessionWorkspace
 {
-    // Managed-only async gate (AvailableWaitHandle is never accessed, so it holds no OS handle
-    // and is never disposed concurrently with waiters — teardown cancels _arbitrationCts and
-    // drains the gate deterministically instead of catching ObjectDisposedException).
-    private readonly SemaphoreSlim _txArbitrationLock = new(1, 1);
-    private readonly CancellationTokenSource _arbitrationCts = new();
+    // Late callers (e.g. fire-and-forget Auto-Reply arming during tab close) get a clean no-op
+    // instead of ObjectDisposedException: the gate reports disposal as a null lease.
+    private readonly TxArbitrationGate _txGate = new();
 
     private int _manualTxBlocked;
-    private int _sequenceArbitrationDisposed;
 
     public bool IsManualTxBlocked => Volatile.Read(ref _manualTxBlocked) != 0;
 
@@ -33,23 +30,15 @@ public sealed partial class SessionWorkspace
     {
         ArgumentNullException.ThrowIfNull(sequence);
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _arbitrationCts.Token);
-        await _txArbitrationLock.WaitAsync(linkedCts.Token).ConfigureAwait(false);
-        try
+        using var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false);
+        if (lease is null)
         {
-            if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
-            {
-                return;
-            }
+            return;
+        }
 
-            await StopConflictingTxCoreLockedAsync().ConfigureAwait(false);
-            linkedCts.Token.ThrowIfCancellationRequested();
-            await InteractiveSequenceRunner.StartAsync(Session, sequence).ConfigureAwait(false);
-        }
-        finally
-        {
-            _txArbitrationLock.Release();
-        }
+        await StopConflictingTxCoreLockedAsync().ConfigureAwait(false);
+        lease.Token.ThrowIfCancellationRequested();
+        await InteractiveSequenceRunner.StartAsync(Session, sequence).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -60,24 +49,25 @@ public sealed partial class SessionWorkspace
     {
         ArgumentNullException.ThrowIfNull(sequence);
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _arbitrationCts.Token);
-        await _txArbitrationLock.WaitAsync(linkedCts.Token).ConfigureAwait(false);
-        try
+        // Linked to gate disposal, so teardown cancels an in-flight step even after the gate is released.
+        using var stepCts = _txGate.TryCreateLinkedSource(ct);
+        if (stepCts is null)
         {
-            if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
+            return;
+        }
+
+        using (var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false))
+        {
+            if (lease is null)
             {
                 return;
             }
 
             await StopConflictingTxCoreLockedAsync().ConfigureAwait(false);
         }
-        finally
-        {
-            _txArbitrationLock.Release();
-        }
 
-        linkedCts.Token.ThrowIfCancellationRequested();
-        await InteractiveSequenceRunner.StepNextAsync(Session, sequence, linkedCts.Token).ConfigureAwait(false);
+        stepCts.Token.ThrowIfCancellationRequested();
+        await InteractiveSequenceRunner.StepNextAsync(Session, sequence, stepCts.Token).ConfigureAwait(false);
     }
 
     public Task StopInteractiveSequenceAsync() => InteractiveSequenceRunner.StopAsync();
@@ -86,23 +76,15 @@ public sealed partial class SessionWorkspace
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _arbitrationCts.Token);
-        await _txArbitrationLock.WaitAsync(linkedCts.Token).ConfigureAwait(false);
-        try
+        using var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false);
+        if (lease is null)
         {
-            if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
-            {
-                return;
-            }
+            return;
+        }
 
-            await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
-            linkedCts.Token.ThrowIfCancellationRequested();
-            PeriodicSender.Start(Session, options);
-        }
-        finally
-        {
-            _txArbitrationLock.Release();
-        }
+        await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        lease.Token.ThrowIfCancellationRequested();
+        PeriodicSender.Start(Session, options);
     }
 
     public async Task StartQuickSequenceAsync(
@@ -112,23 +94,15 @@ public sealed partial class SessionWorkspace
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _arbitrationCts.Token);
-        await _txArbitrationLock.WaitAsync(linkedCts.Token).ConfigureAwait(false);
-        try
+        using var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false);
+        if (lease is null)
         {
-            if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
-            {
-                return;
-            }
+            return;
+        }
 
-            await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
-            linkedCts.Token.ThrowIfCancellationRequested();
-            SequenceRunner.Start(Session, commands, delayMs);
-        }
-        finally
-        {
-            _txArbitrationLock.Release();
-        }
+        await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        lease.Token.ThrowIfCancellationRequested();
+        SequenceRunner.Start(Session, commands, delayMs);
     }
 
     public async Task SetAutoReplyEnabledAsync(bool enabled, CancellationToken ct = default)
@@ -140,23 +114,15 @@ public sealed partial class SessionWorkspace
             return;
         }
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _arbitrationCts.Token);
-        await _txArbitrationLock.WaitAsync(linkedCts.Token).ConfigureAwait(false);
-        try
+        using var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false);
+        if (lease is null)
         {
-            if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
-            {
-                return;
-            }
+            return;
+        }
 
-            await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
-            linkedCts.Token.ThrowIfCancellationRequested();
-            AutoReply.IsEnabled = true;
-        }
-        finally
-        {
-            _txArbitrationLock.Release();
-        }
+        await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        lease.Token.ThrowIfCancellationRequested();
+        AutoReply.IsEnabled = true;
     }
 
     private void InitializeSequenceArbitration()
@@ -173,7 +139,7 @@ public sealed partial class SessionWorkspace
 
     private async Task DisposeSequenceArbitrationAsync()
     {
-        if (Interlocked.Exchange(ref _sequenceArbitrationDisposed, 1) != 0)
+        if (_txGate.IsDisposed)
         {
             return;
         }
@@ -183,16 +149,10 @@ public sealed partial class SessionWorkspace
         SequenceRunner.StatusChanged -= OnQuickCommandSequenceStatusChanged;
         AutoReply.StatusChanged -= OnAutoReplyStatusChanged;
 
-        _arbitrationCts.Cancel();
-
-        // Drain any in-flight arbitration transition so no background caller touches
-        // PeriodicSender, SequenceRunner, InteractiveSequenceRunner, or AutoReply after this point.
-        await _txArbitrationLock.WaitAsync().ConfigureAwait(false);
-        _txArbitrationLock.Release();
-
-        _arbitrationCts.Dispose();
+        // Cancels waiters and drains any in-flight transition so no background caller touches
+        // PeriodicSender, SequenceRunner, InteractiveSequenceRunner, or AutoReply afterwards.
+        await _txGate.DisposeAsync().ConfigureAwait(false);
     }
-
     private void OnInteractiveSequenceStatusChanged(object? sender, InteractiveSequenceStatus status)
     {
         var blocked = status.Mode != SequenceRunMode.Idle ? 1 : 0;
@@ -208,7 +168,7 @@ public sealed partial class SessionWorkspace
         {
             // Safety net only when a direct caller bypassed StartInteractiveSequenceAsync /
             // StepInteractiveSequenceAsync while another TX source was still active.
-            _ = StopConflictingTxAsync();
+            StopConflictingTxAsync().Forget();
         }
     }
 
@@ -216,7 +176,7 @@ public sealed partial class SessionWorkspace
     {
         if (status.IsRunning && InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
         {
-            _ = StopInteractiveForReverseExclusionAsync();
+            StopInteractiveForReverseExclusionAsync().Forget();
         }
     }
 
@@ -224,7 +184,7 @@ public sealed partial class SessionWorkspace
     {
         if (status.IsRunning && InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
         {
-            _ = StopInteractiveForReverseExclusionAsync();
+            StopInteractiveForReverseExclusionAsync().Forget();
         }
     }
 
@@ -232,13 +192,13 @@ public sealed partial class SessionWorkspace
     {
         if (status.IsEnabled && InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
         {
-            _ = StopInteractiveForReverseExclusionAsync();
+            StopInteractiveForReverseExclusionAsync().Forget();
         }
     }
 
     private async Task StopInteractiveForReverseExclusionAsync()
     {
-        if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
+        if (_txGate.IsDisposed)
         {
             return;
         }
@@ -260,28 +220,19 @@ public sealed partial class SessionWorkspace
     {
         try
         {
-            await _txArbitrationLock.WaitAsync(_arbitrationCts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        try
-        {
-            if (Volatile.Read(ref _sequenceArbitrationDisposed) != 0)
+            using var lease = await _txGate.TryEnterAsync().ConfigureAwait(false);
+            if (lease is null)
             {
                 return;
             }
 
             await StopConflictingTxCoreLockedAsync().ConfigureAwait(false);
         }
-        finally
+        catch (OperationCanceledException)
         {
-            _txArbitrationLock.Release();
+            // Teardown raced the safety net.
         }
     }
-
     private async Task StopConflictingTxCoreLockedAsync()
     {
         var autoReplyWasArmed = AutoReply.Status.IsEnabled;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using ChingSerials.Core.Discovery;
 
@@ -9,7 +10,7 @@ public sealed partial class BusMonitorSession
 
     private void OnPortsChanged(object? sender, PortsChangedEventArgs e)
     {
-        Channel<IReadOnlyList<PortDescriptor>>? channel;
+        Channel<IReadOnlyList<PortDescriptor>?>? channel;
         lock (_stateLock)
         {
             if (_disposed || _reconnectAborted || !_autoReconnectEnabled || !(_pendingA || _pendingB))
@@ -26,17 +27,16 @@ public sealed partial class BusMonitorSession
     }
 
     private async Task RunReconnectConsumerAsync(
-        ChannelReader<IReadOnlyList<PortDescriptor>> reader,
+        ChannelReader<IReadOnlyList<PortDescriptor>?> reader,
         CancellationToken token)
     {
         try
         {
             while (await reader.WaitToReadAsync(token))
             {
-                while (reader.TryRead(out var ports))
+                while (reader.TryRead(out var snapshot))
                 {
-                    await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelA, ports, token);
-                    await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelB, ports, token);
+                    await ReconcileWithRetryAsync(reader, snapshot, token);
                 }
             }
         }
@@ -46,7 +46,71 @@ public sealed partial class BusMonitorSession
         }
     }
 
-    private async Task ReconnectSlotIfPendingAsync(
+    /// <summary>
+    /// Reconciles pending slots against a port snapshot (a null snapshot means "read the current
+    /// ports"). When a returning device is present but opening it fails (typically a transient
+    /// access-denied while the USB-serial driver settles), retries with bounded backoff using a
+    /// fresh port list. A newer PortsChanged snapshot supersedes and restarts the budget; once the
+    /// budget is exhausted the slot stays degraded until the next PortsChanged event.
+    /// </summary>
+    private async Task ReconcileWithRetryAsync(
+        ChannelReader<IReadOnlyList<PortDescriptor>?> reader,
+        IReadOnlyList<PortDescriptor>? snapshot,
+        CancellationToken token)
+    {
+        var ports = snapshot ?? ReadCurrentPortsSafely();
+        var delays = ReconnectRetryDelays;
+        var attempt = 0;
+
+        while (true)
+        {
+            var failedA = await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelA, ports, token);
+            var failedB = await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelB, ports, token);
+            if (!(failedA || failedB) || attempt >= delays.Length)
+            {
+                return;
+            }
+
+            await Task.Delay(delays[attempt], token);
+            attempt++;
+
+            if (reader.TryRead(out var newer))
+            {
+                ports = newer ?? ReadCurrentPortsSafely();
+                attempt = 0;
+            }
+            else
+            {
+                ports = ReadCurrentPortsSafely();
+            }
+        }
+    }
+
+    private IReadOnlyList<PortDescriptor> ReadCurrentPortsSafely()
+    {
+        try
+        {
+            return _discovery.GetPorts();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Trace.TraceWarning($"[ChingSerials.Core] Bus monitor port reconcile failed: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Asks the consumer to reconcile against the current ports. Covers a device that re-enumerated
+    /// before the slot was marked pending, for which no further PortsChanged would ever arrive.
+    /// </summary>
+    private static void RequestReconcile(Channel<IReadOnlyList<PortDescriptor>?>? channel) =>
+        channel?.Writer.TryWrite(null);
+
+    /// <summary>
+    /// Returns true when a returning device was found but opening it failed, i.e. a retry with a
+    /// fresh port list is worthwhile.
+    /// </summary>
+    private async Task<bool> ReconnectSlotIfPendingAsync(
         byte channelId,
         IReadOnlyList<PortDescriptor> ports,
         CancellationToken ct)
@@ -62,13 +126,13 @@ public sealed partial class BusMonitorSession
         {
             if (_disposed || _reconnectAborted || !_monitoring || !_autoReconnectEnabled)
             {
-                return;
+                return false;
             }
 
             var pending = channelId == BusChannelIds.ChannelA ? _pendingA : _pendingB;
             if (!pending)
             {
-                return;
+                return false;
             }
 
             target = channelId == BusChannelIds.ChannelA ? _targetPortA : _targetPortB;
@@ -83,7 +147,7 @@ public sealed partial class BusMonitorSession
 
         if (target is null)
         {
-            return;
+            return false;
         }
 
         // Retain the latest framing across reconnects: frames are cut inside the inner sessions.
@@ -92,7 +156,7 @@ public sealed partial class BusMonitorSession
         var candidate = FindReconnectCandidate(ports, target, survivingPortName);
         if (candidate is null)
         {
-            return;
+            return false;
         }
 
         var claimer = ReconnectPortClaimer;
@@ -110,13 +174,13 @@ public sealed partial class BusMonitorSession
                     new SessionErrorEventArgs(
                         SerialErrorKind.Unknown,
                         $"Reconnect port claimer failed for '{candidate.PortName}': {ex.Message}"));
-                return;
+                return false;
             }
 
             if (!claimed)
             {
                 // The slot stays degraded; the surviving slot keeps its lease and OS handle.
-                return;
+                return false;
             }
         }
 
@@ -135,7 +199,7 @@ public sealed partial class BusMonitorSession
             // pending name and remain degraded without touching the surviving slot.
             ReleasePendingClaim(channelId, candidate, claimed);
             MarkSlotStillReconnecting(channelId);
-            return;
+            return true;
         }
 
         BusMonitorStateChangedEventArgs? args;
@@ -175,15 +239,17 @@ public sealed partial class BusMonitorSession
             // The monitor stopped while the open was completing: the claim must not leak.
             ReleasePendingClaim(channelId, candidate, claimed);
             await DisconnectQuietlyAsync(session);
-            return;
+            return false;
         }
 
         EmitMarker(channelId, $"marker:reconnected:{candidate.PortName}");
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
+
+        return false;
     }
 
     private static string? GetConnectedPortNameLocked(SessionState state, PortSession session) =>
@@ -249,7 +315,8 @@ public sealed partial class BusMonitorSession
         BusMonitorStateChangedEventArgs? args;
         lock (_stateLock)
         {
-            if (_reconnectAborted)
+            // A failed open that unwinds after Stop/Dispose must never resurrect a pending slot.
+            if (_reconnectAborted || _disposed || !_monitoring)
             {
                 return;
             }
@@ -274,7 +341,7 @@ public sealed partial class BusMonitorSession
 
         if (args is not null)
         {
-            StateChanged?.Invoke(this, args);
+            DrainStateEvents();
         }
     }
 

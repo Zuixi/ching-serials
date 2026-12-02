@@ -67,7 +67,7 @@
     <value>刷新串口列表</value>
   </data>
   <data name="ConnectionBar_ConfigPill.ToolTipService.ToolTip" xml:space="preserve">
-    <value>配置波特率、数据位、流控与初始 DTR/RTS</value>
+    <value>串口设置：波特率、数据位、校验位、停止位（8N1 = 8 数据位、无校验、1 停止位）、流控与初始 DTR/RTS</value>
   </data>
   <data name="ConnectionBar_OpenLabel" xml:space="preserve">
     <value>打开 (F5)</value>
@@ -229,7 +229,7 @@
     <value>就绪 — 等待串口数据</value>
   </data>
   <data name="ReceiveViewport_EmptyStateSubtitle.Text" xml:space="preserve">
-    <value>选择 COM 端口并按 F5 打开，或在设置中启用虚拟回环演示模式。</value>
+    <value>选择 COM 端口并按 F5 打开。没有硬件？点击“试用演示”。按 F1 查看键盘快捷键。</value>
   </data>
   <data name="SendComposer_ModeText.Content" xml:space="preserve">
     <value>文本</value>
@@ -1522,7 +1522,7 @@
     <value>超时</value>
   </data>
   <data name="SequenceRunner_StatusLostRx" xml:space="preserve">
-    <value>接收丢失</value>
+    <value>接收溢出</value>
   </data>
   <data name="SequenceRunner_StatusError" xml:space="preserve">
     <value>错误</value>
@@ -1715,6 +1715,43 @@
   </data>
   <data name="SequenceStep_ErrorInvalidExpectPattern" xml:space="preserve">
     <value>预期接收内容无效。</value>
+  </data>
+  <data name="SequenceRunner_TransportFailedNotice" xml:space="preserve">
+    <value>序列已停止：串口无法发送数据。请检查连接后重新运行。</value>
+  </data>
+  <data name="ReceiveViewport_TryDemoButton.Content" xml:space="preserve">
+    <value>试用演示</value>
+  </data>
+  <data name="ReceiveViewport_TryDemoButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>打开内置虚拟回环端口，无需硬件</value>
+  </data>
+  <data name="ReceiveViewport_BusEmptyHint.Text" xml:space="preserve">
+    <value>选择两个并联接入待观测线路的适配器（仅接收，绝不发送任何数据），然后按 F5。没有硬件？点击上方“Demo Bus”。按 F1 查看键盘快捷键。</value>
+  </data>
+  <data name="MainWindow_ShortcutsMenuItem.Text" xml:space="preserve">
+    <value>键盘快捷键 (F1)</value>
+  </data>
+  <data name="Shortcuts_DialogTitle" xml:space="preserve">
+    <value>键盘快捷键</value>
+  </data>
+  <data name="Shortcuts_CloseButton" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Shortcuts_Body" xml:space="preserve">
+    <value>F5	打开 / 释放端口
+Ctrl+K	聚焦端口选择器
+Ctrl+E	聚焦发送框
+Ctrl+F	搜索与过滤
+Ctrl+L	清空日志
+Ctrl+P	暂停 / 继续滚动
+Ctrl+1..9	运行快捷命令槽位
+Alt+W	切换 文本 / 分屏 / 波形 布局
+Ctrl+T	新建串口标签页
+Ctrl+Shift+T	新建总线监视标签页
+Ctrl+W	关闭标签页
+Ctrl+Tab	下一个标签页（加 Shift 反向）
+Esc	关闭设置
+F1	显示此列表</value>
   </data>
 </root>
 

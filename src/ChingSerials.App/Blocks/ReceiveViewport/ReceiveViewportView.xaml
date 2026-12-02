@@ -374,7 +374,26 @@
                     x:Uid="ReceiveViewport_EmptyStateSubtitle"
                     HorizontalAlignment="Center"
                     FontSize="12"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.IsSerialTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <TextBlock
+                    x:Uid="ReceiveViewport_BusEmptyHint"
+                    MaxWidth="460"
+                    HorizontalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.IsBusMonitor, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Button
+                    x:Uid="ReceiveViewport_TryDemoButton"
+                    Margin="0,6,0,0"
+                    HorizontalAlignment="Center"
+                    Command="{x:Bind ViewModel.TryDemoCommand}"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    Visibility="{x:Bind ViewModel.IsSerialTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
             </StackPanel>
 
             <!-- Floating Search & Filter Bar -->
