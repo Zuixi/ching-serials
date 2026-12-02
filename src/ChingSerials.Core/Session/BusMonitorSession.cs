@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Transport;
@@ -19,7 +20,6 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private readonly PortSession _sessionB;
     private readonly RawFrameStore _frames = new();
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
-    private readonly SemaphoreSlim _reconnectGate = new(1, 1);
     private readonly Lock _stateLock = new();
     private readonly Lock _mergeLock = new();
     private readonly Queue<DataFrame> _tapDeliveryQueue = new();
@@ -52,12 +52,10 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private ReceiveViewMode _activeViewMode = ReceiveViewMode.Text;
     private Func<byte, PortDescriptor, bool>? _reconnectPortClaimer;
     private Action<byte, string>? _reconnectPortReleaser;
-    private CancellationTokenSource? _reconnectCts;
+    private CancellationTokenSource? _monitoringCts;
+    private Channel<IReadOnlyList<PortDescriptor>>? _reconnectChannel;
     private Task? _reconnectTask;
     private Task? _deviceRemovalTeardownTask;
-    private long _reconnectRunnerId;
-    private IReadOnlyList<PortDescriptor>? _latestReconnectPorts;
-    private bool _hasPendingPortsUpdate;
 
     public BusMonitorSession(
         ISerialTransportFactory transportFactory,
@@ -489,7 +487,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
         }
 
         _discovery.PortsChanged -= OnPortsChanged;
-        CancelAndDisposeCts(_disposeCts);
+        CancelQuietly(_disposeCts);
 
         await _lifecycleLock.WaitAsync();
         try
@@ -510,6 +508,9 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         await _sessionA.DisposeAsync();
         await _sessionB.DisposeAsync();
+
+        // Dispose only after all background tasks and sessions linked to _disposeCts have exited.
+        _disposeCts.Dispose();
     }
 
     private static PortDescriptor NormalizePort(PortDescriptor port)
@@ -543,7 +544,8 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
     private async Task StopCoreLockedAsync()
     {
-        CancellationTokenSource? reconnectCts;
+        CancellationTokenSource? monitoringCts;
+        Channel<IReadOnlyList<PortDescriptor>>? reconnectChannel;
         Task? reconnectTask;
         Task? deviceRemovalTeardownTask;
         BusMonitorStateChangedEventArgs? args;
@@ -559,24 +561,25 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             _pendingA = false;
             _pendingB = false;
             _reconnectAborted = false;
-            reconnectCts = _reconnectCts;
-            _reconnectCts = null;
+            monitoringCts = _monitoringCts;
+            _monitoringCts = null;
+            reconnectChannel = _reconnectChannel;
+            _reconnectChannel = null;
             reconnectTask = _reconnectTask;
             _reconnectTask = null;
             deviceRemovalTeardownTask = _deviceRemovalTeardownTask;
             _deviceRemovalTeardownTask = null;
-            _hasPendingPortsUpdate = false;
-            _latestReconnectPorts = null;
             _stateA = SessionState.Disconnected;
             _stateB = SessionState.Disconnected;
 
             args = UpdateMonitorStateLocked(oldState, oldA, oldB);
         }
 
-        CancelAndDisposeCts(reconnectCts);
+        reconnectChannel?.Writer.TryComplete();
+        CancelQuietly(monitoringCts);
 
-        // The reconnect runner may still be opening a port. Await it after cancellation and
-        // before touching either session so teardown never races an in-flight ConnectAsync.
+        // Await the reconnect consumer before disposing monitoringCts or touching either session
+        // so no background operation ever observes a disposed CancellationTokenSource or races ConnectAsync.
         if (reconnectTask is not null)
         {
             try
@@ -588,6 +591,8 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
                 // Expected when cancellation interrupts a pending reconnect.
             }
         }
+
+        monitoringCts?.Dispose();
 
         // Likewise, a survivor teardown started by a DeviceRemoved (auto-reconnect disabled)
         // must finish before a restart reopens either channel.
@@ -676,6 +681,22 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             _isStarting = false;
             _stateA = SessionState.Connected;
             _stateB = SessionState.Connected;
+
+            // Session-scoped CTS + capacity-1 DropOldest channel: any PortsChanged burst while a
+            // slot is reconnecting coalesces to the latest snapshot with zero lazy-CTS races.
+            var monitoringCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+            var channel = Channel.CreateBounded<IReadOnlyList<PortDescriptor>>(new BoundedChannelOptions(1)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.DropOldest,
+                AllowSynchronousContinuations = false,
+            });
+            _monitoringCts = monitoringCts;
+            _reconnectChannel = channel;
+            _reconnectTask = Task.Run(
+                () => RunReconnectConsumerAsync(channel.Reader, monitoringCts.Token),
+                CancellationToken.None);
 
             args = UpdateMonitorStateLocked(oldState, oldA, oldB);
         }

@@ -307,10 +307,11 @@ public sealed partial class QuickCommandsViewModel
 
         try
         {
-            // Reverse mutual exclusion: end any interactive sequence before the group runner
-            // emits its first frame so the two TX sources cannot overlap on the wire.
-            await _workspace.StopInteractiveSequenceAsync();
-            _workspace.SequenceRunner.Start(_workspace.Session, commandsToSend, delayMs);
+            await _workspace.StartQuickSequenceAsync(commandsToSend, delayMs);
+        }
+        catch (OperationCanceledException)
+        {
+            // Workspace is tearing down.
         }
         catch (SerialTransportException ex)
         {

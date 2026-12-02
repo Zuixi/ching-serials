@@ -488,7 +488,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         {
             await StopLoopbackFloodAsync();
             await InteractiveSequenceRunner.StopAsync();
-            DisposeSequenceArbitration();
+            await DisposeSequenceArbitrationAsync();
             await PeriodicSender.DisposeAsync();
             await SequenceRunner.DisposeAsync();
             Session.DetachTap(InteractiveSequenceRunner.Id);

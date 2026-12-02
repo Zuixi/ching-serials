@@ -249,19 +249,12 @@
                                     </Border>
                                 </StackPanel>
 
-                                <Border
+                                <local:SequenceStatusBadge
                                     Grid.Column="3"
-                                    Padding="6,1"
                                     VerticalAlignment="Center"
-                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                    CornerRadius="4"
-                                    Visibility="{x:Bind HasStatus, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock
-                                        FontFamily="{StaticResource MonospaceFontFamily}"
-                                        FontSize="10"
-                                        local:SequenceStatusBrushBehavior.StatusKind="{x:Bind StatusKind, Mode=OneWay}"
-                                        Text="{x:Bind StatusText, Mode=OneWay}" />
-                                </Border>
+                                    StatusKind="{x:Bind StatusKind, Mode=OneWay}"
+                                    Text="{x:Bind StatusText, Mode=OneWay}"
+                                    Visibility="{x:Bind HasStatus, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                 <Button
                                     x:Uid="SequenceRunner_EditStepButton"

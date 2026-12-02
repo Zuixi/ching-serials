@@ -35,6 +35,24 @@ public interface ISessionWorkspace : ITabWorkspaceBase
 
     Task StopInteractiveSequenceAsync();
 
+    /// <summary>
+    /// Workspace-coordinated reverse exclusion: stops any active interactive sequence before
+    /// starting periodic TX so the two TX sources never overlap on the wire.
+    /// </summary>
+    Task StartPeriodicSendAsync(PeriodicSendOptions options, CancellationToken ct = default);
+
+    /// <summary>
+    /// Workspace-coordinated reverse exclusion: stops any active interactive sequence before
+    /// starting a Quick Command group run.
+    /// </summary>
+    Task StartQuickSequenceAsync(IReadOnlyList<QuickCommand> commands, int delayMs, CancellationToken ct = default);
+
+    /// <summary>
+    /// Workspace-coordinated reverse exclusion: stops any active interactive sequence before
+    /// arming Auto-Reply; disarming is immediate.
+    /// </summary>
+    Task SetAutoReplyEnabledAsync(bool enabled, CancellationToken ct = default);
+
     bool EnterSends { get; set; }
 
     bool IsDemoMode { get; set; }

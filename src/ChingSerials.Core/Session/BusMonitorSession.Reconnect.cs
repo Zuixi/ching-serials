@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using ChingSerials.Core.Discovery;
 
 namespace ChingSerials.Core.Session;
@@ -8,6 +9,7 @@ public sealed partial class BusMonitorSession
 
     private void OnPortsChanged(object? sender, PortsChangedEventArgs e)
     {
+        Channel<IReadOnlyList<PortDescriptor>>? channel;
         lock (_stateLock)
         {
             if (_disposed || _reconnectAborted || !_autoReconnectEnabled || !(_pendingA || _pendingB))
@@ -15,84 +17,32 @@ public sealed partial class BusMonitorSession
                 return;
             }
 
-            if (_reconnectCts is null || _reconnectCts.IsCancellationRequested)
-            {
-                return;
-            }
-
-            // Retain only the newest snapshot. If a runner is already awaiting a ConnectAsync,
-            // it drains this snapshot as soon as the in-flight attempt finishes.
-            _latestReconnectPorts = e.CurrentPorts;
-            _hasPendingPortsUpdate = true;
-
-            if (_reconnectTask is not null)
-            {
-                return;
-            }
-
-            var runnerId = ++_reconnectRunnerId;
-            var token = _reconnectCts.Token;
-            _reconnectTask = Task.Run(() => RunReconnectLoopAsync(runnerId, token), CancellationToken.None);
+            channel = _reconnectChannel;
         }
+
+        // Capacity-1 DropOldest channel retains only the newest port snapshot if a reconnect
+        // attempt is currently in flight, waking the single consumer without drops or lock contention.
+        channel?.Writer.TryWrite(e.CurrentPorts);
     }
 
-    private async Task RunReconnectLoopAsync(long runnerId, CancellationToken token)
+    private async Task RunReconnectConsumerAsync(
+        ChannelReader<IReadOnlyList<PortDescriptor>> reader,
+        CancellationToken token)
     {
         try
         {
-            await _reconnectGate.WaitAsync(token);
-            try
+            while (await reader.WaitToReadAsync(token))
             {
-                while (true)
+                while (reader.TryRead(out var ports))
                 {
-                    IReadOnlyList<PortDescriptor> ports;
-                    lock (_stateLock)
-                    {
-                        if (_disposed || _reconnectAborted
-                            || !_hasPendingPortsUpdate || _latestReconnectPorts is null)
-                        {
-                            if (_reconnectRunnerId == runnerId)
-                            {
-                                _hasPendingPortsUpdate = false;
-                                _latestReconnectPorts = null;
-                                _reconnectTask = null;
-                            }
-
-                            return;
-                        }
-
-                        ports = _latestReconnectPorts;
-                        _latestReconnectPorts = null;
-                        _hasPendingPortsUpdate = false;
-                    }
-
                     await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelA, ports, token);
                     await ReconnectSlotIfPendingAsync(BusChannelIds.ChannelB, ports, token);
                 }
             }
-            finally
-            {
-                _reconnectGate.Release();
-            }
         }
         catch (OperationCanceledException)
         {
-            // Expected when the monitor stops or the slot was aborted mid-attempt.
-        }
-        catch (ObjectDisposedException)
-        {
-            // Expected during teardown.
-        }
-        finally
-        {
-            lock (_stateLock)
-            {
-                // Never clear the task reference belonging to a newer runner.
-                if (_reconnectRunnerId == runnerId)
-                {
-                    _reconnectTask = null;
-                }
-            }
+            // Expected when the monitor stops, aborts on ambiguous dual unplug, or disposes.
         }
     }
 
@@ -328,92 +278,24 @@ public sealed partial class BusMonitorSession
         }
     }
 
-    private void EnsureReconnectWatcher()
+    private bool IsAmbiguousDualUnplugLocked()
     {
-        CancellationTokenSource? previous = null;
-        lock (_stateLock)
+        if (!(_pendingA && _pendingB))
         {
-            if (!_autoReconnectEnabled || _reconnectAborted || !(_pendingA || _pendingB))
-            {
-                return;
-            }
-
-            if (_reconnectCts is null || _reconnectCts.IsCancellationRequested)
-            {
-                previous = _reconnectCts;
-                _reconnectCts = new CancellationTokenSource();
-            }
+            return false;
         }
 
-        previous?.Dispose();
-        _discovery.StartWatching();
-    }
-
-    private void CheckAmbiguousDualUnplug()
-    {
-        bool abort;
-        lock (_stateLock)
+        var identityA = _targetPortA?.Identity;
+        var identityB = _targetPortB?.Identity;
+        if (identityA is null || identityB is null)
         {
-            if (!(_pendingA && _pendingB))
-            {
-                return;
-            }
-
-            var identityA = _targetPortA?.Identity;
-            var identityB = _targetPortB?.Identity;
-            if (identityA is null || identityB is null)
-            {
-                return;
-            }
-
-            // Two dongles unplugging together can only be told apart when their identity is
-            // stable across COM-number changes (USB serial number or physical topology path).
-            abort = (identityA.Confidence < DeviceIdentityConfidence.TopologyPath
-                    && identityB.Confidence < DeviceIdentityConfidence.TopologyPath)
-                || string.Equals(identityA.Fingerprint, identityB.Fingerprint, StringComparison.OrdinalIgnoreCase);
+            return false;
         }
 
-        if (abort)
-        {
-            AbortAmbiguousReconnect();
-        }
-    }
-
-    private void AbortAmbiguousReconnect()
-    {
-        BusMonitorStateChangedEventArgs? args;
-        CancellationTokenSource? reconnectCts;
-
-        lock (_stateLock)
-        {
-            if (_reconnectAborted)
-            {
-                return;
-            }
-
-            var oldState = _state;
-            var oldA = _stateA;
-            var oldB = _stateB;
-
-            _reconnectAborted = true;
-            _monitoring = false;
-            _pendingA = false;
-            _pendingB = false;
-            _stateA = SessionState.Disconnected;
-            _stateB = SessionState.Disconnected;
-            reconnectCts = _reconnectCts;
-            _reconnectCts = null;
-
-            args = UpdateMonitorStateLocked(oldState, oldA, oldB);
-        }
-
-        CancelAndDisposeCts(reconnectCts);
-
-        ErrorOccurred?.Invoke(this, new SessionErrorEventArgs(SerialErrorKind.Unknown, AmbiguousReconnectErrorKey));
-
-        if (args is not null)
-        {
-            StateChanged?.Invoke(this, args);
-        }
+        // Two dongles unplugging together can only be told apart when their identity is
+        // stable across COM-number changes (USB serial number or physical topology path).
+        return (identityA.Confidence < DeviceIdentityConfidence.TopologyPath
+                && identityB.Confidence < DeviceIdentityConfidence.TopologyPath)
+            || string.Equals(identityA.Fingerprint, identityB.Fingerprint, StringComparison.OrdinalIgnoreCase);
     }
 }

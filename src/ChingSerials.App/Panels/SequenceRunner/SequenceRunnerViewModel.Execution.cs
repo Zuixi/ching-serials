@@ -26,6 +26,10 @@ public sealed partial class SequenceRunnerViewModel
         {
             await _workspace.StartInteractiveSequenceAsync(definition);
         }
+        catch (OperationCanceledException)
+        {
+            // Workspace is tearing down.
+        }
         catch (SerialTransportException ex)
         {
             ShowTransportError(ex);
@@ -66,6 +70,10 @@ public sealed partial class SequenceRunnerViewModel
         try
         {
             await _workspace.StepInteractiveSequenceAsync(definition);
+        }
+        catch (OperationCanceledException)
+        {
+            // Step or workspace was cancelled.
         }
         catch (SerialTransportException ex)
         {

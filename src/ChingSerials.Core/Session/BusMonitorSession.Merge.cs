@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Threading.Channels;
 using ChingSerials.Core.Discovery;
 
 namespace ChingSerials.Core.Session;
@@ -57,7 +58,7 @@ public sealed partial class BusMonitorSession
             if (channelId == BusChannelIds.ChannelA)
             {
                 _currentPortA = e.Port ?? _currentPortA;
-                if (!_pendingA)
+                if (!_pendingA && !_reconnectAborted)
                 {
                     _stateA = e.NewState;
                 }
@@ -65,7 +66,7 @@ public sealed partial class BusMonitorSession
             else
             {
                 _currentPortB = e.Port ?? _currentPortB;
-                if (!_pendingB)
+                if (!_pendingB && !_reconnectAborted)
                 {
                     _stateB = e.NewState;
                 }
@@ -100,9 +101,10 @@ public sealed partial class BusMonitorSession
     private void HandleChannelDeviceRemoved(byte channelId, SessionErrorEventArgs error)
     {
         PortDescriptor? removedPort = null;
-        BusMonitorStateChangedEventArgs? args = null;
-        CancellationTokenSource? previousReconnectCts = null;
+        CancellationTokenSource? abortCts = null;
+        Channel<IReadOnlyList<PortDescriptor>>? abortChannel = null;
         bool autoReconnect;
+        var ambiguousAbort = false;
 
         lock (_stateLock)
         {
@@ -111,9 +113,6 @@ public sealed partial class BusMonitorSession
                 return;
             }
 
-            var oldState = _state;
-            var oldA = _stateA;
-            var oldB = _stateB;
             autoReconnect = _autoReconnectEnabled;
 
             if (channelId == BusChannelIds.ChannelA)
@@ -126,11 +125,9 @@ public sealed partial class BusMonitorSession
                 if (autoReconnect)
                 {
                     _pendingA = true;
-                    _stateA = SessionState.Reconnecting;
                 }
                 else
                 {
-                    _stateA = SessionState.Disconnected;
                     _monitoring = false;
                 }
 
@@ -146,27 +143,83 @@ public sealed partial class BusMonitorSession
                 if (autoReconnect)
                 {
                     _pendingB = true;
-                    _stateB = SessionState.Reconnecting;
                 }
                 else
                 {
-                    _stateB = SessionState.Disconnected;
                     _monitoring = false;
                 }
 
                 removedPort = _sessionB.CurrentPort ?? _currentPortB;
             }
 
-            if (autoReconnect && (_reconnectCts is null || _reconnectCts.IsCancellationRequested))
+            if (autoReconnect && IsAmbiguousDualUnplugLocked())
             {
-                // Initialize the reconnect token atomically with _pendingA/_pendingB so an
-                // immediate PortsChanged arrival can never be dropped before EnsureReconnectWatcher runs.
-                previousReconnectCts = _reconnectCts;
-                _reconnectCts = new CancellationTokenSource();
+                // Claim the abort atomically before emitting errors, while deferring the
+                // _state -> Disconnected transition until after ErrorOccurred has fired so
+                // observers waiting on State == Disconnected always see the abort error first.
+                ambiguousAbort = true;
+                _reconnectAborted = true;
+                _monitoring = false;
+                abortCts = _monitoringCts;
+                abortChannel = _reconnectChannel;
             }
+        }
 
-            if (!autoReconnect)
+        if (removedPort is not null)
+        {
+            EmitMarker(channelId, $"marker:device_removed:{removedPort.PortName}");
+        }
+
+        ErrorOccurred?.Invoke(this, error);
+
+        if (ambiguousAbort)
+        {
+            // Signal the reconnect consumer to exit without disposing abortCts here;
+            // StopCoreLockedAsync / DisposeAsync awaits _reconnectTask before disposing it.
+            abortChannel?.Writer.TryComplete();
+            CancelQuietly(abortCts);
+            ErrorOccurred?.Invoke(this, new SessionErrorEventArgs(SerialErrorKind.Unknown, AmbiguousReconnectErrorKey));
+        }
+
+        BusMonitorStateChangedEventArgs? args;
+        lock (_stateLock)
+        {
+            var oldState = _state;
+            var oldA = _stateA;
+            var oldB = _stateB;
+
+            if (ambiguousAbort)
             {
+                if (_reconnectAborted)
+                {
+                    _pendingA = false;
+                    _pendingB = false;
+                    _stateA = SessionState.Disconnected;
+                    _stateB = SessionState.Disconnected;
+                }
+            }
+            else if (autoReconnect)
+            {
+                if (channelId == BusChannelIds.ChannelA && _pendingA)
+                {
+                    _stateA = SessionState.Reconnecting;
+                }
+                else if (channelId == BusChannelIds.ChannelB && _pendingB)
+                {
+                    _stateB = SessionState.Reconnecting;
+                }
+            }
+            else if (!_disposed && !_monitoring)
+            {
+                if (channelId == BusChannelIds.ChannelA)
+                {
+                    _stateA = SessionState.Disconnected;
+                }
+                else
+                {
+                    _stateB = SessionState.Disconnected;
+                }
+
                 // Tracked so StopCoreLockedAsync can await it before any restart reopens a slot.
                 _deviceRemovalTeardownTask = Task.Run(
                     () => DisconnectSurvivingSlotAsync(channelId),
@@ -176,27 +229,15 @@ public sealed partial class BusMonitorSession
             args = UpdateMonitorStateLocked(oldState, oldA, oldB);
         }
 
-        previousReconnectCts?.Dispose();
-
-        if (removedPort is not null)
-        {
-            EmitMarker(channelId, $"marker:device_removed:{removedPort.PortName}");
-        }
-
-        ErrorOccurred?.Invoke(this, error);
-
         if (args is not null)
         {
             StateChanged?.Invoke(this, args);
         }
 
-        if (!autoReconnect)
+        if (autoReconnect && !ambiguousAbort)
         {
-            return;
+            _discovery.StartWatching();
         }
-
-        CheckAmbiguousDualUnplug();
-        EnsureReconnectWatcher();
     }
 
     private void OnSessionAPinChanged(object? sender, PinSignals pins) => RaisePinsChanged();
@@ -343,7 +384,7 @@ public sealed partial class BusMonitorSession
         }
     }
 
-    private static void CancelAndDisposeCts(CancellationTokenSource? cts)
+    private static void CancelQuietly(CancellationTokenSource? cts)
     {
         if (cts is null)
         {
@@ -356,11 +397,7 @@ public sealed partial class BusMonitorSession
         }
         catch (ObjectDisposedException)
         {
-            // Ignore concurrent disposal.
-        }
-        finally
-        {
-            cts.Dispose();
+            // Ignore if already disposed by a completed teardown.
         }
     }
 }

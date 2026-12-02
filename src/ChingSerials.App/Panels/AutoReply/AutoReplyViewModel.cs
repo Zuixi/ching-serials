@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
-using System.Text;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
@@ -33,6 +31,7 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
     private bool _lastDispatchedEnabled;
     private int _statusFlushScheduled;
     private bool _disposed;
+    private CancellationTokenSource? _armCts;
 
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
@@ -132,14 +131,26 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         get => _workspace.AutoReply.IsEnabled;
         set
         {
-            if (_workspace.AutoReply.IsEnabled == value)
+            if (!value)
+            {
+                // Disarming is always synchronous and cancels any pending arm transition for safety.
+                CancelPendingArm();
+                if (_workspace.AutoReply.IsEnabled)
+                {
+                    _workspace.AutoReply.IsEnabled = false;
+                }
+
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CanArm));
+                return;
+            }
+
+            if (_workspace.AutoReply.IsEnabled)
             {
                 return;
             }
 
-            _workspace.AutoReply.IsEnabled = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(CanArm));
+            _ = ArmAutoReplyAsync();
         }
     }
 
@@ -374,71 +385,6 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void EvaluateDryRun()
-    {
-        DryRunMatches.Clear();
-        HasDryRunError = false;
-
-        if (string.IsNullOrEmpty(DryRunInput))
-        {
-            DryRunStatusText = _localization.GetString("AutoReply_DryRunPrompt");
-            return;
-        }
-
-        byte[] sampleBytes;
-        if (DryRunFormat == PayloadFormat.Hex)
-        {
-            var parsed = HexCodec.TryParse(DryRunInput);
-            if (!parsed.IsSuccess)
-            {
-                HasDryRunError = true;
-                DryRunStatusText = _localization.Format(parsed.ErrorCode ?? HexCodec.ErrorInvalidChar, (parsed.ErrorPosition ?? 0) + 1);
-                return;
-            }
-
-            sampleBytes = parsed.Bytes;
-        }
-        else if (DryRunFormat == PayloadFormat.Mixed)
-        {
-            var parsed = MixedPayloadCodec.TryParse(DryRunInput, _workspace.DisplayOptions.Encoding);
-            if (!parsed.IsSuccess)
-            {
-                HasDryRunError = true;
-                DryRunStatusText = _localization.Format(parsed.ErrorCode ?? MixedPayloadCodec.ErrorInvalidEscape, (parsed.ErrorPosition ?? 0) + 1);
-                return;
-            }
-
-            sampleBytes = parsed.Bytes;
-        }
-        else
-        {
-            sampleBytes = EncodingRegistry.GetEncoding(_workspace.DisplayOptions.Encoding).GetBytes(DryRunInput);
-        }
-
-        if (sampleBytes.Length == 0)
-        {
-            DryRunStatusText = _localization.GetString("AutoReply_DryRunPrompt");
-            return;
-        }
-
-        var matches = AutoReplyMatcher.EvaluateDryRun(_store.GetAll(), sampleBytes, _checksumRegistry);
-        for (var i = 0; i < matches.Count; i++)
-        {
-            var m = matches[i];
-            var ruleName = string.IsNullOrWhiteSpace(m.Rule.Name) ? m.Rule.MatchPattern : m.Rule.Name;
-            var checksumHex = m.ChecksumBytes.Length > 0 ? HexCodec.FormatHex(m.ChecksumBytes) : null;
-            DryRunMatches.Add(new AutoReplyDryRunMatchItem(
-                ruleName,
-                _localization.Format("SendComposer_ByteCountFormat", m.ReplyBytes.Length),
-                HexCodec.FormatHex(m.ReplyBytes),
-                checksumHex));
-        }
-
-        DryRunStatusText = matches.Count == 0
-            ? _localization.GetString("AutoReply_DryRunNoMatch")
-            : _localization.Format("AutoReply_DryRunMatchCountFormat", matches.Count);
-    }
-
     private void UpdateStatus(AutoReplyStatus status)
     {
         IsArmed = status.IsEnabled;
@@ -457,79 +403,6 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(CanArm));
     }
-
-    private string BuildMetaSummary(AutoReplyRule rule)
-    {
-        var parts = new List<string>(5);
-
-        if (rule.DelayMs > 0)
-        {
-            parts.Add($"+{rule.DelayMs}ms");
-        }
-
-        if (rule.CooldownMs > 0)
-        {
-            var cd = rule.CooldownMs >= 1000 && rule.CooldownMs % 1000 == 0
-                ? string.Create(CultureInfo.InvariantCulture, $"CD {rule.CooldownMs / 1000}s")
-                : string.Create(CultureInfo.InvariantCulture, $"CD {rule.CooldownMs}ms");
-            parts.Add(cd);
-        }
-
-        if (rule.MaxFires is int max)
-        {
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"×{max}"));
-        }
-
-        if (rule.ReplyFormat != PayloadFormat.Hex && rule.ReplyLineEnding != LineEndingKind.None)
-        {
-            parts.Add(rule.ReplyLineEnding switch
-            {
-                LineEndingKind.Lf => "\\n",
-                LineEndingKind.Cr => "\\r",
-                LineEndingKind.CrLf => "\\r\\n",
-                _ => string.Empty,
-            });
-        }
-
-        if (!string.IsNullOrWhiteSpace(rule.ReplyChecksumProviderId))
-        {
-            var provider = _checksumRegistry.FindById(rule.ReplyChecksumProviderId);
-            if (provider is not null && !provider.Id.Equals("none", StringComparison.OrdinalIgnoreCase))
-            {
-                parts.Add(_localization.GetString(provider.DisplayNameKey));
-            }
-        }
-
-        return string.Join(" · ", parts);
-    }
-
-    private static string BuildTooltip(AutoReplyRule rule, string modeLabel, string meta)
-    {
-        var sb = new StringBuilder();
-        var title = string.IsNullOrWhiteSpace(rule.Name) ? rule.MatchPattern : rule.Name;
-        sb.Append(title).Append(" [").Append(modeLabel).Append(']');
-        sb.AppendLine();
-        sb.Append("RX: ").Append(rule.MatchPattern);
-        sb.AppendLine();
-        sb.Append("TX: ").Append(rule.ReplyPayload);
-        if (!string.IsNullOrEmpty(meta))
-        {
-            sb.AppendLine();
-            sb.Append(meta);
-        }
-
-        return sb.ToString();
-    }
-
-    private string LocalizedMatchMode(AutoReplyMatchMode mode) => _localization.GetString(mode switch
-    {
-        AutoReplyMatchMode.Contains => "AutoReply_MatchContains",
-        AutoReplyMatchMode.Equals => "AutoReply_MatchEquals",
-        AutoReplyMatchMode.StartsWith => "AutoReply_MatchStartsWith",
-        AutoReplyMatchMode.Regex => "AutoReply_MatchRegex",
-        AutoReplyMatchMode.HexPrefix => "AutoReply_MatchHexPrefix",
-        _ => "AutoReply_MatchContains",
-    });
 
     private void OnStoreChanged(object? sender, EventArgs e) => _dispatcher.Enqueue(RebuildRules);
 
@@ -629,6 +502,8 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         _workspace.AutoReply.StatusChanged -= OnEngineStatusChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
 
+        CancelPendingArm();
+
         try
         {
             _disposeCts.Cancel();
@@ -639,5 +514,76 @@ public sealed partial class AutoReplyViewModel : ObservableObject, IDisposable
         }
 
         _disposeCts.Dispose();
+    }
+
+    private async Task ArmAutoReplyAsync()
+    {
+        CancelPendingArm();
+
+        CancellationTokenSource armCts;
+        lock (_statusLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            armCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+            _armCts = armCts;
+        }
+
+        try
+        {
+            await _workspace.SetAutoReplyEnabledAsync(true, armCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // User toggled OFF or the panel/workspace is tearing down before arming completed.
+        }
+        finally
+        {
+            lock (_statusLock)
+            {
+                if (ReferenceEquals(_armCts, armCts))
+                {
+                    _armCts = null;
+                }
+            }
+
+            armCts.Dispose();
+        }
+
+        if (!_disposed)
+        {
+            _dispatcher.Enqueue(() =>
+            {
+                OnPropertyChanged(nameof(IsEnabled));
+                OnPropertyChanged(nameof(CanArm));
+            });
+        }
+    }
+
+    private void CancelPendingArm()
+    {
+        CancellationTokenSource? pending;
+        lock (_statusLock)
+        {
+            pending = _armCts;
+            _armCts = null;
+        }
+
+        if (pending is null)
+        {
+            return;
+        }
+
+        try
+        {
+            pending.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed by the completing task.
+        }
     }
 }

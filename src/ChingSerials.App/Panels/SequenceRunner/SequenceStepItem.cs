@@ -4,6 +4,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChingSerials.App.Panels.SequenceRunner;
 
+/// <summary>Semantic classification of a step's live execution badge.</summary>
+public enum SequenceStatusKind
+{
+    None = 0,
+    Passed,
+    Failed,
+    Waiting,
+    Inactive,
+}
+
 /// <summary>
 /// Observable card model for one <see cref="SequenceStep"/> plus its live execution badge.
 /// </summary>
