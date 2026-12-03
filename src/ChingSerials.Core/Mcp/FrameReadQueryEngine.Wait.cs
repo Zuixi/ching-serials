@@ -31,6 +31,8 @@ public sealed partial class FrameReadQueryEngine
             long highWater;
             var sawDirected = false;
             var historyTruncated = false;
+            var evictedBefore = false;
+            var cleared = false;
 
             if (plan.HasSince)
             {
@@ -38,6 +40,8 @@ public sealed partial class FrameReadQueryEngine
                 nextSeq = scanOutcome.NextSeq;
                 sawDirected = scanOutcome.DirectedFrames > 0;
                 historyTruncated = acc.Truncated || acc.ScanBudgetExceeded || acc.CapReached;
+                evictedBefore = scanOutcome.EvictedBefore;
+                cleared = scanOutcome.Cleared;
                 highWater = Math.Max(store.LatestSequenceId, scanOutcome.NextSeq);
 
                 if (acc.ScanBudgetExceeded && acc.Frames.Count == 0)
@@ -65,15 +69,14 @@ public sealed partial class FrameReadQueryEngine
                 || (plan.WaitPattern is null && plan.SettleIdleMs == 0 && sawDirected))
             {
                 acc.Matched = matched;
-                acc.DroppedFrames = tap.DroppedFrames + acc.MarkerDroppedFrames;
+                acc.DroppedFrames = TotalDroppedFrames(acc, tap);
                 return AgentResult<McpReadResult>.Ok(
-                    BuildResult(session, plan, acc, nextSeq, evictedBefore: false, cleared: false));
+                    BuildResult(session, plan, acc, nextSeq, evictedBefore, cleared));
             }
 
             var timedOut = false;
             while (true)
             {
-                acc.DroppedFrames = tap.DroppedFrames;
                 while (channel.Reader.TryRead(out var frame))
                 {
                     var drainedOutcome = ProcessLiveFrame(
@@ -92,7 +95,7 @@ public sealed partial class FrameReadQueryEngine
 
                     if (drainedOutcome == LiveFrameOutcome.OverflowBeforeMatch)
                     {
-                        return WaitOverflowFailure(acc, nextSeq);
+                        return WaitOverflowFailure(acc, tap, nextSeq);
                     }
 
                     if (drainedOutcome == LiveFrameOutcome.OverflowAfterMatch)
@@ -106,12 +109,11 @@ public sealed partial class FrameReadQueryEngine
                     }
                 }
 
-                acc.DroppedFrames = tap.DroppedFrames + acc.MarkerDroppedFrames;
                 if (tap.DroppedFrames > 0)
                 {
                     if (!matched)
                     {
-                        return WaitOverflowFailure(acc, nextSeq);
+                        return WaitOverflowFailure(acc, tap, nextSeq);
                     }
 
                     acc.Overflowed = true;
@@ -193,7 +195,7 @@ public sealed partial class FrameReadQueryEngine
 
                 if (liveOutcome == LiveFrameOutcome.OverflowBeforeMatch)
                 {
-                    return WaitOverflowFailure(acc, nextSeq);
+                    return WaitOverflowFailure(acc, tap, nextSeq);
                 }
 
                 if (liveOutcome == LiveFrameOutcome.OverflowAfterMatch)
@@ -209,9 +211,9 @@ public sealed partial class FrameReadQueryEngine
 
             acc.Matched = matched;
             acc.TimedOut = timedOut;
-            acc.DroppedFrames = tap.DroppedFrames + acc.MarkerDroppedFrames;
+            acc.DroppedFrames = TotalDroppedFrames(acc, tap);
             return AgentResult<McpReadResult>.Ok(
-                BuildResult(session, plan, acc, nextSeq, evictedBefore: false, cleared: false));
+                BuildResult(session, plan, acc, nextSeq, evictedBefore, cleared));
         }
         finally
         {
@@ -325,12 +327,22 @@ public sealed partial class FrameReadQueryEngine
         frame.Direction == FrameDirection.Marker
         && frame.Payload.Span.StartsWith("marker:data_loss"u8);
 
-    private static AgentResult<McpReadResult> WaitOverflowFailure(ReadAccumulator acc, long nextSeq) =>
-        AgentResult<McpReadResult>.Fail(
+    private static int TotalDroppedFrames(ReadAccumulator acc, WaitTap tap) =>
+        tap.DroppedFrames + acc.MarkerDroppedFrames;
+
+    private static AgentResult<McpReadResult> WaitOverflowFailure(
+        ReadAccumulator acc,
+        WaitTap tap,
+        long nextSeq)
+    {
+        var dropped = TotalDroppedFrames(acc, tap);
+        acc.DroppedFrames = dropped;
+        return AgentResult<McpReadResult>.Fail(
             McpErrorCodes.WaitOverflow,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Receive overflow before a wait match was observed ({acc.DroppedFrames + acc.MarkerDroppedFrames} frame(s) lost, next_seq {nextSeq})."));
+                $"Receive overflow before a wait match was observed ({dropped} frame(s) lost, next_seq {nextSeq})."));
+    }
 
     private enum LiveFrameOutcome
     {

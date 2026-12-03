@@ -149,10 +149,11 @@ public sealed class FrameReadQueryEngineWaitTests
 
         Assert.False(result.Success);
         Assert.Equal(McpErrorCodes.WaitOverflow, result.ErrorCode);
+        Assert.Contains("4 frame(s) lost", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task DataLossMarker_BeforeMatch_ReturnsWaitOverflow()
+    public async Task DataLossMarker_BeforeMatch_ReportsExactDroppedCount()
     {
         var session = new FakeReadableSession();
         FrameReadTestData.SeedText(session.Frames, 5, static i => "idle");
@@ -167,6 +168,50 @@ public sealed class FrameReadQueryEngineWaitTests
 
         Assert.False(result.Success);
         Assert.Equal(McpErrorCodes.WaitOverflow, result.ErrorCode);
+        Assert.Contains("1 frame(s) lost", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WaitMode_PreservesEvictedBefore()
+    {
+        var store = new RawFrameStore(maxFrames: 3);
+        FrameReadTestData.SeedText(store, 5, static i => $"frame-{i}");
+        var session = new FakeReadableSession(frames: store);
+
+        var result = await ReadAsync(session, new McpReadRequest
+        {
+            SinceSeq = 0,
+            Direction = McpReadDirection.Rx,
+            WaitTimeoutMs = 100,
+        });
+
+        Assert.True(result.Success);
+        Assert.True(result.Value!.EvictedBefore);
+        Assert.False(result.Value.Cleared);
+        Assert.Equal([3L, 4L, 5L], result.Value.Frames.Select(static f => f.Seq).ToArray());
+        Assert.Equal(5, result.Value.NextSeq);
+    }
+
+    [Fact]
+    public async Task WaitMode_PreservesCleared()
+    {
+        var store = new RawFrameStore();
+        FrameReadTestData.SeedText(store, 5, static i => $"frame-{i}");
+        store.Clear();
+        var session = new FakeReadableSession(frames: store);
+
+        var result = await ReadAsync(session, new McpReadRequest
+        {
+            SinceSeq = 0,
+            Direction = McpReadDirection.Rx,
+            WaitTimeoutMs = 60,
+        });
+
+        Assert.True(result.Success);
+        Assert.True(result.Value!.Cleared);
+        Assert.False(result.Value.EvictedBefore);
+        Assert.True(result.Value.TimedOut);
+        Assert.Empty(result.Value.Frames);
     }
 
     [Fact]
