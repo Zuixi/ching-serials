@@ -47,6 +47,8 @@ public interface IStoragePaths
     string SendHistoryFilePath { get; }
 
     string SequencesFilePath { get; }
+
+    string ForwardRulesFilePath { get; }
 }
 
 public interface IAtomicJsonStore
