@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Channels;
 using ChingSerials.Core.Processing;
@@ -42,7 +43,9 @@ public sealed partial class FrameReadQueryEngine
                 historyTruncated = acc.Truncated || acc.ScanBudgetExceeded || acc.CapReached;
                 evictedBefore = scanOutcome.EvictedBefore;
                 cleared = scanOutcome.Cleared;
-                highWater = Math.Max(store.LatestSequenceId, scanOutcome.NextSeq);
+                // Use the exact last sequence scanned (not a later store.LatestSequenceId read) so
+                // frames committed after CopySince returned 0 are handed over from the wait tap.
+                highWater = scanOutcome.LastScannedSeq;
 
                 if (acc.ScanBudgetExceeded && acc.Frames.Count == 0)
                 {
@@ -58,10 +61,54 @@ public sealed partial class FrameReadQueryEngine
             var matched = plan.WaitPattern is not null
                 && sawDirected
                 && EvaluateWaitPattern(acc, plan, window);
+            if (!matched
+                && plan.WaitPattern is not null
+                && acc.Meter.ElapsedMilliseconds > _limits.MaxRegexCpuMilliseconds)
+            {
+                acc.ScanBudgetExceeded = true;
+                if (acc.Frames.Count == 0)
+                {
+                    return ScanBudgetFailure(nextSeq);
+                }
+
+                acc.Truncated = true;
+                acc.DroppedFrames = TotalDroppedFrames(acc, tap);
+                acc.Overflowed |= acc.DroppedFrames > 0;
+                return AgentResult<McpReadResult>.Ok(
+                    BuildResult(session, plan, acc, nextSeq, evictedBefore, cleared));
+            }
+
+            // If history was truncated by max_frames/max_bytes before matching wait_pattern, finish
+            // scanning remaining stored frames into the wait window (without appending to acc.Frames)
+            // so unread history frames are evaluated before entering the live wait loop.
+            if (historyTruncated && plan.WaitPattern is not null && !matched && !acc.ScanBudgetExceeded)
+            {
+                var tailScan = ScanRemainingHistoryForWaitPattern(store, plan, acc, window, ref highWater, ref sawDirected);
+                if (tailScan == HistoryWaitScanOutcome.Matched)
+                {
+                    matched = true;
+                }
+                else if (tailScan == HistoryWaitScanOutcome.BudgetExceeded)
+                {
+                    acc.ScanBudgetExceeded = true;
+                    acc.Truncated = true;
+                    if (acc.Frames.Count == 0)
+                    {
+                        return ScanBudgetFailure(nextSeq);
+                    }
+
+                    acc.DroppedFrames = TotalDroppedFrames(acc, tap);
+                    acc.Overflowed |= acc.DroppedFrames > 0;
+                    return AgentResult<McpReadResult>.Ok(
+                        BuildResult(session, plan, acc, nextSeq, evictedBefore, cleared));
+                }
+            }
+
             var settlePhase = matched
                 || (plan.WaitPattern is null && plan.SettleIdleMs > 0 && sawDirected);
-            var lastDirectedAt = DateTimeOffset.UtcNow;
-            var deadline = lastDirectedAt + TimeSpan.FromMilliseconds(plan.WaitTimeoutMs);
+            var startTs = Stopwatch.GetTimestamp();
+            var lastDirectedTs = startTs;
+            var waitBudget = TimeSpan.FromMilliseconds(plan.WaitTimeoutMs);
             var settle = TimeSpan.FromMilliseconds(plan.SettleIdleMs);
             var canAdvanceNextSeq = !historyTruncated;
 
@@ -70,11 +117,13 @@ public sealed partial class FrameReadQueryEngine
             {
                 acc.Matched = matched;
                 acc.DroppedFrames = TotalDroppedFrames(acc, tap);
+                acc.Overflowed |= acc.DroppedFrames > 0;
                 return AgentResult<McpReadResult>.Ok(
                     BuildResult(session, plan, acc, nextSeq, evictedBefore, cleared));
             }
 
             var timedOut = false;
+            var budgetStopped = false;
             while (true)
             {
                 while (channel.Reader.TryRead(out var frame))
@@ -89,7 +138,7 @@ public sealed partial class FrameReadQueryEngine
                         canAdvanceNextSeq,
                         ref sawDirected,
                         ref settlePhase,
-                        ref lastDirectedAt,
+                        ref lastDirectedTs,
                         ref matched,
                         ref nextSeq);
 
@@ -105,8 +154,20 @@ public sealed partial class FrameReadQueryEngine
 
                     if (drainedOutcome == LiveFrameOutcome.RegexBudgetExceeded)
                     {
-                        return ScanBudgetFailure(nextSeq);
+                        if (acc.Frames.Count == 0)
+                        {
+                            return ScanBudgetFailure(nextSeq);
+                        }
+
+                        acc.Truncated = true;
+                        budgetStopped = true;
+                        break;
                     }
+                }
+
+                if (budgetStopped)
+                {
+                    break;
                 }
 
                 if (tap.DroppedFrames > 0)
@@ -119,8 +180,9 @@ public sealed partial class FrameReadQueryEngine
                     acc.Overflowed = true;
                 }
 
-                var now = DateTimeOffset.UtcNow;
-                if (now >= deadline)
+                var nowTs = Stopwatch.GetTimestamp();
+                var elapsed = Stopwatch.GetElapsedTime(startTs, nowTs);
+                if (elapsed >= waitBudget)
                 {
                     timedOut = !matched;
                     break;
@@ -136,22 +198,22 @@ public sealed partial class FrameReadQueryEngine
                     break;
                 }
 
-                if (settlePhase && sawDirected && now - lastDirectedAt >= settle)
+                var idleElapsed = Stopwatch.GetElapsedTime(lastDirectedTs, nowTs);
+                if (settlePhase && sawDirected && idleElapsed >= settle)
                 {
                     break;
                 }
 
-                var waitUntil = deadline;
+                var delay = waitBudget - elapsed;
                 if (settlePhase && sawDirected)
                 {
-                    var settleAt = lastDirectedAt + settle;
-                    if (settleAt < waitUntil)
+                    var settleRemaining = settle - idleElapsed;
+                    if (settleRemaining < delay)
                     {
-                        waitUntil = settleAt;
+                        delay = settleRemaining;
                     }
                 }
 
-                var delay = waitUntil - now;
                 if (delay <= TimeSpan.Zero)
                 {
                     continue;
@@ -189,7 +251,7 @@ public sealed partial class FrameReadQueryEngine
                     canAdvanceNextSeq,
                     ref sawDirected,
                     ref settlePhase,
-                    ref lastDirectedAt,
+                    ref lastDirectedTs,
                     ref matched,
                     ref nextSeq);
 
@@ -205,19 +267,75 @@ public sealed partial class FrameReadQueryEngine
 
                 if (liveOutcome == LiveFrameOutcome.RegexBudgetExceeded)
                 {
-                    return ScanBudgetFailure(nextSeq);
+                    if (acc.Frames.Count == 0)
+                    {
+                        return ScanBudgetFailure(nextSeq);
+                    }
+
+                    acc.Truncated = true;
+                    break;
                 }
             }
 
             acc.Matched = matched;
             acc.TimedOut = timedOut;
             acc.DroppedFrames = TotalDroppedFrames(acc, tap);
+            acc.Overflowed |= acc.DroppedFrames > 0;
             return AgentResult<McpReadResult>.Ok(
                 BuildResult(session, plan, acc, nextSeq, evictedBefore, cleared));
         }
         finally
         {
             session.DetachTap(tap.Id);
+        }
+    }
+
+    private HistoryWaitScanOutcome ScanRemainingHistoryForWaitPattern(
+        ChingSerials.Core.Session.IRawFrameStore store,
+        ReadPlan plan,
+        ReadAccumulator acc,
+        ByteWindow window,
+        ref long highWater,
+        ref bool sawDirected)
+    {
+        var page = new List<DataFrame>(_limits.PageSize);
+        while (true)
+        {
+            page.Clear();
+            if (store.CopySince(highWater, page, _limits.PageSize) == 0)
+            {
+                return HistoryWaitScanOutcome.NotMatched;
+            }
+
+            for (var i = 0; i < page.Count; i++)
+            {
+                var frame = page[i];
+                if (acc.ScannedFrames >= _limits.MaxScannedFrames)
+                {
+                    return HistoryWaitScanOutcome.BudgetExceeded;
+                }
+
+                highWater = frame.SequenceId;
+                acc.ScannedFrames++;
+
+                if (!MatchesDirection(frame.Direction, plan.Direction)
+                    || !MatchesChannel(frame.ChannelId, plan.Channel))
+                {
+                    continue;
+                }
+
+                sawDirected = true;
+                window.Append(frame.Payload.Span);
+                if (EvaluateWaitPattern(acc, plan, window))
+                {
+                    return HistoryWaitScanOutcome.Matched;
+                }
+
+                if (acc.Meter.ElapsedMilliseconds > _limits.MaxRegexCpuMilliseconds)
+                {
+                    return HistoryWaitScanOutcome.BudgetExceeded;
+                }
+            }
         }
     }
 
@@ -231,7 +349,7 @@ public sealed partial class FrameReadQueryEngine
         bool canAdvanceNextSeq,
         ref bool sawDirected,
         ref bool settlePhase,
-        ref DateTimeOffset lastDirectedAt,
+        ref long lastDirectedTs,
         ref bool matched,
         ref long nextSeq)
     {
@@ -260,8 +378,20 @@ public sealed partial class FrameReadQueryEngine
             return LiveFrameOutcome.None;
         }
 
+        var hasRegexWork = plan.WaitPattern is not null || plan.Filter is not null;
+        if (hasRegexWork)
+        {
+            if (acc.ScannedFrames >= _limits.MaxScannedFrames)
+            {
+                acc.ScanBudgetExceeded = true;
+                return LiveFrameOutcome.RegexBudgetExceeded;
+            }
+
+            acc.ScannedFrames++;
+        }
+
         sawDirected = true;
-        lastDirectedAt = DateTimeOffset.UtcNow;
+        lastDirectedTs = Stopwatch.GetTimestamp();
         window.Append(frame.Payload.Span);
 
         if (plan.WaitPattern is not null && !matched)
@@ -289,6 +419,26 @@ public sealed partial class FrameReadQueryEngine
         }
 
         var formatted = FormatIfSelected(acc, plan, in frame);
+        if (plan.Filter is not null && acc.Meter.ElapsedMilliseconds > _limits.MaxRegexCpuMilliseconds)
+        {
+            if (formatted is not null)
+            {
+                switch (TryAppend(acc, plan, formatted.Value))
+                {
+                    case AppendOutcome.Appended:
+                    case AppendOutcome.FirstTruncated:
+                        nextSeq = frame.SequenceId;
+                        break;
+                    case AppendOutcome.CapReached:
+                    default:
+                        break;
+                }
+            }
+
+            acc.ScanBudgetExceeded = true;
+            return LiveFrameOutcome.RegexBudgetExceeded;
+        }
+
         if (formatted is null)
         {
             nextSeq = frame.SequenceId;
@@ -337,6 +487,7 @@ public sealed partial class FrameReadQueryEngine
     {
         var dropped = TotalDroppedFrames(acc, tap);
         acc.DroppedFrames = dropped;
+        acc.Overflowed = true;
         return AgentResult<McpReadResult>.Fail(
             McpErrorCodes.WaitOverflow,
             string.Create(
@@ -350,5 +501,12 @@ public sealed partial class FrameReadQueryEngine
         OverflowBeforeMatch,
         OverflowAfterMatch,
         RegexBudgetExceeded,
+    }
+
+    private enum HistoryWaitScanOutcome
+    {
+        NotMatched,
+        Matched,
+        BudgetExceeded,
     }
 }

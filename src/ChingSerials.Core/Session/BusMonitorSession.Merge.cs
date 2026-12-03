@@ -417,22 +417,30 @@ public sealed partial class BusMonitorSession
                 for (var i = 0; i < taps.Length; i++)
                 {
                     var tap = taps[i];
-                    if (!tap.IsEnabled)
-                    {
-                        continue;
-                    }
-
                     try
                     {
+                        if (!tap.IsEnabled)
+                        {
+                            continue;
+                        }
+
                         tap.OnFrame(in next);
                     }
                     catch (Exception ex)
                     {
-                        ErrorOccurred?.Invoke(
-                            this,
-                            new SessionErrorEventArgs(
-                                SerialErrorKind.Unknown,
-                                $"Tap '{tap.Id}' failed: {ex.Message}"));
+                        try
+                        {
+                            ErrorOccurred?.Invoke(
+                                this,
+                                new SessionErrorEventArgs(
+                                    SerialErrorKind.Unknown,
+                                    $"Tap '{tap.Id}' failed: {ex.Message}"));
+                        }
+                        catch (Exception handlerEx)
+                        {
+                            System.Diagnostics.Trace.TraceError(
+                                $"[ChingSerials.Core.Session] ErrorOccurred handler threw for tap '{tap.Id}': {handlerEx.Message}");
+                        }
                     }
                 }
             }

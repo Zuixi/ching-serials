@@ -22,8 +22,21 @@ internal sealed partial class HeadlessSerialAgentService
             return Task.FromResult(Deny<IReadOnlyList<McpPortInfo>>(decision));
         }
 
+        HeadlessTab[] tabs;
+        lock (_tabsLock)
+        {
+            tabs = _tabs.Values.ToArray();
+        }
+
+        var leaseByPort = tabs
+            .Where(static tab => !string.IsNullOrWhiteSpace(tab.PortName) && !tab.IsReleasedForFlash)
+            .GroupBy(static tab => tab.PortName!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static group => group.Key, static group => group.First().TabId, StringComparer.OrdinalIgnoreCase);
+
         var ports = GetVisiblePorts()
-            .Select(static descriptor => ToPortInfo(descriptor, leasedByTabId: null))
+            .Select(descriptor => ToPortInfo(
+                descriptor,
+                leaseByPort.TryGetValue(descriptor.PortName, out var leasedBy) ? leasedBy : null))
             .ToArray();
 
         return Task.FromResult(AgentResult<IReadOnlyList<McpPortInfo>>.Ok(ports));
@@ -59,15 +72,22 @@ internal sealed partial class HeadlessSerialAgentService
                 "The requested tab does not exist.");
         }
 
+        using var linked = _coordinator.CreateLinkedOperationCts(
+            context.ConnectionId,
+            tabId,
+            context.IsHttp,
+            cancellationToken);
+
         var request = new McpReadRequest
         {
             TabId = tabId,
             Format = ReceiveViewMode.Text,
             MaxFrames = 50,
+            MaxBytes = _settings.DefaultMaxReadBytes,
         };
 
         return await _readEngine
-            .ReadAsync(McpReadableSession.ForPortSession(tab.Session, tab.TabId), request, cancellationToken)
+            .ReadAsync(McpReadableSession.ForPortSession(tab.Session, tab.TabId), request, linked.Token)
             .ConfigureAwait(false);
     }
 
@@ -107,7 +127,6 @@ internal sealed partial class HeadlessSerialAgentService
                     $"Unknown prompt '{promptName}'.")
                 : AgentResult<McpPromptPayload>.Ok(payload));
     }
-
 
     private static McpPromptPayload BuildBootLogPrompt(Guid tabId, string? hint) => new(
         McpCatalog.DiagnoseBootLogPrompt,
@@ -162,6 +181,10 @@ internal sealed partial class HeadlessSerialAgentService
 
         public bool IsReleasedForFlash { get; set; }
 
+        public PinSignals? PreFlashPins { get; set; }
+
+        public bool CaptureStarting { get; set; }
+
         public FileRecorderTap? Capture { get; set; }
 
         public string? CapturePath { get; set; }
@@ -169,6 +192,16 @@ internal sealed partial class HeadlessSerialAgentService
         public DateTimeOffset? CaptureStartedUtc { get; set; }
 
         public long CaptureMaxBytes { get; set; }
+
+        public int CaptureMaxDurationSeconds { get; set; }
+
+        public CancellationTokenSource? CaptureMonitorCts { get; set; }
+
+        public Task? CaptureMonitorTask { get; set; }
+
+        public Lock CaptureGate { get; } = new();
+
+        public Queue<long> RecentNoteTicks { get; } = new();
 
         public void UpdateDescriptor(PortDescriptor descriptor)
         {
@@ -179,19 +212,58 @@ internal sealed partial class HeadlessSerialAgentService
 
         public async ValueTask DisposeAsync()
         {
-            if (Capture is not null)
+            CancellationTokenSource? monitorCts;
+            Task? monitorTask;
+            FileRecorderTap? capture;
+            lock (CaptureGate)
+            {
+                monitorCts = CaptureMonitorCts;
+                monitorTask = CaptureMonitorTask;
+                capture = Capture;
+                CaptureMonitorCts = null;
+                CaptureMonitorTask = null;
+                Capture = null;
+            }
+
+            if (monitorCts is not null)
             {
                 try
                 {
-                    await Capture.StopAsync().ConfigureAwait(false);
+                    await monitorCts.CancelAsync().ConfigureAwait(false);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Already disposed.
+                }
+
+                monitorCts.Dispose();
+            }
+
+            if (monitorTask is not null)
+            {
+                try
+                {
+                    await monitorTask.WaitAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+                {
+                    // Best effort.
+                }
+            }
+
+            if (capture is not null)
+            {
+                Session.DetachTap(capture.Id);
+                try
+                {
+                    await capture.StopAsync().ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or InvalidOperationException)
                 {
                     // Best effort during shutdown.
                 }
 
-                await Capture.DisposeAsync().ConfigureAwait(false);
-                Capture = null;
+                await capture.DisposeAsync().ConfigureAwait(false);
             }
 
             Session.DetachTap(Runner.Id);

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using Windows.Win32;
@@ -17,6 +18,10 @@ public sealed class McpPipeHost : IAsyncDisposable
     /// <summary>Default maximum number of concurrent pipe instances (Spec 12 §2.3).</summary>
     public const int DefaultMaxInstances = 8;
 
+    private const int ErrorAccessDenied = 5;
+    private const int ErrorSemTimeout = 121;
+    private const int ErrorPipeBusy = 231;
+
     private static readonly TimeSpan _defaultIdleTimeout = TimeSpan.FromMinutes(30);
 
     private readonly Func<McpConnectionContext, McpServerOptions> _optionsFactory;
@@ -26,13 +31,16 @@ public sealed class McpPipeHost : IAsyncDisposable
     private readonly TimeSpan _idleTimeout;
     private readonly McpPipeElectionOptions _electionOptions;
     private readonly Core.Mcp.McpOperationCoordinator? _operationCoordinator;
+    private readonly Action<string>? _onConnectionClosed;
 
     private readonly SemaphoreSlim _capacity;
     private readonly Lock _stateLock = new();
     private readonly Dictionary<string, McpConnectionContext> _activeConnections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task> _connectionTasks = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _disposeCts = new();
 
     private TaskCompletionSource _listeningSignal = CreateSignal();
+    private TaskCompletionSource _electionSettledSignal = CreateSignal();
     private Task? _runTask;
     private McpPipeHostRole _role = McpPipeHostRole.Stopped;
     private bool _stopped;
@@ -46,7 +54,8 @@ public sealed class McpPipeHost : IAsyncDisposable
         int maxInstances = DefaultMaxInstances,
         TimeSpan? idleTimeout = null,
         McpPipeElectionOptions? electionOptions = null,
-        Core.Mcp.McpOperationCoordinator? operationCoordinator = null)
+        Core.Mcp.McpOperationCoordinator? operationCoordinator = null,
+        Action<string>? onConnectionClosed = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentNullException.ThrowIfNull(optionsFactory);
@@ -60,6 +69,7 @@ public sealed class McpPipeHost : IAsyncDisposable
         _idleTimeout = idleTimeout ?? _defaultIdleTimeout;
         _electionOptions = electionOptions ?? new McpPipeElectionOptions();
         _operationCoordinator = operationCoordinator;
+        _onConnectionClosed = onConnectionClosed;
         _capacity = new SemaphoreSlim(maxInstances, maxInstances);
     }
 
@@ -105,6 +115,7 @@ public sealed class McpPipeHost : IAsyncDisposable
             }
 
             _listeningSignal = CreateSignal();
+            _electionSettledSignal = CreateSignal();
             _runTask = Task.Run(() => RunAsync(cancellationToken), CancellationToken.None);
         }
 
@@ -118,6 +129,18 @@ public sealed class McpPipeHost : IAsyncDisposable
         lock (_stateLock)
         {
             signal = _listeningSignal.Task;
+        }
+
+        return signal.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Completes once the first election pass has classified Primary, Secondary, or Conflict.</summary>
+    public Task WaitUntilElectionSettledAsync(CancellationToken cancellationToken = default)
+    {
+        Task signal;
+        lock (_stateLock)
+        {
+            signal = _electionSettledSignal.Task;
         }
 
         return signal.WaitAsync(cancellationToken);
@@ -152,16 +175,34 @@ public sealed class McpPipeHost : IAsyncDisposable
             }
         }
 
-        // Wait for accepted connections to observe cancellation before the capacity semaphore
-        // is disposed, so their finally blocks can still release their slot.
-        var drainDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (ActiveConnections.Count > 0 && DateTime.UtcNow < drainDeadline)
+        Task[] pendingConnections;
+        lock (_stateLock)
         {
-            await Task.Delay(25).ConfigureAwait(false);
+            pendingConnections = [.. _connectionTasks.Values];
         }
 
-        SetRole(McpPipeHostRole.Stopped);
+        if (pendingConnections.Length > 0)
+        {
+            try
+            {
+                await Task.WhenAll(pendingConnections)
+                    .WaitAsync(TimeSpan.FromSeconds(5))
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            {
+                // Bounded drain so shutdown never hangs indefinitely.
+            }
+        }
+
+        // Preserve terminal security state (PipeConflictSquatted) so Settings UI still reports it.
+        if (Role != McpPipeHostRole.PipeConflictSquatted)
+        {
+            SetRole(McpPipeHostRole.Stopped);
+        }
+
         SignalListening();
+        SignalElectionSettled();
     }
 
     public async ValueTask DisposeAsync()
@@ -197,23 +238,25 @@ public sealed class McpPipeHost : IAsyncDisposable
                 await _capacity.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
-#pragma warning disable CA2000 // Ownership transfers to AcceptLoopAsync / the connection handler.
+#pragma warning disable CA2000 // Ownership transfers to AcceptLoopAsync.
                     first = CreatePipeInstance(useFirstInstanceFlag: true);
 #pragma warning restore CA2000
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    _capacity.Release();
+                    ReleaseCapacitySafe();
                     var probe = await ProbeAsync(token).ConfigureAwait(false);
                     if (probe == McpPipeProbeResult.ForeignOwner)
                     {
                         SetRole(McpPipeHostRole.PipeConflictSquatted);
+                        SignalElectionSettled();
                         return;
                     }
 
                     if (probe == McpPipeProbeResult.Connected)
                     {
                         SetRole(McpPipeHostRole.Secondary);
+                        SignalElectionSettled();
                     }
 
                     await DelayRetryAsync(token).ConfigureAwait(false);
@@ -222,14 +265,15 @@ public sealed class McpPipeHost : IAsyncDisposable
 
                 SetRole(McpPipeHostRole.Primary);
                 SignalListening();
+                SignalElectionSettled();
 
                 try
                 {
+                    // AcceptLoopAsync exclusively owns 'first' and its capacity slot.
                     await AcceptLoopAsync(first, token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
-                    first.Dispose();
                     break;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -262,56 +306,109 @@ public sealed class McpPipeHost : IAsyncDisposable
             }
 
             SignalListening();
+            SignalElectionSettled();
         }
     }
 
     private async Task AcceptLoopAsync(NamedPipeServerStream first, CancellationToken token)
     {
-        var listener = first;
+        NamedPipeServerStream? listener = first;
+        var hasCapacitySlot = true;
 
-        while (!token.IsCancellationRequested)
+        try
         {
-            if (listener is null)
+            while (!token.IsCancellationRequested)
             {
-                await _capacity.WaitAsync(token).ConfigureAwait(false);
+                if (listener is null)
+                {
+                    await _capacity.WaitAsync(token).ConfigureAwait(false);
+                    hasCapacitySlot = true;
+                    try
+                    {
+#pragma warning disable CA2000 // Ownership transfers to listener / accepted connection.
+                        listener = CreatePipeInstance(useFirstInstanceFlag: false);
+#pragma warning restore CA2000
+                    }
+                    catch
+                    {
+                        hasCapacitySlot = false;
+                        ReleaseCapacitySafe();
+                        throw;
+                    }
+                }
+
+                SignalListening();
+
                 try
                 {
-#pragma warning disable CA2000 // Ownership transfers to the accept loop's listener variable.
-                    listener = CreatePipeInstance(useFirstInstanceFlag: false);
-#pragma warning restore CA2000
+                    await listener.WaitForConnectionAsync(token).ConfigureAwait(false);
                 }
-                catch
+                catch (IOException ex) when (!token.IsCancellationRequested)
                 {
-                    _capacity.Release();
-                    throw;
+                    // Transient client abort before WaitForConnection completed: recycle this
+                    // instance without dropping Primary role or killing existing connections.
+                    Trace.TraceWarning($"[MCP] Transient pipe accept failure on '{PipeName}': {ex.Message}");
+                    listener.Dispose();
+                    listener = null;
+                    hasCapacitySlot = false;
+                    ReleaseCapacitySafe();
+                    continue;
                 }
-            }
 
-            SignalListening();
-
-            try
-            {
-                await listener.WaitForConnectionAsync(token).ConfigureAwait(false);
+                // Ownership of both the pipe and capacity slot moves to HandleConnectionAsync.
+                var accepted = listener;
+                listener = null;
+                hasCapacitySlot = false;
+                StartConnectionTask(accepted, token);
             }
-            catch
+        }
+        finally
+        {
+            if (listener is not null)
             {
                 listener.Dispose();
-                _capacity.Release();
-                throw;
+                listener = null;
             }
 
-            // Ownership of the capacity slot moves to the connection.
-            var accepted = listener;
-            listener = null;
-            _ = HandleConnectionAsync(accepted, token);
+            if (hasCapacitySlot)
+            {
+                ReleaseCapacitySafe();
+            }
         }
-
-        listener?.Dispose();
     }
 
-    private async Task HandleConnectionAsync(NamedPipeServerStream pipe, CancellationToken hostToken)
+    private void StartConnectionTask(NamedPipeServerStream pipe, CancellationToken hostToken)
     {
         var connectionId = $"pipe-{Guid.NewGuid():N}";
+        Task? task = null;
+        task = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    await HandleConnectionAsync(connectionId, pipe, hostToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_stateLock)
+                    {
+                        _connectionTasks.Remove(connectionId);
+                    }
+                }
+            },
+            CancellationToken.None);
+
+        lock (_stateLock)
+        {
+            if (!task.IsCompleted)
+            {
+                _connectionTasks[connectionId] = task;
+            }
+        }
+    }
+
+    private async Task HandleConnectionAsync(string connectionId, NamedPipeServerStream pipe, CancellationToken hostToken)
+    {
         var context = new McpConnectionContext(connectionId, TryGetClientProcessId(pipe));
 
         lock (_stateLock)
@@ -362,6 +459,15 @@ public sealed class McpPipeHost : IAsyncDisposable
             scope?.Dispose();
             _operationCoordinator?.CancelConnection(connectionId);
 
+            try
+            {
+                _onConnectionClosed?.Invoke(connectionId);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[MCP] Connection close cleanup failed for '{connectionId}': {ex.Message}");
+            }
+
             lock (_stateLock)
             {
                 _activeConnections.Remove(connectionId);
@@ -376,7 +482,19 @@ public sealed class McpPipeHost : IAsyncDisposable
                 // Already broken.
             }
 
+            ReleaseCapacitySafe();
+        }
+    }
+
+    private void ReleaseCapacitySafe()
+    {
+        try
+        {
             _capacity.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // DisposeAsync completed after a timed-out drain.
         }
     }
 
@@ -443,13 +561,34 @@ public sealed class McpPipeHost : IAsyncDisposable
         }
         catch (TimeoutException)
         {
-            return McpPipeProbeResult.NotListening;
+            return ProbePipeExistenceViaWaitNamedPipe();
         }
         catch (IOException)
         {
             // ERROR_PIPE_BUSY: a same-user server exists but all instances are occupied.
             return McpPipeProbeResult.Connected;
         }
+    }
+
+    private McpPipeProbeResult ProbePipeExistenceViaWaitNamedPipe()
+    {
+        const string prefix = @"\\.\pipe\";
+        var fullPipeName = PipeName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? PipeName
+            : prefix + PipeName;
+
+        // NMPWAIT_NOWAIT (1) returns immediately without blocking.
+        if (PInvoke.WaitNamedPipe(fullPipeName, 1) != false)
+        {
+            return McpPipeProbeResult.Connected;
+        }
+
+        return Marshal.GetLastPInvokeError() switch
+        {
+            ErrorSemTimeout or ErrorPipeBusy => McpPipeProbeResult.Connected,
+            ErrorAccessDenied => McpPipeProbeResult.ForeignOwner,
+            _ => McpPipeProbeResult.NotListening,
+        };
     }
 
     private async Task DelayRetryAsync(CancellationToken token)
@@ -529,6 +668,17 @@ public sealed class McpPipeHost : IAsyncDisposable
         lock (_stateLock)
         {
             signal = _listeningSignal;
+        }
+
+        signal.TrySetResult();
+    }
+
+    private void SignalElectionSettled()
+    {
+        TaskCompletionSource signal;
+        lock (_stateLock)
+        {
+            signal = _electionSettledSignal;
         }
 
         signal.TrySetResult();

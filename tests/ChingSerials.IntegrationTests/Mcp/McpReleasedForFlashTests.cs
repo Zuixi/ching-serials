@@ -1,9 +1,7 @@
+using System.Text.Json.Nodes;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
-using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
-using ChingSerials.Core.Processing;
-using ChingSerials.Core.Session;
 using ChingSerials.Core.Transport;
 using Xunit;
 
@@ -63,18 +61,55 @@ public sealed class McpReleasedForFlashTests
     public async Task Com0ComReleaseForFlash_FreesThePortForAFlasher_AndReconnectReopensIt()
     {
         var portA = Environment.GetEnvironmentVariable(Com0ComFactAttribute.PortAEnvVar)!;
-        using var discovery = new Win32PortDiscoveryService();
-        var transportFactory = new SerialPortStreamTransportFactory();
-        var checksumRegistry = new ChecksumRegistry();
 
-        await using var session = new PortSession(transportFactory, discovery, checksumRegistry);
-        await session.ConnectAsync(CreateDescriptor(portA), new SerialConfig(BaudRate: 115200));
-        Assert.Equal(SessionState.Connected, session.State);
+        // Exercise the real MCP ReleasedForFlash state machine end-to-end through ChingSerials.Mcp --headless.
+        await using var process = McpProcess.Start(
+            McpExecutableLocator.Require(),
+            "--headless",
+            "--port",
+            portA,
+            "--baud",
+            "115200",
+            "--allow-write",
+            "--allow-hardware-control");
 
-        // release_for_flash: close the session so an external tool can own the COM port.
-        await session.DisconnectAsync();
+        var initialize = await process.InitializeAsync("2025-11-25");
+        Assert.NotNull(initialize["result"]);
 
-        // The "flasher" owns the port exclusively for a moment.
+        var discover = await process.CallToolAsync(2, "serial_discover");
+        var tabs = discover["result"]!["structuredContent"]!["tabs"]!.AsArray();
+        var tab = Assert.Single(tabs)!;
+        var tabId = tab["tab_id"]!.GetValue<string>();
+        Assert.Equal("connected", tab["state"]!.GetValue<string>());
+
+        // 1. release_for_flash detaches the OS handle while keeping the tab in ReleasedForFlash.
+        var release = await process.CallToolAsync(
+            3,
+            "serial_connection",
+            new JsonObject
+            {
+                ["action"] = "release_for_flash",
+                ["tab_id"] = tabId,
+            });
+        Assert.False(release["result"]!["isError"]?.GetValue<bool>() ?? false);
+        Assert.True(release["result"]!["structuredContent"]!["is_released_for_flash"]!.GetValue<bool>());
+
+        // 2. Writes must be rejected with RELEASED_FOR_FLASH while released.
+        var blockedSend = await process.CallToolAsync(
+            4,
+            "serial_send",
+            new JsonObject
+            {
+                ["tab_id"] = tabId,
+                ["payload"] = "ping",
+                ["format"] = "text",
+            });
+        Assert.True(blockedSend["result"]!["isError"]!.GetValue<bool>());
+        Assert.Equal(
+            McpErrorCodes.ReleasedForFlash,
+            blockedSend["result"]!["structuredContent"]!["error_code"]!.GetValue<string>());
+
+        // 3. An external flasher can now own the COM port exclusively.
         await using (var flasher = new SerialPortStreamTransport())
         {
             await flasher.OpenAsync(portA, new SerialConfig(BaudRate: 115200, InitialDtr: false, InitialRts: false));
@@ -82,24 +117,33 @@ public sealed class McpReleasedForFlashTests
             await flasher.CloseAsync();
         }
 
-        // reconnect with wait_for_port_ms: retry until the port is free again.
-        var deadline = DateTime.UtcNow.AddMilliseconds(10_000);
-        while (true)
-        {
-            try
+        // 4. reconnect reopens the port and leaves the tab ready for normal MCP sends.
+        var reconnect = await process.CallToolAsync(
+            5,
+            "serial_connection",
+            new JsonObject
             {
-                await session.ConnectAsync(CreateDescriptor(portA), new SerialConfig(BaudRate: 115200));
-                break;
-            }
-            catch (SerialTransportException ex) when (
-                ex.Kind is SerialErrorKind.PortBusy or SerialErrorKind.PortNotFound
-                && DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(100);
-            }
-        }
+                ["action"] = "reconnect",
+                ["tab_id"] = tabId,
+                ["wait_for_port_ms"] = 10_000,
+            });
+        Assert.False(reconnect["result"]!["isError"]?.GetValue<bool>() ?? false);
+        Assert.True(reconnect["result"]!["structuredContent"]!["is_connected"]!.GetValue<bool>());
+        Assert.False(reconnect["result"]!["structuredContent"]!["is_released_for_flash"]!.GetValue<bool>());
 
-        Assert.Equal(SessionState.Connected, session.State);
+        var sendAfter = await process.CallToolAsync(
+            6,
+            "serial_send",
+            new JsonObject
+            {
+                ["tab_id"] = tabId,
+                ["payload"] = "ok",
+                ["format"] = "text",
+            });
+        Assert.False(sendAfter["result"]!["isError"]?.GetValue<bool>() ?? false);
+
+        var (exitCode, _) = await process.CloseStdinAndWaitAsync(timeoutMs: 15_000);
+        Assert.Equal(0, exitCode);
     }
 
     private static McpTabArbitrationState State(SessionState connection, bool released = false) =>
@@ -112,16 +156,4 @@ public sealed class McpReleasedForFlashTests
             IsQuickSequenceActive: false,
             IsAutoReplyArmed: false,
             IsMcpWriteActive: false);
-
-    private static PortDescriptor CreateDescriptor(string portName) =>
-        new(
-            portName,
-            $"Virtual ({portName})",
-            "Virtual",
-            "Virtual",
-            "Test",
-            "Test",
-            null,
-            false,
-            new DeviceIdentity($"port:{portName}", DeviceIdentityConfidence.PortNameOnly, null, null, null, null, null));
 }

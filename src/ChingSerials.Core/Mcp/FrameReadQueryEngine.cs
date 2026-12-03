@@ -36,9 +36,10 @@ public interface IRegexCpuMeter
 /// <summary>Default <see cref="IRegexCpuMeter"/> backed by <see cref="System.Diagnostics.Stopwatch"/>.</summary>
 public sealed class StopwatchRegexCpuMeter : IRegexCpuMeter
 {
-    private long _elapsedMilliseconds;
+    private long _elapsedTicks;
 
-    public long ElapsedMilliseconds => Interlocked.Read(ref _elapsedMilliseconds);
+    public long ElapsedMilliseconds =>
+        (long)System.Diagnostics.Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _elapsedTicks)).TotalMilliseconds;
 
     public IDisposable Measure() => new Measurement(this);
 
@@ -48,8 +49,8 @@ public sealed class StopwatchRegexCpuMeter : IRegexCpuMeter
 
         public void Dispose() =>
             Interlocked.Add(
-                ref owner._elapsedMilliseconds,
-                (long)System.Diagnostics.Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds);
+                ref owner._elapsedTicks,
+                Math.Max(0, System.Diagnostics.Stopwatch.GetTimestamp() - _startTimestamp));
     }
 }
 
@@ -218,12 +219,13 @@ public sealed partial class FrameReadQueryEngine
 
         // Spec 12 §6.4: snapshot highWater BEFORE CopyLatest so frames appended during the copy
         // are excluded from the tail page and returned by the next since_seq call instead.
+        // Request MaxFrames (not the racy Count snapshot) so a concurrent RX burst cannot push
+        // retained <= highWater frames out of the copied slice.
         var highWater = store.LatestSequenceId;
         var buffer = new List<DataFrame>();
-        var storeCount = store.Count;
-        if (storeCount > 0)
+        if (store.Count > 0)
         {
-            store.CopyLatest(buffer, Math.Max(1, storeCount));
+            store.CopyLatest(buffer, Math.Max(1, store.MaxFrames));
         }
 
         var stop = false;
@@ -289,6 +291,7 @@ public sealed partial class FrameReadQueryEngine
         var since = plan.SinceSeq;
         var nextSeq = since;
         var lastIterated = since;
+        var lastScannedSeq = since;
         var directedFrames = 0;
         var evictedBefore = since < store.OldestSequenceId - 1 && store.EvictedFrameCount > 0;
         var cleared = since < store.ClearedThroughSequenceId;
@@ -316,6 +319,7 @@ public sealed partial class FrameReadQueryEngine
 
                 var previousSeq = lastIterated;
                 lastIterated = frame.SequenceId;
+                lastScannedSeq = frame.SequenceId;
                 acc.ScannedFrames++;
 
                 if (MatchesDirection(frame.Direction, plan.Direction)
@@ -366,7 +370,7 @@ public sealed partial class FrameReadQueryEngine
             }
         }
 
-        return new ForwardScanOutcome(nextSeq, evictedBefore, cleared, directedFrames);
+        return new ForwardScanOutcome(nextSeq, lastScannedSeq, evictedBefore, cleared, directedFrames);
     }
 
     private static bool HasMoreFrames(IRawFrameStore store, List<DataFrame> page, int index, long sequenceId) =>

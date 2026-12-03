@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using ChingSerials.Core.Mcp;
@@ -22,7 +23,8 @@ namespace ChingSerials.App.Mcp.Http;
 public sealed class McpHttpHost : IMcpHttpHost
 {
     private const int MaxRequestBodyBytes = 262_144;
-    private const string HttpConnectionId = "mcp-http";
+    private const string HttpConnectionIdPrefix = "mcp-http";
+    private const string McpSessionHeaderName = "Mcp-Session-Id";
     private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _unauthorizedWindow = TimeSpan.FromMinutes(1);
     private const int MaxUnauthorizedPerWindow = 30;
@@ -30,6 +32,8 @@ public sealed class McpHttpHost : IMcpHttpHost
     private readonly ISerialAgentService _agentService;
     private readonly McpOperationCoordinator _operationCoordinator;
     private readonly Func<McpOutputMode> _outputModeProvider;
+    private readonly McpResourceSubscriptionHub? _subscriptionHub;
+    private readonly Func<int>? _defaultMaxReadBytesProvider;
     private readonly Lock _gate = new();
     private readonly Queue<DateTimeOffset> _unauthorizedAttempts = new();
 
@@ -40,7 +44,9 @@ public sealed class McpHttpHost : IMcpHttpHost
     public McpHttpHost(
         ISerialAgentService agentService,
         McpOperationCoordinator operationCoordinator,
-        Func<McpOutputMode> outputModeProvider)
+        Func<McpOutputMode> outputModeProvider,
+        McpResourceSubscriptionHub? subscriptionHub = null,
+        Func<int>? defaultMaxReadBytesProvider = null)
     {
         ArgumentNullException.ThrowIfNull(agentService);
         ArgumentNullException.ThrowIfNull(operationCoordinator);
@@ -49,6 +55,8 @@ public sealed class McpHttpHost : IMcpHttpHost
         _agentService = agentService;
         _operationCoordinator = operationCoordinator;
         _outputModeProvider = outputModeProvider;
+        _subscriptionHub = subscriptionHub;
+        _defaultMaxReadBytesProvider = defaultMaxReadBytesProvider;
     }
 
     public bool IsRunning
@@ -92,58 +100,43 @@ public sealed class McpHttpHost : IMcpHttpHost
 
         await StopAsync(ct).ConfigureAwait(false);
 
-        WebApplication app;
+        WebApplication? app = null;
         try
         {
-            var builder = WebApplication.CreateSlimBuilder();
-            builder.Logging.ClearProviders();
-            builder.Logging.SetMinimumLevel(LogLevel.Warning);
-
-            builder.WebHost.ConfigureKestrel(options =>
+            if (Socket.OSSupportsIPv6)
             {
-                options.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
-                options.Listen(IPAddress.Loopback, port);
-                TryListenIPv6Loopback(options, port);
-            });
-
-            var hostConfig = new McpServerHostConfig
-            {
-                Transport = McpTransportKind.StreamableHttp,
-                ConnectionId = HttpConnectionId,
-                OutputModeProvider = _outputModeProvider,
-                RequestContextFactory = static () => new McpRequestContext(
-                    McpTransportKind.StreamableHttp,
-                    HttpConnectionId,
-                    ClientProcessId: null,
-                    IsHttp: true),
-            };
-
-            var options = McpServerOptionsFactory.Create(_agentService, hostConfig);
-            builder.Services
-                .AddMcpServer(configure => CopyServerOptions(options, configure))
-                .WithHttpTransport(transport =>
+                try
                 {
-                    transport.SessionMode = HttpServerSessionMode.StatefulForInitializeClients;
-#pragma warning disable MCP9004 // Spec 12 §7.1 mandates the explicit fail-closed legacy-SSE setting.
-                    transport.EnableLegacySse = false;
-#pragma warning restore MCP9004
-                });
-
-            app = builder.Build();
-
-            var expectedTokenBytes = Encoding.UTF8.GetBytes(bearerToken);
-            var allowedHosts = BuildAllowedHosts(port);
-            app.Use((context, next) => EnforceGuardAsync(context, next, allowedHosts, expectedTokenBytes));
-            app.MapMcp("/mcp");
-
-            await app.StartAsync(ct).ConfigureAwait(false);
+                    app = await BuildAndStartAsync(port, bearerToken, includeIPv6: true, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or SocketException)
+                {
+                    // IPv6 loopback is best-effort (Spec 12 §7.1): if [::1]:port fails while 127.0.0.1:port
+                    // may still be free, retry IPv4-only before failing closed.
+                    app = await BuildAndStartAsync(port, bearerToken, includeIPv6: false, ct).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                app = await BuildAndStartAsync(port, bearerToken, includeIPv6: false, ct).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
+            if (app is not null)
+            {
+                await app.DisposeAsync().ConfigureAwait(false);
+            }
+
             throw;
         }
         catch (Exception ex)
         {
+            if (app is not null)
+            {
+                await app.DisposeAsync().ConfigureAwait(false);
+            }
+
             lock (_gate)
             {
                 _lastError = ex.Message;
@@ -194,17 +187,82 @@ public sealed class McpHttpHost : IMcpHttpHost
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
 
-    private static void TryListenIPv6Loopback(
-        Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions options,
-        int port)
+    private async Task<WebApplication> BuildAndStartAsync(
+        int port,
+        string bearerToken,
+        bool includeIPv6,
+        CancellationToken ct)
     {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
+            options.Listen(IPAddress.Loopback, port);
+            if (includeIPv6)
+            {
+                options.Listen(IPAddress.IPv6Loopback, port);
+            }
+        });
+
+        builder.Services.AddHttpContextAccessor();
+        IHttpContextAccessor? httpContextAccessor = null;
+
+        var hostConfig = new McpServerHostConfig
+        {
+            Transport = McpTransportKind.StreamableHttp,
+            ConnectionId = HttpConnectionIdPrefix,
+            OutputModeProvider = _outputModeProvider,
+            SubscriptionHub = _subscriptionHub,
+            DefaultMaxReadBytesProvider = _defaultMaxReadBytesProvider,
+            RequestContextFactory = () =>
+            {
+                var httpContext = httpContextAccessor?.HttpContext;
+                var sessionId = httpContext?.Request.Headers[McpSessionHeaderName].ToString();
+                var connectionId = !string.IsNullOrWhiteSpace(sessionId)
+                    ? $"{HttpConnectionIdPrefix}:{sessionId.Trim()}"
+                    : !string.IsNullOrWhiteSpace(httpContext?.TraceIdentifier)
+                        ? $"{HttpConnectionIdPrefix}:{httpContext.TraceIdentifier}"
+                        : HttpConnectionIdPrefix;
+
+                return new McpRequestContext(
+                    McpTransportKind.StreamableHttp,
+                    connectionId,
+                    ClientProcessId: null,
+                    IsHttp: true);
+            },
+        };
+
+        var options = McpServerOptionsFactory.Create(_agentService, hostConfig);
+        builder.Services
+            .AddMcpServer(configure => CopyServerOptions(options, configure))
+            .WithHttpTransport(transport =>
+            {
+                transport.SessionMode = HttpServerSessionMode.StatefulForInitializeClients;
+#pragma warning disable MCP9004 // Spec 12 §7.1 mandates the explicit fail-closed legacy-SSE setting.
+                transport.EnableLegacySse = false;
+#pragma warning restore MCP9004
+            });
+
+        var app = builder.Build();
+        httpContextAccessor = app.Services.GetRequiredService<IHttpContextAccessor>();
+
         try
         {
-            options.Listen(IPAddress.IPv6Loopback, port);
+            var expectedTokenBytes = Encoding.UTF8.GetBytes(bearerToken);
+            var allowedHosts = BuildAllowedHosts(port);
+            app.Use((context, next) => EnforceGuardAsync(context, next, allowedHosts, expectedTokenBytes));
+            app.MapMcp("/mcp");
+
+            await app.StartAsync(ct).ConfigureAwait(false);
+            return app;
         }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException)
+        catch
         {
-            // IPv6 loopback is best-effort; IPv4 remains the required listener.
+            await app.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 

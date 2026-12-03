@@ -440,11 +440,11 @@
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind IsChannelB, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <TextBlock
-                                            res:Res.Key="McpBadge_Frame"
                                             FontFamily="{StaticResource MonospaceFontFamily}"
                                             FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource MarkerBadgeBrush}"
+                                            Text="[MCP]"
                                             Visibility="{x:Bind ShowMcpBadge, Converter={StaticResource BoolToVisibilityConverter}}" />
                                     </StackPanel>
 

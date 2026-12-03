@@ -477,16 +477,20 @@ public sealed class PortSession : IPortSession
         }
         finally
         {
-            _writeLock.Release();
-
+            var shouldDrainAbort = false;
             if (abortMarker)
             {
-                // Never silently hide possibly-transmitted agent bytes: record an explicit marker.
+                // Commit marker:tx_aborted BEFORE releasing _writeLock so a waiting writer cannot
+                // overtake it and invert sequence order in RawFrameStore / taps.
                 var markerBytes = Encoding.UTF8.GetBytes($"marker:tx_aborted:{ownedBytes.Length}");
-                if (CommitFrame(FrameDirection.Marker, markerBytes, DateTimeOffset.Now, FrameOrigin.Mcp, out _))
-                {
-                    DrainTaps();
-                }
+                shouldDrainAbort = CommitFrame(FrameDirection.Marker, markerBytes, DateTimeOffset.Now, FrameOrigin.Mcp, out _);
+            }
+
+            _writeLock.Release();
+
+            if (shouldDrainAbort)
+            {
+                DrainTaps();
             }
         }
 
@@ -1265,20 +1269,28 @@ public sealed class PortSession : IPortSession
                 for (var i = 0; i < taps.Length; i++)
                 {
                     var tap = taps[i];
-                    if (!tap.IsEnabled)
-                    {
-                        continue;
-                    }
-
                     try
                     {
+                        if (!tap.IsEnabled)
+                        {
+                            continue;
+                        }
+
                         tap.OnFrame(in next);
                     }
                     catch (Exception ex)
                     {
-                        ErrorOccurred?.Invoke(
-                            this,
-                            new SessionErrorEventArgs(SerialErrorKind.Unknown, $"Tap '{tap.Id}' failed: {ex.Message}"));
+                        try
+                        {
+                            ErrorOccurred?.Invoke(
+                                this,
+                                new SessionErrorEventArgs(SerialErrorKind.Unknown, $"Tap '{tap.Id}' failed: {ex.Message}"));
+                        }
+                        catch (Exception handlerEx)
+                        {
+                            System.Diagnostics.Trace.TraceError(
+                                $"[ChingSerials.Core.Session] ErrorOccurred handler threw for tap '{tap.Id}': {handlerEx.Message}");
+                        }
                     }
                 }
             }

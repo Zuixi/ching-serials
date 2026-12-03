@@ -44,6 +44,7 @@ public static class McpPipeName
     private static string Normalize(string path)
     {
         var full = Path.GetFullPath(path.Trim());
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return OperatingSystem.IsWindows() ? trimmed.ToLowerInvariant() : trimmed;
     }
 }

@@ -1,4 +1,5 @@
 using ChingSerials.Core;
+using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
 
 namespace ChingSerials.App.Shell;
@@ -41,11 +42,13 @@ public sealed partial class BusMonitorWorkspace
         bool changed;
         lock (_stateLock)
         {
-            var normalized = enabled ? deviceFingerprint : null;
+            var resolved = enabled
+                ? (string.IsNullOrWhiteSpace(deviceFingerprint) ? BuildCurrentPairFingerprint() : deviceFingerprint)
+                : null;
             changed = _isMcpAuthorized != enabled
-                || !string.Equals(_authorizedDeviceFingerprint, normalized, StringComparison.OrdinalIgnoreCase);
+                || !string.Equals(_authorizedDeviceFingerprint, resolved, StringComparison.OrdinalIgnoreCase);
             _isMcpAuthorized = enabled;
-            _authorizedDeviceFingerprint = normalized;
+            _authorizedDeviceFingerprint = resolved;
         }
 
         if (!changed)
@@ -53,9 +56,39 @@ public sealed partial class BusMonitorWorkspace
             return;
         }
 
+        if (!enabled)
+        {
+            _mcpOperationCoordinator?.CancelTabOperation(TabId, "revoked");
+        }
+
         McpStateChanged?.Invoke(this, EventArgs.Empty);
         TabMetadataChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    private void OnMonitoringStartedForMcp(PortDescriptor portA, PortDescriptor portB)
+    {
+        var currentFingerprint = BuildPairFingerprint(portA, portB);
+        if (!IsMcpAuthorized || string.IsNullOrWhiteSpace(AuthorizedDeviceFingerprint))
+        {
+            return;
+        }
+
+        if (!string.Equals(AuthorizedDeviceFingerprint, currentFingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            // One or both monitored ports changed: revoke the per-tab grant so the user re-authorizes.
+            SetMcpAuthorized(false);
+        }
+    }
+
+    private string? BuildCurrentPairFingerprint()
+    {
+        var a = SelectedPortA;
+        var b = SelectedPortB;
+        return a is not null && b is not null ? BuildPairFingerprint(a, b) : null;
+    }
+
+    private static string BuildPairFingerprint(PortDescriptor portA, PortDescriptor portB) =>
+        $"{portA.Identity.Fingerprint}|{portB.Identity.Fingerprint}";
 
     public Task<AgentResult<long>> AppendMcpNoteAsync(string text, CancellationToken ct = default)
     {

@@ -147,6 +147,7 @@ public sealed class McpResourceSubscriptionHub : IDisposable
 
     private void Fire(string uri)
     {
+        ITimer? firedTimer;
         (string SessionId, Func<string, CancellationToken, Task> Send)[] subscribers;
         lock (_gate)
         {
@@ -155,7 +156,7 @@ public sealed class McpResourceSubscriptionHub : IDisposable
                 return;
             }
 
-            _pending.Remove(uri);
+            _pending.Remove(uri, out firedTimer);
             subscribers =
             [
                 .. _subscriptions
@@ -163,6 +164,8 @@ public sealed class McpResourceSubscriptionHub : IDisposable
                     .Select(pair => (pair.Key.SessionId, pair.Value))
             ];
         }
+
+        firedTimer?.Dispose();
 
         foreach (var subscriber in subscribers)
         {

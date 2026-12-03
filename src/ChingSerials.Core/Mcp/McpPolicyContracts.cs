@@ -12,7 +12,8 @@ public sealed record McpPolicyRequest(
     bool IsBlockingWait = false,
     bool IsConnectionOperation = false,
     string? RequestedPortOrFingerprint = null,
-    string? ExpectedDeviceFingerprint = null);
+    string? ExpectedDeviceFingerprint = null,
+    bool AllowOnBusMonitor = false);
 
 /// <summary>
 /// Outcome of a policy evaluation. When <see cref="Allowed"/> is true and the call is a blocking wait,

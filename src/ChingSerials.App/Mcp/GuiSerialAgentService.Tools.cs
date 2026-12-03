@@ -80,9 +80,27 @@ public sealed partial class GuiSerialAgentService
         {
             if (request.Expect is null)
             {
-                var result = await serial.SendFromMcpAsync(sendRequest, ct).ConfigureAwait(false);
+                var result = await serial
+                    .SendFromMcpAsync(sendRequest, wireBytes.Length, context, ct)
+                    .ConfigureAwait(false);
                 if (!result.Success)
                 {
+                    if (result.ErrorCode == McpErrorCodes.SendTimeout)
+                    {
+                        return AgentResult<McpSendResult>.FailWithValue(
+                            result.ErrorCode,
+                            result.Message ?? result.ErrorCode,
+                            new McpSendResult(
+                                TxSequenceId: 0,
+                                BytesSent: 0,
+                                WireMsEstimate: wireMs,
+                                Matched: false,
+                                TimedOut: true,
+                                MatchedPreview: null,
+                                Framing: framing),
+                            result.ConflictSource);
+                    }
+
                     return AgentResult<McpSendResult>.Fail(
                         result.ErrorCode,
                         result.Message ?? result.ErrorCode,
@@ -117,9 +135,25 @@ public sealed partial class GuiSerialAgentService
                 Expectation: expectation,
                 DelayAfterMs: 0,
                 OnFailure: SequenceFailurePolicy.Stop);
-            var stepResult = await serial.SendAndExpectFromMcpAsync(step, ct).ConfigureAwait(false);
+            var stepResult = await serial.SendAndExpectFromMcpAsync(step, context, ct).ConfigureAwait(false);
             if (!stepResult.Success)
             {
+                if (stepResult.ErrorCode == McpErrorCodes.ExpectTimeout && stepResult.Value is { } timedOut)
+                {
+                    return AgentResult<McpSendResult>.FailWithValue(
+                        stepResult.ErrorCode,
+                        stepResult.Message ?? stepResult.ErrorCode,
+                        new McpSendResult(
+                            timedOut.TxSequenceId ?? 0,
+                            timedOut.BytesSent,
+                            wireMs,
+                            Matched: false,
+                            TimedOut: true,
+                            MatchedPreview: null,
+                            framing),
+                        stepResult.ConflictSource);
+                }
+
                 return AgentResult<McpSendResult>.Fail(
                     stepResult.ErrorCode,
                     stepResult.Message ?? stepResult.ErrorCode,
@@ -180,11 +214,6 @@ public sealed partial class GuiSerialAgentService
                 "Bus Monitor tabs are read-only for MCP.");
         }
 
-        if (!TryBuildSequence(request, out var sequence, out var failureCode, out var failureMessage))
-        {
-            return AgentResult<McpRunSequenceResult>.Fail(failureCode, failureMessage);
-        }
-
         if (request.TotalTimeoutMs is < 500 or > WireTimeEstimator.ExpectTotalBudgetMs)
         {
             return AgentResult<McpRunSequenceResult>.Fail(
@@ -192,10 +221,17 @@ public sealed partial class GuiSerialAgentService
                 "total_timeout_ms must be between 500 and 55000.");
         }
 
-        var totalTimeoutMs = request.TotalTimeoutMs;
-        using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        runCts.CancelAfter(totalTimeoutMs);
+        if (!TryBuildSequence(
+            request,
+            serial.Session.CurrentConfig,
+            out var sequence,
+            out var failureCode,
+            out var failureMessage))
+        {
+            return AgentResult<McpRunSequenceResult>.Fail(failureCode, failureMessage);
+        }
 
+        var totalTimeoutMs = request.TotalTimeoutMs;
         var inlineProgress = progress is null
             ? null
             : new InlineProgress<InteractiveSequenceStatus>(status => progress.Report(ToProgress(status)));
@@ -203,20 +239,16 @@ public sealed partial class GuiSerialAgentService
         try
         {
             var result = await serial
-                .RunSequenceFromMcpAsync(sequence, inlineProgress, runCts.Token)
+                .RunSequenceFromMcpAsync(sequence, inlineProgress, context, totalTimeoutMs, ct)
                 .ConfigureAwait(false);
 
             if (!result.Success || result.Value is null)
             {
-                if (result.ErrorCode == McpErrorCodes.Cancelled
-                    && !ct.IsCancellationRequested
-                    && runCts.IsCancellationRequested)
+                if (string.Equals(result.ConflictSource, "total_timeout", StringComparison.Ordinal)
+                    && result.Value is { } partial)
                 {
-                    return AgentResult<McpRunSequenceResult>.Ok(new McpRunSequenceResult(
-                        Steps: [],
-                        Completed: false,
-                        Cancelled: false,
-                        Disconnected: false));
+                    var partialRun = ToRunResult(partial);
+                    return AgentResult<McpRunSequenceResult>.Ok(partialRun with { Completed = false });
                 }
 
                 return AgentResult<McpRunSequenceResult>.Fail(
@@ -229,15 +261,6 @@ public sealed partial class GuiSerialAgentService
         }
         catch (OperationCanceledException)
         {
-            if (!ct.IsCancellationRequested)
-            {
-                return AgentResult<McpRunSequenceResult>.Ok(new McpRunSequenceResult(
-                    Steps: [],
-                    Completed: false,
-                    Cancelled: false,
-                    Disconnected: false));
-            }
-
             return Cancelled<McpRunSequenceResult>(request.TabId);
         }
     }
@@ -271,13 +294,14 @@ public sealed partial class GuiSerialAgentService
                 "The requested tab does not exist."));
         }
 
-        var channels = tab.Waveform.GetChannels();
-        if (channels.Count == 0)
+        if (!tab.Waveform.IsEnabled)
         {
             return Task.FromResult(AgentResult<McpWaveformSummaryResult>.Fail(
                 McpErrorCodes.NoWaveformParser,
                 "No waveform parser is active on this tab."));
         }
+
+        var channels = tab.Waveform.GetChannels();
 
         var windowSamples = Math.Clamp(request.WindowSamples, 1, 5_000);
         var maxPoints = Math.Clamp(request.MaxPoints, 0, 100);
@@ -389,7 +413,7 @@ public sealed partial class GuiSerialAgentService
 
         try
         {
-            return await serial.ControlLineFromMcpAsync(request, ct).ConfigureAwait(false);
+            return await serial.ControlLineFromMcpAsync(request, context, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -407,10 +431,9 @@ public sealed partial class GuiSerialAgentService
 
         var tab = FindTab(request.TabId);
 
-        // Bus Monitor tabs are read-only for MCP, but serial_log(note) is the documented exception:
-        // it only commits a Marker into the merged store. The gate is still evaluated with the Write
-        // tier (so AllowWrite is required) but without a tab so the bus read-only rule is bypassed;
-        // per-tab authorization is enforced explicitly below.
+        // Bus Monitor tabs are read-only for MCP, except serial_log(note) which only appends a
+        // [MCP] marker into the merged store. Pass the real TabId with AllowOnBusMonitor so both
+        // audit trails and PerTab authorization denials are recorded uniformly (Spec 12 §2.4).
         var isBusNote = request.Action == McpLogAction.Note && tab is IBusMonitorWorkspace;
         var capability = request.Action == McpLogAction.Note ? McpCapability.Write : McpCapability.Capture;
         using var decision = _policyGate.Evaluate(new McpPolicyRequest(
@@ -419,7 +442,8 @@ public sealed partial class GuiSerialAgentService
             context.Transport,
             context.ConnectionId,
             context.ClientProcessId,
-            TabId: isBusNote ? null : request.TabId));
+            TabId: request.TabId,
+            AllowOnBusMonitor: isBusNote));
         if (!decision.Allowed)
         {
             return Denied<McpLogResult>(decision);
@@ -428,15 +452,6 @@ public sealed partial class GuiSerialAgentService
         if (tab is null)
         {
             return AgentResult<McpLogResult>.Fail(McpErrorCodes.TabNotFound, "The requested tab does not exist.");
-        }
-
-        if (isBusNote
-            && _settingsStore.Current.Scope == McpAccessScope.PerTab
-            && !tab.IsMcpAuthorized)
-        {
-            return AgentResult<McpLogResult>.Fail(
-                McpErrorCodes.TabMcpNotAuthorized,
-                "MCP is not authorized for this tab.");
         }
 
         try

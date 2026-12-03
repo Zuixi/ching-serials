@@ -12,6 +12,7 @@ internal sealed class GuiLaunchWorkflow
     private readonly string _pipeName;
     private readonly string _mutexName;
     private readonly IPipeClientConnector _pipeClient;
+    private readonly ISessionProcessProbe _processProbe;
     private readonly IGuiExecutableValidator _validator;
     private readonly IDetachedGuiLauncher _launcher;
     private readonly TimeSpan _directConnectTimeout;
@@ -23,6 +24,7 @@ internal sealed class GuiLaunchWorkflow
         string pipeName,
         string mutexName,
         IPipeClientConnector pipeClient,
+        ISessionProcessProbe processProbe,
         IGuiExecutableValidator validator,
         IDetachedGuiLauncher launcher,
         GuiPipeConnectorOptions options)
@@ -30,6 +32,7 @@ internal sealed class GuiLaunchWorkflow
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentException.ThrowIfNullOrWhiteSpace(mutexName);
         ArgumentNullException.ThrowIfNull(pipeClient);
+        ArgumentNullException.ThrowIfNull(processProbe);
         ArgumentNullException.ThrowIfNull(validator);
         ArgumentNullException.ThrowIfNull(launcher);
         ArgumentNullException.ThrowIfNull(options);
@@ -37,6 +40,7 @@ internal sealed class GuiLaunchWorkflow
         _pipeName = pipeName;
         _mutexName = mutexName;
         _pipeClient = pipeClient;
+        _processProbe = processProbe;
         _validator = validator;
         _launcher = launcher;
         _directConnectTimeout = options.DirectConnectTimeout;
@@ -72,7 +76,15 @@ internal sealed class GuiLaunchWorkflow
             bool acquired;
             try
             {
-                acquired = mutex.WaitOne(_mutexWait);
+                cancellationToken.ThrowIfCancellationRequested();
+                var waitIndex = WaitHandle.WaitAny([mutex, cancellationToken.WaitHandle], _mutexWait);
+                if (waitIndex == 1)
+                {
+                    completion.TrySetCanceled(cancellationToken);
+                    return;
+                }
+
+                acquired = waitIndex == 0;
             }
             catch (AbandonedMutexException)
             {
@@ -91,11 +103,31 @@ internal sealed class GuiLaunchWorkflow
 
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // Another concurrent relay may have launched the GUI while we waited.
                 var existing = TryConnect(cancellationToken);
                 if (existing is not null)
                 {
                     completion.TrySetResult(existing);
+                    return;
+                }
+
+                // Re-check whether a GUI process appeared in this session while waiting on the
+                // launch mutex so two relays or a manual user launch never spawn a duplicate window.
+                if (_processProbe.IsGuiProcessRunningInCurrentSession())
+                {
+                    var existingConnection = PollForConnection(cancellationToken);
+                    if (existingConnection is not null)
+                    {
+                        completion.TrySetResult(existingConnection);
+                        return;
+                    }
+
+                    completion.TrySetException(
+                        new McpRelayUpstreamException(
+                            McpErrorCodes.GuiUnavailable,
+                            "Ching Serials is already running in this session; enable MCP in Settings."));
                     return;
                 }
 

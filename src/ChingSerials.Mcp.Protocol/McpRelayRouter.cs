@@ -7,8 +7,8 @@ namespace ChingSerials.Mcp.Protocol;
 /// <summary>
 /// Newline-delimited JSON-RPC 2.0 router that sits between an AI host's <c>stdio</c> streams and
 /// the GUI Named Pipe (Spec 12 §7.3, ADR-0011 §1.3). It answers discovery locally, replays the
-/// legacy handshake before forwarding GUI-requiring calls, and converts an upstream disconnect
-/// into deterministic <c>GUI_UNAVAILABLE</c> responses while staying alive.
+/// legacy handshake and active resource subscriptions before forwarding GUI-requiring calls, and
+/// converts an upstream disconnect into deterministic <c>GUI_UNAVAILABLE</c> responses while staying alive.
 /// </summary>
 public sealed partial class McpRelayRouter : IAsyncDisposable
 {
@@ -40,6 +40,9 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
     private readonly Lock _stateLock = new();
 
     private readonly Dictionary<string, PendingRequest> _pending = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _subscribedUris = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _replaySubscriptionIds = new(StringComparer.Ordinal);
+    private readonly HashSet<Task> _inFlightClientTasks = [];
 
     private IMcpUpstreamConnection? _upstream;
     private StreamReader? _upstreamReader;
@@ -159,6 +162,8 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
         }
         finally
         {
+            // Cancel any in-flight GUI connect/launch/handshake immediately on stdin EOF (Spec 12 §2.3).
+            await linked.CancelAsync().ConfigureAwait(false);
             await TeardownAsync().ConfigureAwait(false);
         }
     }
@@ -234,8 +239,16 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
                 return;
 
             case "server/discover":
-                await WriteLocalResultAsync(id, BuildDiscoverResult(), IsModern(message), cacheable: true, token)
-                    .ConfigureAwait(false);
+                if (IsProxyMode)
+                {
+                    DispatchGuiRequest(message, id, method, token);
+                }
+                else
+                {
+                    await WriteLocalResultAsync(id, BuildDiscoverResult(), modern: true, cacheable: true, token)
+                        .ConfigureAwait(false);
+                }
+
                 return;
 
             case "ping":
@@ -262,11 +275,79 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
 
         if (_guiMethods.Contains(method))
         {
-            await ForwardGuiRequestAsync(message, id, method, token).ConfigureAwait(false);
+            DispatchGuiRequest(message, id, method, token);
             return;
         }
 
         await ForwardOrRejectAsync(message, id, method, token).ConfigureAwait(false);
+    }
+
+    private void TrackSubscriptionMutation(string method, JsonObject message)
+    {
+        if (!string.Equals(method, "resources/subscribe", StringComparison.Ordinal)
+            && !string.Equals(method, "resources/unsubscribe", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var uri = TryGetString(message["params"]?["uri"]);
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            return;
+        }
+
+        lock (_stateLock)
+        {
+            if (string.Equals(method, "resources/subscribe", StringComparison.Ordinal))
+            {
+                _subscribedUris.Add(uri);
+            }
+            else
+            {
+                _subscribedUris.Remove(uri);
+            }
+        }
+    }
+
+    private void DispatchGuiRequest(JsonObject message, JsonNode id, string method, CancellationToken token)
+    {
+        // Dispatch off the stdin read loop so stdin EOF cancels an in-flight GUI connect/launch promptly.
+        Task? task = null;
+        task = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    await ForwardGuiRequestAsync(message, id, method, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Client disconnected or router torn down.
+                }
+                catch (IOException)
+                {
+                    // Client stream closed.
+                }
+                finally
+                {
+                    lock (_stateLock)
+                    {
+                        if (task is not null)
+                        {
+                            _inFlightClientTasks.Remove(task);
+                        }
+                    }
+                }
+            },
+            CancellationToken.None);
+
+        lock (_stateLock)
+        {
+            if (!task.IsCompleted)
+            {
+                _inFlightClientTasks.Add(task);
+            }
+        }
     }
 
     private async Task HandleClientNotificationAsync(string method, JsonObject message, CancellationToken token)
@@ -335,8 +416,7 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
     {
         if (IsProxyMode)
         {
-            await ForwardGuiRequestAsync(message, id, TryGetString(message["method"]) ?? string.Empty, token)
-                .ConfigureAwait(false);
+            DispatchGuiRequest(message, id, TryGetString(message["method"]) ?? string.Empty, token);
             return;
         }
 
@@ -352,7 +432,7 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
     {
         if (IsUpstreamReady())
         {
-            await ForwardGuiRequestAsync(message, id, method, token).ConfigureAwait(false);
+            DispatchGuiRequest(message, id, method, token);
             return;
         }
 
@@ -374,9 +454,15 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
         {
             if (!await EnsureUpstreamReadyAsync(token).ConfigureAwait(false))
             {
-                await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+                if (!token.IsCancellationRequested)
+                {
+                    await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+                }
+
                 return;
             }
+
+            TrackSubscriptionMutation(method, message);
 
             lock (_stateLock)
             {
@@ -394,7 +480,10 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
                     _pending.Remove(IdKey(id));
                 }
 
-                await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+                if (!token.IsCancellationRequested)
+                {
+                    await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+                }
             }
         }
         catch (McpRelayUpstreamException ex)
@@ -407,16 +496,22 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
             }
 
             await DropUpstreamAsync().ConfigureAwait(false);
-            await WriteUpstreamErrorAsync(id, method, ex.ErrorCode, ex.Message, token)
-                .ConfigureAwait(false);
+            if (!token.IsCancellationRequested)
+            {
+                await WriteUpstreamErrorAsync(id, method, ex.ErrorCode, ex.Message, token)
+                    .ConfigureAwait(false);
+            }
         }
     }
 
     private bool IsModern(JsonObject message)
     {
-        if (TryGetRequestProtocolVersion(message) is not null)
+        if (TryGetRequestProtocolVersion(message) is { } requestVersion)
         {
-            return true;
+            return string.Equals(
+                requestVersion,
+                McpRelayRouterOptions.ModernProtocolVersion,
+                StringComparison.Ordinal);
         }
 
         lock (_stateLock)
@@ -445,7 +540,6 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
         return TryGetString(parameters?["_meta"]?[McpRelayRouterOptions.ProtocolVersionMetaKey])
             ?? TryGetString(message["_meta"]?[McpRelayRouterOptions.ProtocolVersionMetaKey]);
     }
-
 
     private static string? TryGetString(JsonNode? node)
     {

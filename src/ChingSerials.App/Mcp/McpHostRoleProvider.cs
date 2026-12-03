@@ -13,7 +13,7 @@ public interface IMcpHostRoleProvider
 public sealed class McpHostRoleProvider : IMcpHostRoleProvider
 {
     private readonly Lock _gate = new();
-    private string _hostRole = "primary";
+    private string _hostRole = "disabled";
 
     public string HostRole
     {

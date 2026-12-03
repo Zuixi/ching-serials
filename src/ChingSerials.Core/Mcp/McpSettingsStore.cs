@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using ChingSerials.Core.Storage;
 
@@ -27,6 +28,9 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
     private string? _protectedToken;
     private string? _decryptedToken;
     private bool _tokenDecryptFailed;
+    private long _publishSequence;
+    private long _lastRaisedSequence;
+    private int _disposed;
 
     public McpSettingsStore(IStoragePaths storagePaths, IAtomicJsonStore jsonStore)
     {
@@ -66,20 +70,23 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
         McpSettings loaded;
+        long sequence;
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var (settings, protectedToken) = await ReadDocumentAsync(ct).ConfigureAwait(false);
             loaded = settings;
-            PublishState(settings, protectedToken);
+            sequence = PublishState(settings, protectedToken);
         }
         finally
         {
-            _ioLock.Release();
+            ReleaseIoLockSafely();
         }
 
-        RaiseChanged(loaded);
+        RaiseChanged(loaded, sequence);
     }
 
     public async Task<McpSettings> UpdateAsync(
@@ -87,8 +94,10 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(update);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         McpSettings updated;
+        long sequence;
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         FileStream? lockFile = null;
         try
@@ -109,15 +118,15 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
             updated = Sanitize(proposed) with { Revision = baselineRevision + 1 };
             await WriteDocumentAsync(new McpSettingsDocument(updated, diskToken), ct).ConfigureAwait(false);
-            PublishState(updated, diskToken);
+            sequence = PublishState(updated, diskToken);
         }
         finally
         {
             lockFile?.Dispose();
-            _ioLock.Release();
+            ReleaseIoLockSafely();
         }
 
-        RaiseChanged(updated);
+        RaiseChanged(updated, sequence);
         return updated;
     }
 
@@ -149,6 +158,8 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
     public async Task<string> RegenerateBearerTokenAsync(CancellationToken ct = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
         var token = McpSecretProtector.GenerateToken();
         string protectedToken;
         try
@@ -165,6 +176,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         }
 
         McpSettings updated;
+        long sequence;
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         FileStream? lockFile = null;
         try
@@ -174,19 +186,46 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
             var (diskSettings, _) = await ReadDocumentAsync(ct).ConfigureAwait(false);
             updated = Sanitize(diskSettings) with { Revision = diskSettings.Revision + 1 };
             await WriteDocumentAsync(new McpSettingsDocument(updated, protectedToken), ct).ConfigureAwait(false);
-            PublishState(updated, protectedToken);
+            sequence = PublishState(updated, protectedToken);
         }
         finally
         {
             lockFile?.Dispose();
-            _ioLock.Release();
+            ReleaseIoLockSafely();
         }
 
-        RaiseChanged(updated);
+        RaiseChanged(updated, sequence);
         return token;
     }
 
-    public void Dispose() => _ioLock.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        // Wait briefly for an in-flight I/O operation so Dispose does not throw ObjectDisposedException
+        // from Release(), then dispose the semaphore.
+        var acquired = false;
+        try
+        {
+            acquired = _ioLock.Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+        finally
+        {
+            if (acquired)
+            {
+                _ioLock.Release();
+            }
+
+            _ioLock.Dispose();
+        }
+    }
 
     internal static McpSettings Sanitize(McpSettings settings)
     {
@@ -226,37 +265,35 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
     private async Task WriteDocumentAsync(McpSettingsDocument document, CancellationToken ct)
     {
-        await _jsonStore.WriteAsync(_mcpFilePath, document, ct).ConfigureAwait(false);
-        TryApplyFileDacl();
-    }
-
-    private void TryApplyFileDacl()
-    {
-        try
+        if (_jsonStore is AtomicJsonStore)
         {
-            McpFileSecurity.ApplyCurrentUserOnlyDacl(_mcpFilePath);
+            // Tighten the temp file's DACL BEFORE File.Move so mcp.json never briefly inherits
+            // permissive directory ACLs on NTFS (eliminates post-rename DACL TOCTOU).
+            await AtomicJsonStore.WriteInternalAsync(_mcpFilePath, document, TryApplyDaclToPath, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-            or PlatformNotSupportedException or InvalidOperationException)
+        else
         {
-            Trace.TraceWarning(
-                $"[ChingSerials.Core.Mcp] Unable to apply the current-user DACL to '{_mcpFilePath}': {ex.Message}");
+            await _jsonStore.WriteAsync(_mcpFilePath, document, ct).ConfigureAwait(false);
+            TryApplyDaclToPath(_mcpFilePath);
         }
     }
 
-    private void TryApplyLockFileDacl()
+    private static void TryApplyDaclToPath(string path)
     {
         try
         {
-            McpFileSecurity.ApplyCurrentUserOnlyDacl(_lockFilePath);
+            McpFileSecurity.ApplyCurrentUserOnlyDacl(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-            or PlatformNotSupportedException or InvalidOperationException)
+            or PlatformNotSupportedException or NotSupportedException
+            or InvalidOperationException or PrivilegeNotHeldException)
         {
             Trace.TraceWarning(
-                $"[ChingSerials.Core.Mcp] Unable to apply the current-user DACL to '{_lockFilePath}': {ex.Message}");
+                $"[ChingSerials.Core.Mcp] Unable to apply the current-user DACL to '{path}': {ex.Message}");
         }
     }
+
+    private void TryApplyLockFileDacl() => TryApplyDaclToPath(_lockFilePath);
 
     private async Task<FileStream> AcquireLockFileAsync(CancellationToken ct)
     {
@@ -299,7 +336,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         }
     }
 
-    private void PublishState(McpSettings settings, string? protectedToken)
+    private long PublishState(McpSettings settings, string? protectedToken)
     {
         lock (_stateLock)
         {
@@ -307,8 +344,34 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
             _protectedToken = protectedToken;
             _decryptedToken = null;
             _tokenDecryptFailed = false;
+            return ++_publishSequence;
         }
     }
 
-    private void RaiseChanged(McpSettings settings) => Changed?.Invoke(this, settings);
+    private void RaiseChanged(McpSettings settings, long sequence)
+    {
+        lock (_stateLock)
+        {
+            if (sequence < _lastRaisedSequence)
+            {
+                return;
+            }
+
+            _lastRaisedSequence = sequence;
+        }
+
+        Changed?.Invoke(this, settings);
+    }
+
+    private void ReleaseIoLockSafely()
+    {
+        try
+        {
+            _ioLock.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Store was disposed concurrently while this call was unwinding.
+        }
+    }
 }

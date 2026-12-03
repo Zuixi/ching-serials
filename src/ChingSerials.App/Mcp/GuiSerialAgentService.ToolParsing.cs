@@ -8,8 +8,11 @@ namespace ChingSerials.App.Mcp;
 /// <summary>Argument parsing and result projection helpers for the M11.4 tools.</summary>
 public sealed partial class GuiSerialAgentService
 {
+    private const int MaxSequenceAggregatePayloadBytes = 262_144;
+
     private bool TryBuildSequence(
         McpRunSequenceRequest request,
+        SerialConfig config,
         out SequenceDefinition sequence,
         out string failureCode,
         out string failureMessage)
@@ -110,10 +113,19 @@ public sealed partial class GuiSerialAgentService
             aggregateBytes += stepBytes.Length;
         }
 
-        if (aggregateBytes > payloadCap)
+        var totalPayloadBytes = (long)aggregateBytes * request.LoopCount;
+        if (totalPayloadBytes > MaxSequenceAggregatePayloadBytes)
         {
             failureCode = McpErrorCodes.PayloadTooLarge;
-            failureMessage = "The sequence payload total exceeds MaxSendPayloadBytes.";
+            failureMessage = $"The sequence aggregate payload ({totalPayloadBytes} bytes) exceeds the {MaxSequenceAggregatePayloadBytes}-byte limit.";
+            return false;
+        }
+
+        var totalWireMs = WireTimeEstimator.EstimateWireTimeMs((int)totalPayloadBytes, config);
+        if (totalWireMs > request.TotalTimeoutMs)
+        {
+            failureCode = McpErrorCodes.PayloadTooLarge;
+            failureMessage = $"Estimated sequence wire time ({totalWireMs:F0} ms) exceeds total_timeout_ms ({request.TotalTimeoutMs} ms).";
             return false;
         }
 
@@ -278,7 +290,7 @@ public sealed partial class GuiSerialAgentService
         }
 
         var withLineEnding = LineEndingHelper.Append(baseBytes, actualLineEnding);
-        var checksumBytes = checksum?.Compute(baseBytes).Length ?? 0;
+        var checksumBytes = checksum?.Compute(withLineEnding).Length ?? 0;
 
         bytes = [.. withLineEnding, .. new byte[checksumBytes]];
         return true;

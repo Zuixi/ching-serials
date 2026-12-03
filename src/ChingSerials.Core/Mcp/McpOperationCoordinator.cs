@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace ChingSerials.Core.Mcp;
 
 /// <summary>
@@ -58,6 +60,9 @@ public sealed class McpOperationCoordinator : IDisposable
 
             if (tabId is Guid id)
             {
+                // A fresh operation starting on this tab supersedes any prior conflict reason so
+                // future unrelated cancellations (e.g. client disconnect) never inherit stale state.
+                _tabConflictSources.Remove(id);
                 tokens.Add(GetOrCreateTabCtsLocked(id).Token);
             }
 
@@ -71,6 +76,11 @@ public sealed class McpOperationCoordinator : IDisposable
         CancellationTokenSource? previous;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _tabConflictSources[tabId] = conflictSource;
             _tabCts.TryGetValue(tabId, out previous);
             _tabCts[tabId] = new CancellationTokenSource();
@@ -90,6 +100,11 @@ public sealed class McpOperationCoordinator : IDisposable
         CancellationTokenSource? toCancel = null;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             if (_connectionCts.TryGetValue(connectionId, out var existing))
             {
                 _connectionCts.Remove(connectionId);
@@ -105,9 +120,14 @@ public sealed class McpOperationCoordinator : IDisposable
 
     public void CancelHttp()
     {
-        CancellationTokenSource previous;
+        CancellationTokenSource? previous;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             previous = _httpCts;
             _httpCts = new CancellationTokenSource();
         }
@@ -117,9 +137,14 @@ public sealed class McpOperationCoordinator : IDisposable
 
     public void CancelServer()
     {
-        CancellationTokenSource previous;
+        CancellationTokenSource? previous;
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             previous = _serverCts;
             _serverCts = new CancellationTokenSource();
         }
@@ -168,15 +193,21 @@ public sealed class McpOperationCoordinator : IDisposable
         // Set the paused flag and swap the server source under one lock, then cancel outside it so
         // callbacks woken by the cancellation observe IsEmergencyPaused == true (PAUSED, not CANCELLED)
         // and cannot deadlock by calling back into this coordinator.
-        CancellationTokenSource previousServerCts;
+        CancellationTokenSource? previousServerCts = null;
         lock (_gate)
         {
             _isEmergencyPaused = true;
-            previousServerCts = _serverCts;
-            _serverCts = new CancellationTokenSource();
+            if (!_disposed)
+            {
+                previousServerCts = _serverCts;
+                _serverCts = new CancellationTokenSource();
+            }
         }
 
-        CancelAndDispose(previousServerCts);
+        if (previousServerCts is not null)
+        {
+            CancelAndDispose(previousServerCts);
+        }
 
         await store.UpdateAsync(static settings => settings with { IsEmergencyPaused = true }, ct)
             .ConfigureAwait(false);
@@ -251,6 +282,11 @@ public sealed class McpOperationCoordinator : IDisposable
         catch (ObjectDisposedException)
         {
             // Already disposed by a concurrent winner.
+        }
+        catch (AggregateException ex)
+        {
+            // Never let a misbehaving CancellationToken callback abort Emergency Pause persistence or Dispose().
+            Trace.TraceError($"[ChingSerials.Core.Mcp] Cancellation callback threw: {ex.Flatten().Message}");
         }
         finally
         {

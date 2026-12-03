@@ -81,6 +81,7 @@ internal sealed class GuiPipeUpstreamConnector : IMcpUpstreamConnector
             _pipeName,
             mutexName,
             pipeClient,
+            processProbe,
             validator,
             launcher,
             options);

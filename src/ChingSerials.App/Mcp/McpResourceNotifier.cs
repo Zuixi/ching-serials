@@ -144,6 +144,11 @@ public sealed class McpResourceNotifier : IDisposable
         {
             lock (_gate)
             {
+                if (!_started || _disposed)
+                {
+                    return;
+                }
+
                 if (_tabs.ContainsKey(tab.TabId))
                 {
                     continue;

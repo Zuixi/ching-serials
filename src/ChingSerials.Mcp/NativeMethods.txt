@@ -13,3 +13,5 @@ JOB_OBJECT_LIMIT
 GetCurrentProcess
 CloseHandle
 WaitNamedPipe
+WINTRUST_DATA
+WINTRUST_FILE_INFO

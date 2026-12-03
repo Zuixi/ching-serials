@@ -15,6 +15,15 @@ public sealed partial class AiMcpSettingsView : UserControl
 
     public AiMcpSettingsViewModel ViewModel { get; }
 
+    public void Activate() => ViewModel.OnViewOpened();
+
+    public void Cleanup()
+    {
+        ViewModel.OnViewClosed();
+        AuditEntriesRepeater.ItemsSource = null;
+        Bindings.StopTracking();
+    }
+
     private void OnCopyTemplateClicked(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string text })

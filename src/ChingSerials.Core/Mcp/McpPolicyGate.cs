@@ -113,11 +113,22 @@ public sealed class McpPolicyGate
         // Ownership of the lease transfers to the returned decision (released when it is disposed).
 #pragma warning disable CA2000
         var lease = TryAcquireWaitSlot(request.TabId, request.ConnectionId, globalWaits, perTabWaits, perConnectionWaits);
-        return lease is null
-            ? Audit(McpPolicyDecision.Deny(
+        if (lease is null)
+        {
+            return Audit(McpPolicyDecision.Deny(
                 McpErrorCodes.WaitLimitExceeded,
-                "MCP wait-slot limit exceeded; a blocking call is already in progress."))
-            : Audit(McpPolicyDecision.Allow(lease));
+                "MCP wait-slot limit exceeded; a blocking call is already in progress."));
+        }
+
+        try
+        {
+            return Audit(McpPolicyDecision.Allow(lease));
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
 #pragma warning restore CA2000
     }
 
@@ -150,7 +161,12 @@ public sealed class McpPolicyGate
 
         lock (_slotLock)
         {
-            _connectionWaits.Remove(connectionId);
+            // Only remove idle wait bookkeeping; active WaitSlotLease.Dispose() cleans up its own entry
+            // so a reused connectionId cannot lose track of in-flight leases.
+            if (_connectionWaits.TryGetValue(connectionId, out var active) && active <= 0)
+            {
+                _connectionWaits.Remove(connectionId);
+            }
         }
     }
 
@@ -226,6 +242,7 @@ public sealed class McpPolicyGate
         }
 
         if (tab.Kind == McpTabKind.BusMonitor
+            && !request.AllowOnBusMonitor
             && request.Capability is McpCapability.Write or McpCapability.HardwareControl)
         {
             return new McpDenial(
@@ -296,6 +313,33 @@ public sealed class McpPolicyGate
             if (connectionCalls is not null)
             {
                 Prune(connectionCalls, now);
+                if (connectionCalls.Count == 0)
+                {
+                    _connectionCalls.Remove(connectionId);
+                    connectionCalls = null;
+                }
+            }
+
+            // Periodically sweep idle connections when the map grows (e.g. stateless HTTP callers).
+            if (_connectionCalls.Count > 64)
+            {
+                List<string>? staleIds = null;
+                foreach (var entry in _connectionCalls)
+                {
+                    Prune(entry.Value, now);
+                    if (entry.Value.Count == 0)
+                    {
+                        (staleIds ??= []).Add(entry.Key);
+                    }
+                }
+
+                if (staleIds is not null)
+                {
+                    for (var i = 0; i < staleIds.Count; i++)
+                    {
+                        _connectionCalls.Remove(staleIds[i]);
+                    }
+                }
             }
 
             var connectionCount = connectionCalls?.Count ?? 0;

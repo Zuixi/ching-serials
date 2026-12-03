@@ -355,7 +355,12 @@ public sealed partial class InteractiveSequenceRunner
         ArgumentNullException.ThrowIfNull(sequenceStep);
         ThrowIfDisposed();
 
+        long generation;
+        CancellationTokenSource runCts;
+        TaskCompletionSource stepCompletion;
+        EventHandler<SessionStateChangedEventArgs> handler;
         InteractiveSequenceStatus running;
+
         await _controlLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -369,9 +374,21 @@ public sealed partial class InteractiveSequenceRunner
                         "Cannot execute a single step while the sequence runner is busy.");
                 }
 
+                generation = _runGeneration;
+                runCts = new CancellationTokenSource();
+                stepCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                handler = (sender, e) => OnSessionStateChanged(sender, e, generation);
+
+                _runCts = runCts;
+                _runTask = stepCompletion.Task;
+                _session = session;
+                _sessionHandler = handler;
+
                 running = _status with { Mode = SequenceRunMode.RunningAll, IsStepInFlight = true };
                 _status = running;
             }
+
+            session.StateChanged += handler;
         }
         finally
         {
@@ -382,18 +399,45 @@ public sealed partial class InteractiveSequenceRunner
 
         try
         {
-            return await ExecuteStepAsync(session, sequenceStep, 0, origin, ct, publishResults: false).ConfigureAwait(false);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, runCts.Token);
+            return await ExecuteStepAsync(session, sequenceStep, 0, origin, linked.Token, publishResults: false)
+                .ConfigureAwait(false);
         }
         finally
         {
-            InteractiveSequenceStatus idle;
+            InteractiveSequenceStatus? idle = null;
+            IPortSession? detachedSession = null;
+            EventHandler<SessionStateChangedEventArgs>? detachedHandler = null;
+
             lock (_stateLock)
             {
-                idle = _status with { Mode = SequenceRunMode.Idle, IsStepInFlight = false };
-                _status = idle;
+                if (_runGeneration == generation)
+                {
+                    detachedSession = _session;
+                    detachedHandler = _sessionHandler;
+                    _runCts = null;
+                    _runTask = null;
+                    _session = null;
+                    _sessionHandler = null;
+                    _runGeneration++;
+
+                    idle = _status with { Mode = SequenceRunMode.Idle, IsStepInFlight = false };
+                    _status = idle;
+                }
             }
 
-            StatusChanged?.Invoke(this, idle);
+            if (detachedSession is not null && detachedHandler is not null)
+            {
+                detachedSession.StateChanged -= detachedHandler;
+            }
+
+            runCts.Dispose();
+            stepCompletion.TrySetResult();
+
+            if (idle is not null)
+            {
+                StatusChanged?.Invoke(this, idle);
+            }
         }
     }
 

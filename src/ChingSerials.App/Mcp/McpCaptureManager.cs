@@ -10,24 +10,35 @@ namespace ChingSerials.App.Mcp;
 /// <summary>
 /// Sandboxed per-tab MCP captures using a dedicated <c>FileRecorderTap("mcp-capture")</c>
 /// (Spec 12 §6.2 row 8): files live only under <c>&lt;DataDirectory&gt;/captures/</c>, one capture per
-/// tab, total-quota checked at start, and auto-stopped at the size/duration limits.
+/// tab, total-quota checked at start and during capture, UNC paths rejected, CurrentUser DACLs
+/// applied, and auto-stopped at size/duration/error limits.
 /// </summary>
 public sealed class McpCaptureManager : IAsyncDisposable
 {
     private const string CaptureTapId = "mcp-capture";
     private const int SanitizedNameMaxLength = 128;
 
+    private static readonly HashSet<string> _reservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
     private readonly IStoragePaths _storagePaths;
     private readonly IMcpSettingsStore _settingsStore;
     private readonly ITabShellCoordinator _coordinator;
+    private readonly Action? _onAutoStopped;
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, CaptureHandle> _captures = [];
+    private readonly HashSet<Guid> _startingTabs = [];
     private bool _disposed;
 
     public McpCaptureManager(
         IStoragePaths storagePaths,
         IMcpSettingsStore settingsStore,
-        ITabShellCoordinator coordinator)
+        ITabShellCoordinator coordinator,
+        Action? onAutoStopped = null)
     {
         ArgumentNullException.ThrowIfNull(storagePaths);
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -36,6 +47,7 @@ public sealed class McpCaptureManager : IAsyncDisposable
         _storagePaths = storagePaths;
         _settingsStore = settingsStore;
         _coordinator = coordinator;
+        _onAutoStopped = onAutoStopped;
     }
 
     public bool IsActive(Guid tabId)
@@ -68,11 +80,11 @@ public sealed class McpCaptureManager : IAsyncDisposable
                 "format must be one of raw, text, or hex.");
         }
 
-        if (IsActive(request.TabId))
+        if (McpFileSecurity.IsUncOrRemotePath(_storagePaths.CapturesDirectory))
         {
             return AgentResult<McpLogResult>.Fail(
-                McpErrorCodes.CaptureAlreadyActive,
-                "An MCP capture is already active on this tab.");
+                McpErrorCodes.StorageError,
+                "MCP captures are blocked on UNC or remote storage paths.");
         }
 
         var tab = FindTab(request.TabId);
@@ -81,76 +93,134 @@ public sealed class McpCaptureManager : IAsyncDisposable
             return AgentResult<McpLogResult>.Fail(McpErrorCodes.TabNotFound, "The requested tab does not exist.");
         }
 
-        string filePath;
-        try
+        if (tab is IBusMonitorWorkspace && recordingFormat == RecordingFormat.RawBinary)
         {
-            Directory.CreateDirectory(_storagePaths.CapturesDirectory);
-            filePath = BuildFilePath(request.FileName);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return AgentResult<McpLogResult>.Fail(McpErrorCodes.StorageError, ex.Message);
+            return AgentResult<McpLogResult>.Fail(
+                McpErrorCodes.InvalidArgument,
+                "Bus Monitor captures require format 'text' or 'hex' (raw binary is not supported).");
         }
 
         var maxMb = Math.Clamp(request.MaxMb, 1, 1_024);
         var maxDurationSeconds = Math.Clamp(request.MaxDurationSeconds, 10, 86_400);
-        if (ExceedsQuota(maxMb))
-        {
-            return AgentResult<McpLogResult>.Fail(
-                McpErrorCodes.CaptureLimitExceeded,
-                "The MCP capture quota would be exceeded.");
-        }
 
-#pragma warning disable CA2000 // Ownership transfers to the CaptureHandle that owns the recorder lifetime.
-        var recorder = new FileRecorderTap(CaptureTapId);
-#pragma warning restore CA2000
-        try
-        {
-            AttachTab(tab, recorder);
-            if (tab is IBusMonitorWorkspace bus)
-            {
-                await recorder
-                    .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, bus.AliasA, bus.AliasB, ct)
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                await recorder
-                    .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, ct)
-                    .ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            DetachTab(tab, recorder.Id);
-            await SafeDisposeAsync(recorder).ConfigureAwait(false);
-            return ex is StorageException storage
-                ? AgentResult<McpLogResult>.Fail(McpErrorCodes.StorageError, storage.Message)
-                : AgentResult<McpLogResult>.Fail(McpErrorCodes.StorageError, ex.Message);
-        }
-
-        var handle = new CaptureHandle(
-            request.TabId,
-            recorder,
-            filePath,
-            DateTimeOffset.UtcNow,
-            maxMb,
-            maxDurationSeconds);
-        handle.MonitorCts = new CancellationTokenSource();
         lock (_gate)
         {
-            _captures[request.TabId] = handle;
+            if (_disposed)
+            {
+                return AgentResult<McpLogResult>.Fail(McpErrorCodes.Cancelled, "Capture manager is shutting down.");
+            }
+
+            if (_captures.ContainsKey(request.TabId) || !_startingTabs.Add(request.TabId))
+            {
+                return AgentResult<McpLogResult>.Fail(
+                    McpErrorCodes.CaptureAlreadyActive,
+                    "An MCP capture is already active on this tab.");
+            }
         }
 
-        handle.MonitorTask = Task.Run(() => MonitorAsync(handle), CancellationToken.None);
+        try
+        {
+            if (ExceedsQuota(maxMb))
+            {
+                return AgentResult<McpLogResult>.Fail(
+                    McpErrorCodes.CaptureLimitExceeded,
+                    "The MCP capture quota would be exceeded.");
+            }
 
-        return AgentResult<McpLogResult>.Ok(new McpLogResult(
-            request.TabId,
-            "capture_start",
-            CaptureActive: true,
-            FilePath: filePath,
-            CaptureBytes: 0,
-            CaptureDurationMs: 0));
+            string filePath;
+            try
+            {
+                filePath = BuildFilePath(request.FileName, request.TabId, recordingFormat);
+                if (File.Exists(filePath))
+                {
+                    return AgentResult<McpLogResult>.Fail(
+                        McpErrorCodes.StorageError,
+                        "A capture file with that name already exists.");
+                }
+
+                Directory.CreateDirectory(_storagePaths.CapturesDirectory);
+                McpFileSecurity.ApplyCurrentUserOnlyDaclToDirectory(_storagePaths.CapturesDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return AgentResult<McpLogResult>.Fail(McpErrorCodes.StorageError, ex.Message);
+            }
+
+#pragma warning disable CA2000 // Ownership transfers to the CaptureHandle that owns the recorder lifetime.
+            var recorder = new FileRecorderTap(CaptureTapId);
+#pragma warning restore CA2000
+            try
+            {
+                AttachTab(tab, recorder);
+                if (tab is IBusMonitorWorkspace bus)
+                {
+                    await recorder
+                        .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, bus.AliasA, bus.AliasB, ct)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await recorder
+                        .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, ct)
+                        .ConfigureAwait(false);
+                }
+
+                McpFileSecurity.ApplyCurrentUserOnlyDacl(filePath);
+            }
+            catch (Exception ex)
+            {
+                DetachTab(tab, recorder.Id);
+                await SafeDisposeAsync(recorder).ConfigureAwait(false);
+                return ex is OperationCanceledException
+                    ? AgentResult<McpLogResult>.Fail(McpErrorCodes.Cancelled, "Capture start was cancelled.")
+                    : AgentResult<McpLogResult>.Fail(McpErrorCodes.StorageError, ex.Message);
+            }
+
+            var handle = new CaptureHandle(
+                request.TabId,
+                recorder,
+                filePath,
+                DateTimeOffset.UtcNow,
+                maxMb,
+                maxDurationSeconds);
+            handle.MonitorCts = new CancellationTokenSource();
+
+            var disposedMidStart = false;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    disposedMidStart = true;
+                }
+                else
+                {
+                    _captures[request.TabId] = handle;
+                }
+            }
+
+            if (disposedMidStart)
+            {
+                await FinishAsync(handle, "capture_stop", CancellationToken.None).ConfigureAwait(false);
+                return AgentResult<McpLogResult>.Fail(McpErrorCodes.Cancelled, "Capture manager is shutting down.");
+            }
+
+            handle.MonitorTask = Task.Run(() => MonitorAsync(handle), CancellationToken.None);
+
+            return AgentResult<McpLogResult>.Ok(new McpLogResult(
+                request.TabId,
+                "capture_start",
+                CaptureActive: true,
+                FilePath: filePath,
+                CaptureBytes: 0,
+                CaptureDurationMs: 0));
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _startingTabs.Remove(request.TabId);
+            }
+        }
     }
 
     public async Task<AgentResult<McpLogResult>> StopAsync(Guid tabId, CancellationToken ct)
@@ -185,7 +255,7 @@ public sealed class McpCaptureManager : IAsyncDisposable
         return AgentResult<McpLogResult>.Ok(new McpLogResult(
             tabId,
             "capture_status",
-            CaptureActive: true,
+            CaptureActive: handle.Recorder.IsRecording,
             FilePath: handle.FilePath,
             CaptureBytes: handle.Recorder.WrittenBytes,
             CaptureDurationMs: (long)(DateTimeOffset.UtcNow - handle.StartedAt).TotalMilliseconds));
@@ -270,10 +340,14 @@ public sealed class McpCaptureManager : IAsyncDisposable
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(500), token).ConfigureAwait(false);
 
+                var quotaBytes = GetQuotaBytes();
+                var stoppedOnError = !handle.Recorder.IsRecording;
                 var tooLarge = handle.Recorder.WrittenBytes >= (long)handle.MaxMb * 1024 * 1024;
                 var tooLong = DateTimeOffset.UtcNow - handle.StartedAt
                     >= TimeSpan.FromSeconds(handle.MaxDurationSeconds);
-                if (!tooLarge && !tooLong)
+                var dirQuotaHit = MeasureCapturesDirectoryBytes() >= quotaBytes;
+
+                if (!stoppedOnError && !tooLarge && !tooLong && !dirQuotaHit)
                 {
                     continue;
                 }
@@ -282,6 +356,7 @@ public sealed class McpCaptureManager : IAsyncDisposable
                 if (removed is not null)
                 {
                     await FinishAsync(removed, "capture_stop", CancellationToken.None).ConfigureAwait(false);
+                    _onAutoStopped?.Invoke();
                 }
 
                 return;
@@ -327,12 +402,18 @@ public sealed class McpCaptureManager : IAsyncDisposable
         }
     }
 
-    private string BuildFilePath(string? requestedName)
+    private string BuildFilePath(string? requestedName, Guid tabId, RecordingFormat format)
     {
         var name = SanitizeName(requestedName);
         if (string.IsNullOrWhiteSpace(name))
         {
-            name = $"mcp-capture-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.log";
+            var ext = format switch
+            {
+                RecordingFormat.TimestampedTextLog => ".txt",
+                RecordingFormat.TimestampedHexLog => ".hex",
+                _ => ".bin",
+            };
+            name = $"mcp-capture-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss-fff}-{tabId.ToString("N")[..4]}{ext}";
         }
 
         var capturesRoot = Path.GetFullPath(_storagePaths.CapturesDirectory);
@@ -369,27 +450,73 @@ public sealed class McpCaptureManager : IAsyncDisposable
                 : '_');
         }
 
-        return builder.ToString().Trim('.', '_', '-');
+        var sanitized = builder.ToString().Trim('.', '_', '-');
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            return string.Empty;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(sanitized);
+        if (_reservedWindowsNames.Contains(sanitized) || _reservedWindowsNames.Contains(stem))
+        {
+            sanitized = "_" + sanitized;
+        }
+
+        return sanitized;
     }
+
+    private long GetQuotaBytes() =>
+        (long)Math.Clamp(_settingsStore.Current.MaxCaptureMegabytes, 16, 8_192) * 1024 * 1024;
 
     private bool ExceedsQuota(int maxMb)
     {
-        var quotaBytes = (long)Math.Clamp(_settingsStore.Current.MaxCaptureMegabytes, 16, 8_192) * 1024 * 1024;
-        var existingBytes = 0L;
-
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(_storagePaths.CapturesDirectory))
-            {
-                existingBytes += new FileInfo(file).Length;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        var quotaBytes = GetQuotaBytes();
+        var existingBytes = MeasureCapturesDirectoryBytes();
+        if (existingBytes < 0)
         {
             return true;
         }
 
-        return existingBytes + ((long)maxMb * 1024 * 1024) > quotaBytes;
+        long activeReservedBytes = 0;
+        lock (_gate)
+        {
+            foreach (var handle in _captures.Values)
+            {
+                activeReservedBytes += (long)handle.MaxMb * 1024 * 1024;
+            }
+        }
+
+        return existingBytes + activeReservedBytes + ((long)maxMb * 1024 * 1024) > quotaBytes;
+    }
+
+    private long MeasureCapturesDirectoryBytes()
+    {
+        if (!Directory.Exists(_storagePaths.CapturesDirectory))
+        {
+            return 0;
+        }
+
+        var total = 0L;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(_storagePaths.CapturesDirectory))
+            {
+                try
+                {
+                    total += new FileInfo(file).Length;
+                }
+                catch (IOException)
+                {
+                    // File disappeared mid-scan.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return -1;
+        }
+
+        return total;
     }
 
     private static bool TryParseFormat(string? format, out RecordingFormat recordingFormat)

@@ -257,6 +257,11 @@ internal static class McpToolArgumentParser
             return true;
         }
 
+        if (baudRate is <= 0 || dataBits is < 5 or > 8)
+        {
+            return false;
+        }
+
         var defaults = new SerialConfig();
 
         var parsedParity = SerialParity.None;
@@ -289,20 +294,37 @@ internal static class McpToolArgumentParser
         return true;
     }
 
-    public static McpExpectSpec? ToExpectSpec(McpExpectArguments? expect)
+    public static bool TryBuildExpectSpec(
+        McpExpectArguments? expect,
+        out McpExpectSpec? spec,
+        out string? error)
     {
+        spec = null;
+        error = null;
         if (expect is null)
         {
-            return null;
+            return true;
         }
 
-        _ = TryParseTextEncoding(expect.MatchEncoding, out var encoding);
-        return new McpExpectSpec(
+        if (expect.TimeoutMs is < 50 or > 30_000)
+        {
+            error = "expect.timeout_ms must be between 50 and 30000.";
+            return false;
+        }
+
+        if (!TryParseTextEncoding(expect.MatchEncoding, out var encoding))
+        {
+            error = $"Unknown match_encoding '{expect.MatchEncoding}'.";
+            return false;
+        }
+
+        spec = new McpExpectSpec(
             MatchMode: expect.MatchMode,
             Pattern: expect.Pattern,
             TimeoutMs: expect.TimeoutMs,
             CaseSensitive: expect.CaseSensitive,
             MatchEncoding: encoding);
+        return true;
     }
 
     public static bool TryBuildInlineSteps(
@@ -339,6 +361,30 @@ internal static class McpToolArgumentParser
                 return false;
             }
 
+            if (step.DelayAfterMs is < 0 or > 60_000)
+            {
+                error = "step.delay_after_ms must be between 0 and 60000.";
+                return false;
+            }
+
+            if (step.MaxRetries is < 0 or > 10)
+            {
+                error = "step.max_retries must be between 0 and 10.";
+                return false;
+            }
+
+            if (step.RetryDelayMs is < 0 or > 10_000)
+            {
+                error = "step.retry_delay_ms must be between 0 and 10000.";
+                return false;
+            }
+
+            if (!TryBuildExpectSpec(step.Expect, out var expectSpec, out var expectError))
+            {
+                error = expectError;
+                return false;
+            }
+
             list.Add(
                 new McpInlineSequenceStep(
                     Payload: step.Payload,
@@ -348,7 +394,7 @@ internal static class McpToolArgumentParser
                     LineEnding: step.LineEnding,
                     ChecksumId: step.ChecksumId,
                     DelayAfterMs: step.DelayAfterMs,
-                    Expect: ToExpectSpec(step.Expect),
+                    Expect: expectSpec,
                     OnFailure: step.OnFailure,
                     MaxRetries: step.MaxRetries,
                     RetryDelayMs: step.RetryDelayMs));

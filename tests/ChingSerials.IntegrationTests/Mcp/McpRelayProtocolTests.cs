@@ -40,7 +40,8 @@ public sealed class McpRelayProtocolTests
 
         var (exitCode, elapsedMs) = await process.CloseStdinAndWaitAsync(timeoutMs: 15_000);
         Assert.Equal(0, exitCode);
-        Assert.True(elapsedMs < 5_000, $"The relay took {elapsedMs} ms to exit after stdin EOF.");
+        // Spec 12 §2.3 targets 250 ms; allow 1000 ms for loaded CI schedulers.
+        Assert.True(elapsedMs < 1_000, $"The relay took {elapsedMs} ms to exit after stdin EOF.");
         Assert.Equal(guiBefore, GuiProcessProbe.Count());
     }
 
@@ -56,7 +57,7 @@ public sealed class McpRelayProtocolTests
         var discoverResult = discover["result"]!;
         Assert.Equal("complete", discoverResult["resultType"]!.GetValue<string>());
         Assert.Equal("ching-serials", discoverResult["serverInfo"]!["name"]!.GetValue<string>());
-        var supported = discoverResult["supportedProtocolVersions"]!
+        var supported = discoverResult["supportedVersions"]!
             .AsArray()
             .Select(static node => node!.GetValue<string>())
             .ToArray();
@@ -71,7 +72,8 @@ public sealed class McpRelayProtocolTests
 
         var (exitCode, elapsedMs) = await process.CloseStdinAndWaitAsync(timeoutMs: 15_000);
         Assert.Equal(0, exitCode);
-        Assert.True(elapsedMs < 5_000, $"The relay took {elapsedMs} ms to exit after stdin EOF.");
+        // Spec 12 §2.3 targets 250 ms; allow 1000 ms for loaded CI schedulers.
+        Assert.True(elapsedMs < 1_000, $"The relay took {elapsedMs} ms to exit after stdin EOF.");
         Assert.Equal(guiBefore, GuiProcessProbe.Count());
     }
 

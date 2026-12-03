@@ -25,7 +25,8 @@ public sealed record McpTabArbitrationState(
     bool IsPeriodicActive,
     bool IsQuickSequenceActive,
     bool IsAutoReplyArmed,
-    bool IsMcpWriteActive);
+    bool IsMcpWriteActive,
+    bool IsMcpOperationActive = false);
 
 /// <summary>
 /// Optional arbiter inputs. <see cref="ForceStopAutomation"/> applies only to
@@ -67,18 +68,19 @@ public static class McpTabArbiter
         ArgumentNullException.ThrowIfNull(state);
         options ??= new McpTabArbitrationOptions();
 
-        var mcpActive = state.McpSequenceMode != SequenceRunMode.Idle || state.IsMcpWriteActive;
+        var mcpWriteActive = state.McpSequenceMode != SequenceRunMode.Idle || state.IsMcpWriteActive;
+        var mcpAnyActive = mcpWriteActive || state.IsMcpOperationActive;
 
         return operation switch
         {
-            McpTabOperationKind.PlainSend => EvaluatePlainSend(state, mcpActive),
+            McpTabOperationKind.PlainSend => EvaluatePlainSend(state, mcpWriteActive),
             McpTabOperationKind.SendAndExpect or McpTabOperationKind.RunSequence =>
-                EvaluateExpectOrSequence(state, operation, mcpActive),
-            McpTabOperationKind.LineControl => EvaluateLineControl(state, mcpActive, options),
+                EvaluateExpectOrSequence(state, operation, mcpWriteActive),
+            McpTabOperationKind.LineControl => EvaluateLineControl(state, mcpAnyActive, options),
             McpTabOperationKind.ConnectionOpen or McpTabOperationKind.ConnectionClose =>
-                EvaluateConnection(state, operation, mcpActive, options),
-            McpTabOperationKind.ConnectionReconnect => EvaluateReconnect(state, mcpActive, options),
-            McpTabOperationKind.ConnectionReleaseForFlash => EvaluateReleaseForFlash(state, mcpActive, options),
+                EvaluateConnection(state, operation, mcpAnyActive, options),
+            McpTabOperationKind.ConnectionReconnect => EvaluateReconnect(state, mcpAnyActive, options),
+            McpTabOperationKind.ConnectionReleaseForFlash => EvaluateReleaseForFlash(state, mcpAnyActive, options),
             McpTabOperationKind.AppendNote => AllowAppendNote(),
             _ => Deny(McpErrorCodes.InvalidArgument, null),
         };
@@ -246,7 +248,7 @@ public static class McpTabArbiter
     {
         if (state.IsReleasedForFlash)
         {
-            return Allow(McpTabOperationKind.ConnectionReleaseForFlash);
+            return Allow(McpTabOperationKind.ConnectionReleaseForFlash, mustCancelActiveMcp: mcpActive);
         }
 
         if (state.ConnectionState != SessionState.Connected)

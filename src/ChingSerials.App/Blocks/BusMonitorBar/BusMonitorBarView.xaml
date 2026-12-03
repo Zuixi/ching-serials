@@ -27,6 +27,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Channel A -->
@@ -454,8 +455,7 @@
 
                 <!-- Bus Monitor MCP badge: read-only at every scope. -->
                 <StackPanel
-                    Grid.Column="5"
-                    HorizontalAlignment="Right"
+                    Grid.Column="6"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="8">
@@ -488,7 +488,7 @@
 
                 <!-- Center layout pill -->
                 <Border
-                    Grid.Column="6"
+                    Grid.Column="7"
                     Padding="2"
                     VerticalAlignment="Center"
                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"
@@ -505,14 +505,14 @@
 
                 <Button
                     res:Res.Key="BusMonitorBar_SettingsButton"
-                    Grid.Column="7"
+                    Grid.Column="8"
                     Padding="8"
                     Command="{x:Bind ViewModel.OpenSettingsDialogCommand}">
                     <FontIcon FontSize="{StaticResource FontTitle}" Glyph="&#xE713;" />
                 </Button>
 
                 <Button
-                    Grid.Column="8"
+                    Grid.Column="9"
                     MinWidth="132"
                     AutomationProperties.Name="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleMonitoringCommand}"

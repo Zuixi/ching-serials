@@ -29,13 +29,16 @@ internal static class HeadlessMcpHost
         ArgumentNullException.ThrowIfNull(stderr);
 
         using var discovery = new Win32PortDiscoveryService();
+        using var coordinator = new McpOperationCoordinator();
+        using var subscriptionHub = new McpResourceSubscriptionHub();
         var storagePaths = new StoragePaths();
 
         await using var service = new HeadlessSerialAgentService(
             options,
             new SerialPortStreamTransportFactory(),
             discovery,
-            storagePaths);
+            storagePaths,
+            coordinator: coordinator);
 
         try
         {
@@ -60,6 +63,8 @@ internal static class HeadlessMcpHost
             {
                 Transport = McpTransportKind.HeadlessStdio,
                 ConnectionId = ConnectionId,
+                SubscriptionHub = subscriptionHub,
+                DefaultMaxReadBytesProvider = () => service.CurrentSettings.DefaultMaxReadBytes,
                 RequestContextFactory = static () =>
                     new McpRequestContext(McpTransportKind.HeadlessStdio, ConnectionId),
             });
@@ -80,6 +85,10 @@ internal static class HeadlessMcpHost
         catch (IOException)
         {
             // The client closed its side of stdio.
+        }
+        finally
+        {
+            coordinator.CancelServer();
         }
 
         return 0;

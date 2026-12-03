@@ -10,6 +10,7 @@ public sealed partial class SessionWorkspace
 {
     public async Task<AgentResult<ConnectionOperationResult>> ExecuteConnectionFromMcpAsync(
         McpConnectionRequest request,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -34,7 +35,7 @@ public sealed partial class SessionWorkspace
             ForceStopAutomation: request.ForceStopAutomation,
             CancelActiveMcpOperation: request.CancelActiveMcpOperation);
 
-        var begin = await BeginMcpOperationAsync(kind, options, ct).ConfigureAwait(false);
+        var begin = await BeginMcpOperationAsync(kind, options, mcpContext, ct).ConfigureAwait(false);
         if (!begin.Allowed)
         {
             return AgentResult<ConnectionOperationResult>.Fail(
@@ -70,6 +71,7 @@ public sealed partial class SessionWorkspace
 
     public async Task<AgentResult<PinControlResult>> ControlLineFromMcpAsync(
         McpLineControlRequest request,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -83,7 +85,7 @@ public sealed partial class SessionWorkspace
 
         var options = new McpTabArbitrationOptions(
             CancelActiveMcpOperation: request.CancelActiveMcpOperation);
-        var begin = await BeginMcpOperationAsync(McpTabOperationKind.LineControl, options, ct)
+        var begin = await BeginMcpOperationAsync(McpTabOperationKind.LineControl, options, mcpContext, ct)
             .ConfigureAwait(false);
         if (!begin.Allowed)
         {
@@ -150,23 +152,62 @@ public sealed partial class SessionWorkspace
             case "esp32_reset":
                 Session.SetDtr(false);
                 Session.SetRts(false);
-                await Task.Delay(pulseMs, ct).ConfigureAwait(false);
-                Session.SetDtr(true);
-                Session.SetRts(true);
+                try
+                {
+                    await Task.Delay(pulseMs, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    TryRestorePinsOnReset(() =>
+                    {
+                        Session.SetDtr(true);
+                        Session.SetRts(true);
+                    });
+                }
+
                 break;
 
             case "dtr_low":
                 Session.SetDtr(false);
-                await Task.Delay(pulseMs, ct).ConfigureAwait(false);
-                Session.SetDtr(true);
+                try
+                {
+                    await Task.Delay(pulseMs, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    TryRestorePinsOnReset(() => Session.SetDtr(true));
+                }
+
                 break;
 
             case "rts_low":
             default:
                 Session.SetRts(false);
-                await Task.Delay(pulseMs, ct).ConfigureAwait(false);
-                Session.SetRts(true);
+                try
+                {
+                    await Task.Delay(pulseMs, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    TryRestorePinsOnReset(() => Session.SetRts(true));
+                }
+
                 break;
+        }
+    }
+
+    private void TryRestorePinsOnReset(Action restore)
+    {
+        try
+        {
+            if (Session.State == SessionState.Connected)
+            {
+                restore();
+            }
+        }
+        catch (Exception ex) when (ex is SerialTransportException or InvalidOperationException or IOException)
+        {
+            // Best-effort pin restoration on cancellation.
         }
     }
 
@@ -187,6 +228,16 @@ public sealed partial class SessionWorkspace
             return AgentResult<ConnectionOperationResult>.Fail(
                 McpErrorCodes.PortNotFound,
                 "The requested port is not present.");
+        }
+
+        // Validate device binding BEFORE the idempotent AlreadyConnected check (Spec 12 §2.2).
+        var expected = request.ExpectedDeviceFingerprint;
+        if (!string.IsNullOrWhiteSpace(expected)
+            && !string.Equals(expected, port.Identity.Fingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.TabMcpNotAuthorized,
+                "The requested device does not match the authorized device for this tab.");
         }
 
         var config = request.Config ?? PendingConfig;
@@ -210,17 +261,14 @@ public sealed partial class SessionWorkspace
                 "The tab is already changing connection state.");
         }
 
-        var expected = request.ExpectedDeviceFingerprint;
-        if (!string.IsNullOrWhiteSpace(expected)
-            && !string.Equals(expected, port.Identity.Fingerprint, StringComparison.OrdinalIgnoreCase))
-        {
-            return AgentResult<ConnectionOperationResult>.Fail(
-                McpErrorCodes.TabMcpNotAuthorized,
-                "The requested device does not match the authorized device for this tab.");
-        }
-
         SelectedPort = port;
-        await ConnectFromMcpAsync(port, config, restorePins: false, pins: null, ct).ConfigureAwait(false);
+        await ConnectFromMcpAsync(
+            port,
+            config,
+            restorePins: false,
+            pins: null,
+            preserveExistingLeaseOnFailure: false,
+            ct).ConfigureAwait(false);
         return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(portChanged: true));
     }
 
@@ -304,6 +352,7 @@ public sealed partial class SessionWorkspace
             var candidate = ResolveReconnectCandidate(snapshot, expectedFingerprint);
             if (candidate is not null)
             {
+                var samePortAsReleased = AreSamePort(snapshot.Port.PortName, candidate.PortName);
                 try
                 {
                     await ConnectFromMcpAsync(
@@ -311,11 +360,13 @@ public sealed partial class SessionWorkspace
                         snapshot.Config,
                         request.RestorePins,
                         snapshot.Pins,
+                        preserveExistingLeaseOnFailure: samePortAsReleased,
                         ct).ConfigureAwait(false);
 
+                    SelectedPort = candidate;
                     Session.AutoReconnectEnabled = snapshot.PreviousAutoReconnect;
 
-                    var changed = !AreSamePort(snapshot.Port.PortName, candidate.PortName);
+                    var changed = !samePortAsReleased;
                     if (changed)
                     {
                         // The device re-enumerated under a new COM number: drop the stale lease so the
@@ -415,6 +466,7 @@ public sealed partial class SessionWorkspace
         SerialConfig config,
         bool restorePins,
         PinSignals? pins,
+        bool preserveExistingLeaseOnFailure,
         CancellationToken ct)
     {
         var leaseTitle = FormatLeaseTitle(port, config);
@@ -430,8 +482,10 @@ public sealed partial class SessionWorkspace
                 $"Port {port.PortName} is in use by {existingOwner.OwnerTabTitle}.");
         }
 
+        string? previousLeasedPort;
         lock (_stateLock)
         {
+            previousLeasedPort = _leasedPort;
             _leasedPort = port.PortName;
             _pendingReconnectLeasePort = null;
         }
@@ -451,15 +505,29 @@ public sealed partial class SessionWorkspace
         {
             if (Session.State == SessionState.Disconnected)
             {
-                lock (_stateLock)
+                if (preserveExistingLeaseOnFailure)
                 {
-                    if (AreSamePort(_leasedPort, port.PortName))
+                    // Preserve the ReleasedForFlash lease so a PORT_BUSY retry never drops ownership.
+                    lock (_stateLock)
                     {
-                        _leasedPort = null;
+                        _leasedPort = previousLeasedPort ?? port.PortName;
                     }
                 }
+                else
+                {
+                    lock (_stateLock)
+                    {
+                        if (AreSamePort(_leasedPort, port.PortName))
+                        {
+                            _leasedPort = previousLeasedPort is not null
+                                && !AreSamePort(previousLeasedPort, port.PortName)
+                                ? previousLeasedPort
+                                : null;
+                        }
+                    }
 
-                _leaseRegistry.Release(port.PortName, TabId);
+                    _leaseRegistry.Release(port.PortName, TabId);
+                }
             }
 
             throw;
@@ -487,6 +555,34 @@ public sealed partial class SessionWorkspace
 
             var current = Session.CurrentPort;
             if (current is not null && AreSamePort(current.PortName, requested))
+            {
+                return current;
+            }
+
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.DeviceFingerprint))
+        {
+            var requestedFp = request.DeviceFingerprint.Trim();
+            foreach (var port in _portDiscovery.GetPorts())
+            {
+                if (string.Equals(port.Identity.Fingerprint, requestedFp, StringComparison.OrdinalIgnoreCase))
+                {
+                    return port;
+                }
+            }
+
+            var selected = SelectedPort;
+            if (selected is not null
+                && string.Equals(selected.Identity.Fingerprint, requestedFp, StringComparison.OrdinalIgnoreCase))
+            {
+                return selected;
+            }
+
+            var current = Session.CurrentPort;
+            if (current is not null
+                && string.Equals(current.Identity.Fingerprint, requestedFp, StringComparison.OrdinalIgnoreCase))
             {
                 return current;
             }

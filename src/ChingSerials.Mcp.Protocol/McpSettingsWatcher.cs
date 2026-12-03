@@ -11,8 +11,9 @@ public sealed record McpSettingsChange(
     bool PolicyChanged);
 
 /// <summary>
-/// Watches the isolated <c>mcp.json</c> file and raises a debounced change notification whose
-/// slice flags tell listeners which subsystem must restart (Spec 12 §2.1).
+/// Watches the isolated <c>mcp.json</c> file using an event-driven <see cref="FileSystemWatcher"/>
+/// with zero steady-state polling (ADR-0010 Z9). A fallback poll runs only while the directory does
+/// not exist yet or after a <see cref="FileSystemWatcher.Error"/> until the watcher re-attaches.
 /// </summary>
 public sealed class McpSettingsWatcher : IDisposable
 {
@@ -26,7 +27,7 @@ public sealed class McpSettingsWatcher : IDisposable
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _reloadLock = new(1, 1);
 
-    private readonly CancellationTokenSource _stopCts = new();
+    private CancellationTokenSource? _stopCts;
     private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _debounceCts;
     private Task? _directoryWatchTask;
@@ -57,11 +58,13 @@ public sealed class McpSettingsWatcher : IDisposable
     public event EventHandler<McpSettingsChange>? Changed;
 
     /// <summary>
-    /// Starts watching. Safe when the data directory does not exist yet: a background poll creates
-    /// the watcher as soon as the directory appears.
+    /// Starts watching. When the directory already exists, only an event-driven
+    /// <see cref="FileSystemWatcher"/> is created (no polling timer). When the directory does not
+    /// exist yet, a fallback loop waits until the directory appears, attaches the watcher, and exits.
     /// </summary>
     public void Start()
     {
+        CancellationToken stopToken;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -70,20 +73,26 @@ public sealed class McpSettingsWatcher : IDisposable
                 return;
             }
 
+            _stopCts?.Dispose();
+            _stopCts = new CancellationTokenSource();
+            stopToken = _stopCts.Token;
             _started = true;
             _lastSettings = _store.Current;
             _lastBearerToken = _store.GetBearerToken();
             _lastObservedWriteUtc = TryGetLastWriteUtc();
         }
 
-        TryCreateWatcher();
-        _directoryWatchTask = Task.Run(() => EnsureDirectoryWatcherAsync(_stopCts.Token));
+        if (!TryCreateWatcher())
+        {
+            StartRecoveryPoll(stopToken);
+        }
     }
 
     public void Stop()
     {
         FileSystemWatcher? watcher;
         CancellationTokenSource? debounce;
+        CancellationTokenSource? stopCts;
         lock (_gate)
         {
             if (!_started)
@@ -96,23 +105,18 @@ public sealed class McpSettingsWatcher : IDisposable
             _watcher = null;
             debounce = _debounceCts;
             _debounceCts = null;
+            stopCts = _stopCts;
         }
 
-        try
-        {
-            debounce?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // A reload already completed and released this debounce.
-        }
-
+        CancelSafe(debounce);
         DisposeWatcher(watcher);
-        _stopCts.Cancel();
+        CancelSafe(stopCts);
     }
 
     public void Dispose()
     {
+        Task? watchTask;
+        CancellationTokenSource? stopCts;
         lock (_gate)
         {
             if (_disposed)
@@ -121,11 +125,39 @@ public sealed class McpSettingsWatcher : IDisposable
             }
 
             _disposed = true;
+            watchTask = _directoryWatchTask;
+            stopCts = _stopCts;
         }
 
         Stop();
-        _stopCts.Dispose();
+
+        if (watchTask is not null)
+        {
+            try
+            {
+                watchTask.Wait(TimeSpan.FromMilliseconds(250));
+            }
+            catch (AggregateException)
+            {
+                // Expected on cancellation.
+            }
+        }
+
+        stopCts?.Dispose();
         _reloadLock.Dispose();
+    }
+
+    private void StartRecoveryPoll(CancellationToken token)
+    {
+        lock (_gate)
+        {
+            if (!_started || _disposed || (_directoryWatchTask is { IsCompleted: false }))
+            {
+                return;
+            }
+
+            _directoryWatchTask = Task.Run(() => EnsureDirectoryWatcherAsync(token), CancellationToken.None);
+        }
     }
 
     private async Task EnsureDirectoryWatcherAsync(CancellationToken token)
@@ -134,30 +166,12 @@ public sealed class McpSettingsWatcher : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                if (Directory.Exists(_directory))
+                if (Directory.Exists(_directory) && TryCreateWatcher())
                 {
-                    TryCreateWatcher();
-
-                    // Fallback for FileSystemWatcher races (atomic rename, buffer overflow):
-                    // a changed timestamp re-triggers the same debounced reload.
-                    var lastWrite = TryGetLastWriteUtc();
-                    var changed = false;
-                    if (lastWrite != default)
-                    {
-                        lock (_gate)
-                        {
-                            if (lastWrite != _lastObservedWriteUtc)
-                            {
-                                _lastObservedWriteUtc = lastWrite;
-                                changed = true;
-                            }
-                        }
-                    }
-
-                    if (changed)
-                    {
-                        TriggerDebounce();
-                    }
+                    // Catch up any change that happened before the watcher attached, then exit:
+                    // steady-state operation uses zero polling.
+                    CheckTimestampChangedAndTrigger();
+                    return;
                 }
 
                 await Task.Delay(_directoryPollInterval, token).ConfigureAwait(false);
@@ -166,6 +180,25 @@ public sealed class McpSettingsWatcher : IDisposable
         catch (OperationCanceledException)
         {
             // Normal shutdown.
+        }
+    }
+
+    private void CheckTimestampChangedAndTrigger()
+    {
+        var lastWrite = TryGetLastWriteUtc();
+        var changed = false;
+        lock (_gate)
+        {
+            if (lastWrite != _lastObservedWriteUtc)
+            {
+                _lastObservedWriteUtc = lastWrite;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            TriggerDebounce();
         }
     }
 
@@ -185,18 +218,23 @@ public sealed class McpSettingsWatcher : IDisposable
         }
     }
 
-    private void TryCreateWatcher()
+    private bool TryCreateWatcher()
     {
         if (!Directory.Exists(_directory))
         {
-            return;
+            return false;
         }
 
         lock (_gate)
         {
-            if (_watcher is not null || _disposed || !_started)
+            if (_disposed || !_started)
             {
-                return;
+                return false;
+            }
+
+            if (_watcher is not null)
+            {
+                return true;
             }
 
             FileSystemWatcher? watcher = null;
@@ -212,14 +250,18 @@ public sealed class McpSettingsWatcher : IDisposable
                 };
                 watcher.Changed += OnFileEvent;
                 watcher.Created += OnFileEvent;
+                watcher.Deleted += OnFileEvent;
                 watcher.Renamed += OnFileEvent;
+                watcher.Error += OnWatcherError;
                 watcher.EnableRaisingEvents = true;
                 _watcher = watcher;
                 watcher = null;
+                return true;
             }
             catch (Exception ex) when (ex is IOException or ArgumentException or PlatformNotSupportedException)
             {
                 Trace.TraceWarning($"[MCP] Unable to watch '{_filePath}': {ex.Message}");
+                return false;
             }
             finally
             {
@@ -230,31 +272,60 @@ public sealed class McpSettingsWatcher : IDisposable
 
     private void OnFileEvent(object sender, FileSystemEventArgs e) => TriggerDebounce();
 
-    private void TriggerDebounce()
+    private void OnWatcherError(object sender, ErrorEventArgs e)
     {
-        CancellationTokenSource debounce;
+        Trace.TraceWarning($"[MCP] FileSystemWatcher error for '{_filePath}': {e.GetException().Message}");
+
+        FileSystemWatcher? broken;
+        CancellationToken stopToken;
         lock (_gate)
         {
-            if (!_started || _disposed)
+            if (!_started || _disposed || _stopCts is null)
             {
                 return;
             }
 
-            _debounceCts?.Cancel();
-            debounce = new CancellationTokenSource();
+            broken = _watcher;
+            _watcher = null;
+            stopToken = _stopCts.Token;
+        }
+
+        DisposeWatcher(broken);
+        TriggerDebounce();
+
+        if (!TryCreateWatcher())
+        {
+            StartRecoveryPoll(stopToken);
+        }
+    }
+
+    private void TriggerDebounce()
+    {
+        CancellationTokenSource debounce;
+        CancellationToken stopToken;
+        lock (_gate)
+        {
+            if (!_started || _disposed || _stopCts is null)
+            {
+                return;
+            }
+
+            stopToken = _stopCts.Token;
+            CancelSafe(_debounceCts);
+            debounce = CancellationTokenSource.CreateLinkedTokenSource(stopToken);
             _debounceCts = debounce;
         }
 
-        _ = DebouncedReloadAsync(debounce);
+        _ = DebouncedReloadAsync(debounce, stopToken);
     }
 
-    private async Task DebouncedReloadAsync(CancellationTokenSource debounce)
+    private async Task DebouncedReloadAsync(CancellationTokenSource debounce, CancellationToken stopToken)
     {
         try
         {
             await Task.Delay(_debounce, debounce.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
             debounce.Dispose();
             return;
@@ -262,7 +333,7 @@ public sealed class McpSettingsWatcher : IDisposable
 
         try
         {
-            await ReloadAsync().ConfigureAwait(false);
+            await ReloadAsync(stopToken).ConfigureAwait(false);
         }
         finally
         {
@@ -278,12 +349,23 @@ public sealed class McpSettingsWatcher : IDisposable
         }
     }
 
-    private async Task ReloadAsync()
+    private async Task ReloadAsync(CancellationToken stopToken)
     {
-        await _reloadLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            await ReloadCoreAsync().ConfigureAwait(false);
+            await _reloadLock.WaitAsync(stopToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!stopToken.IsCancellationRequested)
+            {
+                await ReloadCoreAsync(stopToken).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -292,15 +374,26 @@ public sealed class McpSettingsWatcher : IDisposable
                 _lastObservedWriteUtc = TryGetLastWriteUtc();
             }
 
-            _reloadLock.Release();
+            try
+            {
+                _reloadLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed concurrently.
+            }
         }
     }
 
-    private async Task ReloadCoreAsync()
+    private async Task ReloadCoreAsync(CancellationToken stopToken)
     {
         try
         {
-            await _store.LoadAsync().ConfigureAwait(false);
+            await _store.LoadAsync(stopToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -350,6 +443,23 @@ public sealed class McpSettingsWatcher : IDisposable
         }
     }
 
+    private static void CancelSafe(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
+    }
+
     private static void DisposeWatcher(FileSystemWatcher? watcher)
     {
         if (watcher is null)
@@ -357,7 +467,15 @@ public sealed class McpSettingsWatcher : IDisposable
             return;
         }
 
-        watcher.EnableRaisingEvents = false;
+        try
+        {
+            watcher.EnableRaisingEvents = false;
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
+
         watcher.Dispose();
     }
 }

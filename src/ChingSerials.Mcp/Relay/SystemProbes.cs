@@ -12,16 +12,23 @@ internal sealed class Win32SessionProcessProbe : ISessionProcessProbe
     public bool IsGuiProcessRunningInCurrentSession()
     {
         var sessionId = CurrentSessionId;
+        var processes = Process.GetProcessesByName(GuiProcessName);
+        var found = false;
 
-        foreach (var process in Process.GetProcessesByName(GuiProcessName))
+        try
         {
-            using (process)
+            foreach (var process in processes)
             {
+                if (found)
+                {
+                    continue;
+                }
+
                 try
                 {
                     if (process.SessionId == sessionId)
                     {
-                        return true;
+                        found = true;
                     }
                 }
                 catch (InvalidOperationException)
@@ -30,8 +37,15 @@ internal sealed class Win32SessionProcessProbe : ISessionProcessProbe
                 }
             }
         }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
+        }
 
-        return false;
+        return found;
     }
 }
 

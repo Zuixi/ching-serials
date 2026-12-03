@@ -50,7 +50,7 @@ public static class WireTimeEstimator
         }
 
         var scaled = (wireMs * 1.5) + 2_000.0;
-        return (int)Math.Max(MinimumWriteTimeoutMs, Math.Ceiling(scaled));
+        return (int)Math.Min(int.MaxValue, Math.Max(MinimumWriteTimeoutMs, Math.Ceiling(scaled)));
     }
 
     public static bool ExceedsExpectTotalBudget(int payloadBytes, SerialConfig config, int expectTimeoutMs)

@@ -25,6 +25,7 @@ public sealed partial class SessionWorkspace
     private InteractiveSequenceRunner? _mcpSequenceRunner;
     private int _mcpWriteActive;
     private int _mcpOperationsInFlight;
+    private int _manualTxLockSource;
     private bool _isMcpAuthorized;
     private string? _authorizedDeviceFingerprint;
     private ReleasedForFlashSnapshot? _releasedSnapshot;
@@ -110,11 +111,14 @@ public sealed partial class SessionWorkspace
 
     public async Task<AgentResult<SendOutcome>> SendFromMcpAsync(
         SendRequest request,
+        int? wireByteCount = null,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var begin = await BeginMcpOperationAsync(McpTabOperationKind.PlainSend, null, ct).ConfigureAwait(false);
+        var begin = await BeginMcpOperationAsync(McpTabOperationKind.PlainSend, null, mcpContext, ct)
+            .ConfigureAwait(false);
         if (!begin.Allowed)
         {
             return AgentResult<SendOutcome>.Fail(
@@ -127,7 +131,8 @@ public sealed partial class SessionWorkspace
         try
         {
             var config = Session.CurrentConfig;
-            var timeoutMs = WireTimeEstimator.ComputeWriteTimeoutMs(EstimateWireBytes(request), config);
+            var byteCount = wireByteCount ?? EstimateWireBytes(request);
+            var timeoutMs = WireTimeEstimator.ComputeWriteTimeoutMs(byteCount, config);
             using var writeCts = CancellationTokenSource.CreateLinkedTokenSource(op.Token);
             writeCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(timeoutMs, int.MaxValue)));
 
@@ -143,9 +148,10 @@ public sealed partial class SessionWorkspace
         }
         catch (OperationCanceledException)
         {
-            return AgentResult<SendOutcome>.Fail(
+            return AgentResult<SendOutcome>.FailWithValue(
                 McpErrorCodes.SendTimeout,
-                "The serial write timed out; the bytes may have been transmitted.");
+                "The serial write timed out; the bytes may have been transmitted.",
+                new SendOutcome(0, 0));
         }
         catch (SerialTransportException ex)
         {
@@ -155,11 +161,13 @@ public sealed partial class SessionWorkspace
 
     public async Task<AgentResult<SequenceStepResult>> SendAndExpectFromMcpAsync(
         SequenceStep sequenceStep,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(sequenceStep);
 
-        var begin = await BeginMcpOperationAsync(McpTabOperationKind.SendAndExpect, null, ct).ConfigureAwait(false);
+        var begin = await BeginMcpOperationAsync(McpTabOperationKind.SendAndExpect, null, mcpContext, ct)
+            .ConfigureAwait(false);
         if (!begin.Allowed)
         {
             return AgentResult<SequenceStepResult>.Fail(
@@ -198,11 +206,14 @@ public sealed partial class SessionWorkspace
     public async Task<AgentResult<SequenceRunCompletion>> RunSequenceFromMcpAsync(
         SequenceDefinition sequence,
         IProgress<InteractiveSequenceStatus>? progress = null,
+        McpRequestContext? mcpContext = null,
+        int? totalTimeoutMs = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(sequence);
 
-        var begin = await BeginMcpOperationAsync(McpTabOperationKind.RunSequence, null, ct).ConfigureAwait(false);
+        var begin = await BeginMcpOperationAsync(McpTabOperationKind.RunSequence, null, mcpContext, ct)
+            .ConfigureAwait(false);
         if (!begin.Allowed)
         {
             return AgentResult<SequenceRunCompletion>.Fail(
@@ -222,15 +233,32 @@ public sealed partial class SessionWorkspace
 
         void OnStatusChanged(object? sender, InteractiveSequenceStatus status) => progress?.Report(status);
 
+        using var timeoutCts = totalTimeoutMs is int ms ? new CancellationTokenSource(ms) : null;
+        using var runCts = timeoutCts is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(op.Token, timeoutCts.Token)
+            : null;
+        var runToken = runCts?.Token ?? op.Token;
+
         runner.StatusChanged += OnStatusChanged;
         try
         {
             var handle = await runner
-                .StartTrackedAsync(Session, sequence, FrameOrigin.Mcp, op.Token)
+                .StartTrackedAsync(Session, sequence, FrameOrigin.Mcp, runToken)
                 .ConfigureAwait(false);
 
-            var completion = await handle.Completion.WaitAsync(op.Token).ConfigureAwait(false);
+            var completion = await handle.Completion.WaitAsync(runToken).ConfigureAwait(false);
             return AgentResult<SequenceRunCompletion>.Ok(completion);
+        }
+        catch (OperationCanceledException) when (timeoutCts is { IsCancellationRequested: true }
+            && !op.Token.IsCancellationRequested)
+        {
+            var partialStatus = runner.Status;
+            await SafeStopMcpRunnerAsync().ConfigureAwait(false);
+            return AgentResult<SequenceRunCompletion>.FailWithValue(
+                McpErrorCodes.Cancelled,
+                "The MCP sequence reached total_timeout_ms.",
+                new SequenceRunCompletion(partialStatus, WasStoppedExternally: false, WasDisconnected: false),
+                conflictSource: "total_timeout");
         }
         catch (OperationCanceledException)
         {
@@ -247,15 +275,33 @@ public sealed partial class SessionWorkspace
         }
     }
 
-    public Task<AgentResult<ConnectionOperationResult>> ReconnectFromFlashBannerAsync(
-        CancellationToken ct = default) =>
-        ExecuteConnectionFromMcpAsync(
-            new McpConnectionRequest(McpConnectionAction.Reconnect, TabId: TabId, WaitForPortMs: 10_000),
-            ct);
+    public async Task<AgentResult<ConnectionOperationResult>> ReconnectFromFlashBannerAsync(
+        CancellationToken ct = default)
+    {
+        // User-initiated banner reconnect always wins and must not be blocked by Emergency Pause or MCP locks.
+        await CancelActiveMcpOperationForUserAsync("user_connect").ConfigureAwait(false);
+        try
+        {
+            return await ReconnectFromMcpAsync(
+                new McpConnectionRequest(McpConnectionAction.Reconnect, TabId: TabId, WaitForPortMs: 10_000),
+                ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.Cancelled,
+                "Reconnect was cancelled.");
+        }
+        catch (SerialTransportException ex)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(MapTransportError(ex), ex.Message);
+        }
+    }
 
     private async Task<McpOperationBeginResult> BeginMcpOperationAsync(
         McpTabOperationKind kind,
         McpTabArbitrationOptions? options,
+        McpRequestContext? mcpContext,
         CancellationToken ct)
     {
         var decision = McpTabArbiter.Evaluate(CreateArbiterState(), kind, options);
@@ -270,9 +316,17 @@ public sealed partial class SessionWorkspace
         }
 
         var waitMs = decision.McpLockWaitMs;
-        var lockAcquired = await _mcpWriteLock
-            .WaitAsync(TimeSpan.FromMilliseconds(Math.Max(0, waitMs)), ct)
-            .ConfigureAwait(false);
+        bool lockAcquired;
+        try
+        {
+            lockAcquired = await _mcpWriteLock
+                .WaitAsync(TimeSpan.FromMilliseconds(Math.Max(0, waitMs)), ct)
+                .ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return McpOperationBeginResult.Failure(McpErrorCodes.Cancelled, "The tab is closing.", null);
+        }
 
         if (!lockAcquired)
         {
@@ -312,7 +366,10 @@ public sealed partial class SessionWorkspace
                 AutoReply.IsEnabled = false;
             }
 
-            entry.Activate($"tab-{TabId:N}", ct);
+            entry.Activate(
+                mcpContext?.ConnectionId ?? $"tab-{TabId:N}",
+                (mcpContext?.IsHttp ?? false) || mcpContext?.Transport == McpTransportKind.StreamableHttp,
+                ct);
             return McpOperationBeginResult.Success(entry);
         }
         catch
@@ -335,7 +392,8 @@ public sealed partial class SessionWorkspace
             PeriodicSender.Status.IsRunning,
             SequenceRunner.Status.IsRunning,
             AutoReply.Status.IsEnabled,
-            Volatile.Read(ref _mcpWriteActive) != 0);
+            Volatile.Read(ref _mcpWriteActive) != 0,
+            IsMcpOperationActive);
 
     private string? ActiveConflictSource()
     {
@@ -405,13 +463,19 @@ public sealed partial class SessionWorkspace
 
     private void RecomputeManualTxBlocked()
     {
+        var userActive = InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle;
+        var mcpActive = (_mcpSequenceRunner?.Status.Mode ?? SequenceRunMode.Idle) != SequenceRunMode.Idle
+            || Volatile.Read(ref _mcpWriteActive) != 0;
         var blocked = McpTabArbiter.ComputeManualTxBlocked(
             InteractiveSequenceRunner.Status.Mode,
             _mcpSequenceRunner?.Status.Mode ?? SequenceRunMode.Idle,
             Volatile.Read(ref _mcpWriteActive) != 0);
 
         var next = blocked ? 1 : 0;
-        if (Interlocked.Exchange(ref _manualTxBlocked, next) == next)
+        var nextSource = mcpActive ? 2 : (userActive ? 1 : 0);
+        var prevBlocked = Interlocked.Exchange(ref _manualTxBlocked, next);
+        var prevSource = Interlocked.Exchange(ref _manualTxLockSource, nextSource);
+        if (prevBlocked == next && prevSource == nextSource)
         {
             return;
         }
@@ -467,6 +531,7 @@ public sealed partial class SessionWorkspace
 
     private void BeginManualConnect()
     {
+        CancelActiveMcpOperationForUser("user_connect");
         if (IsReleasedForFlash)
         {
             ClearReleasedForFlashState(releaseLease: true);
@@ -538,6 +603,8 @@ public sealed partial class SessionWorkspace
             _mcpSequenceRunner = null;
         }
 
+        _mcpOperationCoordinator.RemoveTab(TabId);
+
         if (runner is not null)
         {
             runner.StatusChanged -= OnMcpRunnerStatusChanged;
@@ -555,15 +622,33 @@ public sealed partial class SessionWorkspace
         }
 
         Interlocked.Exchange(ref _releasedSnapshot, null);
+
+        // Drain any unwinding MCP operation before disposing the lock.
+        var drained = false;
+        try
+        {
+            drained = await _mcpWriteLock.WaitAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
+
+        if (drained)
+        {
+            _mcpWriteLock.Release();
+        }
+
         _mcpWriteLock.Dispose();
     }
 
     private AgentResult<SequenceStepResult> MapStepResult(SequenceStepResult result) =>
         result.State switch
         {
-            SequenceStepState.FailedTimeout => AgentResult<SequenceStepResult>.Fail(
+            SequenceStepState.FailedTimeout => AgentResult<SequenceStepResult>.FailWithValue(
                 McpErrorCodes.ExpectTimeout,
-                "The expected response was not received before the timeout."),
+                "The expected response was not received before the timeout.",
+                result),
             SequenceStepState.FailedQueueOverflow => AgentResult<SequenceStepResult>.Fail(
                 McpErrorCodes.WaitOverflow,
                 "Frames were lost before the expected response was observed."),
@@ -642,12 +727,12 @@ public sealed partial class SessionWorkspace
 
         public CancellationToken Token => _operationCts?.Token ?? CancellationToken.None;
 
-        internal void Activate(string connectionId, CancellationToken requestToken)
+        internal void Activate(string connectionId, bool isHttp, CancellationToken requestToken)
         {
             _operationCts = _owner._mcpOperationCoordinator.CreateLinkedOperationCts(
                 connectionId,
                 _owner.TabId,
-                isHttp: false,
+                isHttp,
                 requestToken);
 
             if (_setsWriteActive)
@@ -664,7 +749,7 @@ public sealed partial class SessionWorkspace
         {
             if (Interlocked.Exchange(ref _releaseLock, 0) == 1)
             {
-                _owner._mcpWriteLock.Release();
+                ReleaseWriteLockSafe();
             }
         }
 
@@ -685,10 +770,22 @@ public sealed partial class SessionWorkspace
 
             if (Interlocked.Exchange(ref _releaseLock, 0) == 1)
             {
-                _owner._mcpWriteLock.Release();
+                ReleaseWriteLockSafe();
             }
 
             return ValueTask.CompletedTask;
+        }
+
+        private void ReleaseWriteLockSafe()
+        {
+            try
+            {
+                _owner._mcpWriteLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Tab disposed concurrently.
+            }
         }
     }
 }

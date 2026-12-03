@@ -119,18 +119,31 @@ function Invoke-DotNetWithTimeout {
         [int]$TimeoutMs = 300000
     )
 
-    $stdoutPath = [System.IO.Path]::GetTempFileName()
-    $stderrPath = [System.IO.Path]::GetTempFileName()
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
+    foreach ($arg in $Arguments) {
+        $startInfo.ArgumentList.Add($arg)
+    }
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    if ($null -eq $process) {
+        throw "Failed to launch dotnet for $Label."
+    }
+
     try {
-        $process = Start-Process -FilePath 'dotnet' -ArgumentList $Arguments -NoNewWindow -PassThru `
-            -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+
         if (-not $process.WaitForExit($TimeoutMs)) {
             & taskkill /PID $process.Id /T /F 2>$null | Out-Null
             throw "$Label timed out after $([int]($TimeoutMs / 1000))s; the process tree was killed."
         }
 
-        $stdoutText = Get-Content -Path $stdoutPath -Raw -ErrorAction SilentlyContinue
-        $stderrText = Get-Content -Path $stderrPath -Raw -ErrorAction SilentlyContinue
+        $stdoutText = if ($stdoutTask.Wait(5000)) { $stdoutTask.Result } else { '' }
+        $stderrText = if ($stderrTask.Wait(5000)) { $stderrTask.Result } else { '' }
         if ($stdoutText) { Write-Host $stdoutText.TrimEnd() }
         if ($stderrText) { Write-Host $stderrText.TrimEnd() }
 
@@ -139,7 +152,11 @@ function Invoke-DotNetWithTimeout {
         }
     }
     finally {
-        Remove-Item -Path $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+        if (-not $process.HasExited) {
+            $process.Kill($true)
+            $process.WaitForExit(5000) | Out-Null
+        }
+        $process.Dispose()
     }
 }
 
@@ -461,6 +478,7 @@ function Invoke-FullExtraGates {
             $startInfo.CreateNoWindow = $true
             $mcpProcess = [System.Diagnostics.Process]::Start($startInfo)
             if ($null -eq $mcpProcess) { throw 'Unable to start the published ChingSerials.Mcp.exe relay.' }
+            $mcpStderrTask = $mcpProcess.StandardError.ReadToEndAsync()
             try {
                 Send-McpJsonMessage -Writer $mcpProcess.StandardInput -Message @{
                     jsonrpc = '2.0'
@@ -501,8 +519,9 @@ function Invoke-FullExtraGates {
                 }
                 $exitStopwatch.Stop()
                 if ($mcpProcess.ExitCode -ne 0) { throw "Published relay exited with code $($mcpProcess.ExitCode)." }
-                if ($exitStopwatch.ElapsedMilliseconds -gt 1500) {
-                    throw "Published relay took $($exitStopwatch.ElapsedMilliseconds) ms to exit after stdin EOF (budget 1500 ms)."
+                # Spec 12 §2.3 targets 250 ms; allow 1000 ms for loaded CI schedulers.
+                if ($exitStopwatch.ElapsedMilliseconds -gt 1000) {
+                    throw "Published relay took $($exitStopwatch.ElapsedMilliseconds) ms to exit after stdin EOF (budget 1000 ms)."
                 }
 
                 $appProcessCountAfter = Get-McpAppProcessCount
@@ -511,17 +530,23 @@ function Invoke-FullExtraGates {
                 }
                 Write-Host "Published relay smoke 1 passed: local initialize + tools/list (8 tools), clean exit in $($exitStopwatch.ElapsedMilliseconds) ms, no GUI spawned."
             }
+            catch {
+                $stderrDiag = if ($mcpStderrTask.Wait(1000)) { $mcpStderrTask.Result.Trim() } else { '' }
+                if ($stderrDiag) { Write-Host "Relay stderr:`n$stderrDiag" -ForegroundColor Yellow }
+                throw
+            }
             finally {
                 if (-not $mcpProcess.HasExited) {
                     $mcpProcess.Kill($true)
                     $mcpProcess.WaitForExit(5000) | Out-Null
                 }
+                $null = $mcpStderrTask.Wait(1000)
                 $mcpProcess.Dispose()
             }
 
             # Smoke 2: explicit --headless must answer serial_discover over stdio.
             $headlessInfo = [System.Diagnostics.ProcessStartInfo]::new($publishedMcpExe)
-            $headlessInfo.Arguments = '--headless'
+            $headlessInfo.ArgumentList.Add('--headless')
             $headlessInfo.RedirectStandardInput = $true
             $headlessInfo.RedirectStandardOutput = $true
             $headlessInfo.RedirectStandardError = $true
@@ -529,6 +554,7 @@ function Invoke-FullExtraGates {
             $headlessInfo.CreateNoWindow = $true
             $headlessProcess = [System.Diagnostics.Process]::Start($headlessInfo)
             if ($null -eq $headlessProcess) { throw 'Unable to start the published ChingSerials.Mcp.exe --headless.' }
+            $headlessStderrTask = $headlessProcess.StandardError.ReadToEndAsync()
             try {
                 Send-McpJsonMessage -Writer $headlessProcess.StandardInput -Message @{
                     jsonrpc = '2.0'
@@ -580,11 +606,17 @@ function Invoke-FullExtraGates {
                 if ($headlessProcess.ExitCode -ne 0) { throw "Published --headless server exited with code $($headlessProcess.ExitCode)." }
                 Write-Host 'Published relay smoke 2 passed: --headless serial_discover round-trip and clean exit.'
             }
+            catch {
+                $stderrDiag = if ($headlessStderrTask.Wait(1000)) { $headlessStderrTask.Result.Trim() } else { '' }
+                if ($stderrDiag) { Write-Host "Headless stderr:`n$stderrDiag" -ForegroundColor Yellow }
+                throw
+            }
             finally {
                 if (-not $headlessProcess.HasExited) {
                     $headlessProcess.Kill($true)
                     $headlessProcess.WaitForExit(5000) | Out-Null
                 }
+                $null = $headlessStderrTask.Wait(1000)
                 $headlessProcess.Dispose()
             }
         }

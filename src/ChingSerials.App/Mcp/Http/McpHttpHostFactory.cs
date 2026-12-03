@@ -1,4 +1,5 @@
 using ChingSerials.Core.Mcp;
+using ChingSerials.Mcp.Protocol;
 
 namespace ChingSerials.App.Mcp.Http;
 
@@ -11,6 +12,13 @@ public static class McpHttpHostFactory
     public static IMcpHttpHost Create(
         ISerialAgentService agentService,
         McpOperationCoordinator operationCoordinator,
-        Func<McpOutputMode> outputModeProvider) =>
-        new McpHttpHost(agentService, operationCoordinator, outputModeProvider);
+        Func<McpOutputMode> outputModeProvider,
+        McpResourceSubscriptionHub? subscriptionHub = null,
+        Func<int>? defaultMaxReadBytesProvider = null) =>
+        new McpHttpHost(
+            agentService,
+            operationCoordinator,
+            outputModeProvider,
+            subscriptionHub,
+            defaultMaxReadBytesProvider);
 }

@@ -90,7 +90,8 @@ public sealed class TestEnvironment : IAsyncDisposable
             Leases,
             SettingsStore,
             Localization,
-            Messenger);
+            Messenger,
+            Coordinator);
 
     public PortDescriptor DemoPort { get; } =
         SwitchableSerialTransportFactory.CreateDemoPortDescriptor();
@@ -115,34 +116,62 @@ public sealed class TestEnvironment : IAsyncDisposable
 public sealed class MutableMcpSettingsStore : IMcpSettingsStore
 {
     private McpSettings _settings;
+    private string? _bearerToken = "test-bearer-token";
+    private int _tokenVersion = 1;
 
     public MutableMcpSettingsStore(McpSettings? settings = null) =>
         _settings = settings ?? McpSettings.Default;
 
     public McpSettings Current => Volatile.Read(ref _settings);
 
+    public Func<Task>? OnBeforeUpdateAsync { get; set; }
+
+    public StorageException? NextUpdateFailure { get; set; }
+
     public event EventHandler<McpSettings>? Changed;
 
     public void Set(McpSettings settings) => Volatile.Write(ref _settings, settings);
 
+    public void SetBearerToken(string? token) => Volatile.Write(ref _bearerToken, token);
+
     public Task LoadAsync(CancellationToken ct = default) => Task.CompletedTask;
 
-    public Task<McpSettings> UpdateAsync(
+    public async Task<McpSettings> UpdateAsync(
         Func<McpSettings, McpSettings> update,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(update);
+        if (OnBeforeUpdateAsync is { } hook)
+        {
+            await hook().ConfigureAwait(false);
+        }
+
+        if (NextUpdateFailure is { } failure)
+        {
+            NextUpdateFailure = null;
+            throw failure;
+        }
+
         var current = Current;
         var next = update(current) with { Revision = current.Revision + 1 };
         Volatile.Write(ref _settings, next);
         Changed?.Invoke(this, next);
-        return Task.FromResult(next);
+        return next;
     }
 
-    public string? GetBearerToken() => "test-bearer-token";
+    public string? GetBearerToken() => Volatile.Read(ref _bearerToken);
 
-    public Task<string> RegenerateBearerTokenAsync(CancellationToken ct = default) =>
-        Task.FromResult("test-bearer-token");
+    public Task<string> RegenerateBearerTokenAsync(CancellationToken ct = default)
+    {
+        var version = Interlocked.Increment(ref _tokenVersion);
+        var rotated = $"rotated-bearer-token-{version:D4}-0123456789";
+        Volatile.Write(ref _bearerToken, rotated);
+        var current = Current;
+        var next = current with { Revision = current.Revision + 1 };
+        Volatile.Write(ref _settings, next);
+        Changed?.Invoke(this, next);
+        return Task.FromResult(rotated);
+    }
 }
 
 /// <summary>Discovery fake with a mutable port list (enables renumbered-device simulations).</summary>

@@ -30,8 +30,12 @@ public static class McpServerOptionsFactory
 #pragma warning restore CA2000
         var contextResolver = config.RequestContextResolver ?? new McpRequestContextResolver(config);
         var outputModeProvider = config.OutputModeProvider ?? (() => config.OutputMode);
-        var handlers = new McpToolHandlers(agentService, contextResolver, outputModeProvider);
-        var sessionId = config.ConnectionId ?? $"mcp-session-{Guid.NewGuid():N}";
+        var handlers = new McpToolHandlers(
+            agentService,
+            contextResolver,
+            outputModeProvider,
+            config.DefaultMaxReadBytesProvider);
+        var fallbackSessionId = config.ConnectionId ?? $"mcp-session-{Guid.NewGuid():N}";
 
         var tools = new McpServerPrimitiveCollection<McpServerTool>();
         foreach (var descriptor in McpCatalog.ToolDescriptors)
@@ -72,9 +76,11 @@ public static class McpServerOptionsFactory
                 GetPromptHandler = (request, cancellationToken) =>
                     GetPromptAsync(agentService, contextResolver, request, cancellationToken),
                 SubscribeToResourcesHandler = (request, _) =>
-                    SubscribeAsync(subscriptionHub, sessionId, request),
+                    SubscribeAsync(subscriptionHub, fallbackSessionId, request),
                 UnsubscribeFromResourcesHandler = (request, _) =>
-                    UnsubscribeAsync(subscriptionHub, sessionId, request),
+                    UnsubscribeAsync(subscriptionHub, fallbackSessionId, request),
+                SubscriptionsListenHandler = (request, cancellationToken) =>
+                    ListenSubscriptionsAsync(subscriptionHub, request, cancellationToken),
             },
         };
 
@@ -98,6 +104,65 @@ public static class McpServerOptionsFactory
         options.Filters = filters;
 
         return options;
+    }
+
+    private static string ResolveSubscriptionSessionId(McpServer? server, string fallbackSessionId) =>
+        !string.IsNullOrWhiteSpace(server?.SessionId) ? server.SessionId : fallbackSessionId;
+
+    private static async ValueTask<EmptyResult> ListenSubscriptionsAsync(
+        McpResourceSubscriptionHub hub,
+        RequestContext<SubscriptionsListenRequestParams> request,
+        CancellationToken cancellationToken)
+    {
+        var uris = request.Params?.Notifications?.ResourceSubscriptions;
+        var registered = new List<string>();
+        if (uris is not null)
+        {
+            foreach (var uri in uris)
+            {
+                if (string.IsNullOrEmpty(uri) || !McpResourceSubscriptionHub.IsSubscribable(uri))
+                {
+                    throw new McpProtocolException(
+                        $"Resource '{uri}' does not support subscriptions.",
+                        McpErrorCode.InvalidParams);
+                }
+
+                registered.Add(uri);
+            }
+        }
+
+        var listenSessionId = $"listen-{Guid.NewGuid():N}";
+        var server = request.Server;
+        try
+        {
+            foreach (var uri in registered)
+            {
+                hub.Subscribe(
+                    listenSessionId,
+                    uri,
+                    (changedUri, ct) =>
+                        server.SendNotificationAsync(
+                            NotificationMethods.ResourceUpdatedNotification,
+                            new ResourceUpdatedNotificationParams { Uri = changedUri },
+                            McpJsonUtilities.DefaultOptions,
+                            ct));
+            }
+
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Client closed the subscriptions/listen stream.
+            }
+        }
+        finally
+        {
+            hub.RemoveSession(listenSessionId);
+        }
+
+        return new EmptyResult();
     }
 
     private static async ValueTask<ReadResourceResult> ReadResourceAsync(
@@ -189,7 +254,7 @@ public static class McpServerOptionsFactory
 
     private static ValueTask<EmptyResult> SubscribeAsync(
         McpResourceSubscriptionHub hub,
-        string sessionId,
+        string fallbackSessionId,
         RequestContext<SubscribeRequestParams> request)
     {
         var uri = request.Params?.Uri;
@@ -201,6 +266,7 @@ public static class McpServerOptionsFactory
         }
 
         var server = request.Server;
+        var sessionId = ResolveSubscriptionSessionId(server, fallbackSessionId);
         hub.Subscribe(
             sessionId,
             uri,
@@ -216,7 +282,7 @@ public static class McpServerOptionsFactory
 
     private static ValueTask<EmptyResult> UnsubscribeAsync(
         McpResourceSubscriptionHub hub,
-        string sessionId,
+        string fallbackSessionId,
         RequestContext<UnsubscribeRequestParams> request)
     {
         var uri = request.Params?.Uri;
@@ -225,6 +291,7 @@ public static class McpServerOptionsFactory
             throw new McpProtocolException("A resource uri is required.", McpErrorCode.InvalidParams);
         }
 
+        var sessionId = ResolveSubscriptionSessionId(request.Server, fallbackSessionId);
         hub.Unsubscribe(sessionId, uri);
         return ValueTask.FromResult(new EmptyResult());
     }

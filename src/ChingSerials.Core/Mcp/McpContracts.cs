@@ -83,6 +83,13 @@ public readonly record struct AgentResult<T>(
 
     public static AgentResult<T> Fail(string errorCode, string message, string? conflictSource = null) =>
         new(false, default, errorCode, message, conflictSource);
+
+    public static AgentResult<T> FailWithValue(
+        string errorCode,
+        string message,
+        T value,
+        string? conflictSource = null) =>
+        new(false, value, errorCode, message, conflictSource);
 #pragma warning restore CA1000
 }
 

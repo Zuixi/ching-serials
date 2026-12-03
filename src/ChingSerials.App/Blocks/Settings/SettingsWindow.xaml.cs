@@ -108,5 +108,7 @@ public sealed partial class SettingsWindow : Window
         Closed -= OnWindowClosed;
         _localization.LanguageChanged -= OnLanguageChanged;
         _themeService.DetachSecondaryWindow(this);
+        _contentView.Cleanup();
+        ContentSlot.Content = null;
     }
 }

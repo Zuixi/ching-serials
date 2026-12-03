@@ -78,6 +78,9 @@ public sealed record McpServerHostConfig
     /// <summary>Static output mode used when no provider is supplied (default <see cref="McpOutputMode.Full"/>).</summary>
     public McpOutputMode OutputMode { get; init; } = McpOutputMode.Full;
 
+    /// <summary>Reads the default <c>max_bytes</c> budget for <c>serial_read</c> when omitted by the caller.</summary>
+    public Func<int>? DefaultMaxReadBytesProvider { get; init; }
+
     /// <summary>Shared subscription hub; a private hub is created when omitted.</summary>
     public McpResourceSubscriptionHub? SubscriptionHub { get; init; }
 

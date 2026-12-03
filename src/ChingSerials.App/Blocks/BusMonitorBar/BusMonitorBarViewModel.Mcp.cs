@@ -44,6 +44,8 @@ public sealed partial class BusMonitorBarViewModel
             || settings.Scope == McpAccessScope.AllPorts
             || _mcpHostManager.Status.PipeRole == McpPipeHostRole.Secondary)
         {
+            // ToggleButton flips IsChecked locally on click; re-notify to snap visual state back.
+            OnPropertyChanged(nameof(IsMcpAuthorized));
             return;
         }
 

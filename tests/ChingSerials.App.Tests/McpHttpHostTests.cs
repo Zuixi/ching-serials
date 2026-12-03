@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using ChingSerials.App.Mcp;
 using ChingSerials.App.Mcp.Http;
 using ChingSerials.App.Tests.Support;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Storage;
+using ChingSerials.Mcp.Protocol;
 using Xunit;
 
 namespace ChingSerials.App.Tests;
@@ -95,26 +98,252 @@ public sealed class McpHttpHostTests
     }
 
     [Fact]
-    public async Task RotatedToken_InvalidatesTheOldToken_AndAcceptsTheNewOne()
+    public async Task RotatedToken_OnSamePortThroughHostManager_InvalidatesOldTokenAndPriorSessionId()
     {
-        await using var first = await McpHttpHostHarness.StartAsync(Token);
-        using (var ok = await first.Client.SendAsync(CreateJsonRequest(InitializeBody, Token)))
+        await using var env = new TestEnvironment();
+        var port = FindFreePort();
+        var initialToken = "initial-token-0123456789";
+        env.McpSettings.SetBearerToken(initialToken);
+        env.McpSettings.Set(McpSettings.Default with
         {
-            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = port,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        var agent = new FakeSerialAgentService();
+        await using var manager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            agent,
+            env.Paths,
+            () => McpHttpHostFactory.Create(
+                agent,
+                env.Coordinator,
+                () => env.McpSettings.Current.OutputMode,
+                hub,
+                () => env.McpSettings.Current.DefaultMaxReadBytes));
+
+        await manager.StartAsync();
+        await WaitUntilAsync(() => manager.Status.HttpRunning && manager.Status.HttpPort == port);
+
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+        {
+            BaseAddress = new Uri($"http://127.0.0.1:{port}/"),
+            Timeout = TimeSpan.FromSeconds(15),
+        };
+
+        string oldSessionId;
+        using (var initResponse = await client.SendAsync(CreateJsonRequest(InitializeBody, initialToken)))
+        {
+            Assert.Equal(HttpStatusCode.OK, initResponse.StatusCode);
+            oldSessionId = Assert.Single(initResponse.Headers.GetValues("Mcp-Session-Id"));
         }
 
-        await first.Host.StopAsync();
-        await using var second = await McpHttpHostHarness.StartAsync("rotated-token-9876543210");
-
-        using (var oldToken = await second.Client.SendAsync(
-                   CreateJsonRequest(InitializeBody, Token)))
+        // Rotate bearer token live on the exact same port through McpHostManager (driven via SettingsStore.Changed).
+        var rotatedToken = await env.McpSettings.RegenerateBearerTokenAsync();
+        await WaitUntilAsync(async () =>
         {
-            Assert.Equal(HttpStatusCode.Unauthorized, oldToken.StatusCode);
+            using var probe = await client.SendAsync(CreateJsonRequest(InitializeBody, initialToken));
+            return probe.StatusCode == HttpStatusCode.Unauthorized;
+        });
+        Assert.True(manager.Status.HttpRunning);
+        Assert.Equal(port, manager.Status.HttpPort);
+
+        using (var oldTokenResp = await client.SendAsync(CreateJsonRequest(InitializeBody, initialToken)))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, oldTokenResp.StatusCode);
         }
 
-        using var newToken = await second.Client.SendAsync(
-            CreateJsonRequest(InitializeBody, "rotated-token-9876543210"));
-        Assert.Equal(HttpStatusCode.OK, newToken.StatusCode);
+        // Reusing the pre-rotation Mcp-Session-Id with the new token must not resume the old session.
+        using (var staleSessionReq = CreateJsonRequest(
+                   """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""",
+                   rotatedToken))
+        {
+            staleSessionReq.Headers.TryAddWithoutValidation("Mcp-Session-Id", oldSessionId);
+            using var staleSessionResp = await client.SendAsync(staleSessionReq);
+            Assert.NotEqual(HttpStatusCode.OK, staleSessionResp.StatusCode);
+        }
+
+        using var newTokenResp = await client.SendAsync(CreateJsonRequest(InitializeBody, rotatedToken));
+        Assert.Equal(HttpStatusCode.OK, newTokenResp.StatusCode);
+        var newSessionId = Assert.Single(newTokenResp.Headers.GetValues("Mcp-Session-Id"));
+        Assert.NotEqual(oldSessionId, newSessionId);
+    }
+
+    [Fact]
+    public async Task UnauthorizedBurst_Exceeding30PerMinute_Returns429TooManyRequests()
+    {
+        await using var harness = await McpHttpHostHarness.StartAsync(Token);
+
+        for (var i = 0; i < 30; i++)
+        {
+            using var resp = await harness.Client.SendAsync(CreateJsonRequest(InitializeBody, token: "wrong"));
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+        }
+
+        using var throttled = await harness.Client.SendAsync(CreateJsonRequest(InitializeBody, token: "wrong"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+    }
+
+    [Fact]
+    public async Task HttpPortConflict_FailsClosed_WhileNamedPipeRemainsPrimary()
+    {
+        using var occupier = new TcpListener(IPAddress.Loopback, 0);
+        occupier.Start();
+        var busyPort = ((IPEndPoint)occupier.LocalEndpoint).Port;
+
+        await using var env = new TestEnvironment();
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = busyPort,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        var agent = new FakeSerialAgentService();
+        await using var manager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            agent,
+            env.Paths,
+            () => McpHttpHostFactory.Create(
+                agent,
+                env.Coordinator,
+                () => env.McpSettings.Current.OutputMode,
+                hub,
+                () => env.McpSettings.Current.DefaultMaxReadBytes));
+
+        await manager.StartAsync();
+
+        Assert.Equal(McpPipeHostRole.Primary, manager.Status.PipeRole);
+        Assert.False(manager.Status.HttpRunning);
+        Assert.Null(manager.Status.HttpPort);
+        Assert.False(string.IsNullOrWhiteSpace(manager.Status.LastError));
+    }
+
+    [Fact]
+    public async Task DualEraInitialize_AcceptsBoth2025And2026ProtocolVersionsOverHttp()
+    {
+        await using var harness = await McpHttpHostHarness.StartAsync(Token);
+
+        const string modernInit =
+            """
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"app-tests","version":"1.0.0"}}}
+            """;
+        const string legacyInit =
+            """
+            {"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"app-tests","version":"1.0.0"}}}
+            """;
+
+        using var modernResp = await harness.Client.SendAsync(CreateJsonRequest(modernInit, Token));
+        Assert.Equal(HttpStatusCode.OK, modernResp.StatusCode);
+
+        using var legacyResp = await harness.Client.SendAsync(CreateJsonRequest(legacyInit, Token));
+        Assert.Equal(HttpStatusCode.OK, legacyResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task UncDataDirectory_RefusesHttpStartupFailClosed()
+    {
+        await using var env = new TestEnvironment();
+        var uncPaths = new UncStoragePaths(env.Paths);
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = FindFreePort(),
+        });
+
+        var factoryCalled = false;
+        using var hub = new McpResourceSubscriptionHub();
+        await using var manager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            new FakeSerialAgentService(),
+            uncPaths,
+            () =>
+            {
+                factoryCalled = true;
+                return new McpHttpHost(
+                    new FakeSerialAgentService(),
+                    env.Coordinator,
+                    static () => McpOutputMode.Full);
+            });
+
+        await manager.StartAsync();
+
+        Assert.False(factoryCalled);
+        Assert.False(manager.Status.HttpRunning);
+        Assert.Contains("network", manager.Status.LastError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int FindFreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 5_000)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
+        while (!predicate())
+        {
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                throw new TimeoutException("Condition was not satisfied in time.");
+            }
+
+            await Task.Delay(25);
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> predicate, int timeoutMs = 5_000)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
+        while (!await predicate())
+        {
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                throw new TimeoutException("Condition was not satisfied in time.");
+            }
+
+            await Task.Delay(25);
+        }
+    }
+
+    private sealed class UncStoragePaths(IStoragePaths inner) : IStoragePaths
+    {
+        public bool IsPortableMode => true;
+
+        public string DataDirectory => @"\\server\share\ching-serials";
+
+        public string SettingsFilePath => inner.SettingsFilePath;
+
+        public string DeviceProfilesFilePath => inner.DeviceProfilesFilePath;
+
+        public string QuickCommandsFilePath => inner.QuickCommandsFilePath;
+
+        public string AutoReplyRulesFilePath => inner.AutoReplyRulesFilePath;
+
+        public string SendHistoryFilePath => inner.SendHistoryFilePath;
+
+        public string SequencesFilePath => inner.SequencesFilePath;
+
+        public string McpSettingsFilePath => inner.McpSettingsFilePath;
+
+        public string CapturesDirectory => @"\\server\share\ching-serials\captures";
     }
 
     private static HttpRequestMessage CreateJsonRequest(string body, string? token)

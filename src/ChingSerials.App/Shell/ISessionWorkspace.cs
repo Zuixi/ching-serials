@@ -95,23 +95,32 @@ public interface ISessionWorkspace : ITabWorkspaceBase
     /// <summary>The port name snapshot when the tab was released for flashing, for the UI banner.</summary>
     string? ReleasedForFlashPortName { get; }
 
-    Task<AgentResult<SendOutcome>> SendFromMcpAsync(SendRequest request, CancellationToken ct = default);
+    Task<AgentResult<SendOutcome>> SendFromMcpAsync(
+        SendRequest request,
+        int? wireByteCount = null,
+        McpRequestContext? mcpContext = null,
+        CancellationToken ct = default);
 
     Task<AgentResult<SequenceStepResult>> SendAndExpectFromMcpAsync(
         SequenceStep sequenceStep,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default);
 
     Task<AgentResult<SequenceRunCompletion>> RunSequenceFromMcpAsync(
         SequenceDefinition sequence,
         IProgress<InteractiveSequenceStatus>? progress = null,
+        McpRequestContext? mcpContext = null,
+        int? totalTimeoutMs = null,
         CancellationToken ct = default);
 
     Task<AgentResult<ConnectionOperationResult>> ExecuteConnectionFromMcpAsync(
         McpConnectionRequest request,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default);
 
     Task<AgentResult<PinControlResult>> ControlLineFromMcpAsync(
         McpLineControlRequest request,
+        McpRequestContext? mcpContext = null,
         CancellationToken ct = default);
 
     Task<AgentResult<long>> AppendMcpNoteAsync(string text, CancellationToken ct = default);

@@ -521,34 +521,41 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             return;
         }
 
+        string detailTooltip;
         if (status.IsEmergencyPaused)
         {
             McpStatusText = _localization.GetString("McpStatus_Paused");
+            detailTooltip = _localization.GetString("McpSettings_PausedWarning.Message");
         }
         else if (status.PipeRole == McpPipeHostRole.PipeConflictSquatted)
         {
             McpStatusText = _localization.GetString("McpStatus_PipeConflict");
+            detailTooltip = _localization.GetString("McpSettings_SquatWarning.Message");
         }
         else if (status.PipeRole == McpPipeHostRole.Secondary)
         {
             McpStatusText = _localization.GetString("McpStatus_OtherWindow");
+            detailTooltip = _localization.GetString("McpBadge_SecondaryTooltip");
         }
         else if (settings.EnableHttpTransport && !status.HttpRunning && !string.IsNullOrEmpty(status.LastError))
         {
             McpStatusText = _localization.GetString("McpStatus_HttpError");
+            detailTooltip = McpStatusText;
         }
         else if (status.HttpRunning && status.HttpPort is int port)
         {
             McpStatusText = _localization.Format("McpStatus_PortFormat", port);
+            detailTooltip = _localization.Format("McpSettings_HttpRunningFormat", port);
         }
         else
         {
             McpStatusText = _localization.GetString("McpStatus_Label");
+            detailTooltip = _localization.GetString("McpSettings_HostRolePrimary");
         }
 
         McpStatusTooltip = string.IsNullOrWhiteSpace(status.LastError)
-            ? McpStatusText
-            : $"{McpStatusText} — {status.LastError}";
+            ? detailTooltip
+            : $"{detailTooltip} — {status.LastError}";
     }
 
     private void OnMcpSettingsChanged(object? sender, McpSettings settings) =>

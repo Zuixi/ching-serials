@@ -1,15 +1,21 @@
+using System.Diagnostics;
+
 namespace ChingSerials.Core.Mcp;
 
 /// <summary>
 /// Thread-safe, bounded, in-memory audit ring. Entries are redacted by construction
 /// (<see cref="McpAuditEntry"/> carries no payload, pattern, token, or header text) and are never persisted.
+/// Backing storage is allocated lazily on the first <see cref="Record"/> call so disabled MCP incurs
+/// zero buffer allocation (Z4).
 /// </summary>
 public sealed class McpAuditLog : IMcpAuditSink
 {
     public const int Capacity = 10_000;
 
     private readonly Lock _gate = new();
-    private readonly Queue<McpAuditEntry> _entries = new(Capacity);
+    private McpAuditEntry[]? _ring;
+    private int _writeIndex;
+    private int _count;
 
     public event EventHandler? Changed;
 
@@ -19,14 +25,23 @@ public sealed class McpAuditLog : IMcpAuditSink
 
         lock (_gate)
         {
-            _entries.Enqueue(entry);
-            while (_entries.Count > Capacity)
+            _ring ??= new McpAuditEntry[Capacity];
+            _ring[_writeIndex] = entry;
+            _writeIndex = (_writeIndex + 1) % Capacity;
+            if (_count < Capacity)
             {
-                _entries.Dequeue();
+                _count++;
             }
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"[ChingSerials.Core.Mcp] McpAuditLog.Changed subscriber threw: {ex.Message}");
+        }
     }
 
     /// <summary>Returns the newest entries first, capped at <paramref name="maxCount"/>.</summary>
@@ -39,17 +54,18 @@ public sealed class McpAuditLog : IMcpAuditSink
 
         lock (_gate)
         {
-            var take = Math.Min(maxCount, _entries.Count);
-            if (take == 0)
+            if (_ring is null || _count == 0)
             {
                 return [];
             }
 
+            var take = Math.Min(maxCount, _count);
             var newestFirst = new McpAuditEntry[take];
-            var source = _entries.ToArray();
+            var idx = _writeIndex;
             for (var i = 0; i < take; i++)
             {
-                newestFirst[i] = source[source.Length - 1 - i];
+                idx = idx == 0 ? Capacity - 1 : idx - 1;
+                newestFirst[i] = _ring[idx];
             }
 
             return newestFirst;

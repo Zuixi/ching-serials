@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using ChingSerials.Core;
@@ -48,6 +49,7 @@ internal sealed partial class HeadlessSerialAgentService :
     private readonly McpSettings _settings;
     private readonly Lock _tabsLock = new();
     private readonly Dictionary<Guid, HeadlessTab> _tabs = new();
+    private readonly bool _ownsCoordinator;
     private bool _disposed;
 
     public HeadlessSerialAgentService(
@@ -72,6 +74,7 @@ internal sealed partial class HeadlessSerialAgentService :
         _discovery = discovery;
         _storagePaths = storagePaths;
         _checksumRegistry = checksumRegistry ?? new ChecksumRegistry();
+        _ownsCoordinator = coordinator is null;
         _coordinator = coordinator ?? new McpOperationCoordinator();
         _readEngine = readEngine ?? new FrameReadQueryEngine();
         if (auditLog is not null)
@@ -194,6 +197,13 @@ internal sealed partial class HeadlessSerialAgentService :
                 "create_tab requires --all-ports.");
         }
 
+        if (request.CreateTab && request.Action != McpConnectionAction.Open)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.InvalidArgument,
+                "create_tab is only valid for action='open'.");
+        }
+
         var gateCandidate = ComputeGateCandidate(request, tab);
         using var decision = Evaluate(
             context,
@@ -210,17 +220,32 @@ internal sealed partial class HeadlessSerialAgentService :
             return Deny<ConnectionOperationResult>(decision);
         }
 
-        return request.Action switch
+        using var linked = _coordinator.CreateLinkedOperationCts(
+            context.ConnectionId,
+            request.TabId,
+            context.IsHttp,
+            cancellationToken);
+
+        try
         {
-            McpConnectionAction.Open => await OpenAsync(tab, request, cancellationToken).ConfigureAwait(false),
-            McpConnectionAction.Close => await CloseAsync(tab, request, cancellationToken).ConfigureAwait(false),
-            McpConnectionAction.Reconnect => await ReconnectAsync(tab, request, cancellationToken).ConfigureAwait(false),
-            McpConnectionAction.ReleaseForFlash => await ReleaseForFlashAsync(tab, request, cancellationToken)
-                .ConfigureAwait(false),
-            _ => AgentResult<ConnectionOperationResult>.Fail(
-                McpErrorCodes.InvalidArgument,
-                "Unknown connection action."),
-        };
+            return request.Action switch
+            {
+                McpConnectionAction.Open => await OpenAsync(tab, request, linked.Token).ConfigureAwait(false),
+                McpConnectionAction.Close => await CloseAsync(tab, request, linked.Token).ConfigureAwait(false),
+                McpConnectionAction.Reconnect => await ReconnectAsync(tab, request, linked.Token).ConfigureAwait(false),
+                McpConnectionAction.ReleaseForFlash => await ReleaseForFlashAsync(tab, request, linked.Token)
+                    .ConfigureAwait(false),
+                _ => AgentResult<ConnectionOperationResult>.Fail(
+                    McpErrorCodes.InvalidArgument,
+                    "Unknown connection action."),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.Cancelled,
+                "The connection operation was cancelled.");
+        }
     }
 
     public async Task<AgentResult<McpReadResult>> ReadFramesAsync(
@@ -250,8 +275,14 @@ internal sealed partial class HeadlessSerialAgentService :
                 "The requested tab does not exist.");
         }
 
+        using var linked = _coordinator.CreateLinkedOperationCts(
+            context.ConnectionId,
+            request.TabId,
+            context.IsHttp,
+            cancellationToken);
+
         return await _readEngine
-            .ReadAsync(McpReadableSession.ForPortSession(tab.Session, tab.TabId), request, cancellationToken)
+            .ReadAsync(McpReadableSession.ForPortSession(tab.Session, tab.TabId), request, linked.Token)
             .ConfigureAwait(false);
     }
 
@@ -263,6 +294,7 @@ internal sealed partial class HeadlessSerialAgentService :
         }
 
         _disposed = true;
+        _coordinator.CancelServer();
 
         HeadlessTab[] tabs;
         lock (_tabsLock)
@@ -276,7 +308,10 @@ internal sealed partial class HeadlessSerialAgentService :
             await tab.DisposeAsync().ConfigureAwait(false);
         }
 
-        _coordinator.Dispose();
+        if (_ownsCoordinator)
+        {
+            _coordinator.Dispose();
+        }
     }
 
     private static AgentResult<T> Deny<T>(McpPolicyDecision decision) =>
@@ -333,6 +368,64 @@ internal sealed partial class HeadlessSerialAgentService :
             || string.Equals(descriptor.Identity.Fingerprint, spec, StringComparison.OrdinalIgnoreCase));
     }
 
+    private PortDescriptor? ResolveReconnectCandidate(HeadlessTab tab, McpConnectionRequest request)
+    {
+        var explicitSpec = request.PortName ?? request.ExpectedDeviceFingerprint;
+        if (!string.IsNullOrWhiteSpace(explicitSpec))
+        {
+            var direct = ResolvePort(explicitSpec);
+            if (direct is not null)
+            {
+                return direct;
+            }
+        }
+
+        var ports = _discovery.GetPorts();
+        if (ports.Count == 0)
+        {
+            return null;
+        }
+
+        // 1. Exact prior fingerprint match.
+        if (tab.Identity?.Fingerprint is { } fingerprint)
+        {
+            var byFingerprint = ports.FirstOrDefault(p =>
+                string.Equals(p.Identity.Fingerprint, fingerprint, StringComparison.OrdinalIgnoreCase));
+            if (byFingerprint is not null)
+            {
+                return byFingerprint;
+            }
+        }
+
+        // 2. Unique VID/PID match when the device re-enumerated without a conflicting serial number.
+        var vid = tab.Identity?.VendorId;
+        var pid = tab.Identity?.ProductId;
+        if (!string.IsNullOrWhiteSpace(vid) && !string.IsNullOrWhiteSpace(pid))
+        {
+            var byVidPid = ports
+                .Where(p => string.Equals(p.Identity.VendorId, vid, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(p.Identity.ProductId, pid, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (byVidPid.Count == 1
+                && (string.IsNullOrWhiteSpace(tab.Identity?.SerialNumber)
+                    || string.IsNullOrWhiteSpace(byVidPid[0].Identity.SerialNumber)
+                    || string.Equals(tab.Identity.SerialNumber, byVidPid[0].Identity.SerialNumber, StringComparison.OrdinalIgnoreCase)))
+            {
+                return byVidPid[0];
+            }
+        }
+
+        // 3. Fallback to original port name (e.g. com0com virtual ports without VID/PID).
+        if (!string.IsNullOrWhiteSpace(tab.PortName) && (string.IsNullOrWhiteSpace(vid) || string.IsNullOrWhiteSpace(pid)))
+        {
+            return ports.FirstOrDefault(p =>
+                string.Equals(p.PortName, tab.PortName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return null;
+    }
+
     private bool MatchesPin(string pin, string candidate)
     {
         if (string.Equals(pin, candidate, StringComparison.OrdinalIgnoreCase))
@@ -385,7 +478,7 @@ internal sealed partial class HeadlessSerialAgentService :
 
         var visiblePorts = GetVisiblePorts();
         var leaseByPort = tabs
-            .Where(static tab => !string.IsNullOrWhiteSpace(tab.PortName))
+            .Where(static tab => !string.IsNullOrWhiteSpace(tab.PortName) && !tab.IsReleasedForFlash)
             .GroupBy(static tab => tab.PortName!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.First().TabId, StringComparer.OrdinalIgnoreCase);
 
@@ -411,22 +504,36 @@ internal sealed partial class HeadlessSerialAgentService :
         descriptor.Identity.Fingerprint,
         leasedByTabId);
 
-    private static McpTabInfo BuildTabInfo(HeadlessTab tab) => new()
+    private static McpTabInfo BuildTabInfo(HeadlessTab tab)
     {
-        TabId = tab.TabId,
-        Kind = "serial",
-        Title = tab.Title,
-        State = DescribeState(tab.Session.State),
-        ReleasedForFlash = tab.IsReleasedForFlash,
-        PortName = tab.PortName,
-        Config = tab.Session.CurrentConfig,
-        Framing = McpFramingInfo.FromOptions(tab.Session.FramingOptions),
-        Pins = McpPinsInfo.FromPins(tab.Session.CurrentPins),
-        McpAuthorized = true,
-        LatestSeq = tab.Session.Frames.LatestSequenceId,
-        Traffic = McpTrafficInfo.FromSnapshot(tab.Session.Traffic),
-        ActiveModes = [],
-    };
+        var modes = new List<string>(2);
+        if (tab.Runner.Status.Mode != SequenceRunMode.Idle || tab.Runner.Status.IsStepInFlight)
+        {
+            modes.Add("mcp_sequence");
+        }
+
+        if (tab.Capture?.IsRecording == true)
+        {
+            modes.Add("mcp_capture");
+        }
+
+        return new McpTabInfo
+        {
+            TabId = tab.TabId,
+            Kind = "serial",
+            Title = tab.Title,
+            State = DescribeState(tab.Session.State),
+            ReleasedForFlash = tab.IsReleasedForFlash,
+            PortName = tab.PortName,
+            Config = tab.Session.CurrentConfig,
+            Framing = McpFramingInfo.FromOptions(tab.Session.FramingOptions),
+            Pins = McpPinsInfo.FromPins(tab.Session.CurrentPins),
+            McpAuthorized = true,
+            LatestSeq = tab.Session.Frames.LatestSequenceId,
+            Traffic = McpTrafficInfo.FromSnapshot(tab.Session.Traffic),
+            ActiveModes = modes,
+        };
+    }
 
     private static string DescribeState(SessionState state) => state switch
     {
@@ -509,7 +616,8 @@ internal sealed partial class HeadlessSerialAgentService :
         {
             if (!request.CreateTab)
             {
-                // A pinned headless process pre-registers its tab; use it implicitly.
+                // A pinned headless process pre-registers its tab; look it up by synthetic id
+                // so open-after-close reconnects the existing tab instead of returning stale state.
                 if (_options.PortSpec is { } pin)
                 {
                     var pinnedDescriptor = ResolvePort(request.PortName ?? request.DeviceFingerprint ?? pin);
@@ -518,6 +626,13 @@ internal sealed partial class HeadlessSerialAgentService :
                         return AgentResult<ConnectionOperationResult>.Fail(
                             McpErrorCodes.PortNotFound,
                             "The pinned port is not currently attached.");
+                    }
+
+                    var existingPinned = FindTab(ComputeSyntheticTabId(pinnedDescriptor.PortName));
+                    if (existingPinned is not null)
+                    {
+                        return await OpenExistingTabAsync(existingPinned, pinnedDescriptor, request, cancellationToken)
+                            .ConfigureAwait(false);
                     }
 
                     return await OpenDescriptorAsync(null, pinnedDescriptor, request, cancellationToken)
@@ -537,9 +652,31 @@ internal sealed partial class HeadlessSerialAgentService :
                     "The requested port is not currently attached.");
             }
 
+            var existingForPort = FindTab(ComputeSyntheticTabId(descriptor.PortName));
+            if (existingForPort is not null)
+            {
+                return await OpenExistingTabAsync(existingForPort, descriptor, request, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             return await OpenDescriptorAsync(null, descriptor, request, cancellationToken).ConfigureAwait(false);
         }
 
+        var target = ResolvePort(
+            request.PortName
+            ?? request.DeviceFingerprint
+            ?? tab.PortName
+            ?? string.Empty);
+
+        return await OpenExistingTabAsync(tab, target, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AgentResult<ConnectionOperationResult>> OpenExistingTabAsync(
+        HeadlessTab tab,
+        PortDescriptor? resolvedTarget,
+        McpConnectionRequest request,
+        CancellationToken cancellationToken)
+    {
         if (tab.IsReleasedForFlash)
         {
             return AgentResult<ConnectionOperationResult>.Fail(
@@ -569,20 +706,14 @@ internal sealed partial class HeadlessSerialAgentService :
                 $"Tab {tab.TabId} is already connected to {tab.PortName} with a different port or configuration.");
         }
 
-        var target = ResolvePort(
-            request.PortName
-            ?? request.DeviceFingerprint
-            ?? tab.PortName
-            ?? string.Empty);
-
-        if (target is null)
+        if (resolvedTarget is null)
         {
             return AgentResult<ConnectionOperationResult>.Fail(
                 McpErrorCodes.PortNotFound,
                 "The requested port is not currently attached.");
         }
 
-        return await OpenDescriptorAsync(tab, target, request, cancellationToken).ConfigureAwait(false);
+        return await OpenDescriptorAsync(tab, resolvedTarget, request, cancellationToken).ConfigureAwait(false);
     }
 
     private bool IsSameTarget(HeadlessTab tab, McpConnectionRequest request)
@@ -680,6 +811,7 @@ internal sealed partial class HeadlessSerialAgentService :
 
         await tab.Session.DisconnectAsync(cancellationToken).ConfigureAwait(false);
         tab.IsReleasedForFlash = false;
+        tab.PreFlashPins = null;
         return AgentResult<ConnectionOperationResult>.Ok(
             new ConnectionOperationResult(tab.TabId, tab.Session.State, false, false, tab.PortName, false));
     }
@@ -696,20 +828,14 @@ internal sealed partial class HeadlessSerialAgentService :
                 "The requested tab does not exist.");
         }
 
-        var targetSpec = request.PortName
-            ?? request.ExpectedDeviceFingerprint
-            ?? tab.Identity?.Fingerprint
-            ?? tab.PortName
-            ?? string.Empty;
-
-        // USB re-enumeration can briefly drop the port; poll within the caller's budget (Spec 12 §7.5).
+        // USB re-enumeration can briefly drop the port; poll with a monotonic clock (Spec 12 §7.5).
         var waitMs = Math.Clamp(request.WaitForPortMs, 0, 30_000);
-        var deadline = DateTimeOffset.UtcNow.AddMilliseconds(waitMs);
+        var startedTicks = Stopwatch.GetTimestamp();
         AgentResult<ConnectionOperationResult> last = default;
 
         while (true)
         {
-            var target = ResolvePort(targetSpec);
+            var target = ResolveReconnectCandidate(tab, request);
             if (target is null)
             {
                 last = AgentResult<ConnectionOperationResult>.Fail(
@@ -721,14 +847,25 @@ internal sealed partial class HeadlessSerialAgentService :
                 last = await OpenDescriptorAsync(tab, target, request, cancellationToken)
                     .ConfigureAwait(false);
 
-                if (last.Success
-                    || last.ErrorCode is not (McpErrorCodes.PortNotFound or McpErrorCodes.PortBusy))
+                if (last.Success)
+                {
+                    if (request.RestorePins && tab.PreFlashPins is { } pins)
+                    {
+                        tab.Session.SetDtr(pins.Dtr);
+                        tab.Session.SetRts(pins.Rts);
+                    }
+
+                    tab.PreFlashPins = null;
+                    return last;
+                }
+
+                if (last.ErrorCode is not (McpErrorCodes.PortNotFound or McpErrorCodes.PortBusy))
                 {
                     return last;
                 }
             }
 
-            if (DateTimeOffset.UtcNow >= deadline)
+            if (Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds >= waitMs)
             {
                 return last;
             }
@@ -749,6 +886,7 @@ internal sealed partial class HeadlessSerialAgentService :
                 "The requested tab does not exist.");
         }
 
+        tab.PreFlashPins = tab.Session.CurrentPins;
         await tab.Session.DisconnectAsync(cancellationToken).ConfigureAwait(false);
         tab.IsReleasedForFlash = true;
         return AgentResult<ConnectionOperationResult>.Ok(
@@ -784,5 +922,4 @@ internal sealed partial class HeadlessSerialAgentService :
         tab.Title,
         IsMcpEnabled: true,
         tab.Identity?.Fingerprint);
-
 }

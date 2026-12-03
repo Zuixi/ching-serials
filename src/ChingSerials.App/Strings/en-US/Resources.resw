@@ -1823,7 +1823,7 @@ F1	Show this list</value>
     <value>Off by default. While disabled, no MCP badge, banner, or status appears anywhere outside this page.</value>
   </data>
   <data name="McpSettings_PrivacyNotice.Text" xml:space="preserve">
-    <value>AI agents can read everything shown in the receive view and, when allowed, send data and toggle pins. Only local processes you configure in your MCP client can connect. Review every template before enabling write or hardware access.</value>
+    <value>When enabled, any local process running as your Windows user in this logon session can connect over the named pipe. Serial traffic (including passwords or keys) read by an agent is sent to your configured AI provider. Review capabilities carefully before enabling write or port/line control.</value>
   </data>
   <data name="McpSettings_CapabilitiesTitle.Text" xml:space="preserve">
     <value>Agent capabilities</value>
@@ -1832,25 +1832,25 @@ F1	Show this list</value>
     <value>Read serial data</value>
   </data>
   <data name="McpSettings_AllowReadDesc.Text" xml:space="preserve">
-    <value>List ports, open sessions, and query received frames without changing device state.</value>
+    <value>List ports, inspect open sessions, and query received frames without changing device state.</value>
   </data>
   <data name="McpSettings_AllowWrite.Content" xml:space="preserve">
-    <value>Send data</value>
+    <value>Send &amp; run sequences</value>
   </data>
   <data name="McpSettings_AllowWriteDesc.Text" xml:space="preserve">
-    <value>Transmit bytes on authorized tabs. Manual sending is locked while an agent operation runs.</value>
+    <value>Transmit bytes, run send+expect sequences, and insert frame-log notes on authorized tabs. Manual sending is locked while an agent operation runs.</value>
   </data>
   <data name="McpSettings_AllowHardware.Content" xml:space="preserve">
-    <value>Control DTR / RTS</value>
+    <value>Port &amp; line control</value>
   </data>
   <data name="McpSettings_AllowHardwareDesc.Text" xml:space="preserve">
-    <value>Toggle modem control lines. Devices such as ESP32 or Arduino may reset when these change.</value>
+    <value>Open, close, or release ports for flashing, send break signals, and toggle DTR/RTS. Devices such as ESP32 or Arduino may reset when lines change.</value>
   </data>
   <data name="McpSettings_AllowCapture.Content" xml:space="preserve">
-    <value>Notes and capture</value>
+    <value>Capture to disk</value>
   </data>
   <data name="McpSettings_AllowCaptureDesc.Text" xml:space="preserve">
-    <value>Insert notes into the frame log and start or stop file recording on authorized tabs.</value>
+    <value>Start or stop streaming file captures inside the local captures folder on authorized tabs.</value>
   </data>
   <data name="McpSettings_ScopeTitle.Text" xml:space="preserve">
     <value>Access scope</value>
@@ -2036,22 +2036,22 @@ F1	Show this list</value>
     <value>MCP paused</value>
   </data>
   <data name="McpStatus_OtherWindow" xml:space="preserve">
-    <value>MCP: other window</value>
+    <value>MCP · 2nd</value>
   </data>
   <data name="McpStatus_PipeConflict" xml:space="preserve">
-    <value>MCP: pipe conflict</value>
+    <value>MCP · !</value>
   </data>
   <data name="McpStatus_HttpError" xml:space="preserve">
-    <value>MCP: HTTP error</value>
+    <value>MCP · HTTP!</value>
   </data>
   <data name="McpStatus_PortFormat" xml:space="preserve">
-    <value>MCP: port {0}</value>
+    <value>MCP · {0}</value>
   </data>
   <data name="McpStatus_Pause" xml:space="preserve">
-    <value>Pause MCP</value>
+    <value>Pause</value>
   </data>
   <data name="McpStatus_Resume" xml:space="preserve">
-    <value>Resume MCP</value>
+    <value>Resume</value>
   </data>
   <data name="McpStatus_PauseTooltip" xml:space="preserve">
     <value>Stop every AI operation immediately. Running sends are cancelled.</value>

@@ -18,7 +18,7 @@ public sealed partial class McpRelayRouter
         {
             await _connectLock.WaitAsync(token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
             return false;
         }
@@ -39,12 +39,17 @@ public sealed partial class McpRelayRouter
                     _upstreamReady = true;
                 }
 
+                await ReplaySubscriptionsAsync(token).ConfigureAwait(false);
                 return true;
             }
 
-            return await ReplayLegacyHandshakeAsync(token).ConfigureAwait(false)
-                ? true
-                : await DropUpstreamAndFailAsync().ConfigureAwait(false);
+            if (!await ReplayLegacyHandshakeAsync(token).ConfigureAwait(false))
+            {
+                return await DropUpstreamAndFailAsync().ConfigureAwait(false);
+            }
+
+            await ReplaySubscriptionsAsync(token).ConfigureAwait(false);
+            return true;
         }
         catch (McpRelayUpstreamException)
         {
@@ -62,7 +67,14 @@ public sealed partial class McpRelayRouter
         }
         finally
         {
-            _connectLock.Release();
+            try
+            {
+                _connectLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed concurrently.
+            }
         }
     }
 
@@ -86,11 +98,10 @@ public sealed partial class McpRelayRouter
             _upstreamWriter = writer;
             _upstreamCts = upstreamCts;
             _upstreamReady = false;
+            _upstreamLoop = Task.Run(
+                () => PumpUpstreamAsync(connection, reader, upstreamCts.Token),
+                CancellationToken.None);
         }
-
-        _upstreamLoop = Task.Run(
-            () => PumpUpstreamAsync(connection, reader, upstreamCts.Token),
-            CancellationToken.None);
     }
 
     private async Task<bool> ReplayLegacyHandshakeAsync(CancellationToken token)
@@ -137,6 +148,55 @@ public sealed partial class McpRelayRouter
         catch (OperationCanceledException)
         {
             return false;
+        }
+    }
+
+    private async Task ReplaySubscriptionsAsync(CancellationToken token)
+    {
+        string[] uris;
+        lock (_stateLock)
+        {
+            if (_subscribedUris.Count == 0)
+            {
+                return;
+            }
+
+            uris = [.. _subscribedUris];
+        }
+
+        foreach (var uri in uris)
+        {
+            var replayId = _options.RelayReservedIdPrefix + "sub-" + Guid.NewGuid().ToString("N");
+            lock (_stateLock)
+            {
+                _replaySubscriptionIds.Add(replayId);
+            }
+
+            var message = new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = replayId,
+                ["method"] = "resources/subscribe",
+                ["params"] = new JsonObject
+                {
+                    ["uri"] = uri,
+                },
+            };
+
+            try
+            {
+                await WriteUpstreamAsync(message, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                lock (_stateLock)
+                {
+                    _replaySubscriptionIds.Remove(replayId);
+                }
+
+                Trace.TraceWarning($"[MCP] Unable to replay resource subscription '{uri}': {ex.Message}");
+                break;
+            }
         }
     }
 
@@ -210,13 +270,24 @@ public sealed partial class McpRelayRouter
         }
 
         var key = IdKey(id);
+        var stringId = TryGetString(id);
         string? reservedId;
+        var isReplaySubscriptionResponse = false;
         lock (_stateLock)
         {
             reservedId = _handshakeReservedId;
+            if (stringId is not null)
+            {
+                isReplaySubscriptionResponse = _replaySubscriptionIds.Remove(stringId);
+            }
         }
 
-        if (reservedId is not null && string.Equals(TryGetString(id), reservedId, StringComparison.Ordinal))
+        if (isReplaySubscriptionResponse)
+        {
+            return;
+        }
+
+        if (reservedId is not null && string.Equals(stringId, reservedId, StringComparison.Ordinal))
         {
             await CompleteHandshakeAsync(message, token).ConfigureAwait(false);
             return;
@@ -276,6 +347,14 @@ public sealed partial class McpRelayRouter
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
         {
             Trace.TraceWarning($"[MCP] Unable to replay notifications/initialized: {ex.Message}");
+            lock (_stateLock)
+            {
+                _handshakeCompletion?.TrySetResult(false);
+                _handshakeCompletion = null;
+                _handshakeReservedId = null;
+            }
+
+            return;
         }
 
         lock (_stateLock)
@@ -300,6 +379,9 @@ public sealed partial class McpRelayRouter
     {
         List<PendingRequest> pending;
         TaskCompletionSource<bool>? handshake;
+        StreamReader? reader = null;
+        StreamWriter? writer = null;
+        CancellationTokenSource? cts = null;
         var isCurrentConnection = false;
 
         lock (_stateLock)
@@ -311,12 +393,17 @@ public sealed partial class McpRelayRouter
                 isCurrentConnection = true;
                 _upstreamReady = false;
                 _upstream = null;
+                reader = _upstreamReader;
+                writer = _upstreamWriter;
+                cts = _upstreamCts;
                 _upstreamReader = null;
                 _upstreamWriter = null;
                 _upstreamCts = null;
+                _upstreamLoop = null;
                 handshake = _handshakeCompletion;
                 _handshakeCompletion = null;
                 _handshakeReservedId = null;
+                _replaySubscriptionIds.Clear();
                 pending = _pending.Values.ToList();
                 _pending.Clear();
             }
@@ -348,7 +435,43 @@ public sealed partial class McpRelayRouter
             }
         }
 
+        DisposeUpstreamIo(reader, writer, cts);
         await DisposeConnectionAsync(connection).ConfigureAwait(false);
+    }
+
+    private static void DisposeUpstreamIo(
+        StreamReader? reader,
+        StreamWriter? writer,
+        CancellationTokenSource? cts)
+    {
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
+
+        cts?.Dispose();
+
+        try
+        {
+            reader?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Best effort.
+        }
+
+        try
+        {
+            writer?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Best effort.
+        }
     }
 
     private static async Task DisposeConnectionAsync(IMcpUpstreamConnection connection)
@@ -371,29 +494,49 @@ public sealed partial class McpRelayRouter
     private async Task DropUpstreamAsync()
     {
         IMcpUpstreamConnection? connection;
+        StreamReader? reader;
+        StreamWriter? writer;
         CancellationTokenSource? cts;
+        Task? upstreamLoop;
         TaskCompletionSource<bool>? handshake;
+
         lock (_stateLock)
         {
             connection = _upstream;
+            reader = _upstreamReader;
+            writer = _upstreamWriter;
             cts = _upstreamCts;
+            upstreamLoop = _upstreamLoop;
             handshake = _handshakeCompletion;
             _upstream = null;
             _upstreamReader = null;
             _upstreamWriter = null;
             _upstreamCts = null;
+            _upstreamLoop = null;
             _upstreamReady = false;
             _handshakeCompletion = null;
             _handshakeReservedId = null;
+            _replaySubscriptionIds.Clear();
         }
 
         handshake?.TrySetResult(false);
-        cts?.Cancel();
-        cts?.Dispose();
+        DisposeUpstreamIo(reader, writer, cts);
 
         if (connection is not null)
         {
             await DisposeConnectionAsync(connection).ConfigureAwait(false);
+        }
+
+        if (upstreamLoop is not null)
+        {
+            try
+            {
+                await upstreamLoop.WaitAsync(TimeSpan.FromMilliseconds(150)).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException)
+            {
+                // Best effort.
+            }
         }
     }
 
@@ -405,31 +548,46 @@ public sealed partial class McpRelayRouter
 
     private async Task TeardownAsync()
     {
-        await _disposeCts.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await _disposeCts.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
 
         TaskCompletionSource<bool>? handshake;
+        IMcpUpstreamConnection? connection;
+        StreamReader? reader;
+        StreamWriter? writer;
+        CancellationTokenSource? cts;
+        Task? upstreamLoop;
+        Task[] clientTasks;
+
         lock (_stateLock)
         {
             handshake = _handshakeCompletion;
+            connection = _upstream;
+            reader = _upstreamReader;
+            writer = _upstreamWriter;
+            cts = _upstreamCts;
+            upstreamLoop = _upstreamLoop;
+            clientTasks = [.. _inFlightClientTasks];
             _handshakeCompletion = null;
+            _handshakeReservedId = null;
             _pending.Clear();
-        }
-
-        handshake?.TrySetResult(false);
-
-        var connection = _upstream;
-        var cts = _upstreamCts;
-        lock (_stateLock)
-        {
+            _replaySubscriptionIds.Clear();
             _upstream = null;
             _upstreamReader = null;
             _upstreamWriter = null;
             _upstreamCts = null;
+            _upstreamLoop = null;
             _upstreamReady = false;
         }
 
-        cts?.Cancel();
-        cts?.Dispose();
+        handshake?.TrySetResult(false);
+        DisposeUpstreamIo(reader, writer, cts);
 
         if (connection is not null)
         {
@@ -442,6 +600,27 @@ public sealed partial class McpRelayRouter
             catch (Exception ex) when (ex is TimeoutException or IOException or ObjectDisposedException)
             {
                 // The relay must return promptly on stdin EOF.
+            }
+        }
+
+        var drainTasks = new List<Task>(clientTasks.Length + 1);
+        drainTasks.AddRange(clientTasks);
+        if (upstreamLoop is not null)
+        {
+            drainTasks.Add(upstreamLoop);
+        }
+
+        if (drainTasks.Count > 0)
+        {
+            try
+            {
+                await Task.WhenAll(drainTasks)
+                    .WaitAsync(TimeSpan.FromMilliseconds(150))
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException)
+            {
+                // Best effort bounded drain so relay exits promptly on stdin EOF.
             }
         }
     }

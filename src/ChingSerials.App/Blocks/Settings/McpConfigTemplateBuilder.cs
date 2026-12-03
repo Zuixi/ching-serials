@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace ChingSerials.App.Blocks.Settings;
@@ -16,6 +17,7 @@ public static class McpConfigTemplateBuilder
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
     public static string BuildClaudeCodeCommand(string exePath) =>
@@ -53,8 +55,12 @@ public static class McpConfigTemplateBuilder
             ["mcpServers"] = StdioServer(ToWslPath(exePath)),
         });
 
-    public static string BuildHttpConfig(int port, string? bearerToken) =>
-        Serialize(new Dictionary<string, object>
+    public static string BuildHttpConfig(int port, string? bearerToken)
+    {
+        var tokenValue = string.IsNullOrWhiteSpace(bearerToken)
+            ? MaskedTokenPlaceholder
+            : bearerToken;
+        return Serialize(new Dictionary<string, object>
         {
             ["mcpServers"] = new Dictionary<string, object>
             {
@@ -64,11 +70,12 @@ public static class McpConfigTemplateBuilder
                     ["url"] = BuildHttpUrl(port),
                     ["headers"] = new Dictionary<string, string>
                     {
-                        ["Authorization"] = $"Bearer {bearerToken ?? string.Empty}",
+                        ["Authorization"] = $"Bearer {tokenValue}",
                     },
                 },
             },
         });
+    }
 
     public static string BuildHttpUrl(int port) => $"http://127.0.0.1:{port}/mcp";
 

@@ -84,8 +84,12 @@ public sealed partial class GuiSerialAgentService :
         _dispatcher = dispatcher;
         _roleProvider = roleProvider;
 
-        _captures = new McpCaptureManager(storagePaths, settingsStore, coordinator);
         _notifier = new McpResourceNotifier(coordinator, discovery, resourceHub);
+        _captures = new McpCaptureManager(
+            storagePaths,
+            settingsStore,
+            coordinator,
+            onAutoStopped: () => _notifier.NotifySessionsChanged());
         _policyGate = new McpPolicyGate(this, this, auditLog);
 
         _settingsStore.Changed += OnSettingsChanged;
@@ -97,6 +101,9 @@ public sealed partial class GuiSerialAgentService :
         _operationCoordinator.IsEmergencyPaused || _settingsStore.Current.IsEmergencyPaused;
 
     public event EventHandler? PolicyOrPauseChanged;
+
+    public void OnConnectionClosed(string connectionId) =>
+        _policyGate.ForgetConnection(connectionId);
 
     public void StartRuntime()
     {
@@ -388,7 +395,15 @@ public sealed partial class GuiSerialAgentService :
             return Denied<ConnectionOperationResult>(decision);
         }
 
+        if (request.CreateTab && request.Action != McpConnectionAction.Open)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.InvalidArgument,
+                "create_tab is only valid when action is 'open'.");
+        }
+
         Guid? tabId = request.TabId;
+        var createdNewTab = false;
         if (request.CreateTab)
         {
             if (tabId is not null)
@@ -405,6 +420,8 @@ public sealed partial class GuiSerialAgentService :
                     McpErrorCodes.GuiUnavailable,
                     "The workbench could not create a tab.");
             }
+
+            createdNewTab = true;
         }
 
         if (tabId is not Guid id)
@@ -433,27 +450,65 @@ public sealed partial class GuiSerialAgentService :
         var expected = request.ExpectedDeviceFingerprint;
         if (settings.Scope == McpAccessScope.PerTab)
         {
-            if (!string.IsNullOrWhiteSpace(request.DeviceFingerprint)
-                && !string.Equals(
-                    request.DeviceFingerprint,
-                    serial.AuthorizedDeviceFingerprint,
-                    StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(serial.AuthorizedDeviceFingerprint))
             {
-                return AgentResult<ConnectionOperationResult>.Fail(
-                    McpErrorCodes.TabMcpNotAuthorized,
-                    "The requested device does not match the authorized device for this tab.");
-            }
+                if (request.Action == McpConnectionAction.Open)
+                {
+                    var selectedPort = serial.SelectedPort;
+                    var requestedPort = request.PortName;
+                    var requestedFingerprint = request.DeviceFingerprint;
+                    var matchesSelectedPort = selectedPort is not null
+                        && (string.IsNullOrWhiteSpace(requestedPort)
+                            || string.Equals(requestedPort, selectedPort.PortName, StringComparison.OrdinalIgnoreCase))
+                        && (string.IsNullOrWhiteSpace(requestedFingerprint)
+                            || string.Equals(requestedFingerprint, selectedPort.Identity.Fingerprint, StringComparison.OrdinalIgnoreCase));
+                    if (!matchesSelectedPort)
+                    {
+                        return AgentResult<ConnectionOperationResult>.Fail(
+                            McpErrorCodes.TabMcpNotAuthorized,
+                            "This tab has no bound authorized device; select a port on the tab before opening via MCP.");
+                    }
 
-            expected ??= serial.AuthorizedDeviceFingerprint;
+                    expected ??= selectedPort!.Identity.Fingerprint;
+                }
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(request.DeviceFingerprint)
+                    && !string.Equals(
+                        request.DeviceFingerprint,
+                        serial.AuthorizedDeviceFingerprint,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return AgentResult<ConnectionOperationResult>.Fail(
+                        McpErrorCodes.TabMcpNotAuthorized,
+                        "The requested device does not match the authorized device for this tab.");
+                }
+
+                expected ??= serial.AuthorizedDeviceFingerprint;
+            }
         }
 
         var adjusted = request with { TabId = id, ExpectedDeviceFingerprint = expected };
         try
         {
-            return await serial.ExecuteConnectionFromMcpAsync(adjusted, ct).ConfigureAwait(false);
+            var result = await serial
+                .ExecuteConnectionFromMcpAsync(adjusted, context, ct)
+                .ConfigureAwait(false);
+            if (!result.Success && createdNewTab)
+            {
+                await CloseTabSafeAsync(id).ConfigureAwait(false);
+            }
+
+            return result;
         }
         catch (OperationCanceledException)
         {
+            if (createdNewTab)
+            {
+                await CloseTabSafeAsync(id).ConfigureAwait(false);
+            }
+
             return Cancelled<ConnectionOperationResult>(id);
         }
     }
@@ -478,7 +533,29 @@ public sealed partial class GuiSerialAgentService :
 
     private void OnOpenTabsChanged(object? sender, EventArgs e)
     {
+        PruneClosedTabNoteBuckets();
         _ = StopClosedTabCapturesAsync();
+    }
+
+    private void PruneClosedTabNoteBuckets()
+    {
+        HashSet<Guid> live;
+        try
+        {
+            live = _coordinator.OpenTabs.Select(static tab => tab.TabId).ToHashSet();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        lock (_noteGate)
+        {
+            foreach (var tabId in _noteCalls.Keys.Where(id => !live.Contains(id)).ToArray())
+            {
+                _noteCalls.Remove(tabId);
+            }
+        }
     }
 
     private void OnTabAuthorizationChanged(object? sender, Guid tabId)
@@ -566,6 +643,20 @@ public sealed partial class GuiSerialAgentService :
         catch (ObjectDisposedException)
         {
             return null;
+        }
+    }
+
+    private async Task CloseTabSafeAsync(Guid tabId)
+    {
+        try
+        {
+            await _dispatcher
+                .EnqueueAsync(() => _coordinator.RequestCloseTabAsync(tabId))
+                .ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Coordinator shut down.
         }
     }
 

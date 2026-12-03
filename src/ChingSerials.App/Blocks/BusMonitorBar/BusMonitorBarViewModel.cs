@@ -132,6 +132,8 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(messenger);
+        ArgumentNullException.ThrowIfNull(mcpSettingsStore);
+        ArgumentNullException.ThrowIfNull(mcpHostManager);
 
         _workspace = workspace;
         _discovery = discovery;

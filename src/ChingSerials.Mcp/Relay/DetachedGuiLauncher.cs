@@ -161,46 +161,56 @@ internal static class ExplorerShellLauncher
     private static GuiLaunchOutcome? LaunchOnStaThread(string executablePath, string? arguments, bool minimized)
     {
         var shellWindowsType = Type.GetTypeFromCLSID(_clsidShellWindows, throwOnError: true)!;
-        if (Activator.CreateInstance(shellWindowsType) is not IShellWindows shellWindows)
-        {
-            return null;
-        }
-
-        object location = null!;
-        object locationRoot = null!;
-        var desktop = shellWindows.FindWindowSW(
-            ref location,
-            ref locationRoot,
-            SwcDesktop,
-            out _,
-            SwfoNeedDispatch);
-
-        if (desktop is not IServiceProvider serviceProvider)
-        {
-            return null;
-        }
-
-        var serviceId = _sidTopLevelBrowser;
-        var browserIid = _iidShellBrowser;
+        object? shellWindowsObj = null;
+        object? desktop = null;
+        object? browserObj = null;
+        object? viewObj = null;
+        object? folderViewObj = null;
+        object? shellApplicationObj = null;
         IntPtr browserPointer = IntPtr.Zero;
         IntPtr viewPointer = IntPtr.Zero;
         IntPtr dispatchPointer = IntPtr.Zero;
 
         try
         {
+            shellWindowsObj = Activator.CreateInstance(shellWindowsType);
+            if (shellWindowsObj is not IShellWindows shellWindows)
+            {
+                return null;
+            }
+
+            object location = null!;
+            object locationRoot = null!;
+            desktop = shellWindows.FindWindowSW(
+                ref location,
+                ref locationRoot,
+                SwcDesktop,
+                out _,
+                SwfoNeedDispatch);
+
+            if (desktop is not IServiceProvider serviceProvider)
+            {
+                return null;
+            }
+
+            var serviceId = _sidTopLevelBrowser;
+            var browserIid = _iidShellBrowser;
+
             if (serviceProvider.QueryService(ref serviceId, ref browserIid, out browserPointer) < 0
                 || browserPointer == IntPtr.Zero)
             {
                 return null;
             }
 
-            var browser = (IShellBrowser)Marshal.GetObjectForIUnknown(browserPointer);
+            browserObj = Marshal.GetObjectForIUnknown(browserPointer);
+            var browser = (IShellBrowser)browserObj;
             if (browser.QueryActiveShellView(out viewPointer) < 0 || viewPointer == IntPtr.Zero)
             {
                 return null;
             }
 
-            var view = (IShellView)Marshal.GetObjectForIUnknown(viewPointer);
+            viewObj = Marshal.GetObjectForIUnknown(viewPointer);
+            var view = (IShellView)viewObj;
             var dispatchIid = _iidDispatch;
             if (view.GetItemObject(SvgioBackground, ref dispatchIid, out dispatchPointer) < 0
                 || dispatchPointer == IntPtr.Zero)
@@ -208,12 +218,14 @@ internal static class ExplorerShellLauncher
                 return null;
             }
 
-            var folderView = (IShellFolderViewDual)Marshal.GetObjectForIUnknown(dispatchPointer);
-            var shellApplication = (IShellDispatch2)folderView.Application;
+            folderViewObj = Marshal.GetObjectForIUnknown(dispatchPointer);
+            var folderView = (IShellFolderViewDual)folderViewObj;
+            shellApplicationObj = folderView.Application;
+            var shellApplication = (IShellDispatch2)shellApplicationObj;
             shellApplication.ShellExecute(
                 executablePath,
-                arguments,
-                Path.GetDirectoryName(executablePath),
+                arguments ?? string.Empty,
+                Path.GetDirectoryName(executablePath) ?? string.Empty,
                 "open",
                 minimized ? SwShowMinNoActive : SwShowNormal);
 
@@ -221,6 +233,13 @@ internal static class ExplorerShellLauncher
         }
         finally
         {
+            ReleaseComObject(shellApplicationObj);
+            ReleaseComObject(folderViewObj);
+            ReleaseComObject(viewObj);
+            ReleaseComObject(browserObj);
+            ReleaseComObject(desktop);
+            ReleaseComObject(shellWindowsObj);
+
             // Marshal.GetObjectForIUnknown AddRefs the RCW, so each raw pointer needs one Release.
             if (dispatchPointer != IntPtr.Zero)
             {
@@ -239,12 +258,20 @@ internal static class ExplorerShellLauncher
         }
     }
 
+    private static void ReleaseComObject(object? comObject)
+    {
+        if (comObject is not null && Marshal.IsComObject(comObject))
+        {
+            Marshal.FinalReleaseComObject(comObject);
+        }
+    }
+
     [ComImport]
     [Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85")]
     [InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
     private interface IShellWindows
     {
-        [DispId(0x6000010)]
+        [DispId(0x60020008)]
         object FindWindowSW(
             ref object location,
             ref object locationRoot,
@@ -376,7 +403,7 @@ internal static class ExplorerShellLauncher
     [InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
     private interface IShellDispatch2
     {
-        [DispId(0x60020000)]
+        [DispId(0x60030001)]
         void ShellExecute(
             [MarshalAs(UnmanagedType.BStr)] string file,
             [MarshalAs(UnmanagedType.Struct)] object? arguments,

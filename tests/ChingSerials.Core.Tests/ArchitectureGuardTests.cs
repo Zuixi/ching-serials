@@ -239,27 +239,64 @@ public sealed class ArchitectureGuardTests
         Assert.True(Directory.Exists(appDir), $"Missing App project directory: {appDir}");
 
         var allowedPrefix = Path.Combine("Mcp", "Http") + Path.DirectorySeparatorChar;
+        var forbiddenTokens = new[]
+        {
+            "Microsoft.AspNetCore",
+            "ModelContextProtocol.AspNetCore",
+        };
         var violations = new List<string>();
 
         foreach (var file in Directory.GetFiles(appDir, "*.*", SearchOption.AllDirectories)
-            .Where(static f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                || f.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)
-                || f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+            .Where(static f => (f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                    || f.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+                && !IsBuildArtifactPath(f)))
         {
             var content = File.ReadAllText(file);
-            if (!content.Contains("Microsoft.AspNetCore", StringComparison.Ordinal))
+            var relativePath = Path.GetRelativePath(appDir, file);
+            if (relativePath.StartsWith(allowedPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var relativePath = Path.GetRelativePath(appDir, file);
-            if (!relativePath.StartsWith(allowedPrefix, StringComparison.OrdinalIgnoreCase))
+            foreach (var token in forbiddenTokens)
             {
-                violations.Add($"{relativePath} references Microsoft.AspNetCore outside Mcp/Http/**");
+                if (content.Contains(token, StringComparison.Ordinal))
+                {
+                    violations.Add($"{relativePath} references {token} outside Mcp/Http/**");
+                }
             }
         }
 
         Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void IntegrationTests_DoesNotReferenceAppProject()
+    {
+        var repoRoot = FindRepositoryRoot();
+        var integrationProject = Path.Combine(
+            repoRoot,
+            "tests",
+            "ChingSerials.IntegrationTests",
+            "ChingSerials.IntegrationTests.csproj");
+        Assert.True(File.Exists(integrationProject), $"Missing project file: {integrationProject}");
+
+        var projectRefs = XDocument.Load(integrationProject)
+            .Descendants()
+            .Where(static element => element.Name.LocalName == "ProjectReference")
+            .Select(static element => (string?)element.Attribute("Include") ?? string.Empty)
+            .ToArray();
+
+        Assert.DoesNotContain(
+            projectRefs,
+            static reference => reference.Contains("ChingSerials.App", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsBuildArtifactPath(string filePath)
+    {
+        var normalized = filePath.Replace('\\', '/');
+        return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

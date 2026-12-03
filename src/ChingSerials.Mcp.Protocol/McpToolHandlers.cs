@@ -19,11 +19,13 @@ public sealed partial class McpToolHandlers
     private readonly ISerialAgentService _agentService;
     private readonly IMcpRequestContextResolver _contextResolver;
     private readonly Func<McpOutputMode> _outputMode;
+    private readonly Func<int> _defaultMaxReadBytes;
 
     public McpToolHandlers(
         ISerialAgentService agentService,
         IMcpRequestContextResolver contextResolver,
-        Func<McpOutputMode> outputMode)
+        Func<McpOutputMode> outputMode,
+        Func<int>? defaultMaxReadBytes = null)
     {
         ArgumentNullException.ThrowIfNull(agentService);
         ArgumentNullException.ThrowIfNull(contextResolver);
@@ -32,6 +34,7 @@ public sealed partial class McpToolHandlers
         _agentService = agentService;
         _contextResolver = contextResolver;
         _outputMode = outputMode;
+        _defaultMaxReadBytes = defaultMaxReadBytes ?? (static () => McpSettings.Default.DefaultMaxReadBytes);
     }
 
     /// <summary>Lists ports, workbench tabs, checksum ids and host role.</summary>
@@ -90,6 +93,11 @@ public sealed partial class McpToolHandlers
             parsedTabId = id;
         }
 
+        if (wait_for_port_ms is < 0 or > 30_000)
+        {
+            return InvalidArgument("wait_for_port_ms must be between 0 and 30000.");
+        }
+
         if (!McpToolArgumentParser.TryBuildConfig(baud_rate, data_bits, parity, stop_bits, flow_control, out var config))
         {
             return InvalidArgument("Invalid serial configuration.");
@@ -105,7 +113,8 @@ public sealed partial class McpToolHandlers
             RestorePins: restore_pins,
             ForceStopAutomation: force_stop_automation,
             WaitForPortMs: wait_for_port_ms,
-            CancelActiveMcpOperation: cancel_active_mcp_operation);
+            CancelActiveMcpOperation: cancel_active_mcp_operation,
+            ExpectedDeviceFingerprint: device_fingerprint);
 
         var result = await _agentService
             .ExecuteConnectionAsync(_contextResolver.Resolve(), request, cancellationToken)
@@ -130,7 +139,7 @@ public sealed partial class McpToolHandlers
         int max_frames = 100,
         [Description("Maximum decoded output bytes across all returned frames.")]
         [Range(256, 65_536)]
-        int max_bytes = 16_384,
+        int? max_bytes = null,
         [Description("Maximum time to wait for new data, in milliseconds.")]
         [Range(0, 30_000)]
         int wait_timeout_ms = 0,
@@ -173,6 +182,27 @@ public sealed partial class McpToolHandlers
             return InvalidArgument($"Unknown encoding '{encoding}'.");
         }
 
+        var effectiveMaxBytes = max_bytes ?? Math.Clamp(_defaultMaxReadBytes(), 256, 65_536);
+        if (max_frames is < 1 or > 1_000)
+        {
+            return InvalidArgument("max_frames must be between 1 and 1000.");
+        }
+
+        if (effectiveMaxBytes is < 256 or > 65_536)
+        {
+            return InvalidArgument("max_bytes must be between 256 and 65536.");
+        }
+
+        if (wait_timeout_ms is < 0 or > 30_000)
+        {
+            return InvalidArgument("wait_timeout_ms must be between 0 and 30000.");
+        }
+
+        if (settle_idle_ms is < 0 or > 10_000)
+        {
+            return InvalidArgument("settle_idle_ms must be between 0 and 10000.");
+        }
+
         var request = new McpReadRequest
         {
             TabId = parsedTabId,
@@ -183,7 +213,7 @@ public sealed partial class McpToolHandlers
             Encoding = parsedEncoding,
             StripAnsi = strip_ansi,
             MaxFrames = max_frames,
-            MaxBytes = max_bytes,
+            MaxBytes = effectiveMaxBytes,
             WaitTimeoutMs = wait_timeout_ms,
             WaitPattern = wait_pattern,
             SettleIdleMs = settle_idle_ms,
@@ -229,9 +259,9 @@ public sealed partial class McpToolHandlers
             return InvalidArgument($"Unknown encoding '{encoding}'.");
         }
 
-        if (expect is not null && !McpToolArgumentParser.TryParseTextEncoding(expect.MatchEncoding, out _))
+        if (!McpToolArgumentParser.TryBuildExpectSpec(expect, out var expectSpec, out var expectError))
         {
-            return InvalidArgument($"Unknown match_encoding '{expect.MatchEncoding}'.");
+            return InvalidArgument(expectError ?? "Invalid expect specification.");
         }
 
         var request = new McpSendRequest(
@@ -241,7 +271,7 @@ public sealed partial class McpToolHandlers
             Encoding: parsedEncoding,
             LineEnding: line_ending,
             ChecksumId: checksum_id,
-            Expect: McpToolArgumentParser.ToExpectSpec(expect),
+            Expect: expectSpec,
             CancelActiveMcpOperation: cancel_active_mcp_operation);
 
         var result = await _agentService

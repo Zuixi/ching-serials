@@ -105,9 +105,12 @@ public sealed partial class FrameReadQueryEngine
                 break;
             case ReceiveViewMode.Text:
             default:
+                var decodeEncoding = frame.Direction == FrameDirection.Marker
+                    ? TextEncodingKind.Utf8
+                    : plan.Encoding;
                 var decoded = EncodingRegistry.DecodeWithHexEscape(
                     frame.Payload.Span,
-                    plan.Encoding,
+                    decodeEncoding,
                     out escapedBytes);
                 if (plan.StripAnsi)
                 {
@@ -320,6 +323,7 @@ public sealed partial class FrameReadQueryEngine
 
     private readonly record struct ForwardScanOutcome(
         long NextSeq,
+        long LastScannedSeq,
         bool EvictedBefore,
         bool Cleared,
         int DirectedFrames);
@@ -376,26 +380,65 @@ public sealed partial class FrameReadQueryEngine
         public int RxControlBytes { get; set; }
     }
 
-    /// <summary>Rolling raw-byte window used for wait-pattern matching (Spec 12 §5.1).</summary>
+    /// <summary>Rolling raw-byte circular window used for wait-pattern matching (Spec 12 §5.1).</summary>
     private sealed class ByteWindow(int capacity)
     {
-        private readonly List<byte> _bytes = [];
+        private readonly byte[] _buffer = new byte[capacity];
+        private int _start;
+        private int _count;
 
         public void Append(ReadOnlySpan<byte> data)
         {
-            for (var i = 0; i < data.Length; i++)
+            if (data.IsEmpty)
             {
-                _bytes.Add(data[i]);
+                return;
             }
 
-            var excess = _bytes.Count - capacity;
-            if (excess > 0)
+            if (data.Length >= capacity)
             {
-                _bytes.RemoveRange(0, excess);
+                data[^capacity..].CopyTo(_buffer);
+                _start = 0;
+                _count = capacity;
+                return;
+            }
+
+            var writePos = (_start + _count) % capacity;
+            var firstChunk = Math.Min(data.Length, capacity - writePos);
+            data[..firstChunk].CopyTo(_buffer.AsSpan(writePos, firstChunk));
+            if (firstChunk < data.Length)
+            {
+                data[firstChunk..].CopyTo(_buffer.AsSpan(0, data.Length - firstChunk));
+            }
+
+            var overflow = (_count + data.Length) - capacity;
+            if (overflow > 0)
+            {
+                _start = (_start + overflow) % capacity;
+                _count = capacity;
+            }
+            else
+            {
+                _count += data.Length;
             }
         }
 
-        public byte[] ToArray() => [.. _bytes];
+        public byte[] ToArray()
+        {
+            if (_count == 0)
+            {
+                return [];
+            }
+
+            var result = new byte[_count];
+            var firstPart = Math.Min(_count, capacity - _start);
+            Buffer.BlockCopy(_buffer, _start, result, 0, firstPart);
+            if (firstPart < _count)
+            {
+                Buffer.BlockCopy(_buffer, 0, result, firstPart, _count - firstPart);
+            }
+
+            return result;
+        }
     }
 
     private sealed class WaitTap(string id, ChannelWriter<DataFrame> writer) : ISessionTap

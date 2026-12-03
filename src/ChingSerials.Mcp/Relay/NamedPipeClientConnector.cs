@@ -89,8 +89,8 @@ internal sealed class NamedPipeClientConnector : IPipeClientConnector
 
     private static PipeConnectFailure ProbeFailure(string pipeName)
     {
-        // WaitNamedPipe with a zero timeout reports why an instance is unavailable without blocking.
-        if (NativeMethods.WaitNamedPipe(ToWin32PipePath(pipeName), 0) != false)
+        // NMPWAIT_NOWAIT (1) probes without blocking (0 is NMPWAIT_USE_DEFAULT_WAIT, which blocks).
+        if (NativeMethods.WaitNamedPipe(ToWin32PipePath(pipeName), 1) != false)
         {
             // The pipe became available between the failed connect and this probe; treat it as a
             // transient timeout so the caller may retry.

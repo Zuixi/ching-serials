@@ -1,5 +1,3 @@
-using System.Security.AccessControl;
-using System.Security.Principal;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Mcp;
@@ -12,62 +10,62 @@ internal sealed partial class HeadlessSerialAgentService
 {
     private const string CaptureNameFallback = "capture";
     private const int MinCaptureMegabytes = 1;
-    private const int MaxCaptureMegabytes = 4_096;
+    private const int MaxCaptureMegabytes = 1_024;
     private const int MaxSequenceTimeoutMs = 55_000;
+    private const int MaxSequenceAggregatePayloadBytes = 262_144;
+    private const int MaxNotesPerSecond = 5;
+
+    private static readonly HashSet<string> _reservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
 
     private static long DescribeDuration(HeadlessTab tab) =>
         tab.CaptureStartedUtc is { } started
             ? Math.Max(0, (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds)
             : 0;
 
-    private static string SanitizeCaptureFileName(string? fileName)
+    private static string SanitizeCaptureFileName(string? fileName, Guid tabId, RecordingFormat format)
     {
+        var extension = format switch
+        {
+            RecordingFormat.TimestampedTextLog => ".txt",
+            RecordingFormat.TimestampedHexLog => ".hex",
+            _ => ".bin",
+        };
+
+        var defaultName = $"{CaptureNameFallback}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss-fff}-{tabId.ToString("N")[..4]}{extension}";
         if (string.IsNullOrWhiteSpace(fileName))
         {
-            return $"{CaptureNameFallback}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.bin";
+            return defaultName;
         }
 
         var name = Path.GetFileName(fileName.Trim());
         var builder = new System.Text.StringBuilder(name.Length);
         foreach (var character in name)
         {
-            builder.Append(char.IsLetterOrDigit(character) || character is '.' or '_' or '-' ? character : '_');
+            var isAllowedAscii = (character is >= 'A' and <= 'Z')
+                || (character is >= 'a' and <= 'z')
+                || (character is >= '0' and <= '9')
+                || character is '.' or '_' or '-';
+            builder.Append(isAllowedAscii ? character : '_');
         }
 
         var sanitized = builder.ToString().Trim('.', ' ');
-        return string.IsNullOrWhiteSpace(sanitized)
-            ? $"{CaptureNameFallback}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.bin"
-            : sanitized;
-    }
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            return defaultName;
+        }
 
-    private static void ApplyCurrentUserOnlyAcl(string directory)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User
-            ?? throw new InvalidOperationException("The current process has no user SID.");
+        var stem = Path.GetFileNameWithoutExtension(sanitized);
+        if (_reservedWindowsNames.Contains(sanitized) || _reservedWindowsNames.Contains(stem))
+        {
+            sanitized = "_" + sanitized;
+        }
 
-        var security = new DirectorySecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            user,
-            FileSystemRights.FullControl,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, domainSid: null),
-            FileSystemRights.FullControl,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, domainSid: null),
-            FileSystemRights.FullControl,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-
-        new DirectoryInfo(directory).SetAccessControl(security);
+        return sanitized;
     }
 
     private static SequenceStepExpectation ParseExpectation(McpExpectSpec spec) => new(

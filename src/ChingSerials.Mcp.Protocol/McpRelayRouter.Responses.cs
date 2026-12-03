@@ -165,7 +165,15 @@ public sealed partial class McpRelayRouter
 
     private async Task WriteClientAsync(JsonObject message, CancellationToken token)
     {
-        await _clientWriteLock.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            await _clientWriteLock.WaitAsync(token).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         try
         {
             await _clientWriter.WriteLineAsync(message.ToJsonString().AsMemory(), token).ConfigureAwait(false);
@@ -177,7 +185,14 @@ public sealed partial class McpRelayRouter
         }
         finally
         {
-            _clientWriteLock.Release();
+            try
+            {
+                _clientWriteLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed concurrently.
+            }
         }
     }
 
@@ -235,10 +250,14 @@ public sealed partial class McpRelayRouter
             ["serverInfo"] = BuildServerInfo(),
             ["capabilities"] = BuildCapabilities(),
             ["instructions"] = _catalog.ServerInstructions,
-            ["supportedProtocolVersions"] = new JsonArray(
+            ["supportedVersions"] = new JsonArray(
                 _catalog.SupportedProtocolVersions
                     .Select(static version => (JsonNode?)JsonValue.Create(version))
                     .ToArray()),
+            ["_meta"] = new JsonObject
+            {
+                [McpRelayRouterOptions.CatalogHashMetaKey] = _catalog.CatalogHash,
+            },
         };
 
     private JsonObject BuildServerInfo() =>

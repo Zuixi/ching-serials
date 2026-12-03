@@ -46,6 +46,16 @@ public sealed partial class McpToolHandlers
             return InvalidArgument("loop_count must be between 1 and 100.");
         }
 
+        if (loop_interval_ms is < 0 or > 60_000)
+        {
+            return InvalidArgument("loop_interval_ms must be between 0 and 60000.");
+        }
+
+        if (total_timeout_ms is < 500 or > 55_000)
+        {
+            return InvalidArgument("total_timeout_ms must be between 500 and 55000.");
+        }
+
         var hasName = !string.IsNullOrWhiteSpace(sequence_name);
         var hasSteps = steps is { Count: > 0 };
         if (hasName == hasSteps)
@@ -97,6 +107,16 @@ public sealed partial class McpToolHandlers
             return InvalidArgument($"tab_id '{tab_id}' is not a valid UUID.");
         }
 
+        if (window_samples is < 1 or > 5_000)
+        {
+            return InvalidArgument("window_samples must be between 1 and 5000.");
+        }
+
+        if (max_points is < 0 or > 100)
+        {
+            return InvalidArgument("max_points must be between 0 and 100.");
+        }
+
         var request = new McpWaveformSummaryRequest(
             TabId: parsedTabId,
             WindowSamples: window_samples,
@@ -139,6 +159,16 @@ public sealed partial class McpToolHandlers
         if (!McpToolArgumentParser.TryParseLineAction(action, out var parsedAction))
         {
             return InvalidArgument($"Unknown pin action '{action}'.");
+        }
+
+        if (pulse_ms is < 10 or > 2_000)
+        {
+            return InvalidArgument("pulse_ms must be between 10 and 2000.");
+        }
+
+        if (break_ms is < 10 or > 2_000)
+        {
+            return InvalidArgument("break_ms must be between 10 and 2000.");
         }
 
         var request = new McpLineControlRequest(
@@ -191,6 +221,21 @@ public sealed partial class McpToolHandlers
         if (!McpToolArgumentParser.TryParseLogAction(action, out var parsedAction))
         {
             return InvalidArgument($"Unknown log action '{action}'.");
+        }
+
+        if (max_mb is < 1 or > 1_024)
+        {
+            return InvalidArgument("max_mb must be between 1 and 1024.");
+        }
+
+        if (max_duration_s is < 10 or > 86_400)
+        {
+            return InvalidArgument("max_duration_s must be between 10 and 86400.");
+        }
+
+        if (file_name is { Length: > 128 })
+        {
+            return InvalidArgument("file_name must not exceed 128 characters.");
         }
 
         string? noteText = null;
