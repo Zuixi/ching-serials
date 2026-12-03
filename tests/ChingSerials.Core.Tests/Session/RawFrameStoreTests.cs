@@ -252,6 +252,62 @@ public sealed class RawFrameStoreTests
         Assert.Equal(2, finalSnapshot.RxFrames);
     }
 
+    [Fact]
+    public void CopyLatest_ReturnsNewestFramesInAscendingSequenceOrder()
+    {
+        var store = new RawFrameStore(maxFrames: 32, maxTotalBytes: 4096);
+        for (var i = 1; i <= 10; i++)
+        {
+            store.Append(new DataFrame(i, _t0.AddMilliseconds(i), FrameDirection.Rx, new byte[] { (byte)i }));
+        }
+
+        var destination = new List<DataFrame>();
+        var copied = store.CopyLatest(destination, 3);
+
+        Assert.Equal(3, copied);
+        Assert.Equal([8L, 9L, 10L], destination.Select(static f => f.SequenceId).ToArray());
+
+        var all = new List<DataFrame>();
+        Assert.Equal(10, store.CopyLatest(all, 100));
+        Assert.Equal(Enumerable.Range(1, 10).Select(static i => (long)i).ToArray(), all.Select(static f => f.SequenceId).ToArray());
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.CopyLatest(new List<DataFrame>(), 0));
+    }
+
+    [Fact]
+    public void ClearedThroughSequenceId_TracksTheLatestSequenceAtEachClear()
+    {
+        var store = new RawFrameStore();
+
+        Assert.Equal(0, store.ClearedThroughSequenceId);
+
+        for (var i = 1; i <= 5; i++)
+        {
+            store.Append(new DataFrame(i, _t0.AddMilliseconds(i), FrameDirection.Rx, new byte[] { (byte)i }));
+        }
+
+        store.Clear();
+        Assert.Equal(5, store.ClearedThroughSequenceId);
+        Assert.Equal(5, store.LatestSequenceId);
+
+        store.Append(new DataFrame(6, _t0.AddMilliseconds(6), FrameDirection.Rx, new byte[] { 6 }));
+        Assert.Equal(5, store.ClearedThroughSequenceId);
+
+        store.Clear();
+        Assert.Equal(6, store.ClearedThroughSequenceId);
+    }
+
+    [Fact]
+    public void NullFrameStore_CopyLatestAndClearedThrough_AreNeutral()
+    {
+        var store = NullFrameStore.Instance;
+        var destination = new List<DataFrame>();
+
+        Assert.Equal(0, store.CopyLatest(destination, 10));
+        Assert.Empty(destination);
+        Assert.Equal(0, store.ClearedThroughSequenceId);
+    }
+
     private sealed class SteppingTimeProvider(long initialTimestamp) : TimeProvider
     {
         private long _timestamp = initialTimestamp;

@@ -22,13 +22,14 @@ public sealed record QuickCommand(
     string? GroupId = null,
     int? DelayAfterMs = null)
 {
-    public SendRequest ToSendRequest() =>
+    public SendRequest ToSendRequest(FrameOrigin origin = FrameOrigin.User) =>
         new(
             RawInput: Payload,
             Format: Format,
             Encoding: Encoding,
             LineEnding: Format == PayloadFormat.Hex ? LineEndingKind.None : LineEnding,
-            ChecksumProviderId: ChecksumProviderId);
+            ChecksumProviderId: ChecksumProviderId,
+            Origin: origin);
 }
 
 public sealed record QuickCommandsDocument(

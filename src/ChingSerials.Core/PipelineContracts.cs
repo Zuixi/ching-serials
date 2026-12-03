@@ -50,7 +50,8 @@ public sealed record SendRequest(
     PayloadFormat Format,
     TextEncodingKind Encoding = TextEncodingKind.Utf8,
     LineEndingKind LineEnding = LineEndingKind.None,
-    string? ChecksumProviderId = null);
+    string? ChecksumProviderId = null,
+    FrameOrigin Origin = FrameOrigin.User);
 
 public readonly record struct TrafficSnapshot(
     long RxBytes,

@@ -482,6 +482,23 @@ public sealed class AutoReplyTapTests
             SentQueue.Enqueue(request);
         }
 
+        public async Task<SendOutcome> SendWithResultAsync(SendRequest request, CancellationToken ct = default)
+        {
+            await SendAsync(request, ct).ConfigureAwait(false);
+            var bytes = request.RawInput.Length;
+            return new SendOutcome(SentQueue.Count, bytes);
+        }
+
+        public Task<SendOutcome> SendRawWithResultAsync(
+            ReadOnlyMemory<byte> payload,
+            FrameOrigin origin = FrameOrigin.User,
+            CancellationToken ct = default) =>
+            Task.FromResult(new SendOutcome(0, payload.Length));
+
+        public void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown)
+        {
+        }
+
         public Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default) => Task.CompletedTask;
 
         public void UpdateFraming(FramingOptions options, ReceiveViewMode activeViewMode)

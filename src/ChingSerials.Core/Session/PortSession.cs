@@ -18,6 +18,10 @@ public sealed class PortSession : IPortSession
     private readonly TrafficCounterTap _trafficCounter;
     private readonly ReconnectCoordinator _reconnectCoordinator;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+
+    // Serializes transport writes and TX commit so wire order and TX SequenceId order always agree.
+    // Held only across WriteAsync + CommitFrame; never across tap fan-out (Z4).
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly Lock _stateLock = new();
     private readonly Lock _emitLock = new();
@@ -321,7 +325,10 @@ public sealed class PortSession : IPortSession
         }
     }
 
-    public async Task SendAsync(SendRequest request, CancellationToken ct = default)
+    public Task SendAsync(SendRequest request, CancellationToken ct = default) =>
+        SendWithResultAsync(request, ct);
+
+    public async Task<SendOutcome> SendWithResultAsync(SendRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -385,10 +392,16 @@ public sealed class PortSession : IPortSession
             }
         }
 
-        await SendRawAsync(finalPayload, ct);
+        return await SendRawWithResultAsync(finalPayload, request.Origin, ct).ConfigureAwait(false);
     }
 
-    public async Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default)
+    public Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default) =>
+        SendRawWithResultAsync(payload, FrameOrigin.User, ct);
+
+    public async Task<SendOutcome> SendRawWithResultAsync(
+        ReadOnlyMemory<byte> payload,
+        FrameOrigin origin = FrameOrigin.User,
+        CancellationToken ct = default)
     {
         ISerialTransport? transport;
         lock (_stateLock)
@@ -403,39 +416,94 @@ public sealed class PortSession : IPortSession
             transport = _transport;
         }
 
+        ct.ThrowIfCancellationRequested();
+
         if (payload.IsEmpty)
         {
-            return;
+            return new SendOutcome(0, 0);
         }
 
+        var ownedBytes = payload.ToArray();
+        var shouldDrain = false;
+        var abortMarker = false;
+        long sequenceId = 0;
+
+        await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await transport.WriteAsync(payload, ct);
-            var ownedBytes = payload.ToArray();
-            EmitFrame(FrameDirection.Tx, ownedBytes, DateTimeOffset.Now);
+            var writeStarted = false;
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                writeStarted = true;
+                await transport.WriteAsync(ownedBytes, ct).ConfigureAwait(false);
+
+                // Commit while the write lock still orders this frame against concurrent writers;
+                // tap fan-out is deferred until after the lock is released (Z4).
+                shouldDrain = CommitFrame(
+                    FrameDirection.Tx,
+                    ownedBytes,
+                    DateTimeOffset.Now,
+                    origin,
+                    out sequenceId);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                abortMarker = writeStarted && origin == FrameOrigin.Mcp;
+                throw;
+            }
+            catch (OperationCanceledException ex)
+            {
+                abortMarker = writeStarted && origin == FrameOrigin.Mcp;
+                throw new SerialTransportException(
+                    SerialErrorKind.PortNotFound,
+                    "Serial port was closed while sending data.",
+                    ex);
+            }
+            catch (ObjectDisposedException ex)
+            {
+                abortMarker = writeStarted && origin == FrameOrigin.Mcp;
+                throw new SerialTransportException(
+                    SerialErrorKind.PortNotFound,
+                    "Serial port was closed while sending data.",
+                    ex);
+            }
+            catch (SerialTransportException ex)
+            {
+                abortMarker = writeStarted && origin == FrameOrigin.Mcp;
+                ErrorOccurred?.Invoke(this, new SessionErrorEventArgs(ex.Kind, ex.Message));
+                throw;
+            }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        finally
         {
-            throw;
+            _writeLock.Release();
+
+            if (abortMarker)
+            {
+                // Never silently hide possibly-transmitted agent bytes: record an explicit marker.
+                var markerBytes = Encoding.UTF8.GetBytes($"marker:tx_aborted:{ownedBytes.Length}");
+                if (CommitFrame(FrameDirection.Marker, markerBytes, DateTimeOffset.Now, FrameOrigin.Mcp, out _))
+                {
+                    DrainTaps();
+                }
+            }
         }
-        catch (OperationCanceledException ex)
+
+        if (shouldDrain)
         {
-            throw new SerialTransportException(
-                SerialErrorKind.PortNotFound,
-                "Serial port was closed while sending data.",
-                ex);
+            DrainTaps();
         }
-        catch (ObjectDisposedException ex)
+
+        return new SendOutcome(sequenceId, ownedBytes.Length);
+    }
+
+    public void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown)
+    {
+        var payload = Encoding.UTF8.GetBytes(markerText ?? string.Empty);
+        if (CommitFrame(FrameDirection.Marker, payload, DateTimeOffset.Now, origin, out _))
         {
-            throw new SerialTransportException(
-                SerialErrorKind.PortNotFound,
-                "Serial port was closed while sending data.",
-                ex);
-        }
-        catch (SerialTransportException ex)
-        {
-            ErrorOccurred?.Invoke(this, new SessionErrorEventArgs(ex.Kind, ex.Message));
-            throw;
+            DrainTaps();
         }
     }
 
@@ -1112,16 +1180,30 @@ public sealed class PortSession : IPortSession
         }
     }
 
-    private void EmitMarker(string markerText)
-    {
-        var bytes = Encoding.UTF8.GetBytes(markerText);
-        EmitFrame(FrameDirection.Marker, bytes, DateTimeOffset.Now);
-    }
+    private void EmitMarker(string markerText) =>
+        EmitFrame(FrameDirection.Marker, Encoding.UTF8.GetBytes(markerText), DateTimeOffset.Now);
 
     private void EmitFrame(FrameDirection direction, ReadOnlyMemory<byte> payload, DateTimeOffset timestamp)
     {
-        bool shouldDrain;
+        if (CommitFrame(direction, payload, timestamp, FrameOrigin.Unknown, out _))
+        {
+            DrainTaps();
+        }
+    }
 
+    /// <summary>
+    /// Phase 1 of emission: assigns the SequenceId, appends to the store, updates counters, and
+    /// enqueues for tap fan-out atomically under <see cref="_emitLock"/>. Returns <see langword="true"/>
+    /// when the caller claimed the single-drainer role and must call <see cref="DrainTaps"/> outside
+    /// every lock.
+    /// </summary>
+    private bool CommitFrame(
+        FrameDirection direction,
+        ReadOnlyMemory<byte> payload,
+        DateTimeOffset timestamp,
+        FrameOrigin origin,
+        out long sequenceId)
+    {
         // Commit SequenceId, RawFrameStore.Append, and TrafficCounter atomically before any external
         // tap runs, then serialize tap fan-out through a single-drainer trampoline outside _emitLock:
         // - Concurrent RX/TX/Marker writers and synchronous re-entrant taps (e.g. AutoReplyTap calling
@@ -1130,34 +1212,37 @@ public sealed class PortSession : IPortSession
         //   without holding _emitLock across external callbacks.
         lock (_emitLock)
         {
-            var seq = ++_sequenceId;
-            var frame = new DataFrame(seq, timestamp, direction, payload);
+            sequenceId = ++_sequenceId;
+            var frame = new DataFrame(
+                sequenceId,
+                timestamp,
+                direction,
+                payload,
+                BusChannelIds.Default,
+                origin);
 
             _frames.Append(in frame);
             _trafficCounter.OnFrame(in frame);
 
             if (!_isDeliveringTaps && Volatile.Read(ref _taps).Length == 0)
             {
-                return;
+                return false;
             }
 
             _tapDeliveryQueue.Enqueue(frame);
             if (_isDeliveringTaps)
             {
-                shouldDrain = false;
+                return false;
             }
-            else
-            {
-                _isDeliveringTaps = true;
-                shouldDrain = true;
-            }
-        }
 
-        if (!shouldDrain)
-        {
-            return;
+            _isDeliveringTaps = true;
+            return true;
         }
+    }
 
+    /// <summary>Phase 2: trampoline tap fan-out, executed outside every lock.</summary>
+    private void DrainTaps()
+    {
         var drainedToEmpty = false;
         try
         {

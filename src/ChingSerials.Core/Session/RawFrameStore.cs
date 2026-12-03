@@ -17,6 +17,7 @@ public sealed class RawFrameStore : IRawFrameStore
     private long _totalBytes;
     private long _evictedFrameCount;
     private long _latestSequenceId;
+    private long _clearedThroughSequenceId;
 
     public RawFrameStore(int maxFrames = DefaultMaxFrames, long maxTotalBytes = DefaultMaxTotalBytes)
     {
@@ -94,6 +95,17 @@ public sealed class RawFrameStore : IRawFrameStore
         }
     }
 
+    public long ClearedThroughSequenceId
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _clearedThroughSequenceId;
+            }
+        }
+    }
+
     public long OldestSequenceId
     {
         get
@@ -157,6 +169,35 @@ public sealed class RawFrameStore : IRawFrameStore
 
             var available = _count - startOffset;
             var toCopy = Math.Min(available, maxCount);
+            if (destination.Capacity < destination.Count + toCopy)
+            {
+                destination.Capacity = destination.Count + toCopy;
+            }
+
+            for (var i = 0; i < toCopy; i++)
+            {
+                var ringIndex = (_head + startOffset + i) % _maxFrames;
+                destination.Add(_ring[ringIndex]);
+            }
+
+            return toCopy;
+        }
+    }
+
+    public int CopyLatest(List<DataFrame> destination, int maxCount)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+
+        lock (_lock)
+        {
+            if (_count == 0)
+            {
+                return 0;
+            }
+
+            var toCopy = Math.Min(_count, maxCount);
+            var startOffset = _count - toCopy;
             if (destination.Capacity < destination.Count + toCopy)
             {
                 destination.Capacity = destination.Count + toCopy;
@@ -242,6 +283,8 @@ public sealed class RawFrameStore : IRawFrameStore
     {
         lock (_lock)
         {
+            _clearedThroughSequenceId = _latestSequenceId;
+
             if (_count == 0)
             {
                 return;

@@ -17,6 +17,7 @@ public sealed partial class InteractiveSequenceRunner : IInteractiveSequenceRunn
     private static readonly byte[] _dataLossMarkerPrefix = "marker:data_loss:"u8.ToArray();
 
     private readonly TimeProvider _timeProvider;
+    private readonly string _tapId;
     private readonly Channel<SequenceRxItem> _rxQueue;
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly Task _matcherTask;
@@ -36,13 +37,30 @@ public sealed partial class InteractiveSequenceRunner : IInteractiveSequenceRunn
     private long _gateGeneration;
     private ExpectationGate? _activeGate;
 
+    private long _trackedGeneration = -1;
+    private TaskCompletionSource<SequenceRunCompletion>? _trackedCompletion;
+    private bool _trackedStopped;
+    private bool _trackedDisconnected;
+
     public InteractiveSequenceRunner()
-        : this(TimeProvider.System)
+        : this(TapId, TimeProvider.System)
+    {
+    }
+
+    public InteractiveSequenceRunner(string tapId)
+        : this(tapId, TimeProvider.System)
     {
     }
 
     internal InteractiveSequenceRunner(TimeProvider timeProvider)
+        : this(TapId, timeProvider)
     {
+    }
+
+    internal InteractiveSequenceRunner(string tapId, TimeProvider timeProvider)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tapId);
+        _tapId = tapId;
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
         _rxQueue = Channel.CreateBounded<SequenceRxItem>(new BoundedChannelOptions(RxQueueCapacity)
@@ -56,7 +74,7 @@ public sealed partial class InteractiveSequenceRunner : IInteractiveSequenceRunn
         _matcherTask = Task.Run(() => RunMatcherAsync(_disposeCts.Token));
     }
 
-    public string Id => TapId;
+    public string Id => _tapId;
 
     public bool IsEnabled
     {
@@ -311,10 +329,36 @@ public sealed partial class InteractiveSequenceRunner : IInteractiveSequenceRunn
             if (_runGeneration == generation && ReferenceEquals(_session, sender))
             {
                 cts = _runCts;
+                if (_trackedCompletion is not null && _trackedGeneration == generation)
+                {
+                    _trackedDisconnected = true;
+                }
             }
         }
 
         CancelSafely(cts);
+    }
+
+    /// <summary>
+    /// Completes the tracked handle for <paramref name="generation"/> exactly once. Callers must hold
+    /// <see cref="_stateLock"/>.
+    /// </summary>
+    private void CompleteTrackedRunLocked(long generation, InteractiveSequenceStatus status)
+    {
+        if (_trackedCompletion is null || _trackedGeneration != generation)
+        {
+            return;
+        }
+
+        var completion = _trackedCompletion;
+        _trackedCompletion = null;
+        _trackedGeneration = -1;
+        var stopped = _trackedStopped;
+        var disconnected = _trackedDisconnected;
+        _trackedStopped = false;
+        _trackedDisconnected = false;
+
+        completion.TrySetResult(new SequenceRunCompletion(status, stopped, disconnected));
     }
 
     private static void CancelSafely(CancellationTokenSource? cts)
