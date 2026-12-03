@@ -253,7 +253,39 @@ stateDiagram-v2
 
 ---
 
-## 7. Multi-Instance, Portability & Distribution
+## 7. AI Agent Integration (MCP, v2.1)
+
+Ching Serials ships a **zero-side-effect dual-transport MCP server** ([ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md), [Spec 12](specs/12-mcp.md)). A user who never enables MCP pays no runtime cost: no MCP taps attach, no `mcp.json` is created, no ASP.NET Core assembly loads, and the companion executable is only ever started by an MCP client.
+
+### 7.1 Assembly & process topology
+
+| Layer | Responsibility | Forbidden references |
+|---|---|---|
+| `ChingSerials.Core/Mcp` | SDK-free contracts, `mcp.json` store (DPAPI + ACL + locked read-modify-write), policy gate, operation coordinator, audit ring, `FrameReadQueryEngine`, `McpTabArbiter` | `ModelContextProtocol*`, `Microsoft.AspNetCore*` |
+| `ChingSerials.Mcp.Protocol` | Static `McpCatalog` + `McpCatalogSnapshot`, `[McpServerTool]` wrappers, result projection, `McpPipeHost` (per-connection `McpServer.Create`), relay router, settings watcher | `Microsoft.AspNetCore*`, WinUI / Windows App SDK |
+| `ChingSerials.Mcp` (`Exe`) | Persistent lazy `stdio` relay, Job-Object-detached GUI launch workflow, `--headless` stdio host | `Microsoft.AspNetCore*`, WinUI |
+| `ChingSerials.App/Mcp` | `GuiSerialAgentService`, workspace bridge, `McpHostManager`; `Mcp/Http/**` is the only place allowed to touch ASP.NET Core | — |
+
+- **stdio relay** — `ChingSerials.Mcp.exe` answers `initialize`, `server/discover`, `ping`, `tools/list`, `resources/list`, `resources/templates/list`, and `prompts/list` locally from the shared catalog, so IDE discovery never launches the GUI. GUI-requiring calls connect lazily to a session-scoped Named Pipe (`CurrentUserOnly` on both ends), replay the cached legacy `initialize`, and continue after GUI restarts/failover.
+- **Named Pipe election** — the first pipe instance wins (`FirstPipeInstance`); other windows retry as secondaries and promote when the primary exits. A foreign-owner pipe is detected with a client `UnauthorizedAccessException` probe and never hosted.
+- **Streamable HTTP (opt-in)** — constructed lazily only when `IsEnabled && EnableHttpTransport && primary`, bound to `127.0.0.1:11228/mcp` (+ best-effort `[::1]`), with a DPAPI-protected Bearer token, strict `Origin`/`Host` checks, and a `256 KB` body cap. Port/token/toggle changes stop-before-start; a bind failure never takes the pipe down.
+- **`--headless`** — the same 8 tools over stdio with no GUI, an optional pinned port, no settings-file reads, and no `mcp.json` writes.
+
+### 7.2 Safety & arbitration
+
+- **User always wins.** `McpTabArbiter` is a pure state machine (no UI, locks, or I/O) evaluated by the workspace for every MCP mutation. Manual input preempts an MCP sequence with `user_*` conflict sources; a user interactive run is never force-stopped, including by `release_for_flash`.
+- **TX atomicity.** `PortSession` serializes `WriteAsync` + `CommitFrame` under a per-session write lock and drains taps outside all locks, so concurrent MCP/user writes produce frame-atomic wire order with no interleaved bytes.
+- **Provenance.** `FrameOrigin { Unknown, User, Automation, Mcp }` travels with TX and Marker frames; the UI renders `[MCP]`, and `serial_log(note)` writes an MCP-origin marker.
+- **`ReleasedForFlash`** closes the port for an external flasher, suppresses auto-reconnect, keeps the port lease, and later resolves the returning device by fingerprint within `wait_for_port_ms` (new COM numbers included).
+- **Emergency Pause** cancels the server-scoped CTS synchronously (stopping in-flight waits and sequences), persists `IsEmergencyPaused` in `mcp.json`, and every later call is denied with `PAUSED` until the user resumes.
+
+### 7.3 Read semantics & bounds
+
+`FrameReadQueryEngine` implements the normative `serial_read` contract: forward scans with `since_seq`/`next_seq`, tail high-water snapshots, attach-before-snapshot wait taps, `settle_idle_ms`, `marker:data_loss` -> `WAIT_OVERFLOW`, a 2,500-frame / 2,000 ms scan budget -> `SCAN_BUDGET_EXCEEDED`, bounded `max_frames`/`max_bytes` output, and a `device_untrusted` source tag so agents treat serial bytes as data.
+
+---
+
+## 8. Multi-Instance, Portability & Distribution
 
 - **Multi-instance & Multi-tab**: Users can open multiple tabs in one window (v2.0 `M7`) AND launch multiple windows concurrently; `AtomicJsonStore` (write temp + replace + short retry) keeps settings/snippets corruption-free.
 - **Portable Mode**: If `portable.txt` (or `portable`) exists beside the executable, all profiles and snippets are stored locally under `./data/`; otherwise under `%LocalAppData%\ChingSerials\`.
@@ -261,7 +293,7 @@ stateDiagram-v2
 
 ---
 
-## 8. Solution Layout
+## 9. Solution Layout
 
 ```text
 ching-serials/
@@ -302,18 +334,20 @@ ching-serials/
         zh-CN/Resources.resw
         en-US/Resources.resw
   tests/
-    ChingSerials.Core.Tests/
-    ChingSerials.IntegrationTests/
+    ChingSerials.Core.Tests/          # unit + MCP-SDK-free domain + architecture guards
+    ChingSerials.IntegrationTests/    # com0com virtual pairs, soak tests, MCP E2E acceptance (Mcp/)
+    ChingSerials.Mcp.Tests/           # MCP protocol, relay, pipe election, headless
+    ChingSerials.App.Tests/           # WinUI-layer MCP dispatch/arbitration wiring
 ```
 
 ---
 
-## 9. Planned Evolution Path
+## 10. Planned Evolution Path
 
 | Version | Focus | Core Impact |
 |---|---|---|
 | **v1.0 (Done)** | Rock-solid single-port debugging: Port Discovery (`CfgMgr32`), Smart Framing, Text/HEX/HEX+ASCII, UTF-8/GBK, basic ANSI SGR, Search/Filter, Quick Commands, Periodic Send, CRC16, Streaming Recording & Export, Per-Device Profiles, Multi-instance & Portable mode, zh-CN/en-US | Establishes 6 Core blocks & Workbench Shell |
 | **v1.1 (Done)** | Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), 10 checksums, persisted Send History, Inno installer + `winget` release automation | Plug-in only — zero changes to `PortSession` |
 | **v2.0 (Done: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
-| **v2.1 (`M11`)** | Dual-transport MCP Server (`M11`, begins with the `M11.0` SDK spike): persistent lazy `stdio` relay over a session-scoped Named Pipe + opt-in loopback Streamable HTTP `:11228`, 8 agent tools, isolated `mcp.json`, per-tab MCP-owned runner, workspace TX/hardware arbitration (user always wins), `FrameOrigin` provenance, `ReleasedForFlash`, Emergency Pause, zero side effects when disabled | Adds `ChingSerials.Core/Mcp` (SDK-free), `ChingSerials.Mcp.Protocol` library, `ChingSerials.Mcp` companion EXE, `ChingSerials.App/Mcp` host; extends `DataFrame`/`SendRequest`/`IPortSession`/`IRawFrameStore`/`IBusMonitorSession`/`IInteractiveSequenceRunner`/`IStoragePaths`/`FileRecorderTap` additively (see [Spec 12](specs/12-mcp.md), [ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md)) |
+| **v2.1 (Done: `M11`)** | Dual-transport MCP Server (`M11`): persistent lazy `stdio` relay over a session-scoped Named Pipe + opt-in loopback Streamable HTTP `:11228`, 8 agent tools, isolated `mcp.json`, per-tab MCP-owned runner, workspace TX/hardware arbitration (user always wins), `FrameOrigin` provenance, `ReleasedForFlash`, Emergency Pause, zero side effects when disabled | Adds `ChingSerials.Core/Mcp` (SDK-free), `ChingSerials.Mcp.Protocol` library, `ChingSerials.Mcp` companion EXE, `ChingSerials.App/Mcp` host; extends `DataFrame`/`SendRequest`/`IPortSession`/`IRawFrameStore`/`IBusMonitorSession`/`IInteractiveSequenceRunner`/`IStoragePaths`/`FileRecorderTap` additively (see [Spec 12](specs/12-mcp.md), [ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md)) |
 | **v2.1+ (Deferred)** | Sandboxed scripting engine, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |

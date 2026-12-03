@@ -61,7 +61,7 @@ flowchart LR
 | **M8** | [M8-live-waveform.md](M8-live-waveform.md) | `[x] Completed` | v2.0 P0: `ScottPlot.WinUI` publish probe, `WaveformTap` (`CsvFireWater` / `KeyValueRegex` / resyncing `JustFloat`), split `WaveformViewport` (`SignalXY` + per-channel `IYAxis`) |
 | **M9** | [M9-bus-monitor.md](M9-bus-monitor.md) | `[x] Completed` | v2.0 P1: Strictly-passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` arrival-order merger, Bus Monitor Tab) |
 | **M10** | [M10-sequence-runner.md](M10-sequence-runner.md) | `[x] Completed` | v2.0 P1: Interactive `Send + Expect` `SequenceRunnerPanel` (`IInteractiveSequenceRunner` async matcher, AutoReply/TX mutual exclusion, single-step) & v2.0 release gate |
-| **M11** | [M11-mcp-integration.md](M11-mcp-integration.md) | `[ ] Planned (M11.0 spike complete)` | v2.1: Zero-side-effect dual-transport MCP Server (persistent lazy Named Pipe `stdio` relay + opt-in Streamable HTTP `:11228`), 8 tools, isolated `mcp.json`, MCP-owned runner, `--headless`, tiered safety & Settings UI (`M11.0`-`M11.6`) |
+| **M11** | [M11-mcp-integration.md](M11-mcp-integration.md) | `[ ] In progress (M11.0–M11.4 complete; M11.5/M11.6 pending)` | v2.1: Zero-side-effect dual-transport MCP Server (persistent lazy Named Pipe `stdio` relay + opt-in Streamable HTTP `:11228`), 8 tools, isolated `mcp.json`, MCP-owned runner, `--headless`, tiered safety & Settings UI (`M11.0`-`M11.6`) |
 
 ---
 

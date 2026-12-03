@@ -9,11 +9,16 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Spec 12 §7.6 / ADR-0011 §3: IntegrationTests references Core + Protocol + Mcp only.
+         It must NOT reference ChingSerials.App (WinUI); App-layer tests live in ChingSerials.App.Tests. -->
     <ProjectReference Include="..\..\src\ChingSerials.Core\ChingSerials.Core.csproj" />
+    <ProjectReference Include="..\..\src\ChingSerials.Mcp.Protocol\ChingSerials.Mcp.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\ChingSerials.Mcp\ChingSerials.Mcp.csproj" />
   </ItemGroup>
 </Project>
