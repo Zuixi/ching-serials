@@ -365,7 +365,9 @@ public sealed partial class SessionWorkspace
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1, waitMs)));
+        // _txGate is only ever held for a short in-memory transition (never across I/O); avoid a
+        // 1 ms timer that can expire before the uncontended wait even starts under scheduler load.
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(250, waitMs)));
         try
         {
             return await _txGate.TryEnterAsync(timeoutCts.Token).ConfigureAwait(false);

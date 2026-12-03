@@ -272,7 +272,8 @@ public sealed class RecordingLeaseRegistry : IPortLeaseRegistry
     public IReadOnlyList<PortLeaseEntry> GetAll() => _inner.GetAll();
 }
 
-public sealed class FakeLocalization : ILocalizationService{
+public sealed class FakeLocalization : ILocalizationService
+{
     public string CurrentLanguage => "en-US";
 
     public event EventHandler<string>? LanguageChanged;
