@@ -1,0 +1,272 @@
+using ChingSerials.App.Tests.Support;
+using ChingSerials.Core;
+using ChingSerials.Core.Automation;
+using ChingSerials.Core.Mcp;
+using Xunit;
+
+namespace ChingSerials.App.Tests;
+
+/// <summary>
+/// M11.4 workspace arbitration (Spec 12 §3.2, Z7/Z8): MCP grants are per-tab, never persisted, and
+/// MCP operations never mutate the user's interactive runner. Device-bound open and the
+/// ReleasedForFlash lease/reconnect state machine are exercised against the demo loopback transport.
+/// </summary>
+public sealed class SessionWorkspaceMcpTests
+{
+    [Fact]
+    public async Task NewTab_HasNoMcpGrant_AndLeavesUserRunnerIdle()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+
+        Assert.False(workspace.IsMcpAuthorized);
+        Assert.Null(workspace.AuthorizedDeviceFingerprint);
+        Assert.False(workspace.IsManualTxBlockedByMcp);
+        Assert.False(workspace.IsManualTxBlocked);
+        Assert.False(workspace.IsReleasedForFlash);
+        Assert.Null(workspace.ReleasedForFlashPortName);
+        Assert.Equal(SequenceRunMode.Idle, workspace.InteractiveSequenceRunner.Status.Mode);
+    }
+
+    [Fact]
+    public async Task SetMcpAuthorized_RaisesStateChanged_AndRevokeClearsFingerprint()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        var stateChanges = 0;
+        var metadataChanges = 0;
+        workspace.McpStateChanged += (_, _) => stateChanges++;
+        workspace.TabMetadataChanged += (_, _) => metadataChanges++;
+
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+
+        Assert.True(workspace.IsMcpAuthorized);
+        Assert.Equal(env.DemoPort.Identity.Fingerprint, workspace.AuthorizedDeviceFingerprint);
+        Assert.Equal(1, stateChanges);
+        Assert.Equal(1, metadataChanges);
+
+        workspace.SetMcpAuthorized(false);
+
+        Assert.False(workspace.IsMcpAuthorized);
+        Assert.Null(workspace.AuthorizedDeviceFingerprint);
+        Assert.Equal(2, stateChanges);
+        Assert.Equal(2, metadataChanges);
+    }
+
+    [Fact]
+    public async Task SendFromMcp_WhileDisconnected_ReturnsNotConnected()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+
+        var result = await workspace.SendFromMcpAsync(
+            new SendRequest("ping", PayloadFormat.Text));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.NotConnected, result.ErrorCode);
+        Assert.Equal(SequenceRunMode.Idle, workspace.InteractiveSequenceRunner.Status.Mode);
+    }
+
+    [Fact]
+    public async Task SendFromMcp_WhileUserSequenceActive_ReturnsTabBusy_AndNeverTouchesUserRunner()
+    {
+        await using var env = new TestEnvironment();
+        var userRunner = new FakeInteractiveSequenceRunner();
+        await using var workspace = env.CreateSerialWorkspace(userRunner);
+        await ConnectDemoAsync(workspace, env);
+
+        userRunner.Mode = SequenceRunMode.RunningAll;
+        Assert.True(workspace.IsManualTxBlocked);
+
+        var result = await workspace.SendFromMcpAsync(
+            new SendRequest("ping", PayloadFormat.Text));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.TabBusy, result.ErrorCode);
+        Assert.Equal(McpTabArbiter.ConflictUserSequence, result.ConflictSource);
+        Assert.Equal(SequenceRunMode.RunningAll, userRunner.Status.Mode);
+        Assert.False(workspace.IsManualTxBlockedByMcp);
+        Assert.True(workspace.IsManualTxBlocked);
+    }
+
+    [Fact]
+    public async Task ConnectionOpen_WithMismatchedGrant_ReturnsTabMcpNotAuthorized()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, "usb:some-other-device");
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Open,
+            workspace.TabId,
+            PortName: env.DemoPort.PortName));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.TabMcpNotAuthorized, result.ErrorCode);
+        Assert.Equal(SessionState.Disconnected, workspace.Session.State);
+    }
+
+    [Fact]
+    public async Task ConnectionOpen_WithMatchingGrant_ConnectsTheAuthorizedDevice()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Open,
+            workspace.TabId,
+            PortName: env.DemoPort.PortName));
+
+        Assert.True(result.Success, result.Message);
+        Assert.True(result.Value.IsConnected);
+        Assert.False(result.Value.IsReleasedForFlash);
+        Assert.Equal(SessionState.Connected, workspace.Session.State);
+        Assert.Equal("DEMO-LOOPBACK", workspace.Session.CurrentPort?.PortName);
+    }
+
+    [Fact]
+    public async Task ReleaseForFlash_KeepsThePortLease_AndSuspendsAutoReconnect()
+    {
+        await using var env = new TestEnvironment();
+        var leases = new RecordingLeaseRegistry();
+        await using var workspace = env.CreateSerialWorkspace(leases: leases);
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.ReleaseForFlash,
+            workspace.TabId));
+
+        Assert.True(result.Success, result.Message);
+        Assert.True(workspace.IsReleasedForFlash);
+        Assert.Equal("DEMO-LOOPBACK", workspace.ReleasedForFlashPortName);
+        Assert.Equal(SessionState.Disconnected, workspace.Session.State);
+        Assert.False(workspace.Session.AutoReconnectEnabled);
+
+        Assert.Contains("DEMO-LOOPBACK", leases.Acquired);
+        Assert.Equal(0, leases.ReleaseCalls);
+        Assert.Equal(0, leases.ReleaseAllCalls);
+    }
+
+    [Fact]
+    public async Task Reconnect_ResolvesARenumberedPortByDeviceFingerprint()
+    {
+        await using var env = new TestEnvironment();
+        var leases = new RecordingLeaseRegistry();
+        await using var workspace = env.CreateSerialWorkspace(leases: leases);
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+        await ReleaseForFlashAsync(workspace);
+
+        env.Discovery.SetPorts(env.DemoPort with { PortName = "DEMO-LOOPBACK-17" });
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Reconnect,
+            workspace.TabId,
+            WaitForPortMs: 200));
+
+        Assert.True(result.Success, result.Message);
+        Assert.False(workspace.IsReleasedForFlash);
+        Assert.True(result.Value.PortChanged);
+        Assert.True(result.Value.IsConnected);
+        Assert.Equal("DEMO-LOOPBACK-17", workspace.Session.CurrentPort?.PortName);
+        Assert.Contains("DEMO-LOOPBACK-17", leases.Acquired);
+    }
+
+    [Fact]
+    public async Task Reconnect_WithoutAReleasedSnapshot_ReturnsPortNotFound()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Reconnect,
+            workspace.TabId,
+            WaitForPortMs: 0));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.PortNotFound, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Reconnect_WithMismatchedDeviceFingerprint_ReturnsTabMcpNotAuthorized()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+        await ReleaseForFlashAsync(workspace);
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Reconnect,
+            workspace.TabId,
+            ExpectedDeviceFingerprint: "usb:another-device",
+            WaitForPortMs: 0));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.TabMcpNotAuthorized, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task UserAutomationStart_CancelsAnActiveMcpTabOperation()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.Set(McpSettings.Default with { IsEnabled = true });
+        await using var workspace = env.CreateSerialWorkspace();
+        using var operationCts = env.Coordinator.CreateLinkedOperationCts(
+            "test-connection",
+            workspace.TabId,
+            isHttp: false,
+            CancellationToken.None);
+
+        Assert.False(operationCts.IsCancellationRequested);
+
+        await workspace.SetAutoReplyEnabledAsync(true);
+        try
+        {
+            Assert.True(operationCts.IsCancellationRequested);
+            Assert.True(workspace.AutoReply.Status.IsEnabled);
+        }
+        finally
+        {
+            await workspace.SetAutoReplyEnabledAsync(false);
+        }
+    }
+
+    [Fact]
+    public async Task PlainSend_WhileReleasedForFlash_ReturnsReleasedForFlash()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+        await ReleaseForFlashAsync(workspace);
+
+        var result = await workspace.SendFromMcpAsync(
+            new SendRequest("ping", PayloadFormat.Text));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.ReleasedForFlash, result.ErrorCode);
+    }
+
+    private static async Task ConnectDemoAsync(
+        ChingSerials.App.Shell.SessionWorkspace workspace,
+        TestEnvironment env)
+    {
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Open,
+            workspace.TabId,
+            PortName: env.DemoPort.PortName));
+        Assert.True(result.Success, result.Message);
+    }
+
+    private static async Task ReleaseForFlashAsync(ChingSerials.App.Shell.SessionWorkspace workspace)
+    {
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.ReleaseForFlash,
+            workspace.TabId));
+        Assert.True(result.Success, result.Message);
+        Assert.True(workspace.IsReleasedForFlash);
+    }
+}

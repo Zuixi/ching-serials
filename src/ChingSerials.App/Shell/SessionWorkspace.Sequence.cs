@@ -1,4 +1,5 @@
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Mcp;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml.Controls;
 
@@ -37,6 +38,7 @@ public sealed partial class SessionWorkspace
         }
 
         await StopConflictingTxCoreLockedAsync().ConfigureAwait(false);
+        await CancelActiveMcpOperationForUserAsync("user_sequence").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         await InteractiveSequenceRunner.StartAsync(Session, sequence).ConfigureAwait(false);
     }
@@ -64,6 +66,7 @@ public sealed partial class SessionWorkspace
             }
 
             await StopConflictingTxCoreLockedAsync().ConfigureAwait(false);
+            await CancelActiveMcpOperationForUserAsync("user_sequence").ConfigureAwait(false);
         }
 
         stepCts.Token.ThrowIfCancellationRequested();
@@ -83,6 +86,7 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await CancelActiveMcpOperationForUserAsync("user_periodic").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         PeriodicSender.Start(Session, options);
     }
@@ -101,6 +105,7 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await CancelActiveMcpOperationForUserAsync("user_quick_sequence").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         SequenceRunner.Start(Session, commands, delayMs);
     }
@@ -121,6 +126,7 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await CancelActiveMcpOperationForUserAsync("user_auto_reply").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         AutoReply.IsEnabled = true;
     }
@@ -134,7 +140,12 @@ public sealed partial class SessionWorkspace
 
         Interlocked.Exchange(
             ref _manualTxBlocked,
-            InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle ? 1 : 0);
+            McpTabArbiter.ComputeManualTxBlocked(
+                InteractiveSequenceRunner.Status.Mode,
+                SequenceRunMode.Idle,
+                isMcpWriteActive: false)
+                ? 1
+                : 0);
     }
 
     private async Task DisposeSequenceArbitrationAsync()
@@ -155,15 +166,9 @@ public sealed partial class SessionWorkspace
     }
     private void OnInteractiveSequenceStatusChanged(object? sender, InteractiveSequenceStatus status)
     {
-        var blocked = status.Mode != SequenceRunMode.Idle ? 1 : 0;
-        if (Interlocked.Exchange(ref _manualTxBlocked, blocked) == blocked)
-        {
-            return;
-        }
+        RecomputeManualTxBlocked();
 
-        ManualTxBlockedChanged?.Invoke(this, blocked != 0);
-
-        if (blocked != 0
+        if (status.Mode != SequenceRunMode.Idle
             && (PeriodicSender.Status.IsRunning || SequenceRunner.Status.IsRunning || AutoReply.Status.IsEnabled))
         {
             // Safety net only when a direct caller bypassed StartInteractiveSequenceAsync /
@@ -174,25 +179,37 @@ public sealed partial class SessionWorkspace
 
     private void OnPeriodicSenderStatusChanged(object? sender, PeriodicSendStatus status)
     {
-        if (status.IsRunning && InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+        if (status.IsRunning)
         {
-            StopInteractiveForReverseExclusionAsync().Forget();
+            CancelActiveMcpOperationForUser("user_periodic");
+            if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+            {
+                StopInteractiveForReverseExclusionAsync().Forget();
+            }
         }
     }
 
     private void OnQuickCommandSequenceStatusChanged(object? sender, SequenceRunStatus status)
     {
-        if (status.IsRunning && InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+        if (status.IsRunning)
         {
-            StopInteractiveForReverseExclusionAsync().Forget();
+            CancelActiveMcpOperationForUser("user_quick_sequence");
+            if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+            {
+                StopInteractiveForReverseExclusionAsync().Forget();
+            }
         }
     }
 
     private void OnAutoReplyStatusChanged(object? sender, AutoReplyStatus status)
     {
-        if (status.IsEnabled && InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+        if (status.IsEnabled)
         {
-            StopInteractiveForReverseExclusionAsync().Forget();
+            CancelActiveMcpOperationForUser("user_auto_reply");
+            if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+            {
+                StopInteractiveForReverseExclusionAsync().Forget();
+            }
         }
     }
 

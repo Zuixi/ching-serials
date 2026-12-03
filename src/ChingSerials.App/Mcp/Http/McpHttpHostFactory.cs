@@ -1,0 +1,15 @@
+using ChingSerials.Core.Mcp;
+
+namespace ChingSerials.App.Mcp.Http;
+
+/// <summary>
+/// Creates the ASP.NET Core host through <see cref="IMcpHttpHost"/> only when the opt-in HTTP
+/// transport is enabled (ADR-0011 §2.7, Z2).
+/// </summary>
+public static class McpHttpHostFactory
+{
+    public static IMcpHttpHost Create(
+        ISerialAgentService agentService,
+        McpOperationCoordinator operationCoordinator) =>
+        new McpHttpHost(agentService, operationCoordinator);
+}

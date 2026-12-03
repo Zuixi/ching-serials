@@ -1,0 +1,497 @@
+using ChingSerials.Core;
+using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Transport;
+
+namespace ChingSerials.App.Shell;
+
+/// <summary>M11.4 connection, line-control, and <c>ReleasedForFlash</c> actions.</summary>
+public sealed partial class SessionWorkspace
+{
+    public async Task<AgentResult<ConnectionOperationResult>> ExecuteConnectionFromMcpAsync(
+        McpConnectionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.TabId is Guid requestedTab && requestedTab != TabId)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.TabNotFound,
+                "The connection request targets a different tab.");
+        }
+
+        var kind = request.Action switch
+        {
+            McpConnectionAction.Open => McpTabOperationKind.ConnectionOpen,
+            McpConnectionAction.Close => McpTabOperationKind.ConnectionClose,
+            McpConnectionAction.ReleaseForFlash => McpTabOperationKind.ConnectionReleaseForFlash,
+            McpConnectionAction.Reconnect => McpTabOperationKind.ConnectionReconnect,
+            _ => McpTabOperationKind.ConnectionOpen,
+        };
+
+        var options = new McpTabArbitrationOptions(
+            ForceStopAutomation: request.ForceStopAutomation,
+            CancelActiveMcpOperation: request.CancelActiveMcpOperation);
+
+        var begin = await BeginMcpOperationAsync(kind, options, ct).ConfigureAwait(false);
+        if (!begin.Allowed)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                begin.ErrorCode,
+                begin.Message ?? begin.ErrorCode,
+                begin.ConflictSource);
+        }
+
+        await using var op = begin.Entry!;
+        try
+        {
+            return request.Action switch
+            {
+                McpConnectionAction.Open => await OpenFromMcpAsync(request, op.Token).ConfigureAwait(false),
+                McpConnectionAction.Close => await CloseFromMcpAsync(op.Token).ConfigureAwait(false),
+                McpConnectionAction.ReleaseForFlash => await ReleaseForFlashAsync(op.Token).ConfigureAwait(false),
+                McpConnectionAction.Reconnect => await ReconnectFromMcpAsync(request, op.Token).ConfigureAwait(false),
+                _ => AgentResult<ConnectionOperationResult>.Fail(
+                    McpErrorCodes.InvalidArgument,
+                    "Unknown connection action."),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.Cancelled,
+                "The MCP connection operation was cancelled.");
+        }
+        catch (SerialTransportException ex)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(MapTransportError(ex), ex.Message);
+        }
+    }
+
+    public async Task<AgentResult<PinControlResult>> ControlLineFromMcpAsync(
+        McpLineControlRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.TabId != TabId)
+        {
+            return AgentResult<PinControlResult>.Fail(
+                McpErrorCodes.TabNotFound,
+                "The line-control request targets a different tab.");
+        }
+
+        var options = new McpTabArbitrationOptions(
+            CancelActiveMcpOperation: request.CancelActiveMcpOperation);
+        var begin = await BeginMcpOperationAsync(McpTabOperationKind.LineControl, options, ct)
+            .ConfigureAwait(false);
+        if (!begin.Allowed)
+        {
+            return AgentResult<PinControlResult>.Fail(
+                begin.ErrorCode,
+                begin.Message ?? begin.ErrorCode,
+                begin.ConflictSource);
+        }
+
+        await using var op = begin.Entry!;
+        try
+        {
+            switch (request.Action)
+            {
+                case McpLineAction.Set:
+                    if (request.Dtr is bool dtr)
+                    {
+                        Session.SetDtr(dtr);
+                    }
+
+                    if (request.Rts is bool rts)
+                    {
+                        Session.SetRts(rts);
+                    }
+
+                    break;
+
+                case McpLineAction.PulseReset:
+                    await PulseResetAsync(request, op.Token).ConfigureAwait(false);
+                    break;
+
+                case McpLineAction.SendBreak:
+                    await Session
+                        .SendBreakAsync(Math.Clamp(request.BreakMs, 10, 2_000), op.Token)
+                        .ConfigureAwait(false);
+                    break;
+
+                default:
+                    return AgentResult<PinControlResult>.Fail(
+                        McpErrorCodes.InvalidArgument,
+                        "Unknown line-control action.");
+            }
+
+            return AgentResult<PinControlResult>.Ok(new PinControlResult(TabId, Session.CurrentPins, true));
+        }
+        catch (OperationCanceledException)
+        {
+            return AgentResult<PinControlResult>.Fail(
+                McpErrorCodes.Cancelled,
+                "The MCP line-control operation was cancelled.");
+        }
+        catch (SerialTransportException ex)
+        {
+            return AgentResult<PinControlResult>.Fail(MapTransportError(ex), ex.Message);
+        }
+    }
+
+    private async Task PulseResetAsync(McpLineControlRequest request, CancellationToken ct)
+    {
+        var pulseMs = Math.Clamp(request.PulseMs, 10, 2_000);
+        var profile = request.ResetProfile?.Trim().ToLowerInvariant();
+
+        switch (profile)
+        {
+            case "esp32_reset":
+                Session.SetDtr(false);
+                Session.SetRts(false);
+                await Task.Delay(pulseMs, ct).ConfigureAwait(false);
+                Session.SetDtr(true);
+                Session.SetRts(true);
+                break;
+
+            case "dtr_low":
+                Session.SetDtr(false);
+                await Task.Delay(pulseMs, ct).ConfigureAwait(false);
+                Session.SetDtr(true);
+                break;
+
+            case "rts_low":
+            default:
+                Session.SetRts(false);
+                await Task.Delay(pulseMs, ct).ConfigureAwait(false);
+                Session.SetRts(true);
+                break;
+        }
+    }
+
+    private async Task<AgentResult<ConnectionOperationResult>> OpenFromMcpAsync(
+        McpConnectionRequest request,
+        CancellationToken ct)
+    {
+        if (IsReleasedForFlash)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.ReleasedForFlash,
+                "The tab is released for flashing; call reconnect instead.");
+        }
+
+        var port = ResolveRequestedPort(request);
+        if (port is null)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.PortNotFound,
+                "The requested port is not present.");
+        }
+
+        var config = request.Config ?? PendingConfig;
+        if (Session.State == SessionState.Connected)
+        {
+            var samePort = AreSamePort(Session.CurrentPort?.PortName, port.PortName);
+            if (samePort && Session.CurrentConfig == config)
+            {
+                return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(portChanged: false));
+            }
+
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.AlreadyConnected,
+                "The tab is already connected with a different port or configuration; call close first.");
+        }
+
+        if (Session.State is SessionState.Connecting or SessionState.Reconnecting)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.TabBusy,
+                "The tab is already changing connection state.");
+        }
+
+        var expected = request.ExpectedDeviceFingerprint ?? AuthorizedDeviceFingerprint;
+        if (!string.IsNullOrWhiteSpace(expected)
+            && !string.Equals(expected, port.Identity.Fingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.TabMcpNotAuthorized,
+                "The requested device does not match the authorized device for this tab.");
+        }
+
+        SelectedPort = port;
+        await ConnectFromMcpAsync(port, config, restorePins: false, pins: null, ct).ConfigureAwait(false);
+        return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(portChanged: true));
+    }
+
+    private async Task<AgentResult<ConnectionOperationResult>> CloseFromMcpAsync(CancellationToken ct)
+    {
+        await StopAllUserTxAndDisconnectAsync(ct).ConfigureAwait(false);
+        ClearReleasedForFlashState(releaseLease: true);
+        return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(portChanged: false));
+    }
+
+    private async Task<AgentResult<ConnectionOperationResult>> ReleaseForFlashAsync(CancellationToken ct)
+    {
+        if (IsReleasedForFlash)
+        {
+            return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(portChanged: false));
+        }
+
+        var port = Session.CurrentPort ?? SelectedPort;
+        if (Session.State != SessionState.Connected || port is null)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.NotConnected,
+                "The tab is not connected.");
+        }
+
+        var snapshot = new ReleasedForFlashSnapshot(
+            port,
+            port.Identity,
+            Session.CurrentConfig,
+            Session.CurrentPins,
+            Session.AutoReconnectEnabled,
+            DateTimeOffset.UtcNow);
+
+        Volatile.Write(ref _releasedSnapshot, snapshot);
+        Session.AutoReconnectEnabled = false;
+
+        await Session.DisconnectAsync(ct).ConfigureAwait(false);
+        TabMetadataChanged?.Invoke(this, EventArgs.Empty);
+
+        return AgentResult<ConnectionOperationResult>.Ok(new ConnectionOperationResult(
+            TabId,
+            Session.State,
+            IsConnected: false,
+            IsReleasedForFlash: true,
+            snapshot.Port.PortName,
+            PortChanged: false));
+    }
+
+    private async Task<AgentResult<ConnectionOperationResult>> ReconnectFromMcpAsync(
+        McpConnectionRequest request,
+        CancellationToken ct)
+    {
+        var snapshot = Volatile.Read(ref _releasedSnapshot);
+        if (snapshot is null)
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.PortNotFound,
+                "The tab has no released-for-flash snapshot to reconnect.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ExpectedDeviceFingerprint)
+            && !string.Equals(
+                request.ExpectedDeviceFingerprint,
+                snapshot.Identity.Fingerprint,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.TabMcpNotAuthorized,
+                "The requested device does not match the released device.");
+        }
+
+        var expectedFingerprint = snapshot.Identity.Fingerprint;
+        var waitMs = Math.Clamp(request.WaitForPortMs, 0, 30_000);
+        var deadline = DateTimeOffset.UtcNow.AddMilliseconds(waitMs);
+        var lastErrorCode = McpErrorCodes.PortNotFound;
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var candidate = ResolveReconnectCandidate(snapshot, expectedFingerprint);
+            if (candidate is not null)
+            {
+                try
+                {
+                    await ConnectFromMcpAsync(
+                        candidate,
+                        snapshot.Config,
+                        request.RestorePins,
+                        snapshot.Pins,
+                        ct).ConfigureAwait(false);
+
+                    Session.AutoReconnectEnabled = snapshot.PreviousAutoReconnect;
+                    ClearReleasedForFlashState(releaseLease: false);
+
+                    var changed = !AreSamePort(snapshot.Port.PortName, candidate.PortName);
+                    return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(changed));
+                }
+                catch (SerialTransportException ex)
+                {
+                    lastErrorCode = MapTransportError(ex);
+                    if (lastErrorCode != McpErrorCodes.PortBusy)
+                    {
+                        throw;
+                    }
+                }
+            }
+
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                return AgentResult<ConnectionOperationResult>.Fail(
+                    lastErrorCode,
+                    lastErrorCode == McpErrorCodes.PortBusy
+                        ? "The port is still held by another process."
+                        : "The released device has not reappeared.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(250), ct).ConfigureAwait(false);
+        }
+    }
+
+    private PortDescriptor? ResolveReconnectCandidate(
+        ReleasedForFlashSnapshot snapshot,
+        string expectedFingerprint)
+    {
+        var ports = _portDiscovery.GetPorts();
+        if (ports.Count == 0)
+        {
+            return null;
+        }
+
+        // 1. Exact granted-device fingerprint.
+        foreach (var port in ports)
+        {
+            if (string.Equals(port.Identity.Fingerprint, expectedFingerprint, StringComparison.OrdinalIgnoreCase))
+            {
+                return port;
+            }
+        }
+
+        // 2. Unique VID/PID match of the granted device.
+        var vendorId = snapshot.Identity.VendorId;
+        var productId = snapshot.Identity.ProductId;
+        if (!string.IsNullOrWhiteSpace(vendorId) && !string.IsNullOrWhiteSpace(productId))
+        {
+            var byVidPid = ports
+                .Where(p => string.Equals(p.Identity.VendorId, vendorId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(p.Identity.ProductId, productId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (byVidPid.Count == 1
+                && string.Equals(
+                    byVidPid[0].Identity.Fingerprint,
+                    expectedFingerprint,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return byVidPid[0];
+            }
+        }
+
+        // 3. The original port name, but only if it still hosts the granted device.
+        foreach (var port in ports)
+        {
+            if (AreSamePort(port.PortName, snapshot.Port.PortName)
+                && string.Equals(
+                    port.Identity.Fingerprint,
+                    expectedFingerprint,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return port;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task ConnectFromMcpAsync(
+        PortDescriptor port,
+        SerialConfig config,
+        bool restorePins,
+        PinSignals? pins,
+        CancellationToken ct)
+    {
+        var leaseTitle = FormatLeaseTitle(port, config);
+        if (!_leaseRegistry.TryAcquire(
+            port.PortName,
+            TabId,
+            leaseTitle,
+            SessionState.Connecting,
+            out var existingOwner))
+        {
+            throw new SerialTransportException(
+                SerialErrorKind.PortBusy,
+                $"Port {port.PortName} is in use by {existingOwner.OwnerTabTitle}.");
+        }
+
+        lock (_stateLock)
+        {
+            _leasedPort = port.PortName;
+            _pendingReconnectLeasePort = null;
+        }
+
+        try
+        {
+            Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
+            await Session.ConnectAsync(port, config, ct).ConfigureAwait(false);
+
+            if (restorePins && pins is PinSignals restored)
+            {
+                Session.SetDtr(restored.Dtr);
+                Session.SetRts(restored.Rts);
+            }
+        }
+        catch
+        {
+            if (Session.State == SessionState.Disconnected)
+            {
+                lock (_stateLock)
+                {
+                    if (AreSamePort(_leasedPort, port.PortName))
+                    {
+                        _leasedPort = null;
+                    }
+                }
+
+                _leaseRegistry.Release(port.PortName, TabId);
+            }
+
+            throw;
+        }
+    }
+
+    private PortDescriptor? ResolveRequestedPort(McpConnectionRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.PortName))
+        {
+            var requested = request.PortName.Trim();
+            foreach (var port in _portDiscovery.GetPorts())
+            {
+                if (AreSamePort(port.PortName, requested))
+                {
+                    return port;
+                }
+            }
+
+            var selected = SelectedPort;
+            if (selected is not null && AreSamePort(selected.PortName, requested))
+            {
+                return selected;
+            }
+
+            var current = Session.CurrentPort;
+            if (current is not null && AreSamePort(current.PortName, requested))
+            {
+                return current;
+            }
+
+            return null;
+        }
+
+        return SelectedPort ?? Session.CurrentPort;
+    }
+
+    private ConnectionOperationResult CurrentConnectionResult(bool portChanged) =>
+        new(
+            TabId,
+            Session.State,
+            Session.State == SessionState.Connected,
+            IsReleasedForFlash,
+            IsReleasedForFlash ? ReleasedForFlashPortName : Session.CurrentPort?.PortName,
+            portChanged);
+}
