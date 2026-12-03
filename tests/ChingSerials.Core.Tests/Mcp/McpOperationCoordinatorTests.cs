@@ -56,6 +56,35 @@ public sealed class McpOperationCoordinatorTests
     }
 
     [Fact]
+    public async Task CancelTabOperation_RunsRegisterCallbacksOutsideTheGate()
+    {
+        using var coordinator = new McpOperationCoordinator();
+        var tabX = Guid.NewGuid();
+        using var operation = coordinator.CreateLinkedOperationCts("conn-1", tabX, isHttp: false, CancellationToken.None);
+
+        string? observedConflict = null;
+        var nestedOperationCreated = false;
+        using var registration = operation.Token.Register(() =>
+        {
+            // A synchronous callback that re-enters the coordinator must not deadlock.
+            observedConflict = coordinator.GetTabConflictSource(tabX);
+            using var nested = coordinator.CreateLinkedOperationCts(
+                "conn-2",
+                null,
+                isHttp: false,
+                CancellationToken.None);
+            nestedOperationCreated = !nested.IsCancellationRequested;
+        });
+
+        await Task.Run(() => coordinator.CancelTabOperation(tabX, "user_sequence"))
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("user_sequence", observedConflict);
+        Assert.True(nestedOperationCreated);
+        Assert.True(operation.IsCancellationRequested);
+    }
+
+    [Fact]
     public void CancelHttp_OnlyAffectsHttpOperations()
     {
         using var coordinator = new McpOperationCoordinator();
@@ -108,6 +137,31 @@ public sealed class McpOperationCoordinatorTests
         Assert.True(coordinator.IsEmergencyPaused);
         Assert.NotNull(store.LastPersisted);
         Assert.True(store.LastPersisted!.IsEmergencyPaused);
+    }
+
+    [Fact]
+    public async Task TriggerEmergencyPause_SetsThePauseFlagBeforeCancelling()
+    {
+        using var coordinator = new McpOperationCoordinator();
+        var tab = Guid.NewGuid();
+        using var operation = coordinator.CreateLinkedOperationCts("conn-1", tab, isHttp: false, CancellationToken.None);
+
+        var pauseObservedInCallback = false;
+        using var registration = operation.Token.Register(() =>
+        {
+            // Cancellation callbacks run synchronously; they must observe PAUSED (not CANCELLED)
+            // and must be able to re-enter the coordinator without deadlocking.
+            pauseObservedInCallback = coordinator.IsEmergencyPaused;
+            _ = coordinator.GetTabConflictSource(tab);
+        });
+
+        var store = new FakeMcpSettingsStore();
+        await coordinator.TriggerEmergencyPauseAsync(store).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(pauseObservedInCallback);
+        Assert.True(coordinator.IsEmergencyPaused);
+        Assert.True(operation.IsCancellationRequested);
+        Assert.True(store.UpdateCalled);
     }
 
     [Fact]

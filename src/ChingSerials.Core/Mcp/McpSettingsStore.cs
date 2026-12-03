@@ -246,6 +246,20 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         }
     }
 
+    private void TryApplyLockFileDacl()
+    {
+        try
+        {
+            McpFileSecurity.ApplyCurrentUserOnlyDacl(_lockFilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or PlatformNotSupportedException or InvalidOperationException)
+        {
+            Trace.TraceWarning(
+                $"[ChingSerials.Core.Mcp] Unable to apply the current-user DACL to '{_lockFilePath}': {ex.Message}");
+        }
+    }
+
     private async Task<FileStream> AcquireLockFileAsync(CancellationToken ct)
     {
         var start = Stopwatch.GetTimestamp();
@@ -256,13 +270,19 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
             try
             {
                 Directory.CreateDirectory(_dataDirectory);
-                return new FileStream(
+                var stream = new FileStream(
                     _lockFilePath,
                     FileMode.OpenOrCreate,
                     FileAccess.ReadWrite,
                     FileShare.None,
                     bufferSize: 4096,
                     FileOptions.DeleteOnClose);
+
+                // Best-effort: a lock file left behind by a crash could carry a permissive inherited
+                // DACL. Tighten it via the path (the handle is open with FileShare.None, but a
+                // path-based ACL update still works) without failing the acquisition if that fails.
+                TryApplyLockFileDacl();
+                return stream;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

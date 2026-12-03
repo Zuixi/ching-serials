@@ -305,7 +305,45 @@ public sealed class McpTabArbiterTests
             McpTabOperationKind.AppendNote);
 
         Assert.True(decision.Allowed);
-        Assert.True(decision.SetsMcpWriteActive);
+        Assert.False(decision.SetsMcpWriteActive);
+        Assert.False(decision.RequiresMcpLock);
+        Assert.Equal(0, decision.McpLockWaitMs);
+        Assert.False(decision.MustCancelActiveMcpFirst);
+        Assert.False(decision.MustStopNonInteractiveAutomation);
+    }
+
+    [Theory]
+    [InlineData(McpTabOperationKind.LineControl)]
+    [InlineData(McpTabOperationKind.ConnectionOpen)]
+    [InlineData(McpTabOperationKind.ConnectionClose)]
+    public void ForceStopAutomation_DoesNotBypassAutomationForNonReleaseOperations(
+        McpTabOperationKind operation)
+    {
+        var options = new McpTabArbitrationOptions(ForceStopAutomation: true);
+        var periodic = McpTabArbiter.Evaluate(State(periodic: true), operation, options);
+        var quick = McpTabArbiter.Evaluate(State(quick: true), operation, options);
+        var autoReply = McpTabArbiter.Evaluate(State(autoReply: true), operation, options);
+        var user = McpTabArbiter.Evaluate(
+            State(userMode: SequenceRunMode.RunningAll),
+            operation,
+            options);
+
+        AssertAutomationDenied(periodic, quick, autoReply, user);
+    }
+
+    [Fact]
+    public void ForceStopAutomation_DoesNotBypassAutomationForReconnect()
+    {
+        var options = new McpTabArbitrationOptions(ForceStopAutomation: true);
+        var periodic = McpTabArbiter.Evaluate(DisconnectedState(periodic: true), McpTabOperationKind.ConnectionReconnect, options);
+        var quick = McpTabArbiter.Evaluate(DisconnectedState(quick: true), McpTabOperationKind.ConnectionReconnect, options);
+        var autoReply = McpTabArbiter.Evaluate(DisconnectedState(autoReply: true), McpTabOperationKind.ConnectionReconnect, options);
+        var user = McpTabArbiter.Evaluate(
+            DisconnectedState(userMode: SequenceRunMode.RunningAll),
+            McpTabOperationKind.ConnectionReconnect,
+            options);
+
+        AssertAutomationDenied(periodic, quick, autoReply, user);
     }
 
     [Fact]
@@ -341,15 +379,25 @@ public sealed class McpTabArbiterTests
 
                                 if (decision.Allowed)
                                 {
-                                    Assert.True(decision.RequiresMcpLock);
                                     Assert.Equal(McpErrorCodes.None, decision.ErrorCode);
-                                    if (operation != McpTabOperationKind.PlainSend)
+                                    if (operation == McpTabOperationKind.AppendNote)
                                     {
-                                        Assert.True(decision.SetsMcpWriteActive);
+                                        // Notes are metadata-only: never locked, never mark MCP write active.
+                                        Assert.False(decision.RequiresMcpLock);
+                                        Assert.False(decision.SetsMcpWriteActive);
+                                        Assert.Equal(0, decision.McpLockWaitMs);
                                     }
                                     else
                                     {
-                                        Assert.False(decision.SetsMcpWriteActive);
+                                        Assert.True(decision.RequiresMcpLock);
+                                        if (operation != McpTabOperationKind.PlainSend)
+                                        {
+                                            Assert.True(decision.SetsMcpWriteActive);
+                                        }
+                                        else
+                                        {
+                                            Assert.False(decision.SetsMcpWriteActive);
+                                        }
                                     }
                                 }
                                 else
@@ -370,6 +418,42 @@ public sealed class McpTabArbiterTests
                 }
             }
         }
+    }
+
+    private static McpTabArbitrationState DisconnectedState(
+        SequenceRunMode userMode = SequenceRunMode.Idle,
+        bool periodic = false,
+        bool quick = false,
+        bool autoReply = false) =>
+        State(
+            connectionState: SessionState.Disconnected,
+            userMode: userMode,
+            periodic: periodic,
+            quick: quick,
+            autoReply: autoReply);
+
+    private static void AssertAutomationDenied(params McpTabArbitrationDecision[] decisions)
+    {
+        var conflictSources = decisions.Select(static d => d.ConflictSource).ToArray();
+        Assert.Equal(
+            new[]
+            {
+                McpTabArbiter.ConflictPeriodic,
+                McpTabArbiter.ConflictQuickSequence,
+                McpTabArbiter.ConflictAutoReply,
+                McpTabArbiter.ConflictUserSequence,
+            },
+            conflictSources);
+        Assert.All(
+            decisions,
+            d =>
+            {
+                Assert.False(d.Allowed);
+                Assert.Equal(McpErrorCodes.TabBusy, d.ErrorCode);
+                Assert.False(d.MustStopNonInteractiveAutomation);
+                Assert.False(d.MustCancelActiveMcpFirst);
+                Assert.False(d.RequiresMcpLock);
+            });
     }
 
     private static McpTabArbitrationState State(

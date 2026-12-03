@@ -183,16 +183,29 @@ public sealed class McpPolicyGate
 
     private McpDenial? EvaluateTabAndScope(McpPolicyRequest request, McpPolicyProfile profile)
     {
-        if (request.IsCreateTab && profile.EffectiveScope != McpAccessScope.AllPorts)
-        {
-            return new McpDenial(
-                McpErrorCodes.TabMcpNotAuthorized,
-                "create_tab requires AllPorts scope.");
-        }
+        var pinnedPortSpec = profile.PinnedPortSpec;
+        var hasPin = !string.IsNullOrWhiteSpace(pinnedPortSpec);
 
-        if (!string.IsNullOrWhiteSpace(profile.PinnedPortSpec)
-            && (request.IsConnectionOperation || request.IsCreateTab)
-            && !IsPortAllowedByPin(profile.PinnedPortSpec, request.RequestedPortOrFingerprint, request.RequestedPortOrFingerprint))
+        if (request.IsCreateTab)
+        {
+            if (profile.EffectiveScope != McpAccessScope.AllPorts)
+            {
+                return new McpDenial(
+                    McpErrorCodes.TabMcpNotAuthorized,
+                    "create_tab requires AllPorts scope.");
+            }
+
+            if (hasPin)
+            {
+                return new McpDenial(
+                    McpErrorCodes.TabMcpNotAuthorized,
+                    "create_tab requires --all-ports and is not available with a pinned headless port.");
+            }
+        }
+        else if (hasPin
+            && request.IsConnectionOperation
+            && !string.IsNullOrWhiteSpace(request.RequestedPortOrFingerprint)
+            && !IsPortAllowedByPin(pinnedPortSpec, request.RequestedPortOrFingerprint, request.RequestedPortOrFingerprint))
         {
             return new McpDenial(
                 McpErrorCodes.TabMcpNotAuthorized,
@@ -237,6 +250,30 @@ public sealed class McpPolicyGate
                 "The requested device does not match the authorized device for this tab.");
         }
 
+        if (hasPin && request.IsConnectionOperation)
+        {
+            // close/release_for_flash/reconnect on an existing pinned tab may omit port_name; in that case
+            // fall back to the tab identity, and only deny when a known identity contradicts the pin.
+            var candidate = request.RequestedPortOrFingerprint;
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                candidate = request.ExpectedDeviceFingerprint;
+            }
+
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                candidate = tab.DeviceFingerprint;
+            }
+
+            if (!string.IsNullOrWhiteSpace(candidate)
+                && !IsPortAllowedByPin(pinnedPortSpec, candidate, candidate))
+            {
+                return new McpDenial(
+                    McpErrorCodes.TabMcpNotAuthorized,
+                    "The tab device is outside the pinned headless port.");
+            }
+        }
+
         return null;
     }
 
@@ -255,18 +292,29 @@ public sealed class McpPolicyGate
         lock (_rateLock)
         {
             Prune(_globalCalls, now);
-            _globalCalls.Enqueue(now);
+            _connectionCalls.TryGetValue(connectionId, out var connectionCalls);
+            if (connectionCalls is not null)
+            {
+                Prune(connectionCalls, now);
+            }
 
-            if (!_connectionCalls.TryGetValue(connectionId, out var connectionCalls))
+            var connectionCount = connectionCalls?.Count ?? 0;
+            if (_globalCalls.Count >= globalCap || connectionCount >= perConnectionCap)
+            {
+                // Denied calls must not consume global quota, or one spammy connection could starve
+                // every other connection.
+                return false;
+            }
+
+            if (connectionCalls is null)
             {
                 connectionCalls = new Queue<DateTimeOffset>();
                 _connectionCalls[connectionId] = connectionCalls;
             }
 
-            Prune(connectionCalls, now);
+            _globalCalls.Enqueue(now);
             connectionCalls.Enqueue(now);
-
-            return _globalCalls.Count <= globalCap && connectionCalls.Count <= perConnectionCap;
+            return true;
         }
     }
 

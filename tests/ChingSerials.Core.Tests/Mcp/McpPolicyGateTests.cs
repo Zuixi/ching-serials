@@ -80,6 +80,34 @@ public sealed class McpPolicyGateTests
     }
 
     [Fact]
+    public void RateLimit_DeniedCallsDoNotConsumeGlobalQuota()
+    {
+        var h = new Harness();
+        h.Runtime.CurrentSettings = h.Runtime.CurrentSettings with { MaxCallsPerSecond = 4 };
+
+        // conn-a exhausts its per-connection cap (2) with its third call denied.
+        using var a1 = h.Gate.Evaluate(Request(connectionId: "conn-a"));
+        using var a2 = h.Gate.Evaluate(Request(connectionId: "conn-a"));
+        using var a3 = h.Gate.Evaluate(Request(connectionId: "conn-a"));
+
+        // conn-b must still get the untouched global allowance: only two global calls were admitted.
+        using var b1 = h.Gate.Evaluate(Request(connectionId: "conn-b"));
+        using var b2 = h.Gate.Evaluate(Request(connectionId: "conn-b"));
+
+        // The global cap (4) is now genuinely reached.
+        using var c1 = h.Gate.Evaluate(Request(connectionId: "conn-c"));
+
+        Assert.True(a1.Allowed);
+        Assert.True(a2.Allowed);
+        Assert.False(a3.Allowed);
+        Assert.Equal(McpErrorCodes.RateLimited, a3.ErrorCode);
+        Assert.True(b1.Allowed);
+        Assert.True(b2.Allowed);
+        Assert.False(c1.Allowed);
+        Assert.Equal(McpErrorCodes.RateLimited, c1.ErrorCode);
+    }
+
+    [Fact]
     public void RateLimit_SlidingWindowResetsAfterOneSecond()
     {
         var h = new Harness();
@@ -235,6 +263,54 @@ public sealed class McpPolicyGateTests
             expectedFingerprint: "fp-123"));
 
         Assert.True(decision.Allowed);
+    }
+
+    [Fact]
+    public void PinnedPort_ExistingTabConnectionOperationWithoutRequestedPort_IsAllowed()
+    {
+        var h = new Harness();
+        h.Runtime.Profile = h.Runtime.Profile with
+        {
+            EffectiveScope = McpAccessScope.AllPorts,
+            PinnedPortSpec = "COM5",
+        };
+        var tab = AddSerialTab(h, fingerprint: "COM5");
+
+        // close / release_for_flash / reconnect legitimately omit port_name.
+        using var close = h.Gate.Evaluate(Request(
+            capability: McpCapability.HardwareControl,
+            tabId: tab.TabId,
+            isConnectionOperation: true));
+        using var release = h.Gate.Evaluate(Request(
+            capability: McpCapability.HardwareControl,
+            tabId: tab.TabId,
+            isConnectionOperation: true));
+        using var reconnect = h.Gate.Evaluate(Request(
+            capability: McpCapability.HardwareControl,
+            tabId: tab.TabId,
+            isConnectionOperation: true));
+
+        Assert.True(close.Allowed);
+        Assert.True(release.Allowed);
+        Assert.True(reconnect.Allowed);
+    }
+
+    [Fact]
+    public void PinnedPort_CreateTab_IsDenied()
+    {
+        var h = new Harness();
+        h.Runtime.Profile = h.Runtime.Profile with
+        {
+            EffectiveScope = McpAccessScope.AllPorts,
+            PinnedPortSpec = "COM5",
+        };
+
+        using var decision = h.Gate.Evaluate(Request(
+            capability: McpCapability.HardwareControl,
+            isCreateTab: true));
+
+        Assert.False(decision.Allowed);
+        Assert.Equal(McpErrorCodes.TabMcpNotAuthorized, decision.ErrorCode);
     }
 
     [Theory]

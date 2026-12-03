@@ -27,6 +27,11 @@ public sealed record McpTabArbitrationState(
     bool IsAutoReplyArmed,
     bool IsMcpWriteActive);
 
+/// <summary>
+/// Optional arbiter inputs. <see cref="ForceStopAutomation"/> applies only to
+/// <see cref="McpTabOperationKind.ConnectionReleaseForFlash"/>; all other operations always deny when
+/// automation is active.
+/// </summary>
 public sealed record McpTabArbitrationOptions(
     bool ForceStopAutomation = false,
     bool CancelActiveMcpOperation = false);
@@ -74,7 +79,7 @@ public static class McpTabArbiter
                 EvaluateConnection(state, operation, mcpActive, options),
             McpTabOperationKind.ConnectionReconnect => EvaluateReconnect(state, mcpActive, options),
             McpTabOperationKind.ConnectionReleaseForFlash => EvaluateReleaseForFlash(state, mcpActive, options),
-            McpTabOperationKind.AppendNote => Allow(operation),
+            McpTabOperationKind.AppendNote => AllowAppendNote(),
             _ => Deny(McpErrorCodes.InvalidArgument, null),
         };
     }
@@ -165,7 +170,7 @@ public static class McpTabArbiter
             return Deny(McpErrorCodes.NotConnected, null);
         }
 
-        var conflict = EvaluateAutomationConflict(state, options);
+        var conflict = EvaluateAutomationConflict(state);
         if (conflict is not null)
         {
             return conflict;
@@ -192,7 +197,7 @@ public static class McpTabArbiter
             return Deny(McpErrorCodes.ReleasedForFlash, null);
         }
 
-        var conflict = EvaluateAutomationConflict(state, options);
+        var conflict = EvaluateAutomationConflict(state);
         if (conflict is not null)
         {
             return conflict;
@@ -218,7 +223,7 @@ public static class McpTabArbiter
             return Deny(McpErrorCodes.AlreadyConnected, null);
         }
 
-        var conflict = EvaluateAutomationConflict(state, options);
+        var conflict = EvaluateAutomationConflict(state);
         if (conflict is not null)
         {
             return conflict;
@@ -268,9 +273,12 @@ public static class McpTabArbiter
             mustStopNonInteractiveAutomation: mustStopAutomation);
     }
 
-    private static McpTabArbitrationDecision? EvaluateAutomationConflict(
-        McpTabArbitrationState state,
-        McpTabArbitrationOptions options)
+    /// <summary>
+    /// Non-release operations are always blocked by active user or non-interactive automation.
+    /// <see cref="McpTabArbitrationOptions.ForceStopAutomation"/> applies only to
+    /// <see cref="McpTabOperationKind.ConnectionReleaseForFlash"/>.
+    /// </summary>
+    private static McpTabArbitrationDecision? EvaluateAutomationConflict(McpTabArbitrationState state)
     {
         if (state.UserSequenceMode != SequenceRunMode.Idle)
         {
@@ -278,12 +286,9 @@ public static class McpTabArbiter
         }
 
         var automationConflict = FirstAutomationConflict(state);
-        if (automationConflict is not null && !options.ForceStopAutomation)
-        {
-            return Deny(McpErrorCodes.TabBusy, automationConflict);
-        }
-
-        return null;
+        return automationConflict is null
+            ? null
+            : Deny(McpErrorCodes.TabBusy, automationConflict);
     }
 
     private static string? FirstAutomationConflict(McpTabArbitrationState state)
@@ -322,6 +327,17 @@ public static class McpTabArbiter
             MustStopNonInteractiveAutomation: mustStopNonInteractiveAutomation,
             SetsMcpWriteActive: operation != McpTabOperationKind.PlainSend);
     }
+
+    private static McpTabArbitrationDecision AllowAppendNote() =>
+        new(
+            Allowed: true,
+            ErrorCode: McpErrorCodes.None,
+            ConflictSource: null,
+            RequiresMcpLock: false,
+            McpLockWaitMs: 0,
+            MustCancelActiveMcpFirst: false,
+            MustStopNonInteractiveAutomation: false,
+            SetsMcpWriteActive: false);
 
     private static McpTabArbitrationDecision Deny(string errorCode, string? conflictSource) =>
         new(

@@ -68,10 +68,18 @@ public sealed class McpOperationCoordinator : IDisposable
     /// <summary>Cancels the tab's in-flight operation and records the conflict reason (for user-wins results).</summary>
     public void CancelTabOperation(Guid tabId, string? conflictSource = null)
     {
+        CancellationTokenSource? previous;
         lock (_gate)
         {
             _tabConflictSources[tabId] = conflictSource;
-            _tabCts[tabId] = ReplaceLocked(_tabCts.GetValueOrDefault(tabId));
+            _tabCts.TryGetValue(tabId, out previous);
+            _tabCts[tabId] = new CancellationTokenSource();
+        }
+
+        // Cancel outside _gate: synchronous register callbacks may call back into this coordinator.
+        if (previous is not null)
+        {
+            CancelAndDispose(previous);
         }
     }
 
@@ -97,18 +105,26 @@ public sealed class McpOperationCoordinator : IDisposable
 
     public void CancelHttp()
     {
+        CancellationTokenSource previous;
         lock (_gate)
         {
-            _httpCts = ReplaceLocked(_httpCts);
+            previous = _httpCts;
+            _httpCts = new CancellationTokenSource();
         }
+
+        CancelAndDispose(previous);
     }
 
     public void CancelServer()
     {
+        CancellationTokenSource previous;
         lock (_gate)
         {
-            _serverCts = ReplaceLocked(_serverCts);
+            previous = _serverCts;
+            _serverCts = new CancellationTokenSource();
         }
+
+        CancelAndDispose(previous);
     }
 
     /// <summary>Records the conflict source attached to the most recent tab cancellation.</summary>
@@ -149,11 +165,18 @@ public sealed class McpOperationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(store);
 
-        CancelServer();
+        // Set the paused flag and swap the server source under one lock, then cancel outside it so
+        // callbacks woken by the cancellation observe IsEmergencyPaused == true (PAUSED, not CANCELLED)
+        // and cannot deadlock by calling back into this coordinator.
+        CancellationTokenSource previousServerCts;
         lock (_gate)
         {
             _isEmergencyPaused = true;
+            previousServerCts = _serverCts;
+            _serverCts = new CancellationTokenSource();
         }
+
+        CancelAndDispose(previousServerCts);
 
         await store.UpdateAsync(static settings => settings with { IsEmergencyPaused = true }, ct)
             .ConfigureAwait(false);
@@ -217,16 +240,6 @@ public sealed class McpOperationCoordinator : IDisposable
         }
 
         return cts;
-    }
-
-    private static CancellationTokenSource ReplaceLocked(CancellationTokenSource? existing)
-    {
-        if (existing is not null)
-        {
-            CancelAndDispose(existing);
-        }
-
-        return new CancellationTokenSource();
     }
 
     private static void CancelAndDispose(CancellationTokenSource source)
