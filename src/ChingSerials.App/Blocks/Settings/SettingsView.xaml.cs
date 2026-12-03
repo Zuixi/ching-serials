@@ -15,11 +15,13 @@ public sealed partial class SettingsView : UserControl
     private bool _hasAppliedSidebarWidth;
     private bool _sidebarUpdateQueued;
 
-    public SettingsView(SettingsViewModel viewModel)
+    public SettingsView(SettingsViewModel viewModel, AiMcpSettingsViewModel aiMcpViewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(aiMcpViewModel);
         ViewModel = viewModel;
         InitializeComponent();
+        AiMcpSectionHost.Content = new AiMcpSettingsView(aiMcpViewModel);
         Unloaded += OnUnloaded;
     }
 

@@ -1810,5 +1810,293 @@ F1	Show this list</value>
   <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
     <value>Add a rule and arm the switch to answer device queries automatically.</value>
   </data>
+  <data name="Settings_NavAiMcp" xml:space="preserve">
+    <value>AI &amp; MCP</value>
+  </data>
+  <data name="Settings_SectionAiMcpSubtitle" xml:space="preserve">
+    <value>Let AI agents inspect and control serial sessions through the Model Context Protocol.</value>
+  </data>
+  <data name="McpSettings_MasterTitle.Text" xml:space="preserve">
+    <value>Enable AI / MCP access</value>
+  </data>
+  <data name="McpSettings_MasterDesc.Text" xml:space="preserve">
+    <value>Off by default. While disabled, no MCP badge, banner, or status appears anywhere outside this page.</value>
+  </data>
+  <data name="McpSettings_PrivacyNotice.Text" xml:space="preserve">
+    <value>AI agents can read everything shown in the receive view and, when allowed, send data and toggle pins. Only local processes you configure in your MCP client can connect. Review every template before enabling write or hardware access.</value>
+  </data>
+  <data name="McpSettings_CapabilitiesTitle.Text" xml:space="preserve">
+    <value>Agent capabilities</value>
+  </data>
+  <data name="McpSettings_AllowRead.Content" xml:space="preserve">
+    <value>Read serial data</value>
+  </data>
+  <data name="McpSettings_AllowReadDesc.Text" xml:space="preserve">
+    <value>List ports, open sessions, and query received frames without changing device state.</value>
+  </data>
+  <data name="McpSettings_AllowWrite.Content" xml:space="preserve">
+    <value>Send data</value>
+  </data>
+  <data name="McpSettings_AllowWriteDesc.Text" xml:space="preserve">
+    <value>Transmit bytes on authorized tabs. Manual sending is locked while an agent operation runs.</value>
+  </data>
+  <data name="McpSettings_AllowHardware.Content" xml:space="preserve">
+    <value>Control DTR / RTS</value>
+  </data>
+  <data name="McpSettings_AllowHardwareDesc.Text" xml:space="preserve">
+    <value>Toggle modem control lines. Devices such as ESP32 or Arduino may reset when these change.</value>
+  </data>
+  <data name="McpSettings_AllowCapture.Content" xml:space="preserve">
+    <value>Notes and capture</value>
+  </data>
+  <data name="McpSettings_AllowCaptureDesc.Text" xml:space="preserve">
+    <value>Insert notes into the frame log and start or stop file recording on authorized tabs.</value>
+  </data>
+  <data name="McpSettings_ScopeTitle.Text" xml:space="preserve">
+    <value>Access scope</value>
+  </data>
+  <data name="McpSettings_ScopeDesc.Text" xml:space="preserve">
+    <value>Per tab requires the UI badge to be enabled on each tab. All ports grants every open tab at once.</value>
+  </data>
+  <data name="McpSettings_ScopePerTab.Content" xml:space="preserve">
+    <value>Per tab</value>
+  </data>
+  <data name="McpSettings_ScopeAllPorts.Content" xml:space="preserve">
+    <value>All ports</value>
+  </data>
+  <data name="McpSettings_AutoLaunchTitle.Text" xml:space="preserve">
+    <value>Background companion</value>
+  </data>
+  <data name="McpSettings_AutoLaunchDesc.Text" xml:space="preserve">
+    <value>Let the stdio companion keep the MCP endpoint available while the app is closed so agents can relaunch it.</value>
+  </data>
+  <data name="McpSettings_AutoLaunchMinimized.Content" xml:space="preserve">
+    <value>Launch the window minimized</value>
+  </data>
+  <data name="McpSettings_OutputTitle.Text" xml:space="preserve">
+    <value>Agent output</value>
+  </data>
+  <data name="McpSettings_OutputDesc.Text" xml:space="preserve">
+    <value>Full returns raw frames with metadata; concise text trims payloads for token efficiency.</value>
+  </data>
+  <data name="McpSettings_OutputFull.Content" xml:space="preserve">
+    <value>Full</value>
+  </data>
+  <data name="McpSettings_OutputConcise.Content" xml:space="preserve">
+    <value>Concise</value>
+  </data>
+  <data name="McpSettings_HttpTitle.Text" xml:space="preserve">
+    <value>Streamable HTTP</value>
+  </data>
+  <data name="McpSettings_HttpDesc.Text" xml:space="preserve">
+    <value>Loopback-only endpoint for clients that cannot launch a local process. A bearer token is required.</value>
+  </data>
+  <data name="McpSettings_HttpPort.Text" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="McpSettings_TokenLabel.Text" xml:space="preserve">
+    <value>Bearer token</value>
+  </data>
+  <data name="McpSettings_TokenNote.Text" xml:space="preserve">
+    <value>Stored encrypted with Windows DPAPI and bound to the current Windows user and this machine. It does not travel with a copied Portable folder — regenerate the token on the other PC. Tool calls without this token are rejected.</value>
+  </data>
+  <data name="McpSettings_Copy.Content" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="McpSettings_TokenRegenerate.Content" xml:space="preserve">
+    <value>Regenerate</value>
+  </data>
+  <data name="McpSettings_TemplatesTitle.Text" xml:space="preserve">
+    <value>Client configuration</value>
+  </data>
+  <data name="McpSettings_TemplatesDesc.Text" xml:space="preserve">
+    <value>Copy a snippet into your MCP client. Templates update with the current executable path, port, and token.</value>
+  </data>
+  <data name="McpSettings_TemplateClaudeCode.Text" xml:space="preserve">
+    <value>Claude Code (stdio)</value>
+  </data>
+  <data name="McpSettings_TemplateCursor.Text" xml:space="preserve">
+    <value>Cursor (stdio)</value>
+  </data>
+  <data name="McpSettings_TemplateVsCode.Text" xml:space="preserve">
+    <value>VS Code (stdio)</value>
+  </data>
+  <data name="McpSettings_TemplateStdio.Text" xml:space="preserve">
+    <value>Generic stdio</value>
+  </data>
+  <data name="McpSettings_TemplateWsl2.Text" xml:space="preserve">
+    <value>WSL 2 (stdio)</value>
+  </data>
+  <data name="McpSettings_TemplateHttp.Text" xml:space="preserve">
+    <value>Streamable HTTP</value>
+  </data>
+  <data name="McpSettings_TemplateSsh.Text" xml:space="preserve">
+    <value>SSH reverse tunnel</value>
+  </data>
+  <data name="McpSettings_TemplateSshNote.Text" xml:space="preserve">
+    <value>Run on your local Windows machine, then use the HTTP template with 127.0.0.1 on the remote host. On a shared SSH server other users may reach the forwarded loopback port; rotate the bearer token if it is exposed.</value>
+  </data>
+  <data name="McpSettings_StatusTitle.Text" xml:space="preserve">
+    <value>Live status</value>
+  </data>
+  <data name="McpSettings_StatusHostRoleLabel.Text" xml:space="preserve">
+    <value>Host role</value>
+  </data>
+  <data name="McpSettings_StatusPipeLabel.Text" xml:space="preserve">
+    <value>Named pipe</value>
+  </data>
+  <data name="McpSettings_StatusHttpLabel.Text" xml:space="preserve">
+    <value>HTTP</value>
+  </data>
+  <data name="McpSettings_StatusErrorLabel.Text" xml:space="preserve">
+    <value>Last error</value>
+  </data>
+  <data name="McpSettings_SquatWarning.Message" xml:space="preserve">
+    <value>Another process already owns the expected named pipe. Close it or restart Ching Serials.</value>
+  </data>
+  <data name="McpSettings_PausedWarning.Message" xml:space="preserve">
+    <value>Emergency pause is active. AI agents cannot start or continue operations.</value>
+  </data>
+  <data name="McpSettings_TestButton.Content" xml:space="preserve">
+    <value>Test local endpoint</value>
+  </data>
+  <data name="McpSettings_AuditTitle.Text" xml:space="preserve">
+    <value>Recent activity</value>
+  </data>
+  <data name="McpSettings_AuditRefresh.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="McpSettings_AuditDesc.Text" xml:space="preserve">
+    <value>Newest 50 tool calls. Payloads and tokens are never recorded.</value>
+  </data>
+  <data name="McpSettings_AuditEmpty.Text" xml:space="preserve">
+    <value>No agent activity yet.</value>
+  </data>
+  <data name="McpSettings_TokenNone" xml:space="preserve">
+    <value>No token yet</value>
+  </data>
+  <data name="McpSettings_TokenReveal" xml:space="preserve">
+    <value>Reveal</value>
+  </data>
+  <data name="McpSettings_TokenHide" xml:space="preserve">
+    <value>Hide</value>
+  </data>
+  <data name="McpSettings_HttpPortInvalid" xml:space="preserve">
+    <value>Enter a port between 1024 and 65535.</value>
+  </data>
+  <data name="McpSettings_TestResultOk" xml:space="preserve">
+    <value>reachable</value>
+  </data>
+  <data name="McpSettings_TestResultUnavailable" xml:space="preserve">
+    <value>unreachable</value>
+  </data>
+  <data name="McpSettings_TestResultNotRunning" xml:space="preserve">
+    <value>not running</value>
+  </data>
+  <data name="McpSettings_TestResultFormat" xml:space="preserve">
+    <value>Named pipe: {0} · HTTP: {1}</value>
+  </data>
+  <data name="McpSettings_HostRolePrimary" xml:space="preserve">
+    <value>Primary (this window)</value>
+  </data>
+  <data name="McpSettings_HostRoleSecondary" xml:space="preserve">
+    <value>Secondary window</value>
+  </data>
+  <data name="McpSettings_HostRolePipeConflict" xml:space="preserve">
+    <value>Pipe conflict</value>
+  </data>
+  <data name="McpSettings_HostRoleDisabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="McpSettings_HostRoleStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="McpSettings_PipePrimary" xml:space="preserve">
+    <value>Listening</value>
+  </data>
+  <data name="McpSettings_PipeSecondary" xml:space="preserve">
+    <value>Forwarded to primary</value>
+  </data>
+  <data name="McpSettings_PipeConflict" xml:space="preserve">
+    <value>Squatted by another process</value>
+  </data>
+  <data name="McpSettings_PipeStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="McpSettings_HttpRunningFormat" xml:space="preserve">
+    <value>Listening on 127.0.0.1:{0}/mcp</value>
+  </data>
+  <data name="McpSettings_HttpStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="McpStatus_Label" xml:space="preserve">
+    <value>MCP</value>
+  </data>
+  <data name="McpStatus_Paused" xml:space="preserve">
+    <value>MCP paused</value>
+  </data>
+  <data name="McpStatus_OtherWindow" xml:space="preserve">
+    <value>MCP: other window</value>
+  </data>
+  <data name="McpStatus_PipeConflict" xml:space="preserve">
+    <value>MCP: pipe conflict</value>
+  </data>
+  <data name="McpStatus_HttpError" xml:space="preserve">
+    <value>MCP: HTTP error</value>
+  </data>
+  <data name="McpStatus_PortFormat" xml:space="preserve">
+    <value>MCP: port {0}</value>
+  </data>
+  <data name="McpStatus_Pause" xml:space="preserve">
+    <value>Pause MCP</value>
+  </data>
+  <data name="McpStatus_Resume" xml:space="preserve">
+    <value>Resume MCP</value>
+  </data>
+  <data name="McpStatus_PauseTooltip" xml:space="preserve">
+    <value>Stop every AI operation immediately. Running sends are cancelled.</value>
+  </data>
+  <data name="McpStatus_ResumeTooltip" xml:space="preserve">
+    <value>Allow AI agents to operate again.</value>
+  </data>
+  <data name="McpBadge_PerTabTooltip" xml:space="preserve">
+    <value>Allow MCP agents to read and, if permitted, control this tab. Resets when the tab closes.</value>
+  </data>
+  <data name="McpBadge_AllPortsTooltip" xml:space="preserve">
+    <value>MCP AllPorts scope is enabled in Settings. Every eligible tab is accessible.</value>
+  </data>
+  <data name="McpBadge_SecondaryTooltip" xml:space="preserve">
+    <value>MCP is served by another Ching Serials window. Badges are read-only here.</value>
+  </data>
+  <data name="McpBadge_PerTab.Content" xml:space="preserve">
+    <value>MCP</value>
+  </data>
+  <data name="McpBadge_BusReadOnly.Content" xml:space="preserve">
+    <value>MCP (RO)</value>
+  </data>
+  <data name="McpBadge_AllPorts.Text" xml:space="preserve">
+    <value>MCP · All</value>
+  </data>
+  <data name="McpBadge_AllPortsReadOnly.Text" xml:space="preserve">
+    <value>MCP · All (RO)</value>
+  </data>
+  <data name="McpBadge_Frame.Text" xml:space="preserve">
+    <value>[MCP]</value>
+  </data>
+  <data name="McpFlash_BannerFormat" xml:space="preserve">
+    <value>Port {0} was released for flashing. Serial is detached until you reconnect.</value>
+  </data>
+  <data name="McpFlash_Reconnect.Content" xml:space="preserve">
+    <value>Reconnect</value>
+  </data>
+  <data name="McpFlash_ReconnectFailedFormat" xml:space="preserve">
+    <value>Reconnect failed: {0}</value>
+  </data>
+  <data name="McpLock_ManualTx" xml:space="preserve">
+    <value>An AI operation is using this tab.</value>
+  </data>
+  <data name="McpLock_StopAiOperation.Content" xml:space="preserve">
+    <value>Stop AI</value>
+  </data>
 </root>
 

@@ -69,6 +69,29 @@
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Space3}" VerticalAlignment="Center">
                 <Button
+                    AutomationProperties.Name="{x:Bind ViewModel.McpStatusText, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.OpenMcpSettingsCommand}"
+                    Style="{StaticResource ToolbarPillButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.McpStatusTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsMcpVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                        <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE99A;" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontCaption}"
+                            Text="{x:Bind ViewModel.McpStatusText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    Command="{x:Bind ViewModel.ToggleEmergencyPauseCommand}"
+                    Content="{x:Bind ViewModel.McpPauseButtonText, Mode=OneWay}"
+                    Style="{StaticResource ToolbarPillButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.McpPauseTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsMcpVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <Button
                     AutomationProperties.Name="{x:Bind ViewModel.RecordButtonText, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleRecordingCommand}"
                     Style="{StaticResource ToolbarPillButtonStyle}">

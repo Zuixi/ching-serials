@@ -1,0 +1,614 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Pipes;
+using ChingSerials.App.Mcp;
+using ChingSerials.App.Services;
+using ChingSerials.App.Shell;
+using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Storage;
+using ChingSerials.Mcp.Protocol;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.UI.Xaml.Controls;
+
+namespace ChingSerials.App.Blocks.Settings;
+
+/// <summary>Flattened, redacted audit row for the Settings list (never contains payloads or tokens).</summary>
+public sealed class McpAuditEntryItem
+{
+    public required string TimestampText { get; init; }
+
+    public required string Summary { get; init; }
+}
+
+/// <summary>
+/// Settings -&gt; AI / MCP surface. Owns all <c>mcp.json</c> mutations through
+/// <see cref="IMcpSettingsStore.UpdateAsync"/> and mirrors <see cref="McpHostManager.Status"/> plus the
+/// redacted <see cref="McpAuditLog"/>. Registered as a root singleton alongside the Settings window.
+/// </summary>
+public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposable
+{
+    private const int MaxAuditEntries = 50;
+    private const int MinHttpPort = 1024;
+    private const int MaxHttpPort = 65_535;
+    private const int PipeProbeTimeoutMs = 750;
+    private const int HttpProbeTimeoutMs = 1_500;
+
+    private readonly IMcpSettingsStore _settingsStore;
+    private readonly McpHostManager _hostManager;
+    private readonly McpAuditLog _auditLog;
+    private readonly IStoragePaths _storagePaths;
+    private readonly ILocalizationService _localization;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ITabShellCoordinator _tabCoordinator;
+
+    private bool _isSyncing;
+    private bool _disposed;
+    private string? _tokenPersistenceError;
+
+    [ObservableProperty]
+    public partial bool IsEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool AllowRead { get; set; }
+
+    [ObservableProperty]
+    public partial bool AllowWrite { get; set; }
+
+    [ObservableProperty]
+    public partial bool AllowHardwareControl { get; set; }
+
+    [ObservableProperty]
+    public partial bool AllowCapture { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPerTabScope))]
+    [NotifyPropertyChangedFor(nameof(IsAllPortsScope))]
+    public partial McpAccessScope Scope { get; set; }
+
+    [ObservableProperty]
+    public partial bool AutoLaunchGui { get; set; }
+
+    [ObservableProperty]
+    public partial bool AutoLaunchGuiMinimized { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFullOutputMode))]
+    [NotifyPropertyChangedFor(nameof(IsConciseOutputMode))]
+    public partial McpOutputMode OutputMode { get; set; }
+
+    [ObservableProperty]
+    public partial bool EnableHttpTransport { get; set; }
+
+    [ObservableProperty]
+    public partial double HttpPort { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHttpPortError))]
+    public partial string HttpPortError { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTokenRevealed { get; set; }
+
+    [ObservableProperty]
+    public partial string TokenDisplayText { get; set; }
+
+    [ObservableProperty]
+    public partial string TokenRevealButtonText { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasAuditEntries { get; set; }
+
+    [ObservableProperty]
+    public partial string ClaudeCodeTemplate { get; set; }
+
+    [ObservableProperty]
+    public partial string CursorTemplate { get; set; }
+
+    [ObservableProperty]
+    public partial string VsCodeTemplate { get; set; }
+
+    [ObservableProperty]
+    public partial string GenericStdioTemplate { get; set; }
+
+    [ObservableProperty]
+    public partial string Wsl2Template { get; set; }
+
+    [ObservableProperty]
+    public partial string HttpTemplate { get; set; }
+
+    [ObservableProperty]
+    public partial string SshTunnelCommand { get; set; }
+
+    [ObservableProperty]
+    public partial string HostRoleText { get; set; }
+
+    [ObservableProperty]
+    public partial string PipeStatusText { get; set; }
+
+    [ObservableProperty]
+    public partial string HttpStatusText { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowSquatWarning { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmergencyPaused { get; set; }
+
+    [ObservableProperty]
+    public partial string StatusErrorText { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasStatusError { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTestEndpointRunning { get; set; }
+
+    [ObservableProperty]
+    public partial string TestEndpointResultText { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTestEndpointResultError { get; set; }
+
+    public AiMcpSettingsViewModel(
+        IMcpSettingsStore settingsStore,
+        McpHostManager hostManager,
+        McpAuditLog auditLog,
+        IStoragePaths storagePaths,
+        ILocalizationService localization,
+        IUiDispatcher dispatcher,
+        ITabShellCoordinator tabCoordinator)
+    {
+        ArgumentNullException.ThrowIfNull(settingsStore);
+        ArgumentNullException.ThrowIfNull(hostManager);
+        ArgumentNullException.ThrowIfNull(auditLog);
+        ArgumentNullException.ThrowIfNull(storagePaths);
+        ArgumentNullException.ThrowIfNull(localization);
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(tabCoordinator);
+
+        _settingsStore = settingsStore;
+        _hostManager = hostManager;
+        _auditLog = auditLog;
+        _storagePaths = storagePaths;
+        _localization = localization;
+        _dispatcher = dispatcher;
+        _tabCoordinator = tabCoordinator;
+
+        AuditEntries = new ObservableCollection<McpAuditEntryItem>();
+
+        HttpPortError = string.Empty;
+        TokenDisplayText = string.Empty;
+        TokenRevealButtonText = string.Empty;
+        ClaudeCodeTemplate = string.Empty;
+        CursorTemplate = string.Empty;
+        VsCodeTemplate = string.Empty;
+        GenericStdioTemplate = string.Empty;
+        Wsl2Template = string.Empty;
+        HttpTemplate = string.Empty;
+        SshTunnelCommand = string.Empty;
+        HostRoleText = string.Empty;
+        PipeStatusText = string.Empty;
+        HttpStatusText = string.Empty;
+        StatusErrorText = string.Empty;
+        TestEndpointResultText = string.Empty;
+
+        _settingsStore.Changed += OnSettingsChanged;
+        _hostManager.StatusChanged += OnHostStatusChanged;
+        _auditLog.Changed += OnAuditLogChanged;
+        _localization.LanguageChanged += OnLanguageChanged;
+
+        RefreshFromModel();
+        RefreshAuditEntries();
+    }
+
+    public ObservableCollection<McpAuditEntryItem> AuditEntries { get; }
+
+    public bool IsPerTabScope => Scope == McpAccessScope.PerTab;
+
+    public bool IsAllPortsScope => Scope == McpAccessScope.AllPorts;
+
+    public bool IsFullOutputMode => OutputMode == McpOutputMode.Full;
+
+    public bool IsConciseOutputMode => OutputMode == McpOutputMode.ConciseText;
+
+    public bool HasBearerToken => !string.IsNullOrEmpty(_settingsStore.GetBearerToken());
+
+    public static string ExePath => Path.Combine(AppContext.BaseDirectory, "ChingSerials.Mcp.exe");
+
+    public string? CopyBearerToken() => _settingsStore.GetBearerToken();
+
+    [RelayCommand]
+    public void SelectPerTabScope() => Scope = McpAccessScope.PerTab;
+
+    [RelayCommand]
+    public void SelectAllPortsScope() => Scope = McpAccessScope.AllPorts;
+
+    [RelayCommand]
+    public void SelectFullOutput() => OutputMode = McpOutputMode.Full;
+
+    [RelayCommand]
+    public void SelectConciseOutput() => OutputMode = McpOutputMode.ConciseText;
+
+    [RelayCommand]
+    public async Task RegenerateBearerTokenAsync()
+    {
+        try
+        {
+            await _settingsStore.RegenerateBearerTokenAsync();
+            _tokenPersistenceError = null;
+            RefreshTokenDisplay();
+            RefreshTemplates();
+            RefreshStatus();
+            TriggerSavedFeedback();
+        }
+        catch (StorageException ex)
+        {
+            _tokenPersistenceError = FormatStorageError(ex);
+            RefreshStatus();
+            SurfaceStorageError(ex);
+        }
+    }
+
+    [RelayCommand]
+    public void RefreshAuditEntries()
+    {
+        var recent = _auditLog.GetRecent(MaxAuditEntries);
+        AuditEntries.Clear();
+        foreach (var entry in recent)
+        {
+            AuditEntries.Add(new McpAuditEntryItem
+            {
+                TimestampText = entry.Timestamp.ToLocalTime()
+                    .ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                Summary = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{entry.Transport} · {entry.OperationName} · {(entry.Succeeded ? "OK" : entry.ErrorCode)} · {entry.ElapsedMs} ms"),
+            });
+        }
+
+        HasAuditEntries = AuditEntries.Count > 0;
+    }
+
+    [RelayCommand]
+    public async Task TestLocalEndpointAsync()
+    {
+        if (IsTestEndpointRunning)
+        {
+            return;
+        }
+
+        IsTestEndpointRunning = true;
+        TestEndpointResultText = string.Empty;
+        IsTestEndpointResultError = false;
+        try
+        {
+            var pipeName = McpPipeName.ComputePipeName(
+                Process.GetCurrentProcess().SessionId,
+                _storagePaths.IsPortableMode,
+                _storagePaths.DataDirectory);
+
+            var pipeReachable = await ProbePipeAsync(pipeName).ConfigureAwait(true);
+            var status = _hostManager.Status;
+            string httpState;
+            var httpReachable = true;
+
+            if (status.HttpRunning && status.HttpPort is int port)
+            {
+                httpReachable = await ProbeHttpAsync(port).ConfigureAwait(true);
+                httpState = _localization.GetString(
+                    httpReachable ? "McpSettings_TestResultOk" : "McpSettings_TestResultUnavailable");
+            }
+            else
+            {
+                httpState = _localization.GetString("McpSettings_TestResultNotRunning");
+            }
+
+            TestEndpointResultText = _localization.Format(
+                "McpSettings_TestResultFormat",
+                _localization.GetString(pipeReachable ? "McpSettings_TestResultOk" : "McpSettings_TestResultUnavailable"),
+                httpState);
+            IsTestEndpointResultError = !pipeReachable || !httpReachable;
+        }
+        finally
+        {
+            IsTestEndpointRunning = false;
+        }
+    }
+
+    partial void OnIsEnabledChanged(bool value) => PersistIfUserChange(s => s with { IsEnabled = value });
+
+    partial void OnAllowReadChanged(bool value) => PersistIfUserChange(s => s with { AllowRead = value });
+
+    partial void OnAllowWriteChanged(bool value) => PersistIfUserChange(s => s with { AllowWrite = value });
+
+    partial void OnAllowHardwareControlChanged(bool value) =>
+        PersistIfUserChange(s => s with { AllowHardwareControl = value });
+
+    partial void OnAllowCaptureChanged(bool value) => PersistIfUserChange(s => s with { AllowCapture = value });
+
+    partial void OnScopeChanged(McpAccessScope value) =>
+        PersistIfUserChange(s => s with { Scope = value });
+
+    partial void OnAutoLaunchGuiChanged(bool value) =>
+        PersistIfUserChange(s => s with { AutoLaunchGui = value });
+
+    partial void OnAutoLaunchGuiMinimizedChanged(bool value) =>
+        PersistIfUserChange(s => s with { AutoLaunchGuiMinimized = value });
+
+    partial void OnOutputModeChanged(McpOutputMode value) =>
+        PersistIfUserChange(s => s with { OutputMode = value });
+
+    partial void OnEnableHttpTransportChanged(bool value) =>
+        PersistIfUserChange(s => s with { EnableHttpTransport = value });
+
+    partial void OnIsTokenRevealedChanged(bool value)
+    {
+        TokenRevealButtonText = _localization.GetString(
+            value ? "McpSettings_TokenHide" : "McpSettings_TokenReveal");
+        RefreshTokenDisplay();
+        RefreshTemplates();
+    }
+
+    partial void OnHttpPortChanged(double value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        var port = ResolveValidHttpPort(value);
+        if (port is null)
+        {
+            HttpPortError = _localization.GetString("McpSettings_HttpPortInvalid");
+            return;
+        }
+
+        HttpPortError = string.Empty;
+        PersistAsync(s => s with { HttpPort = port.Value }).Forget();
+        RefreshTemplates();
+    }
+
+    public bool HasHttpPortError => !string.IsNullOrEmpty(HttpPortError);
+
+    private void PersistIfUserChange(Func<McpSettings, McpSettings> update)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        PersistAsync(update).Forget();
+    }
+
+    private async Task PersistAsync(Func<McpSettings, McpSettings> update)
+    {
+        try
+        {
+            await _settingsStore.UpdateAsync(update);
+        }
+        catch (StorageException ex)
+        {
+            SurfaceStorageError(ex);
+        }
+    }
+
+    private void RefreshFromModel()
+    {
+        _isSyncing = true;
+        try
+        {
+            var settings = _settingsStore.Current;
+            IsEnabled = settings.IsEnabled;
+            AllowRead = settings.AllowRead;
+            AllowWrite = settings.AllowWrite;
+            AllowHardwareControl = settings.AllowHardwareControl;
+            AllowCapture = settings.AllowCapture;
+            Scope = settings.Scope;
+            AutoLaunchGui = settings.AutoLaunchGui;
+            AutoLaunchGuiMinimized = settings.AutoLaunchGuiMinimized;
+            OutputMode = settings.OutputMode;
+            EnableHttpTransport = settings.EnableHttpTransport;
+            HttpPort = settings.HttpPort;
+            HttpPortError = string.Empty;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
+        OnPropertyChanged(nameof(HasHttpPortError));
+        RefreshTokenDisplay();
+        RefreshTemplates();
+        RefreshStatus();
+    }
+
+    private void RefreshTokenDisplay()
+    {
+        var token = _settingsStore.GetBearerToken();
+        if (string.IsNullOrEmpty(token))
+        {
+            TokenDisplayText = _localization.GetString("McpSettings_TokenNone");
+        }
+        else if (IsTokenRevealed)
+        {
+            TokenDisplayText = token;
+        }
+        else
+        {
+            TokenDisplayText = McpConfigTemplateBuilder.MaskToken(token);
+        }
+
+        OnPropertyChanged(nameof(HasBearerToken));
+        TokenRevealButtonText = _localization.GetString(
+            IsTokenRevealed ? "McpSettings_TokenHide" : "McpSettings_TokenReveal");
+    }
+
+    private void RefreshTemplates()
+    {
+        ClaudeCodeTemplate = McpConfigTemplateBuilder.BuildClaudeCodeCommand(ExePath);
+        CursorTemplate = McpConfigTemplateBuilder.BuildCursorConfig(ExePath);
+        VsCodeTemplate = McpConfigTemplateBuilder.BuildVsCodeConfig(ExePath);
+        GenericStdioTemplate = McpConfigTemplateBuilder.BuildGenericStdioConfig(ExePath);
+        Wsl2Template = McpConfigTemplateBuilder.BuildWsl2Config(ExePath);
+
+        var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
+        var token = _settingsStore.GetBearerToken();
+        HttpTemplate = McpConfigTemplateBuilder.BuildHttpConfig(
+            port,
+            IsTokenRevealed ? token : McpConfigTemplateBuilder.MaskToken(token));
+        SshTunnelCommand = McpConfigTemplateBuilder.BuildSshReverseTunnelCommand(port);
+    }
+
+    /// <summary>
+    /// Renders the HTTP template with the real bearer token for clipboard use only; the on-screen
+    /// template stays masked while <see cref="IsTokenRevealed"/> is false.
+    /// </summary>
+    public string GetCopyableHttpTemplate()
+    {
+        var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
+        return McpConfigTemplateBuilder.BuildHttpConfig(port, _settingsStore.GetBearerToken());
+    }
+
+    private void RefreshStatus()
+    {
+        var status = _hostManager.Status;
+        IsEmergencyPaused = status.IsEmergencyPaused;
+        ShowSquatWarning = status.PipeRole == McpPipeHostRole.PipeConflictSquatted;
+
+        HostRoleText = _localization.GetString(status.HostRole switch
+        {
+            "primary" => "McpSettings_HostRolePrimary",
+            "secondary" => "McpSettings_HostRoleSecondary",
+            "pipe_conflict" => "McpSettings_HostRolePipeConflict",
+            "disabled" => "McpSettings_HostRoleDisabled",
+            _ => "McpSettings_HostRoleStopped",
+        });
+
+        PipeStatusText = _localization.GetString(status.PipeRole switch
+        {
+            McpPipeHostRole.Primary => "McpSettings_PipePrimary",
+            McpPipeHostRole.Secondary => "McpSettings_PipeSecondary",
+            McpPipeHostRole.PipeConflictSquatted => "McpSettings_PipeConflict",
+            _ => "McpSettings_PipeStopped",
+        });
+
+        HttpStatusText = status.HttpRunning && status.HttpPort is int port
+            ? _localization.Format("McpSettings_HttpRunningFormat", port)
+            : _localization.GetString("McpSettings_HttpStopped");
+
+        var error = status.LastError ?? _tokenPersistenceError;
+        HasStatusError = !string.IsNullOrWhiteSpace(error);
+        StatusErrorText = error ?? string.Empty;
+
+        OnPropertyChanged(nameof(HasBearerToken));
+    }
+
+    private static async Task<bool> ProbePipeAsync(string pipeName)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(
+                ".",
+                pipeName,
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous);
+            await client.ConnectAsync(PipeProbeTimeoutMs).ConfigureAwait(true);
+            return client.IsConnected;
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> ProbeHttpAsync(int port)
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds(HttpProbeTimeoutMs) };
+            using var response = await client
+                .GetAsync(McpConfigTemplateBuilder.BuildHttpUrl(port))
+                .ConfigureAwait(true);
+
+            // Any status (including the fail-closed 401) proves the listener is alive.
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static int? ResolveValidHttpPort(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            return null;
+        }
+
+        var port = (int)Math.Round(value);
+        return port is >= MinHttpPort and <= MaxHttpPort ? port : null;
+    }
+
+    private void OnSettingsChanged(object? sender, McpSettings settings) =>
+        _dispatcher.Enqueue(RefreshFromModel);
+
+    private void OnHostStatusChanged(object? sender, McpRuntimeStatus status) =>
+        _dispatcher.Enqueue(RefreshStatus);
+
+    private void OnAuditLogChanged(object? sender, EventArgs e) =>
+        _dispatcher.Enqueue(RefreshAuditEntries);
+
+    private void OnLanguageChanged(object? sender, string language) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (HasHttpPortError)
+            {
+                HttpPortError = _localization.GetString("McpSettings_HttpPortInvalid");
+            }
+
+            RefreshTokenDisplay();
+            RefreshStatus();
+        });
+
+    private void TriggerSavedFeedback()
+    {
+        _tabCoordinator.ActiveTabMessenger?.Send(new ShowBannerMessage(
+            _localization.GetString("Banner_InfoTitle"),
+            _localization.GetString("Settings_SavedBadge"),
+            InfoBarSeverity.Success));
+    }
+
+    private void SurfaceStorageError(StorageException ex)
+    {
+        var detail = ErrorMessageMapper.FormatStorageError(
+            _localization,
+            ex.Kind,
+            ex.Message,
+            ex.FilePath);
+        _tabCoordinator.ActiveTabMessenger?.Send(new ShowBannerMessage(
+            _localization.GetString("Banner_ErrorTitle"),
+            detail,
+            InfoBarSeverity.Error));
+    }
+
+    private string FormatStorageError(StorageException ex) =>
+        ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath);
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _settingsStore.Changed -= OnSettingsChanged;
+        _hostManager.StatusChanged -= OnHostStatusChanged;
+        _auditLog.Changed -= OnAuditLogChanged;
+        _localization.LanguageChanged -= OnLanguageChanged;
+    }
+}

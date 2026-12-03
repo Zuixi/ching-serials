@@ -1810,5 +1810,293 @@ F1	显示此列表</value>
   <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
     <value>添加规则并启用总开关后，工具会自动回复设备的查询报文。</value>
   </data>
+  <data name="Settings_NavAiMcp" xml:space="preserve">
+    <value>AI 与 MCP</value>
+  </data>
+  <data name="Settings_SectionAiMcpSubtitle" xml:space="preserve">
+    <value>让 AI 智能体通过 Model Context Protocol 查看并控制串口会话。</value>
+  </data>
+  <data name="McpSettings_MasterTitle.Text" xml:space="preserve">
+    <value>启用 AI / MCP 访问</value>
+  </data>
+  <data name="McpSettings_MasterDesc.Text" xml:space="preserve">
+    <value>默认关闭。关闭时，此页面之外不会显示任何 MCP 标识、横幅或状态。</value>
+  </data>
+  <data name="McpSettings_PrivacyNotice.Text" xml:space="preserve">
+    <value>AI 智能体可以读取接收区显示的全部内容；获得授权后还可以发送数据并切换引脚。只有你在 MCP 客户端中配置的本地进程才能连接。启用写入或硬件控制前，请逐项检查模板。</value>
+  </data>
+  <data name="McpSettings_CapabilitiesTitle.Text" xml:space="preserve">
+    <value>智能体能力</value>
+  </data>
+  <data name="McpSettings_AllowRead.Content" xml:space="preserve">
+    <value>读取串口数据</value>
+  </data>
+  <data name="McpSettings_AllowReadDesc.Text" xml:space="preserve">
+    <value>枚举端口、打开会话并查询已接收帧，不改变设备状态。</value>
+  </data>
+  <data name="McpSettings_AllowWrite.Content" xml:space="preserve">
+    <value>发送数据</value>
+  </data>
+  <data name="McpSettings_AllowWriteDesc.Text" xml:space="preserve">
+    <value>在已授权的标签页上发送字节。智能体操作期间手动发送会被锁定。</value>
+  </data>
+  <data name="McpSettings_AllowHardware.Content" xml:space="preserve">
+    <value>控制 DTR / RTS</value>
+  </data>
+  <data name="McpSettings_AllowHardwareDesc.Text" xml:space="preserve">
+    <value>切换调制解调器控制线。ESP32、Arduino 等设备在电平变化时可能复位。</value>
+  </data>
+  <data name="McpSettings_AllowCapture.Content" xml:space="preserve">
+    <value>备注与录制</value>
+  </data>
+  <data name="McpSettings_AllowCaptureDesc.Text" xml:space="preserve">
+    <value>在已授权的标签页中向帧日志插入备注，并开始或停止文件录制。</value>
+  </data>
+  <data name="McpSettings_ScopeTitle.Text" xml:space="preserve">
+    <value>访问范围</value>
+  </data>
+  <data name="McpSettings_ScopeDesc.Text" xml:space="preserve">
+    <value>“按标签页”需在每个标签页手动打开标识；“所有端口”一次性授权全部已打开标签页。</value>
+  </data>
+  <data name="McpSettings_ScopePerTab.Content" xml:space="preserve">
+    <value>按标签页</value>
+  </data>
+  <data name="McpSettings_ScopeAllPorts.Content" xml:space="preserve">
+    <value>所有端口</value>
+  </data>
+  <data name="McpSettings_AutoLaunchTitle.Text" xml:space="preserve">
+    <value>后台伴随进程</value>
+  </data>
+  <data name="McpSettings_AutoLaunchDesc.Text" xml:space="preserve">
+    <value>允许 stdio 伴随进程在应用关闭后保持 MCP 端点可用，以便智能体重新启动应用。</value>
+  </data>
+  <data name="McpSettings_AutoLaunchMinimized.Content" xml:space="preserve">
+    <value>以最小化窗口启动</value>
+  </data>
+  <data name="McpSettings_OutputTitle.Text" xml:space="preserve">
+    <value>智能体输出</value>
+  </data>
+  <data name="McpSettings_OutputDesc.Text" xml:space="preserve">
+    <value>“完整”返回带元数据的原始帧；“精简”会裁剪负载以节省 token。</value>
+  </data>
+  <data name="McpSettings_OutputFull.Content" xml:space="preserve">
+    <value>完整</value>
+  </data>
+  <data name="McpSettings_OutputConcise.Content" xml:space="preserve">
+    <value>精简</value>
+  </data>
+  <data name="McpSettings_HttpTitle.Text" xml:space="preserve">
+    <value>Streamable HTTP</value>
+  </data>
+  <data name="McpSettings_HttpDesc.Text" xml:space="preserve">
+    <value>仅供无法启动本地进程的客户端使用的回环端点，必须提供 Bearer 令牌。</value>
+  </data>
+  <data name="McpSettings_HttpPort.Text" xml:space="preserve">
+    <value>端口</value>
+  </data>
+  <data name="McpSettings_TokenLabel.Text" xml:space="preserve">
+    <value>Bearer 令牌</value>
+  </data>
+  <data name="McpSettings_TokenNote.Text" xml:space="preserve">
+    <value>使用 Windows DPAPI 加密存储，并绑定当前 Windows 用户与本机。复制便携版文件夹时令牌不会随之迁移，请在其他电脑上重新生成。未携带此令牌的工具调用会被拒绝。</value>
+  </data>
+  <data name="McpSettings_Copy.Content" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="McpSettings_TokenRegenerate.Content" xml:space="preserve">
+    <value>重新生成</value>
+  </data>
+  <data name="McpSettings_TemplatesTitle.Text" xml:space="preserve">
+    <value>客户端配置</value>
+  </data>
+  <data name="McpSettings_TemplatesDesc.Text" xml:space="preserve">
+    <value>将片段复制到你的 MCP 客户端。模板会随当前可执行文件路径、端口和令牌更新。</value>
+  </data>
+  <data name="McpSettings_TemplateClaudeCode.Text" xml:space="preserve">
+    <value>Claude Code（stdio）</value>
+  </data>
+  <data name="McpSettings_TemplateCursor.Text" xml:space="preserve">
+    <value>Cursor（stdio）</value>
+  </data>
+  <data name="McpSettings_TemplateVsCode.Text" xml:space="preserve">
+    <value>VS Code（stdio）</value>
+  </data>
+  <data name="McpSettings_TemplateStdio.Text" xml:space="preserve">
+    <value>通用 stdio</value>
+  </data>
+  <data name="McpSettings_TemplateWsl2.Text" xml:space="preserve">
+    <value>WSL 2（stdio）</value>
+  </data>
+  <data name="McpSettings_TemplateHttp.Text" xml:space="preserve">
+    <value>Streamable HTTP</value>
+  </data>
+  <data name="McpSettings_TemplateSsh.Text" xml:space="preserve">
+    <value>SSH 反向隧道</value>
+  </data>
+  <data name="McpSettings_TemplateSshNote.Text" xml:space="preserve">
+    <value>请在本机 Windows 上运行，然后在远程主机上使用 127.0.0.1 的 HTTP 模板。在共享 SSH 服务器上，其他用户可能访问转发的回环端口；若令牌可能已泄露，请轮换 Bearer 令牌。</value>
+  </data>
+  <data name="McpSettings_StatusTitle.Text" xml:space="preserve">
+    <value>实时状态</value>
+  </data>
+  <data name="McpSettings_StatusHostRoleLabel.Text" xml:space="preserve">
+    <value>主机角色</value>
+  </data>
+  <data name="McpSettings_StatusPipeLabel.Text" xml:space="preserve">
+    <value>命名管道</value>
+  </data>
+  <data name="McpSettings_StatusHttpLabel.Text" xml:space="preserve">
+    <value>HTTP</value>
+  </data>
+  <data name="McpSettings_StatusErrorLabel.Text" xml:space="preserve">
+    <value>最近错误</value>
+  </data>
+  <data name="McpSettings_SquatWarning.Message" xml:space="preserve">
+    <value>另一个进程已占用预期的命名管道。请关闭它或重启 Ching Serials。</value>
+  </data>
+  <data name="McpSettings_PausedWarning.Message" xml:space="preserve">
+    <value>紧急暂停已生效。AI 智能体无法启动或继续任何操作。</value>
+  </data>
+  <data name="McpSettings_TestButton.Content" xml:space="preserve">
+    <value>测试本地端点</value>
+  </data>
+  <data name="McpSettings_AuditTitle.Text" xml:space="preserve">
+    <value>最近活动</value>
+  </data>
+  <data name="McpSettings_AuditRefresh.Content" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="McpSettings_AuditDesc.Text" xml:space="preserve">
+    <value>最近 50 次工具调用。不会记录负载和令牌。</value>
+  </data>
+  <data name="McpSettings_AuditEmpty.Text" xml:space="preserve">
+    <value>暂无智能体活动。</value>
+  </data>
+  <data name="McpSettings_TokenNone" xml:space="preserve">
+    <value>尚无令牌</value>
+  </data>
+  <data name="McpSettings_TokenReveal" xml:space="preserve">
+    <value>显示</value>
+  </data>
+  <data name="McpSettings_TokenHide" xml:space="preserve">
+    <value>隐藏</value>
+  </data>
+  <data name="McpSettings_HttpPortInvalid" xml:space="preserve">
+    <value>请输入 1024 到 65535 之间的端口。</value>
+  </data>
+  <data name="McpSettings_TestResultOk" xml:space="preserve">
+    <value>可连接</value>
+  </data>
+  <data name="McpSettings_TestResultUnavailable" xml:space="preserve">
+    <value>不可连接</value>
+  </data>
+  <data name="McpSettings_TestResultNotRunning" xml:space="preserve">
+    <value>未运行</value>
+  </data>
+  <data name="McpSettings_TestResultFormat" xml:space="preserve">
+    <value>命名管道：{0} · HTTP：{1}</value>
+  </data>
+  <data name="McpSettings_HostRolePrimary" xml:space="preserve">
+    <value>主窗口（当前）</value>
+  </data>
+  <data name="McpSettings_HostRoleSecondary" xml:space="preserve">
+    <value>副窗口</value>
+  </data>
+  <data name="McpSettings_HostRolePipeConflict" xml:space="preserve">
+    <value>管道冲突</value>
+  </data>
+  <data name="McpSettings_HostRoleDisabled" xml:space="preserve">
+    <value>已禁用</value>
+  </data>
+  <data name="McpSettings_HostRoleStopped" xml:space="preserve">
+    <value>已停止</value>
+  </data>
+  <data name="McpSettings_PipePrimary" xml:space="preserve">
+    <value>正在监听</value>
+  </data>
+  <data name="McpSettings_PipeSecondary" xml:space="preserve">
+    <value>已转发至主窗口</value>
+  </data>
+  <data name="McpSettings_PipeConflict" xml:space="preserve">
+    <value>被其他进程占用</value>
+  </data>
+  <data name="McpSettings_PipeStopped" xml:space="preserve">
+    <value>已停止</value>
+  </data>
+  <data name="McpSettings_HttpRunningFormat" xml:space="preserve">
+    <value>正在监听 127.0.0.1:{0}/mcp</value>
+  </data>
+  <data name="McpSettings_HttpStopped" xml:space="preserve">
+    <value>已停止</value>
+  </data>
+  <data name="McpStatus_Label" xml:space="preserve">
+    <value>MCP</value>
+  </data>
+  <data name="McpStatus_Paused" xml:space="preserve">
+    <value>MCP 已暂停</value>
+  </data>
+  <data name="McpStatus_OtherWindow" xml:space="preserve">
+    <value>MCP：其他窗口</value>
+  </data>
+  <data name="McpStatus_PipeConflict" xml:space="preserve">
+    <value>MCP：管道冲突</value>
+  </data>
+  <data name="McpStatus_HttpError" xml:space="preserve">
+    <value>MCP：HTTP 错误</value>
+  </data>
+  <data name="McpStatus_PortFormat" xml:space="preserve">
+    <value>MCP：端口 {0}</value>
+  </data>
+  <data name="McpStatus_Pause" xml:space="preserve">
+    <value>暂停 MCP</value>
+  </data>
+  <data name="McpStatus_Resume" xml:space="preserve">
+    <value>恢复 MCP</value>
+  </data>
+  <data name="McpStatus_PauseTooltip" xml:space="preserve">
+    <value>立即停止所有 AI 操作，正在进行的发送会被取消。</value>
+  </data>
+  <data name="McpStatus_ResumeTooltip" xml:space="preserve">
+    <value>允许 AI 智能体重新操作。</value>
+  </data>
+  <data name="McpBadge_PerTabTooltip" xml:space="preserve">
+    <value>允许 MCP 智能体读取本标签页，并在获准后控制它。关闭标签页后重置。</value>
+  </data>
+  <data name="McpBadge_AllPortsTooltip" xml:space="preserve">
+    <value>设置中已启用“所有端口”范围，每个符合条件的标签页都可访问。</value>
+  </data>
+  <data name="McpBadge_SecondaryTooltip" xml:space="preserve">
+    <value>MCP 由另一个 Ching Serials 窗口提供服务，此处标识为只读。</value>
+  </data>
+  <data name="McpBadge_PerTab.Content" xml:space="preserve">
+    <value>MCP</value>
+  </data>
+  <data name="McpBadge_BusReadOnly.Content" xml:space="preserve">
+    <value>MCP（只读）</value>
+  </data>
+  <data name="McpBadge_AllPorts.Text" xml:space="preserve">
+    <value>MCP · 全部</value>
+  </data>
+  <data name="McpBadge_AllPortsReadOnly.Text" xml:space="preserve">
+    <value>MCP · 全部（只读）</value>
+  </data>
+  <data name="McpBadge_Frame.Text" xml:space="preserve">
+    <value>[MCP]</value>
+  </data>
+  <data name="McpFlash_BannerFormat" xml:space="preserve">
+    <value>端口 {0} 已为烧录释放，重连前串口保持断开。</value>
+  </data>
+  <data name="McpFlash_Reconnect.Content" xml:space="preserve">
+    <value>重新连接</value>
+  </data>
+  <data name="McpFlash_ReconnectFailedFormat" xml:space="preserve">
+    <value>重连失败：{0}</value>
+  </data>
+  <data name="McpLock_ManualTx" xml:space="preserve">
+    <value>AI 操作正在使用此标签页。</value>
+  </data>
+  <data name="McpLock_StopAiOperation.Content" xml:space="preserve">
+    <value>停止 AI</value>
+  </data>
 </root>
 
