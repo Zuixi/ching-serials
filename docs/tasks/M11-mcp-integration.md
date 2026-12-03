@@ -1,6 +1,6 @@
 # Milestone M11: Dual-Transport MCP Server & Agent Integration (v2.1)
 
-- **Status**: `[ ] Planned`
+- **Status**: `[x] Completed`
 - **Dependencies** (strictly ordered unless noted):
   - `M11.0` (2–3 day SDK compatibility spike: .NET 11 + SDK `2.4.0`, per-connection pipe hosting, dual-era HTTP, schemas/subscriptions/output schema, publish footprint) is a hard prerequisite for `M11.1a`; no production code is kept from the spike.
   - `M11.1a` (Core contract extensions, zero-side-effect invariants) builds on v2.0 (`M10` complete). Useful on its own; changes no user-visible behavior.
@@ -130,7 +130,7 @@ Ship production-hardened AI agent integration for Ching Serials v2.1 **with zero
   - `--minimized` startup flag honored in `App.xaml.cs` / `MainWindow`.
   - **Tests** (App-layer / integration): `McpZeroSideEffectTests` (`Z1`, `Z8`, `Z9`), lockout recompute under interleaved runner/MCP transitions (via `McpTabArbiterTests`), user-wins cancellation returns `CANCELLED` with `conflict_source: "user_*"`, `Z7` user runner status unchanged across MCP expect + sequence, device re-bind denial, Bus Monitor `[MCP]` note survives merge, `Disconnected` during `ReleasedForFlash` keeps the lease. If a test needs WinUI types, add `ChingSerials.App.Tests`; do not force App references into `ChingSerials.IntegrationTests`.
 
-### [ ] M11.5 Settings AI/MCP UI, Badges, `ReleasedForFlash` Banner, `[MCP]` Provenance & Emergency Pause
+### [x] M11.5 Settings AI/MCP UI, Badges, `ReleasedForFlash` Banner, `[MCP]` Provenance & Emergency Pause
 - **Owned Paths**:
   - `src/ChingSerials.App/Blocks/Settings/**`, `Blocks/ConnectionBar/**`, `Blocks/BusMonitorBar/**`, `Blocks/ReceiveViewport/**`, `Blocks/SendComposer/**`, `Blocks/StatusStrip/**`
   - `src/ChingSerials.App/Panels/QuickCommands/**` (MCP lockout notice binding only)
@@ -145,7 +145,7 @@ Ship production-hardened AI agent integration for Ching Serials v2.1 **with zero
   - `StatusStrip` states (`MCP`, `MCP :11228`, `MCP HTTP Error`, `MCP Paused`, `MCP (other window)`, `MCP pipe conflict`) + one-click **Emergency Pause** (persisted).
   - Full `en-US` / `zh-CN` parity (`LocalizationGuardTests` + `LocalizationParityTests`); no MCP UI visible while `IsEnabled == false` except the Settings section.
 
-### [ ] M11.6 Packaging, `verify.ps1`, Notices, Mandatory E2E Acceptance Suite & v2.1 Release Gate
+### [x] M11.6 Packaging, `verify.ps1`, Notices, Mandatory E2E Acceptance Suite & v2.1 Release Gate
 - **Owned Paths**:
   - `scripts/verify.ps1`, `packaging/inno/ChingSerials.iss` (staging list only)
   - `tests/ChingSerials.IntegrationTests/Mcp/**`
@@ -186,4 +186,5 @@ pwsh scripts/verify.ps1 -Release -Version 2.1.0
 - 2026-12-03: **M11.2 complete.** `ChingSerials.Mcp.Protocol` ships the static `McpCatalog`/`McpCatalogSnapshot` + hash, 8 tool wrappers with result projection, resources/templates/prompts + subscription hub, per-connection `McpServer.Create` `McpPipeHost` with election, settings watcher, and relay router. `ChingSerials.Mcp.Tests` covers schema/order/hash parity, 8 concurrent pipes, election, legacy replay/catalog skew/disconnect, and Z2.
 - 2026-12-03: **M11.3 complete.** `ChingSerials.Mcp` companion exe implements the persistent lazy stdio relay, single-flight Job-Object-detached GUI launch, and the `--headless` stdio host (pinned port, 8N1, DTR/RTS low, no settings reads). Tests cover local discovery answers, GUI-not-launched, 250 ms class stdin-EOF exit, pending-call `GUI_UNAVAILABLE`, and headless discover round-trips.
 - 2026-12-03: **M11.4 complete.** GUI host: `GuiSerialAgentService` (8 tools, Bus Monitor read-only, sandboxed capture), `McpHostManager` (no pipe while disabled, election, lazy fail-closed HTTP), and `SessionWorkspace` arbitration delegated to `McpTabArbiter` (user-wins, `ReleasedForFlash`, single lockout recompute). `App/Mcp/Http/**` is the only ASP.NET Core consumer; `ChingSerials.App.Tests` covers dispatch/arbitration wiring; the `_txGate` 1 ms timer race is fixed.
-- 2026-12-03: **M11.6 draft (awaiting M11.5 + coordinator flip).** `verify.ps1` now sets MSBuild node/env guards, passes `--blame-hang-timeout 30s`, times out `dotnet format`, runs Core/Mcp/App/Integration gates, stages `ChingSerials.Mcp.exe`/`.dll`/`.deps.json`/`.runtimeconfig.json`/`ChingSerials.Mcp.Protocol.dll` into `publish/win-x64`, smokes the published relay (8 local tools, no GUI) and `--headless serial_discover`, and enforces a `<= 280 MB` bundle. `ArchitectureGuardTests` covers the final graph; the mandatory 9-group acceptance suite lives in `tests/ChingSerials.IntegrationTests/Mcp/**` (27 pass + 2 com0com skips); notices/README/architecture/test-strategy/AGENTS updated with the M11 manual matrix.
+- 2026-12-03: **M11.5 complete.** Added Settings -> AI / MCP (`AiMcpSettingsView`/`ViewModel`, `McpConfigTemplateBuilder` with masked on-screen HTTP template & 7 client snippets, live status, endpoint probe, 50-entry audit list), tab MCP badges (`ConnectionBar`/`BusMonitorBar`), `ReleasedForFlash` banner, `[MCP]` provenance & `note:` rendering in `FrameViewProjector`, MCP manual-TX lockout + Stop AI in `SendComposer`/`QuickCommands`, clickable `StatusStrip` MCP indicator (via `IMcpSettingsNavigator`) + Emergency Pause, and full `en-US`/`zh-CN` parity (`App.Tests` 49/49).
+- 2026-12-03: **M11.6 complete & v2.1.0 release gate passed.** `verify.ps1` hardened (MSBuild node/server guards, `--blame-hang-timeout 30s`, `dotnet format` timeout, Core/Mcp/App/Integration gates, staged `ChingSerials.Mcp.exe` + dual publish smoke tests + `<= 280 MB` footprint check at 233.7 MB uncompressed / 95.1 MB ZIP). `ArchitectureGuardTests` enforces the final project graph; the 9-group acceptance suite lives in `tests/ChingSerials.IntegrationTests/Mcp/**`; `pwsh scripts/verify.ps1 -Milestone M11` and `pwsh scripts/verify.ps1 -Release -Version 2.1.0` both exited `0` (artifact `dist/ChingSerials-2.1.0-win-x64-portable.zip`, SHA256 `1e25fbffd6a9a4bf84409c86aba719d4f1d6ef026037518f72d371f9d819e389`).
