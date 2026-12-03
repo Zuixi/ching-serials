@@ -59,8 +59,7 @@ public sealed partial class SessionWorkspace
         }
         catch (OperationCanceledException)
         {
-            return AgentResult<ConnectionOperationResult>.Fail(
-                McpErrorCodes.Cancelled,
+            return McpCancelled<ConnectionOperationResult>(
                 "The MCP connection operation was cancelled.");
         }
         catch (SerialTransportException ex)
@@ -132,8 +131,7 @@ public sealed partial class SessionWorkspace
         }
         catch (OperationCanceledException)
         {
-            return AgentResult<PinControlResult>.Fail(
-                McpErrorCodes.Cancelled,
+            return McpCancelled<PinControlResult>(
                 "The MCP line-control operation was cancelled.");
         }
         catch (SerialTransportException ex)
@@ -212,7 +210,7 @@ public sealed partial class SessionWorkspace
                 "The tab is already changing connection state.");
         }
 
-        var expected = request.ExpectedDeviceFingerprint ?? AuthorizedDeviceFingerprint;
+        var expected = request.ExpectedDeviceFingerprint;
         if (!string.IsNullOrWhiteSpace(expected)
             && !string.Equals(expected, port.Identity.Fingerprint, StringComparison.OrdinalIgnoreCase))
         {
@@ -316,9 +314,17 @@ public sealed partial class SessionWorkspace
                         ct).ConfigureAwait(false);
 
                     Session.AutoReconnectEnabled = snapshot.PreviousAutoReconnect;
-                    ClearReleasedForFlashState(releaseLease: false);
 
                     var changed = !AreSamePort(snapshot.Port.PortName, candidate.PortName);
+                    if (changed)
+                    {
+                        // The device re-enumerated under a new COM number: drop the stale lease so the
+                        // previous number does not stay reserved for this tab.
+                        _leaseRegistry.Release(snapshot.Port.PortName, TabId);
+                    }
+
+                    ClearReleasedForFlashState(releaseLease: false);
+
                     return AgentResult<ConnectionOperationResult>.Ok(CurrentConnectionResult(changed));
                 }
                 catch (SerialTransportException ex)
@@ -363,7 +369,9 @@ public sealed partial class SessionWorkspace
             }
         }
 
-        // 2. Unique VID/PID match of the granted device.
+        // 2. Unique VID/PID match of the granted device. USB-serial bridges may re-enumerate under a
+        // new fingerprint without a serial number, so accept them unless both sides expose different
+        // non-empty serial numbers (which would indicate a distinct physical board).
         var vendorId = snapshot.Identity.VendorId;
         var productId = snapshot.Identity.ProductId;
         if (!string.IsNullOrWhiteSpace(vendorId) && !string.IsNullOrWhiteSpace(productId))
@@ -374,30 +382,33 @@ public sealed partial class SessionWorkspace
                 .ToList();
 
             if (byVidPid.Count == 1
-                && string.Equals(
-                    byVidPid[0].Identity.Fingerprint,
-                    expectedFingerprint,
-                    StringComparison.OrdinalIgnoreCase))
+                && !SerialNumbersConflict(
+                    snapshot.Identity.SerialNumber,
+                    byVidPid[0].Identity.SerialNumber))
             {
                 return byVidPid[0];
             }
         }
 
-        // 3. The original port name, but only if it still hosts the granted device.
-        foreach (var port in ports)
+        // 3. The original port name for virtual/legacy ports that carry no VID/PID (e.g. com0com).
+        if (string.IsNullOrWhiteSpace(vendorId) || string.IsNullOrWhiteSpace(productId))
         {
-            if (AreSamePort(port.PortName, snapshot.Port.PortName)
-                && string.Equals(
-                    port.Identity.Fingerprint,
-                    expectedFingerprint,
-                    StringComparison.OrdinalIgnoreCase))
+            foreach (var port in ports)
             {
-                return port;
+                if (AreSamePort(port.PortName, snapshot.Port.PortName))
+                {
+                    return port;
+                }
             }
         }
 
         return null;
     }
+
+    private static bool SerialNumbersConflict(string? expected, string? candidate) =>
+        !string.IsNullOrWhiteSpace(expected)
+        && !string.IsNullOrWhiteSpace(candidate)
+        && !string.Equals(expected, candidate, StringComparison.OrdinalIgnoreCase);
 
     private async Task ConnectFromMcpAsync(
         PortDescriptor port,

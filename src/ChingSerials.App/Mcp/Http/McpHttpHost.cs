@@ -29,6 +29,7 @@ public sealed class McpHttpHost : IMcpHttpHost
 
     private readonly ISerialAgentService _agentService;
     private readonly McpOperationCoordinator _operationCoordinator;
+    private readonly Func<McpOutputMode> _outputModeProvider;
     private readonly Lock _gate = new();
     private readonly Queue<DateTimeOffset> _unauthorizedAttempts = new();
 
@@ -38,13 +39,16 @@ public sealed class McpHttpHost : IMcpHttpHost
 
     public McpHttpHost(
         ISerialAgentService agentService,
-        McpOperationCoordinator operationCoordinator)
+        McpOperationCoordinator operationCoordinator,
+        Func<McpOutputMode> outputModeProvider)
     {
         ArgumentNullException.ThrowIfNull(agentService);
         ArgumentNullException.ThrowIfNull(operationCoordinator);
+        ArgumentNullException.ThrowIfNull(outputModeProvider);
 
         _agentService = agentService;
         _operationCoordinator = operationCoordinator;
+        _outputModeProvider = outputModeProvider;
     }
 
     public bool IsRunning
@@ -106,7 +110,7 @@ public sealed class McpHttpHost : IMcpHttpHost
             {
                 Transport = McpTransportKind.StreamableHttp,
                 ConnectionId = HttpConnectionId,
-                OutputModeProvider = static () => McpOutputMode.Full,
+                OutputModeProvider = _outputModeProvider,
                 RequestContextFactory = static () => new McpRequestContext(
                     McpTransportKind.StreamableHttp,
                     HttpConnectionId,

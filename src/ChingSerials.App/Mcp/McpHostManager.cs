@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Storage;
 using ChingSerials.Mcp.Protocol;
@@ -31,6 +32,8 @@ public sealed class McpHostManager : IAsyncDisposable
     private bool _started;
     private bool _disposed;
     private string? _lastError;
+    private int? _activeHttpPort;
+    private string? _activeHttpToken;
 
     public McpHostManager(
         IMcpSettingsStore settingsStore,
@@ -56,7 +59,10 @@ public sealed class McpHostManager : IAsyncDisposable
         _guiAgent = agentService as GuiSerialAgentService;
         _storagePaths = storagePaths;
         _httpHostFactory = httpHostFactory
-            ?? (() => Http.McpHttpHostFactory.Create(_agentService, _operationCoordinator));
+            ?? (() => Http.McpHttpHostFactory.Create(
+                _agentService,
+                _operationCoordinator,
+                () => _settingsStore.Current.OutputMode));
     }
 
     public McpRuntimeStatus Status
@@ -155,15 +161,41 @@ public sealed class McpHostManager : IAsyncDisposable
     /// </summary>
     public async Task TriggerEmergencyPauseAsync(CancellationToken ct = default)
     {
-        await _operationCoordinator.TriggerEmergencyPauseAsync(_settingsStore, ct).ConfigureAwait(false);
-
-        if (_guiAgent is not null)
+        await _applyLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            await _guiAgent.StopCapturesAsync(ct).ConfigureAwait(false);
-        }
+            ExceptionDispatchInfo? persistenceFailure = null;
+            try
+            {
+                await _operationCoordinator.TriggerEmergencyPauseAsync(_settingsStore, ct).ConfigureAwait(false);
+            }
+            catch (StorageException ex)
+            {
+                // The in-memory pause is already active; keep tearing down and surface the failure.
+                _lastError = ex.Message;
+                persistenceFailure = ExceptionDispatchInfo.Capture(ex);
+            }
 
-        await StopHttpCoreAsync(ct).ConfigureAwait(false);
-        SetStatus(_status with { IsEmergencyPaused = true, HttpRunning = false, HttpPort = null });
+            if (_guiAgent is not null)
+            {
+                await _guiAgent.StopCapturesAsync(ct).ConfigureAwait(false);
+            }
+
+            await StopHttpCoreAsync(ct).ConfigureAwait(false);
+            SetStatus(_status with
+            {
+                IsEmergencyPaused = true,
+                HttpRunning = false,
+                HttpPort = null,
+                LastError = _lastError,
+            });
+
+            persistenceFailure?.Throw();
+        }
+        finally
+        {
+            _applyLock.Release();
+        }
     }
 
     public async Task ResumeAsync(CancellationToken ct = default)
@@ -243,7 +275,10 @@ public sealed class McpHostManager : IAsyncDisposable
 
             if (paused)
             {
-                // Pause does not tear down the pipe (clients receive PAUSED); it stops writes.
+                // Pause does not tear down the pipe (clients receive PAUSED); it stops writes. The pipe
+                // must still be reachable when the file was edited before the GUI finished starting.
+                await EnsurePipeCoreAsync(ct).ConfigureAwait(false);
+
                 if (_guiAgent is not null)
                 {
                     await _guiAgent.StopCapturesAsync(ct).ConfigureAwait(false);
@@ -308,16 +343,19 @@ public sealed class McpHostManager : IAsyncDisposable
                 Transport = McpTransportKind.NamedPipe,
                 ConnectionId = connection.ConnectionId,
                 ClientProcessId = connection.ClientProcessId,
-                OutputModeProvider = static () => McpOutputMode.Full,
+                OutputModeProvider = () => _settingsStore.Current.OutputMode,
                 SubscriptionHub = _resourceHub,
             });
 
     private async Task EnsureHttpCoreAsync(McpSettings settings, CancellationToken ct)
     {
-        var pipePrimary = _pipeHost?.Role == McpPipeHostRole.Primary;
+        // Spec 12 §7.2: HTTP may still run when another window squats the pipe; requests are then
+        // served only through the loopback listener.
+        var pipeAllowsHttp = _pipeHost?.Role is McpPipeHostRole.Primary
+            or McpPipeHostRole.PipeConflictSquatted;
         var wantHttp = settings.IsEnabled
             && settings.EnableHttpTransport
-            && pipePrimary
+            && pipeAllowsHttp
             && !_operationCoordinator.IsEmergencyPaused
             && !settings.IsEmergencyPaused;
 
@@ -347,12 +385,31 @@ public sealed class McpHostManager : IAsyncDisposable
             _httpHost = _httpHostFactory();
         }
 
+        var portChanged = _activeHttpPort != settings.HttpPort;
+        var tokenChanged = !string.Equals(_activeHttpToken, token, StringComparison.Ordinal);
+        if (_httpHost.IsRunning && !portChanged && !tokenChanged)
+        {
+            _lastError = _httpHost.LastError;
+            return;
+        }
+
+        if (_httpHost.IsRunning && (portChanged || tokenChanged))
+        {
+            // A restarted listener must not keep serving the old port/token generation.
+            _operationCoordinator.CancelHttp();
+        }
+
         await _httpHost.StartAsync(settings.HttpPort, token, ct).ConfigureAwait(false);
+        _activeHttpPort = settings.HttpPort;
+        _activeHttpToken = token;
         _lastError = _httpHost.IsRunning ? null : _httpHost.LastError;
     }
 
     private async Task StopHttpCoreAsync(CancellationToken ct)
     {
+        _activeHttpPort = null;
+        _activeHttpToken = null;
+
         if (_httpHost is null)
         {
             return;

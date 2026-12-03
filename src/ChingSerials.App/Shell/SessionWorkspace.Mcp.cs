@@ -139,9 +139,7 @@ public sealed partial class SessionWorkspace
         }
         catch (OperationCanceledException) when (op.Token.IsCancellationRequested)
         {
-            return AgentResult<SendOutcome>.Fail(
-                McpErrorCodes.Cancelled,
-                "The MCP operation was cancelled.");
+            return McpCancelled<SendOutcome>("The MCP operation was cancelled.");
         }
         catch (OperationCanceledException)
         {
@@ -189,9 +187,7 @@ public sealed partial class SessionWorkspace
         }
         catch (OperationCanceledException)
         {
-            return AgentResult<SequenceStepResult>.Fail(
-                McpErrorCodes.Cancelled,
-                "The MCP operation was cancelled.");
+            return McpCancelled<SequenceStepResult>("The MCP operation was cancelled.");
         }
         catch (SerialTransportException ex)
         {
@@ -239,9 +235,7 @@ public sealed partial class SessionWorkspace
         catch (OperationCanceledException)
         {
             await SafeStopMcpRunnerAsync().ConfigureAwait(false);
-            return AgentResult<SequenceRunCompletion>.Fail(
-                McpErrorCodes.Cancelled,
-                "The MCP sequence was cancelled.");
+            return McpCancelled<SequenceRunCompletion>("The MCP sequence was cancelled.");
         }
         catch (SerialTransportException ex)
         {
@@ -562,7 +556,7 @@ public sealed partial class SessionWorkspace
         _mcpWriteLock.Dispose();
     }
 
-    private static AgentResult<SequenceStepResult> MapStepResult(SequenceStepResult result) =>
+    private AgentResult<SequenceStepResult> MapStepResult(SequenceStepResult result) =>
         result.State switch
         {
             SequenceStepState.FailedTimeout => AgentResult<SequenceStepResult>.Fail(
@@ -574,11 +568,22 @@ public sealed partial class SessionWorkspace
             SequenceStepState.FailedTransport => AgentResult<SequenceStepResult>.Fail(
                 McpErrorCodes.TransportError,
                 "The serial transport failed while running the step."),
-            SequenceStepState.Cancelled => AgentResult<SequenceStepResult>.Fail(
-                McpErrorCodes.Cancelled,
+            SequenceStepState.Cancelled => McpCancelled<SequenceStepResult>(
                 "The MCP operation was cancelled."),
             _ => AgentResult<SequenceStepResult>.Ok(result),
         };
+
+    /// <summary>
+    /// Spec 12 §3.3/§4: a pause surfaces <c>PAUSED</c>; any other cancellation carries the recorded
+    /// user-wins conflict source so the agent can see why it was preempted.
+    /// </summary>
+    private AgentResult<T> McpCancelled<T>(string message) =>
+        _mcpOperationCoordinator.IsEmergencyPaused
+            ? AgentResult<T>.Fail(McpErrorCodes.Paused, "MCP is paused.")
+            : AgentResult<T>.Fail(
+                McpErrorCodes.Cancelled,
+                message,
+                _mcpOperationCoordinator.GetTabConflictSource(TabId));
 
     private static string MapTransportError(SerialTransportException exception) =>
         exception.Kind switch

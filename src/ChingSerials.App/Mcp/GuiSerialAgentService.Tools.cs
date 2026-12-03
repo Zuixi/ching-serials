@@ -69,7 +69,7 @@ public sealed partial class GuiSerialAgentService
             && WireTimeEstimator.ExceedsExpectTotalBudget(wireBytes.Length, config, expect.TimeoutMs))
         {
             return AgentResult<McpSendResult>.Fail(
-                McpErrorCodes.PayloadTooLarge,
+                McpErrorCodes.InvalidArgument,
                 "The write plus expect timeout would exceed the 55 second budget.");
         }
 

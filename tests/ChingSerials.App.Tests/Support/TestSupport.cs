@@ -198,6 +198,7 @@ public sealed class RecordingLeaseRegistry : IPortLeaseRegistry
     private readonly PortLeaseRegistry _inner = new();
     private readonly Lock _lock = new();
     private readonly List<string> _acquired = [];
+    private readonly List<string> _released = [];
 
     public IReadOnlyList<string> Acquired
     {
@@ -206,6 +207,17 @@ public sealed class RecordingLeaseRegistry : IPortLeaseRegistry
             lock (_lock)
             {
                 return _acquired.ToList();
+            }
+        }
+    }
+
+    public IReadOnlyList<string> Released
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _released.ToList();
             }
         }
     }
@@ -240,7 +252,12 @@ public sealed class RecordingLeaseRegistry : IPortLeaseRegistry
 
     public void Release(string portName, Guid tabId)
     {
-        ReleaseCalls++;
+        lock (_lock)
+        {
+            ReleaseCalls++;
+            _released.Add(portName);
+        }
+
         _inner.Release(portName, tabId);
     }
 

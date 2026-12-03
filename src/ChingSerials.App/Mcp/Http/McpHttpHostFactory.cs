@@ -10,6 +10,7 @@ public static class McpHttpHostFactory
 {
     public static IMcpHttpHost Create(
         ISerialAgentService agentService,
-        McpOperationCoordinator operationCoordinator) =>
-        new McpHttpHost(agentService, operationCoordinator);
+        McpOperationCoordinator operationCoordinator,
+        Func<McpOutputMode> outputModeProvider) =>
+        new McpHttpHost(agentService, operationCoordinator, outputModeProvider);
 }

@@ -1,6 +1,7 @@
 using ChingSerials.App.Tests.Support;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
 using Xunit;
 
@@ -99,7 +100,8 @@ public sealed class SessionWorkspaceMcpTests
         var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
             McpConnectionAction.Open,
             workspace.TabId,
-            PortName: env.DemoPort.PortName));
+            PortName: env.DemoPort.PortName,
+            ExpectedDeviceFingerprint: "usb:some-other-device"));
 
         Assert.False(result.Success);
         Assert.Equal(McpErrorCodes.TabMcpNotAuthorized, result.ErrorCode);
@@ -248,6 +250,120 @@ public sealed class SessionWorkspaceMcpTests
 
         Assert.False(result.Success);
         Assert.Equal(McpErrorCodes.ReleasedForFlash, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Reconnect_ResolvesARenumberedPortByUniqueVidPid_AndReleasesTheOldLease()
+    {
+        await using var env = new TestEnvironment();
+        var leases = new RecordingLeaseRegistry();
+        await using var workspace = env.CreateSerialWorkspace(leases: leases);
+        var original = env.DemoPort with
+        {
+            PortName = "DEMO-RENUM-A",
+            Identity = BridgeIdentity("usb:bridge-a"),
+        };
+        env.Discovery.SetPorts(original);
+        workspace.SetMcpAuthorized(true, original.Identity.Fingerprint);
+
+        var opened = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Open,
+            workspace.TabId,
+            PortName: original.PortName,
+            ExpectedDeviceFingerprint: original.Identity.Fingerprint));
+        Assert.True(opened.Success, opened.Message);
+        await ReleaseForFlashAsync(workspace);
+
+        env.Discovery.SetPorts(original with
+        {
+            PortName = "DEMO-RENUM-B",
+            Identity = BridgeIdentity("usb:bridge-b"),
+        });
+
+        var result = await workspace.ExecuteConnectionFromMcpAsync(new McpConnectionRequest(
+            McpConnectionAction.Reconnect,
+            workspace.TabId,
+            WaitForPortMs: 200));
+
+        Assert.True(result.Success, result.Message);
+        Assert.True(result.Value.PortChanged);
+        Assert.Equal("DEMO-RENUM-B", workspace.Session.CurrentPort?.PortName);
+        Assert.Contains("DEMO-RENUM-A", leases.Released);
+        Assert.Contains("DEMO-RENUM-B", leases.Acquired);
+    }
+
+    [Fact]
+    public async Task SendAndExpect_WhenUserPreempts_ReturnsCancelledWithTheUserConflictSource()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+
+        var sendTask = workspace.SendAndExpectFromMcpAsync(CreateWaitingStep());
+        await WaitForMcpOperationAsync(workspace);
+
+        env.Coordinator.CancelTabOperation(workspace.TabId, McpTabArbiter.ConflictUserSequence);
+
+        var result = await sendTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.Cancelled, result.ErrorCode);
+        Assert.Equal(McpTabArbiter.ConflictUserSequence, result.ConflictSource);
+    }
+
+    [Fact]
+    public async Task SendAndExpect_WhenEmergencyPaused_ReturnsPaused()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+
+        var sendTask = workspace.SendAndExpectFromMcpAsync(CreateWaitingStep());
+        await WaitForMcpOperationAsync(workspace);
+
+        await env.Coordinator.TriggerEmergencyPauseAsync(env.McpSettings);
+
+        var result = await sendTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(result.Success);
+        Assert.Equal(McpErrorCodes.Paused, result.ErrorCode);
+    }
+
+    private static SequenceStep CreateWaitingStep() =>
+        new(
+            Id: "mcp-send",
+            Name: "MCP send",
+            Payload: "ping",
+            Expectation: new SequenceStepExpectation(
+                MatchPattern: "never-received",
+                AutoReplyMatchMode.Contains,
+                TimeoutMs: 5_000));
+
+    private static DeviceIdentity BridgeIdentity(string fingerprint) =>
+        new(
+            Fingerprint: fingerprint,
+            Confidence: DeviceIdentityConfidence.InstanceId,
+            VendorId: "VIDX",
+            ProductId: "PIDY",
+            SerialNumber: null,
+            UsbInterface: null,
+            LocationPath: null);
+
+    private static async Task WaitForMcpOperationAsync(
+        ChingSerials.App.Shell.SessionWorkspace workspace)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (!workspace.IsMcpOperationActive)
+        {
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                throw new TimeoutException("The MCP operation did not start.");
+            }
+
+            await Task.Delay(10);
+        }
     }
 
     private static async Task ConnectDemoAsync(

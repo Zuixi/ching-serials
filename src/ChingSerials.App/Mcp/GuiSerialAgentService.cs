@@ -261,7 +261,14 @@ public sealed partial class GuiSerialAgentService :
 
         try
         {
-            return await _readEngine.ReadAsync(ToReadableSession(tab), request, ct).ConfigureAwait(false);
+            using var operationCts = _operationCoordinator.CreateLinkedOperationCts(
+                context.ConnectionId,
+                tabId,
+                context.IsHttp,
+                ct);
+            return await _readEngine
+                .ReadAsync(ToReadableSession(tab), request, operationCts.Token)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -342,8 +349,13 @@ public sealed partial class GuiSerialAgentService :
 
         try
         {
+            using var operationCts = _operationCoordinator.CreateLinkedOperationCts(
+                context.ConnectionId,
+                request.TabId,
+                context.IsHttp,
+                ct);
             return await _readEngine
-                .ReadAsync(ToReadableSession(tab), request, ct)
+                .ReadAsync(ToReadableSession(tab), request, operationCts.Token)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -603,8 +615,10 @@ public sealed partial class GuiSerialAgentService :
             decision.Message ?? decision.ErrorCode);
 
     private AgentResult<T> Cancelled<T>(Guid? tabId) =>
-        AgentResult<T>.Fail(
-            McpErrorCodes.Cancelled,
-            "The MCP operation was cancelled.",
-            tabId is Guid id ? _operationCoordinator.GetTabConflictSource(id) : null);
+        IsEmergencyPaused
+            ? AgentResult<T>.Fail(McpErrorCodes.Paused, "MCP is paused.")
+            : AgentResult<T>.Fail(
+                McpErrorCodes.Cancelled,
+                "The MCP operation was cancelled.",
+                tabId is Guid id ? _operationCoordinator.GetTabConflictSource(id) : null);
 }

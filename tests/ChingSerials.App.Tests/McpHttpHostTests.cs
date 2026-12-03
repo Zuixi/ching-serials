@@ -149,7 +149,10 @@ public sealed class McpHttpHostTests
         public static async Task<McpHttpHostHarness> StartAsync(string token)
         {
             var port = FindFreePort();
-            var host = new McpHttpHost(new FakeSerialAgentService(), new McpOperationCoordinator());
+            var host = new McpHttpHost(
+                new FakeSerialAgentService(),
+                new McpOperationCoordinator(),
+                static () => McpOutputMode.Full);
             await host.StartAsync(port, token);
             Assert.Null(host.LastError);
             Assert.True(host.IsRunning);

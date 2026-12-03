@@ -52,7 +52,7 @@ public sealed partial class GuiSerialAgentService
                 Config = serial.Session.CurrentConfig,
                 Framing = McpFramingInfo.FromOptions(serial.Session.FramingOptions),
                 Pins = McpPinsInfo.FromPins(serial.Session.CurrentPins),
-                McpAuthorized = serial.IsMcpAuthorized,
+                McpAuthorized = IsTabMcpAuthorized(serial.IsMcpAuthorized),
                 LatestSeq = serial.Frames.LatestSequenceId,
                 Traffic = McpTrafficInfo.FromSnapshot(serial.Session.Traffic),
                 ActiveModes = BuildSerialActiveModes(serial),
@@ -69,13 +69,20 @@ public sealed partial class GuiSerialAgentService
                 Framing = McpFramingInfo.FromOptions(bus.MonitorSession.FramingOptions),
                 PinsA = McpPinsInfo.FromPins(bus.MonitorSession.CurrentPinsA),
                 PinsB = McpPinsInfo.FromPins(bus.MonitorSession.CurrentPinsB),
-                McpAuthorized = bus.IsMcpAuthorized,
+                McpAuthorized = IsTabMcpAuthorized(bus.IsMcpAuthorized),
                 LatestSeq = bus.Frames.LatestSequenceId,
                 Traffic = ToBusTraffic(bus.MonitorSession.Traffic),
                 ActiveModes = _captures.IsActive(tab.TabId) ? new[] { "mcp_capture" } : Array.Empty<string>(),
             },
             _ => new McpTabInfo { TabId = tab.TabId, Title = tab.TabTitle },
         };
+
+    /// <summary>
+    /// <c>AllPorts</c> scope grants every tab implicitly, so <c>serial_discover</c> must not expose a
+    /// stale per-tab badge as "not authorized" (Spec 12 §3.2).
+    /// </summary>
+    private bool IsTabMcpAuthorized(bool perTabAuthorized) =>
+        _settingsStore.Current.Scope == McpAccessScope.AllPorts || perTabAuthorized;
 
     private List<string> BuildSerialActiveModes(ISessionWorkspace serial)
     {
