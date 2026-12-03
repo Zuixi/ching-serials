@@ -70,6 +70,8 @@ internal sealed class FakeSettingsStore : IMcpSettingsStore
 
     public McpSettings Current { get; private set; }
 
+    public bool LastTokenDecryptFailed => false;
+
     public event EventHandler<McpSettings>? Changed;
 
     public Task LoadAsync(CancellationToken ct = default) => Task.CompletedTask;

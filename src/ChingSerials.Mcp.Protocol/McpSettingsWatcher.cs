@@ -73,7 +73,10 @@ public sealed class McpSettingsWatcher : IDisposable
                 return;
             }
 
-            _stopCts?.Dispose();
+            // Retire the previous stop source only after its recovery task has finished. Disposing it
+            // eagerly can surface ObjectDisposedException inside a still-running Task.Delay.
+            RetireStopSource(_stopCts, _directoryWatchTask);
+            _directoryWatchTask = null;
             _stopCts = new CancellationTokenSource();
             stopToken = _stopCts.Token;
             _started = true;
@@ -143,7 +146,8 @@ public sealed class McpSettingsWatcher : IDisposable
             }
         }
 
-        stopCts?.Dispose();
+        // Let the recovery task own its stop source when it is still unwinding; otherwise dispose now.
+        RetireStopSource(stopCts, watchTask);
         _reloadLock.Dispose();
     }
 
@@ -156,7 +160,9 @@ public sealed class McpSettingsWatcher : IDisposable
                 return;
             }
 
-            _directoryWatchTask = Task.Run(() => EnsureDirectoryWatcherAsync(token), CancellationToken.None);
+            var task = Task.Run(() => EnsureDirectoryWatcherAsync(token), CancellationToken.None);
+            _directoryWatchTask = task;
+            ObserveTask(task);
         }
     }
 
@@ -177,9 +183,9 @@ public sealed class McpSettingsWatcher : IDisposable
                 await Task.Delay(_directoryPollInterval, token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
-            // Normal shutdown.
+            // Normal shutdown, including a stop source disposed concurrently by Start/Dispose.
         }
     }
 
@@ -458,6 +464,44 @@ public sealed class McpSettingsWatcher : IDisposable
         {
             // Already disposed.
         }
+    }
+
+    /// <summary>
+    /// Cancels a stop source and disposes it only once the recovery task that uses it has completed
+    /// (or immediately when no task is running), so a concurrent <c>Task.Delay</c> never observes a
+    /// disposed <see cref="CancellationTokenSource"/>.
+    /// </summary>
+    private static void RetireStopSource(CancellationTokenSource? cts, Task? watchTask)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        CancelSafe(cts);
+
+        if (watchTask is null || watchTask.IsCompleted)
+        {
+            cts.Dispose();
+            return;
+        }
+
+        _ = watchTask.ContinueWith(
+            static (_, state) => ((CancellationTokenSource)state!).Dispose(),
+            cts,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    /// <summary>Marks a faulted recovery task observed so no unobserved exception can escape.</summary>
+    private static void ObserveTask(Task task)
+    {
+        _ = task.ContinueWith(
+            static faulted => _ = faulted.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private static void DisposeWatcher(FileSystemWatcher? watcher)

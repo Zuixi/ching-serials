@@ -9,6 +9,40 @@ namespace ChingSerials.Mcp.Tests;
 public sealed class McpSettingsWatcherTests
 {
     [Fact]
+    public async Task RepeatedStartStop_WhileTheDirectoryIsMissing_DoesNotThrow()
+    {
+        using var fixture = new TempStorageFixture();
+        var missingDataDirectory = Path.Combine(fixture.Root, "race-directory");
+        var paths = new StoragePaths(missingDataDirectory, missingDataDirectory);
+        using var store = new McpSettingsStore(paths, new AtomicJsonStore());
+
+        var watcher = new McpSettingsWatcher(
+            paths.McpSettingsFilePath,
+            store,
+            TimeSpan.FromMilliseconds(25));
+
+        for (var i = 0; i < 10; i++)
+        {
+            watcher.Start();
+            watcher.Stop();
+        }
+
+        // Create the directory while a recovery poll is in flight, then race Start/Stop again.
+        Directory.CreateDirectory(missingDataDirectory);
+        await Task.Delay(100);
+        for (var i = 0; i < 10; i++)
+        {
+            watcher.Start();
+            watcher.Stop();
+        }
+
+        watcher.Dispose();
+        await Task.Delay(300);
+
+        Assert.Throws<ObjectDisposedException>(watcher.Start);
+    }
+
+    [Fact]
     public async Task ExternalEdits_RaiseAccurateSliceFlags()
     {
         using var fixture = new TempStorageFixture();

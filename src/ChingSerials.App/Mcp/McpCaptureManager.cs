@@ -20,7 +20,7 @@ public sealed class McpCaptureManager : IAsyncDisposable
 
     private static readonly HashSet<string> _reservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
@@ -31,7 +31,7 @@ public sealed class McpCaptureManager : IAsyncDisposable
     private readonly Action? _onAutoStopped;
     private readonly Lock _gate = new();
     private readonly Dictionary<Guid, CaptureHandle> _captures = [];
-    private readonly HashSet<Guid> _startingTabs = [];
+    private readonly Dictionary<Guid, int> _startingTabs = [];
     private bool _disposed;
 
     public McpCaptureManager(
@@ -103,6 +103,14 @@ public sealed class McpCaptureManager : IAsyncDisposable
         var maxMb = Math.Clamp(request.MaxMb, 1, 1_024);
         var maxDurationSeconds = Math.Clamp(request.MaxDurationSeconds, 10, 86_400);
 
+        var existingBytes = MeasureCapturesDirectoryBytes();
+        if (existingBytes < 0)
+        {
+            return AgentResult<McpLogResult>.Fail(
+                McpErrorCodes.CaptureLimitExceeded,
+                "Unable to measure the MCP captures directory quota.");
+        }
+
         lock (_gate)
         {
             if (_disposed)
@@ -110,23 +118,39 @@ public sealed class McpCaptureManager : IAsyncDisposable
                 return AgentResult<McpLogResult>.Fail(McpErrorCodes.Cancelled, "Capture manager is shutting down.");
             }
 
-            if (_captures.ContainsKey(request.TabId) || !_startingTabs.Add(request.TabId))
+            if (_captures.ContainsKey(request.TabId) || _startingTabs.ContainsKey(request.TabId))
             {
                 return AgentResult<McpLogResult>.Fail(
                     McpErrorCodes.CaptureAlreadyActive,
                     "An MCP capture is already active on this tab.");
             }
-        }
 
-        try
-        {
-            if (ExceedsQuota(maxMb))
+            // Reserve quota atomically with the in-flight check so two concurrent starts cannot both
+            // pass a stale TOCTOU quota check and overshoot MaxCaptureMegabytes.
+            var quotaBytes = GetQuotaBytes();
+            long reservedBytes = 0;
+            foreach (var active in _captures.Values)
+            {
+                reservedBytes += (long)active.MaxMb * 1024 * 1024;
+            }
+
+            foreach (var pendingMb in _startingTabs.Values)
+            {
+                reservedBytes += (long)pendingMb * 1024 * 1024;
+            }
+
+            if (existingBytes + reservedBytes + ((long)maxMb * 1024 * 1024) > quotaBytes)
             {
                 return AgentResult<McpLogResult>.Fail(
                     McpErrorCodes.CaptureLimitExceeded,
                     "The MCP capture quota would be exceeded.");
             }
 
+            _startingTabs[request.TabId] = maxMb;
+        }
+
+        try
+        {
             string filePath;
             try
             {
@@ -155,13 +179,20 @@ public sealed class McpCaptureManager : IAsyncDisposable
                 if (tab is IBusMonitorWorkspace bus)
                 {
                     await recorder
-                        .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, bus.AliasA, bus.AliasB, ct)
+                        .StartAsync(
+                            filePath,
+                            recordingFormat,
+                            TextEncodingKind.Utf8,
+                            bus.AliasA,
+                            bus.AliasB,
+                            createNew: true,
+                            ct)
                         .ConfigureAwait(false);
                 }
                 else
                 {
                     await recorder
-                        .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, ct)
+                        .StartAsync(filePath, recordingFormat, TextEncodingKind.Utf8, createNew: true, ct)
                         .ConfigureAwait(false);
                 }
 
@@ -188,6 +219,7 @@ public sealed class McpCaptureManager : IAsyncDisposable
             var disposedMidStart = false;
             lock (_gate)
             {
+                _startingTabs.Remove(request.TabId);
                 if (_disposed)
                 {
                     disposedMidStart = true;
@@ -467,27 +499,6 @@ public sealed class McpCaptureManager : IAsyncDisposable
 
     private long GetQuotaBytes() =>
         (long)Math.Clamp(_settingsStore.Current.MaxCaptureMegabytes, 16, 8_192) * 1024 * 1024;
-
-    private bool ExceedsQuota(int maxMb)
-    {
-        var quotaBytes = GetQuotaBytes();
-        var existingBytes = MeasureCapturesDirectoryBytes();
-        if (existingBytes < 0)
-        {
-            return true;
-        }
-
-        long activeReservedBytes = 0;
-        lock (_gate)
-        {
-            foreach (var handle in _captures.Values)
-            {
-                activeReservedBytes += (long)handle.MaxMb * 1024 * 1024;
-            }
-        }
-
-        return existingBytes + activeReservedBytes + ((long)maxMb * 1024 * 1024) > quotaBytes;
-    }
 
     private long MeasureCapturesDirectoryBytes()
     {

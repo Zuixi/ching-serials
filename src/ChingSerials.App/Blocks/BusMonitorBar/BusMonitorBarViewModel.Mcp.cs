@@ -13,9 +13,6 @@ namespace ChingSerials.App.Blocks.BusMonitorBar;
 public sealed partial class BusMonitorBarViewModel
 {
     [ObservableProperty]
-    public partial bool IsMcpBadgeVisible { get; set; }
-
-    [ObservableProperty]
     public partial bool IsMcpPerTabBadgeVisible { get; set; }
 
     [ObservableProperty]
@@ -50,13 +47,34 @@ public sealed partial class BusMonitorBarViewModel
         }
 
         var enable = !_workspace.IsMcpAuthorized;
-        _workspace.SetMcpAuthorized(enable, enable ? ResolveSelectedFingerprint() : null);
+        if (enable)
+        {
+            var fingerprint = ResolveSelectedFingerprint();
+            if (string.IsNullOrWhiteSpace(fingerprint))
+            {
+                // A bus-monitor grant is bound to the A+B pair; require both ports before enabling.
+                OnPropertyChanged(nameof(IsMcpAuthorized));
+                return;
+            }
+
+            _workspace.SetMcpAuthorized(true, fingerprint);
+        }
+        else
+        {
+            _workspace.SetMcpAuthorized(false);
+        }
+
         RefreshMcpBadge();
     }
 
-    private string? ResolveSelectedFingerprint() =>
-        _workspace.SelectedPortA?.Identity.Fingerprint
-        ?? _workspace.SelectedPortB?.Identity.Fingerprint;
+    private string? ResolveSelectedFingerprint()
+    {
+        var portA = _workspace.SelectedPortA;
+        var portB = _workspace.SelectedPortB;
+        return portA is not null && portB is not null
+            ? $"{portA.Identity.Fingerprint}|{portB.Identity.Fingerprint}"
+            : null;
+    }
 
     private void RefreshMcpBadge()
     {
@@ -65,7 +83,6 @@ public sealed partial class BusMonitorBarViewModel
         var allPorts = settings.Scope == McpAccessScope.AllPorts;
         var secondary = _mcpHostManager.Status.PipeRole == McpPipeHostRole.Secondary;
 
-        IsMcpBadgeVisible = enabled;
         IsMcpPerTabBadgeVisible = enabled && !allPorts;
         IsMcpAllBadgeVisible = enabled && allPorts;
         IsMcpAuthorized = _workspace.IsMcpAuthorized;

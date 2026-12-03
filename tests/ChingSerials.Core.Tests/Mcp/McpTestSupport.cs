@@ -87,6 +87,8 @@ internal sealed class FakeMcpSettingsStore : IMcpSettingsStore
 {
     public McpSettings Current { get; private set; } = McpSettings.Default;
 
+    public bool LastTokenDecryptFailed { get; set; }
+
     public bool ThrowOnUpdate { get; set; }
 
     public bool UpdateCalled { get; private set; }

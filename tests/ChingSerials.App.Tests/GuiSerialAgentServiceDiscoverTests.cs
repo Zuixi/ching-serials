@@ -3,6 +3,7 @@ using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.App.Tests.Support;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Mcp.Protocol;
 using CommunityToolkit.Mvvm.Messaging;
@@ -59,6 +60,103 @@ public sealed class GuiSerialAgentServiceDiscoverTests
         Assert.True(perTab.Success, perTab.Message);
         Assert.False(Assert.Single(perTab.Value!.Tabs).McpAuthorized);
     }
+
+    [Fact]
+    public async Task Discover_PerTab_ReportsUnauthorized_WhenTheLiveDeviceDiffersFromTheGrant()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        using var hub = new McpResourceSubscriptionHub();
+        await using var service = CreateService(env, workspace, hub);
+
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            Scope = McpAccessScope.PerTab,
+        });
+
+        workspace.SelectedPort = env.DemoPort with
+        {
+            Identity = env.DemoPort.Identity with
+            {
+                Fingerprint = "other:device:v1",
+                SerialNumber = "OTHER",
+            },
+        };
+
+        workspace.SetMcpAuthorized(true, "granted:device:v1");
+        var mismatch = await service.DiscoverAsync(Context("conn-mismatch"));
+        Assert.True(mismatch.Success, mismatch.Message);
+        Assert.False(Assert.Single(mismatch.Value!.Tabs).McpAuthorized);
+
+        workspace.SetMcpAuthorized(true, "other:device:v1");
+        var matching = await service.DiscoverAsync(Context("conn-match"));
+        Assert.True(matching.Success, matching.Message);
+        Assert.True(Assert.Single(matching.Value!.Tabs).McpAuthorized);
+    }
+
+    [Fact]
+    public async Task Discover_PerTab_Bus_ReportsUnauthorized_WhenTheLivePairDiffersFromTheGrant()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateBusMonitorWorkspace();
+        using var hub = new McpResourceSubscriptionHub();
+        await using var service = CreateService(env, workspace, hub);
+
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            Scope = McpAccessScope.PerTab,
+        });
+
+        workspace.SelectedPortA = CreateDescriptor(env, "DEMO-BUS-A", "bus:a:v1");
+        workspace.SelectedPortB = CreateDescriptor(env, "DEMO-BUS-B", "bus:b:v1");
+
+        workspace.SetMcpAuthorized(true, "bus:a:v1|bus:other:v1");
+        var mismatch = await service.DiscoverAsync(Context("conn-bus-mismatch"));
+        Assert.True(mismatch.Success, mismatch.Message);
+        Assert.False(Assert.Single(mismatch.Value!.Tabs).McpAuthorized);
+
+        workspace.SetMcpAuthorized(true, "bus:a:v1|bus:b:v1");
+        var matching = await service.DiscoverAsync(Context("conn-bus-match"));
+        Assert.True(matching.Success, matching.Message);
+        Assert.True(Assert.Single(matching.Value!.Tabs).McpAuthorized);
+    }
+
+    private static GuiSerialAgentService CreateService(
+        TestEnvironment env,
+        ITabWorkspaceBase tab,
+        McpResourceSubscriptionHub hub) =>
+        new(
+            new SingleTabCoordinator(tab),
+            env.Discovery,
+            env.Leases,
+            env.McpSettings,
+            env.Paths,
+            new McpAuditLog(),
+            env.Coordinator,
+            new FrameReadQueryEngine(),
+            env.Checksums,
+            new EmptySequenceStore(),
+            new WinUiDispatcher(),
+            hub,
+            new McpHostRoleProvider());
+
+    private static PortDescriptor CreateDescriptor(
+        TestEnvironment env,
+        string portName,
+        string fingerprint) =>
+        env.DemoPort with
+        {
+            PortName = portName,
+            DisplayName = portName,
+            DeviceInstanceId = $@"DEMO\BUS\{portName}",
+            Identity = env.DemoPort.Identity with
+            {
+                Fingerprint = fingerprint,
+                SerialNumber = portName,
+            },
+        };
 
     private static McpRequestContext Context(string connectionId) =>
         new(McpTransportKind.NamedPipe, connectionId);

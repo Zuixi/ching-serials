@@ -86,4 +86,93 @@ public sealed class BusMonitorMcpTests
         Assert.Equal(ChingSerials.Core.SessionState.Disconnected, workspace.MonitorSession.StateA);
         Assert.Equal(ChingSerials.Core.SessionState.Disconnected, workspace.MonitorSession.StateB);
     }
+
+    [Fact]
+    public async Task BusGrant_IsBoundToThePairAndSurvivesRestartOfTheSamePair()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateBusMonitorWorkspace();
+        workspace.SelectedPortA = CreateDescriptor(env, "DEMO-BUS-A", "bus:a:v1");
+        workspace.SelectedPortB = CreateDescriptor(env, "DEMO-BUS-B", "bus:b:v1");
+
+        const string pair = "bus:a:v1|bus:b:v1";
+        workspace.SetMcpAuthorized(true, pair);
+
+        await workspace.StartMonitoringAsync();
+        try
+        {
+            Assert.True(workspace.IsMcpAuthorized);
+            Assert.Equal(pair, workspace.AuthorizedDeviceFingerprint);
+        }
+        finally
+        {
+            await workspace.StopMonitoringAsync();
+        }
+
+        // Restarting the same A+B pair must not revoke the user's grant.
+        await workspace.StartMonitoringAsync();
+        try
+        {
+            Assert.True(workspace.IsMcpAuthorized);
+            Assert.Equal(pair, workspace.AuthorizedDeviceFingerprint);
+        }
+        finally
+        {
+            await workspace.StopMonitoringAsync();
+        }
+    }
+
+    [Fact]
+    public async Task BusGrant_IsRevokedWhenEitherMonitoredPortChanges()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateBusMonitorWorkspace();
+        workspace.SelectedPortA = CreateDescriptor(env, "DEMO-BUS-A", "bus:a:v1");
+        workspace.SelectedPortB = CreateDescriptor(env, "DEMO-BUS-B", "bus:b:v1");
+        workspace.SetMcpAuthorized(true, "bus:a:v1|bus:b:v1");
+
+        await workspace.StartMonitoringAsync();
+        await workspace.StopMonitoringAsync();
+        Assert.True(workspace.IsMcpAuthorized);
+
+        workspace.SelectedPortB = CreateDescriptor(env, "DEMO-BUS-C", "bus:c:v1");
+        await workspace.StartMonitoringAsync();
+        try
+        {
+            Assert.False(workspace.IsMcpAuthorized);
+            Assert.Null(workspace.AuthorizedDeviceFingerprint);
+        }
+        finally
+        {
+            await workspace.StopMonitoringAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SetMcpAuthorized_RefusesAnUnboundGrant()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateBusMonitorWorkspace();
+
+        workspace.SetMcpAuthorized(true);
+
+        Assert.False(workspace.IsMcpAuthorized);
+        Assert.Null(workspace.AuthorizedDeviceFingerprint);
+    }
+
+    private static ChingSerials.Core.Discovery.PortDescriptor CreateDescriptor(
+        TestEnvironment env,
+        string portName,
+        string fingerprint) =>
+        env.DemoPort with
+        {
+            PortName = portName,
+            DisplayName = portName,
+            DeviceInstanceId = $@"DEMO\BUS\{portName}",
+            Identity = env.DemoPort.Identity with
+            {
+                Fingerprint = fingerprint,
+                SerialNumber = portName,
+            },
+        };
 }

@@ -69,4 +69,10 @@ public sealed class McpRelayRouterOptions
 
     /// <summary>Cache TTL advertised on modern cacheable local answers.</summary>
     public long CacheTtlMs { get; init; }
+
+    /// <summary>
+    /// Maximum accepted JSON-RPC line length (in UTF-16 chars) for both the client stdio stream and
+    /// the GUI upstream. A longer line aborts the reader instead of allocating without bound.
+    /// </summary>
+    public int MaxJsonRpcLineLength { get; init; } = 16 * 1024 * 1024;
 }

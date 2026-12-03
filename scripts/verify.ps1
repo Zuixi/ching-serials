@@ -354,6 +354,17 @@ function Invoke-BuildAndUnitGate {
         & dotnet @testArgs
         if ($LASTEXITCODE -ne 0) { throw "Core.Tests failed (exit $LASTEXITCODE)." }
     }
+
+    # v2.1 (M11) Z2: prove the MCP SDK / ASP.NET Core assemblies are never loaded when MCP is
+    # disabled. App.Tests is intentionally outside the solution, so this step builds it (no --no-build).
+    Invoke-GateStep -Name 'Tests: MCP Zero-Side-Effect (Z2)' -Remediation 'Ensure no MCP SDK/ASP.NET type loads while MCP is disabled (Spec 12 Z2)' -Action {
+        if (-not (Test-Path $AppTestProj)) {
+            Write-Host 'ChingSerials.App.Tests not scaffolded yet (pre-M11).'
+            return 'SKIP'
+        }
+        & dotnet test $AppTestProj -c Release -p:Platform=x64 --filter 'FullyQualifiedName~McpZeroSideEffect' --blame-hang-timeout $BlameHangTimeout --nologo
+        if ($LASTEXITCODE -ne 0) { throw "MCP zero-side-effect tests failed (exit $LASTEXITCODE)." }
+    }
 }
 
 function Invoke-FullExtraGates {

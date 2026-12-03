@@ -370,7 +370,7 @@ public sealed class McpProtocolHardeningTests
                 "PING",
                 Format: "text",
                 LineEnding: "lf",
-                Expect: new McpExpectSpec("NEVER_ARRIVES", TimeoutMs: 80)));
+                Expect: new McpExpectSpec("contains", "NEVER_ARRIVES", TimeoutMs: 80)));
 
         Assert.False(timeoutResult.Success);
         Assert.Equal(McpErrorCodes.ExpectTimeout, timeoutResult.ErrorCode);

@@ -214,6 +214,28 @@ public sealed class McpSettingsStoreTests
     }
 
     [Fact]
+    public async Task Dispose_WhileAnOperationHoldsTheIoLock_NeverThrowsAndTheOperationCompletes()
+    {
+        using var fixture = new TempStorageFixture();
+        var jsonStore = new GateableJsonStore();
+        var store = new McpSettingsStore(fixture.Paths, jsonStore);
+
+        var load = store.LoadAsync();
+        await jsonStore.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Dispose must not dispose the semaphore under the in-flight LoadAsync; it waits briefly.
+        var dispose = Task.Run(store.Dispose);
+        await Task.Delay(50);
+
+        jsonStore.Release();
+        await load.WaitAsync(TimeSpan.FromSeconds(5));
+        await dispose.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Once disposed, later callers fail fast with ObjectDisposedException rather than hanging.
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.LoadAsync());
+    }
+
+    [Fact]
     public void Sanitize_NormalizesInvalidEnumsAndGlobalWaitBound()
     {
         var sanitized = McpSettingsStore.Sanitize(McpSettings.Default with
@@ -259,5 +281,28 @@ public sealed class McpSettingsStoreTests
         using var identity = WindowsIdentity.GetCurrent();
         Assert.Equal(identity.User, (SecurityIdentifier?)security.GetOwner(typeof(SecurityIdentifier)));
         Assert.True(security.AreAccessRulesProtected);
+    }
+
+    /// <summary>Blocks the first read until released so a concurrent Dispose can be exercised.</summary>
+    private sealed class GateableJsonStore : IAtomicJsonStore
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<T> ReadOrDefaultAsync<T>(
+            string filePath,
+            Func<T> defaultFactory,
+            CancellationToken ct = default)
+        {
+            ReadStarted.TrySetResult();
+            await _gate.Task.WaitAsync(ct);
+            return defaultFactory();
+        }
+
+        public Task WriteAsync<T>(string filePath, T value, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public void Release() => _gate.TrySetResult();
     }
 }

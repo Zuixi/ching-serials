@@ -44,6 +44,12 @@ public interface IMcpSettingsStore
 {
     McpSettings Current { get; }
 
+    /// <summary>
+    /// True when the most recent token read could not be decrypted with this Windows user's DPAPI
+    /// key (for example a Portable folder copied to another machine/user). Never logged.
+    /// </summary>
+    bool LastTokenDecryptFailed { get; }
+
     /// <summary>Raised monotonically on load, update, and external file change.</summary>
     event EventHandler<McpSettings>? Changed;
 

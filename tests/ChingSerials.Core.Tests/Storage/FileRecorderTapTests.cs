@@ -99,6 +99,27 @@ public sealed class FileRecorderTapTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateNewRecording_RefusesAnExistingFile_AndLeavesItsContentsUntouched()
+    {
+        var targetPath = Path.Combine(_tempRoot, "sentinel.log");
+        const string sentinel = "DO_NOT_TRUNCATE";
+        await File.WriteAllTextAsync(targetPath, sentinel);
+
+        await using var recorder = new FileRecorderTap();
+        var ex = await Assert.ThrowsAsync<StorageException>(
+            () => recorder.StartAsync(
+                targetPath,
+                RecordingFormat.TimestampedTextLog,
+                TextEncodingKind.Utf8,
+                createNew: true));
+
+        Assert.Equal(StorageErrorKind.IoFailure, ex.Kind);
+        Assert.Contains("already exists", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(recorder.IsRecording);
+        Assert.Equal(sentinel, await File.ReadAllTextAsync(targetPath));
+    }
+
+    [Fact]
     public async Task StartAsync_AccessDenied_IncludesFilePathInExceptionAndEvent()
     {
         var targetPath = Path.Combine(_tempRoot, "readonly.log");

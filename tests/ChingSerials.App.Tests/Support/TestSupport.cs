@@ -22,6 +22,9 @@ public sealed class TestEnvironment : IAsyncDisposable
 
     public TestEnvironment()
     {
+        // Portable mode gives every test its own session-scoped Named Pipe suffix, so tests that
+        // enable MCP never contend for <c>ChingSerials.Mcp.v1.s&lt;session&gt;</c>.
+        File.WriteAllText(Path.Combine(_directory.FullName, "portable.txt"), string.Empty);
         Paths = new StoragePaths(_directory.FullName, _directory.FullName);
         JsonStore = new AtomicJsonStore();
         SettingsStore = new AppSettingsStore(Paths, JsonStore);
@@ -62,7 +65,8 @@ public sealed class TestEnvironment : IAsyncDisposable
 
     public SessionWorkspace CreateSerialWorkspace(
         IInteractiveSequenceRunner? userRunner = null,
-        IPortLeaseRegistry? leases = null) =>
+        IPortLeaseRegistry? leases = null,
+        IDeviceProfileStore? profileStore = null) =>
         new(
             new PortSession(TransportFactory, Discovery, Checksums),
             new FileRecorderTap(),
@@ -73,7 +77,7 @@ public sealed class TestEnvironment : IAsyncDisposable
             new WaveformTap(),
             TransportFactory,
             leases ?? Leases,
-            ProfileStore,
+            profileStore ?? ProfileStore,
             SettingsStore,
             Localization,
             Messenger,
@@ -123,6 +127,8 @@ public sealed class MutableMcpSettingsStore : IMcpSettingsStore
         _settings = settings ?? McpSettings.Default;
 
     public McpSettings Current => Volatile.Read(ref _settings);
+
+    public bool LastTokenDecryptFailed { get; set; }
 
     public Func<Task>? OnBeforeUpdateAsync { get; set; }
 

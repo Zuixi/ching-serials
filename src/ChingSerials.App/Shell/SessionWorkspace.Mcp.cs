@@ -69,6 +69,13 @@ public sealed partial class SessionWorkspace
 
     public void SetMcpAuthorized(bool enabled, string? deviceFingerprint = null)
     {
+        if (enabled && string.IsNullOrWhiteSpace(deviceFingerprint))
+        {
+            // A per-tab grant must always be bound to a concrete device; an unbound badge would
+            // authorize whatever device happens to be connected later (Spec 12 §3.2).
+            enabled = false;
+        }
+
         bool changed;
         lock (_mcpStateLock)
         {
@@ -541,8 +548,16 @@ public sealed partial class SessionWorkspace
     private void OnManualConnectSucceeded()
     {
         var fingerprint = Session.CurrentPort?.Identity.Fingerprint;
-        if (!IsMcpAuthorized || string.IsNullOrWhiteSpace(AuthorizedDeviceFingerprint))
+        if (!IsMcpAuthorized)
         {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(AuthorizedDeviceFingerprint))
+        {
+            // Defensive bind-or-revoke: older badges or races may leave an enabled grant with no
+            // fingerprint. Bind it to the live device, or revoke when nothing is connected.
+            SetMcpAuthorized(!string.IsNullOrWhiteSpace(fingerprint), fingerprint);
             return;
         }
 

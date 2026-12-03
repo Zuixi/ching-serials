@@ -259,6 +259,16 @@ public sealed partial class McpToolHandlers
             return InvalidArgument($"Unknown encoding '{encoding}'.");
         }
 
+        if (!McpToolArgumentParser.TryParseFormat(format))
+        {
+            return InvalidArgument("format must be text, hex, or mixed.");
+        }
+
+        if (!McpToolArgumentParser.TryParseLineEnding(line_ending))
+        {
+            return InvalidArgument("line_ending must be none, lf, cr, or crlf.");
+        }
+
         if (!McpToolArgumentParser.TryBuildExpectSpec(expect, out var expectSpec, out var expectError))
         {
             return InvalidArgument(expectError ?? "Invalid expect specification.");

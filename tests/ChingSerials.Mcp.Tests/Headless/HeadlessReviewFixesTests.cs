@@ -14,6 +14,94 @@ public sealed class HeadlessReviewFixesTests
         new(McpTransportKind.HeadlessStdio, "headless-review");
 
     [Fact]
+    public async Task Invalid_match_mode_failure_policy_and_capture_format_are_rejected()
+    {
+        using var paths = new TestStoragePaths();
+        var discovery = new FakePortDiscovery(TestPorts.Create("COM7"));
+        var transports = new LoopbackTransportFactory();
+        await using var service = new HeadlessSerialAgentService(
+            WriteOptions("COM7"),
+            transports,
+            discovery,
+            paths);
+        await service.InitializeAsync();
+        var tabId = (await service.DiscoverAsync(_context)).Value!.Tabs[0].TabId;
+        await service.ExecuteConnectionAsync(
+            _context,
+            new McpConnectionRequest(McpConnectionAction.Open, TabId: tabId, PortName: "COM7"));
+
+        var badMatchMode = await service.SendAsync(
+            _context,
+            new McpSendRequest(
+                tabId,
+                "x",
+                Expect: new McpExpectSpec("bogus_mode", "ok", TimeoutMs: 100)));
+        Assert.False(badMatchMode.Success);
+        Assert.Equal(McpErrorCodes.InvalidArgument, badMatchMode.ErrorCode);
+
+        var badStepMatchMode = await service.RunSequenceAsync(
+            _context,
+            new McpRunSequenceRequest(
+                tabId,
+                Steps:
+                [
+                    new McpInlineSequenceStep(
+                        "x",
+                        Expect: new McpExpectSpec("also_bogus", "ok", TimeoutMs: 100)),
+                ]));
+        Assert.False(badStepMatchMode.Success);
+        Assert.Equal(McpErrorCodes.InvalidArgument, badStepMatchMode.ErrorCode);
+
+        var badFailurePolicy = await service.RunSequenceAsync(
+            _context,
+            new McpRunSequenceRequest(
+                tabId,
+                Steps: [new McpInlineSequenceStep("x", OnFailure: "explode")]));
+        Assert.False(badFailurePolicy.Success);
+        Assert.Equal(McpErrorCodes.InvalidArgument, badFailurePolicy.ErrorCode);
+
+        var badFormat = await service.ExecuteLogAsync(
+            _context,
+            new McpLogRequest(tabId, McpLogAction.CaptureStart, Format: "xml"));
+        Assert.False(badFormat.Success);
+        Assert.Equal(McpErrorCodes.InvalidArgument, badFormat.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Capture_accepts_a_two_hour_duration_bound()
+    {
+        using var paths = new TestStoragePaths();
+        var discovery = new FakePortDiscovery(TestPorts.Create("COM7"));
+        var transports = new LoopbackTransportFactory();
+        await using var service = new HeadlessSerialAgentService(
+            WriteOptions("COM7"),
+            transports,
+            discovery,
+            paths);
+        await service.InitializeAsync();
+        var tabId = (await service.DiscoverAsync(_context)).Value!.Tabs[0].TabId;
+        await service.ExecuteConnectionAsync(
+            _context,
+            new McpConnectionRequest(McpConnectionAction.Open, TabId: tabId, PortName: "COM7"));
+
+        var started = await service.ExecuteLogAsync(
+            _context,
+            new McpLogRequest(
+                tabId,
+                McpLogAction.CaptureStart,
+                Format: "text",
+                MaxMb: 1,
+                MaxDurationSeconds: 7_200));
+        Assert.True(started.Success, started.Message);
+        Assert.True(started.Value!.CaptureActive);
+
+        var stopped = await service.ExecuteLogAsync(
+            _context,
+            new McpLogRequest(tabId, McpLogAction.CaptureStop));
+        Assert.True(stopped.Success, stopped.Message);
+    }
+
+    [Fact]
     public void Synthetic_tab_id_normalizes_win32_port_prefix()
     {
         Assert.Equal(

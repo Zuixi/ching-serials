@@ -91,6 +91,40 @@ public sealed class McpPipeHostTests
     }
 
     [Fact]
+    public async Task ThrowingConnectionAcceptedSubscriber_DoesNotBreakTheAcceptLoop()
+    {
+        var pipeName = CreatePipeName();
+        await using var host = CreateHost(pipeName);
+        host.ConnectionAccepted += (_, _) => throw new InvalidOperationException("subscriber boom");
+
+        await host.StartAsync();
+        await host.WaitUntilListeningAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        await using var client = await PipeJsonClient.ConnectAsync(pipeName);
+        var initialize = await client.InitializeAsync();
+
+        Assert.True(initialize.ContainsKey("result"));
+    }
+
+    [Fact]
+    public async Task ThrowingRoleChangedSubscriber_DoesNotBreakTheAcceptLoop()
+    {
+        var pipeName = CreatePipeName();
+        await using var host = CreateHost(pipeName);
+        host.RoleChanged += (_, _) => throw new InvalidOperationException("role boom");
+
+        await host.StartAsync();
+        await host.WaitUntilListeningAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(McpPipeHostRole.Primary, host.Role);
+
+        await using var client = await PipeJsonClient.ConnectAsync(pipeName);
+        var initialize = await client.InitializeAsync();
+
+        Assert.True(initialize.ContainsKey("result"));
+    }
+
+    [Fact]
     public async Task PipeHost_NeverLoadsAspNetCoreAssemblies()
     {
         var pipeName = CreatePipeName();

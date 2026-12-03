@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Processing;
 
 namespace ChingSerials.Core.Storage;
@@ -111,13 +112,46 @@ public sealed class FileRecorderTap : IFileRecorder
         CancellationToken ct = default) =>
         StartAsync(filePath, format, encoding, channelAAlias: null, channelBAlias: null, ct);
 
-    public async Task StartAsync(
+    /// <summary>
+    /// Opens a new recording. <paramref name="createNew"/> makes the open atomic and fail-closed
+    /// (<see cref="FileMode.CreateNew"/>) and applies the current-user-only DACL before the first
+    /// byte is written; it is used by MCP captures. The default UI path keeps <see cref="FileMode.Create"/>.
+    /// </summary>
+    public Task StartAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding,
+        bool createNew,
+        CancellationToken ct = default) =>
+        StartCoreAsync(filePath, format, encoding, channelAAlias: null, channelBAlias: null, createNew, ct);
+
+    public Task StartAsync(
         string filePath,
         RecordingFormat format,
         TextEncodingKind encoding,
         string? channelAAlias,
         string? channelBAlias,
-        CancellationToken ct = default)
+        bool createNew,
+        CancellationToken ct = default) =>
+        StartCoreAsync(filePath, format, encoding, channelAAlias, channelBAlias, createNew, ct);
+
+    public Task StartAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias,
+        CancellationToken ct = default) =>
+        StartCoreAsync(filePath, format, encoding, channelAAlias, channelBAlias, createNew: false, ct);
+
+    private async Task StartCoreAsync(
+        string filePath,
+        RecordingFormat format,
+        TextEncodingKind encoding,
+        string? channelAAlias,
+        string? channelBAlias,
+        bool createNew,
+        CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -147,7 +181,13 @@ public sealed class FileRecorderTap : IFileRecorder
             Stream? stream = null;
             try
             {
-                stream = CreateRecordingStream(filePath);
+                stream = CreateRecordingStream(filePath, createNew);
+                if (createNew && _streamFactory is null)
+                {
+                    // Fail-closed: tighten the DACL on the freshly created file before the writer
+                    // loop can emit a single byte.
+                    McpFileSecurity.ApplyCurrentUserOnlyDacl(filePath);
+                }
 
                 var channel = Channel.CreateUnbounded<DataFrame>(new UnboundedChannelOptions
                 {
@@ -180,7 +220,10 @@ public sealed class FileRecorderTap : IFileRecorder
                 }
 
                 var kind = AtomicJsonStore.ClassifyIoException(ex);
-                var error = new StorageException(kind, $"Unable to open recording file '{filePath}': {ex.Message}", filePath, ex);
+                var detail = createNew && File.Exists(filePath)
+                    ? $"Recording file '{filePath}' already exists."
+                    : $"Unable to open recording file '{filePath}': {ex.Message}";
+                var error = new StorageException(kind, detail, filePath, ex);
                 ErrorOccurred?.Invoke(this, new FileRecorderErrorEventArgs(kind, error.Message, filePath));
                 throw error;
             }
@@ -254,7 +297,7 @@ public sealed class FileRecorderTap : IFileRecorder
         await StopAsync();
     }
 
-    private Stream CreateRecordingStream(string filePath)
+    private Stream CreateRecordingStream(string filePath, bool createNew)
     {
         if (_streamFactory is not null)
         {
@@ -265,7 +308,7 @@ public sealed class FileRecorderTap : IFileRecorder
 #pragma warning disable CA2000
         return new FileStream(
             filePath,
-            FileMode.Create,
+            createNew ? FileMode.CreateNew : FileMode.Create,
             FileAccess.Write,
             FileShare.Read,
             bufferSize: StreamBufferSize,

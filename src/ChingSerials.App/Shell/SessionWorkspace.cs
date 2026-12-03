@@ -341,8 +341,11 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         {
             Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
             await Session.ConnectAsync(port, config, ct);
-            await PersistActiveProfileAsync(ct);
+
+            // Connection state is already live; bind per-tab MCP authorization before touching the
+            // profile store so a persistence failure cannot leave the tab connected but unbound.
             OnManualConnectSucceeded();
+            await PersistActiveProfileAsync(ct);
         }
         catch
         {

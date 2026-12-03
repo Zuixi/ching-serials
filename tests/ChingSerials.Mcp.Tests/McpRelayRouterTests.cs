@@ -466,6 +466,120 @@ public sealed class McpRelayRouterTests
         Assert.True(ping.ContainsKey("result"));
     }
 
+    [Fact]
+    public async Task OversizedClientLine_ReturnsInvalidRequestAndStopsReading()
+    {
+        await using var harness = RelayHarness.Create(
+            options: new McpRelayRouterOptions { MaxJsonRpcLineLength = 64 });
+
+        await harness.Client.SendRawAsync(new string('x', 512));
+
+        var response = await harness.Client.ReadRequiredAsync();
+        Assert.Equal(-32600, response["error"]!["code"]!.GetValue<int>());
+        Assert.Equal(0, harness.Connector.ConnectCount);
+
+        // The reader stops instead of buffering an unbounded line.
+        await harness.RunTask.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task UnexpectedConnectorFailure_ReturnsInternalErrorAndRemovesPending()
+    {
+        await using var harness = RelayHarness.Create();
+        harness.Connector.ConnectException = new InvalidOperationException("connector boom");
+
+        await harness.SendRequestAsync(1, "tools/call", ToolCallParameters("serial_read"));
+
+        var response = await harness.Client.ReadRequiredAsync();
+        Assert.Equal(-32603, response["error"]!["code"]!.GetValue<int>());
+        Assert.Equal(0, harness.Router.PendingRequestCount);
+    }
+
+    [Fact]
+    public async Task CancelledNotification_RemovesPendingSoDisconnectEmitsNoStaleError()
+    {
+        var catalog = TestCatalog.Create();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var harness = RelayHarness.Create(
+            catalog,
+            async connection =>
+            {
+                using var server = new JsonLineChannel(connection.ServerInput, connection.ServerOutput);
+                var initialize = await server.ReadRequiredAsync();
+                await server.SendAsync(InitializeResponse(initialize["id"], catalog.CatalogHash));
+                _ = await server.ReadRequiredAsync(); // notifications/initialized
+                _ = await server.ReadRequiredAsync(); // tools/call (never answered)
+                await release.Task;
+                connection.DisconnectFromServer();
+            });
+
+        await SendLegacyInitializeAsync(harness);
+        await harness.SendRequestAsync(7, "tools/call", ToolCallParameters("serial_read"));
+        await WaitUntilAsync(() => harness.Router.PendingRequestCount == 1, TimeSpan.FromSeconds(5));
+
+        await harness.Client.SendAsync(
+            new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["method"] = "notifications/cancelled",
+                ["params"] = new JsonObject { ["requestId"] = 7, ["reason"] = "user" },
+            });
+
+        await WaitUntilAsync(() => harness.Router.PendingRequestCount == 0, TimeSpan.FromSeconds(5));
+        release.TrySetResult();
+
+        JsonObject? stale = null;
+        try
+        {
+            stale = await harness.Client.ReadAsync(600);
+        }
+        catch (OperationCanceledException)
+        {
+            // No response within the window is the expected outcome.
+        }
+
+        Assert.Null(stale);
+        Assert.Equal(0, harness.Router.PendingRequestCount);
+    }
+
+    [Fact]
+    public async Task HungUpstreamDisconnect_FailsOutPendingCallsWithin250Ms()
+    {
+        var catalog = TestCatalog.Create();
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var harness = RelayHarness.Create(
+            catalog,
+            async connection =>
+            {
+                using var server = new JsonLineChannel(connection.ServerInput, connection.ServerOutput);
+                var initialize = await server.ReadRequiredAsync();
+                await server.SendAsync(InitializeResponse(initialize["id"], catalog.CatalogHash));
+                _ = await server.ReadRequiredAsync(); // notifications/initialized
+                _ = await server.ReadRequiredAsync(); // tools/call
+                disconnected.TrySetResult();
+                await Task.Delay(20);
+                connection.DisconnectFromServer(); // EOF without a response
+            });
+
+        await SendLegacyInitializeAsync(harness);
+        await harness.SendRequestAsync(20, "tools/call", ToolCallParameters("serial_read"));
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var stopwatch = Stopwatch.StartNew();
+        var response = await harness.Client.ReadRequiredAsync();
+        stopwatch.Stop();
+
+        Assert.True(response["result"]!["isError"]!.GetValue<bool>());
+        Assert.Equal(
+            "GUI_UNAVAILABLE",
+            response["result"]!["structuredContent"]!["error_code"]!.GetValue<string>());
+        Assert.True(
+            stopwatch.ElapsedMilliseconds < 250,
+            $"Pending call took {stopwatch.ElapsedMilliseconds} ms to fail out.");
+    }
+
     private static async Task<JsonObject> SendModernAsync(
         RelayHarness harness,
         long id,

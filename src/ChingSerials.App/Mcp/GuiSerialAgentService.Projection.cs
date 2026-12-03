@@ -52,7 +52,7 @@ public sealed partial class GuiSerialAgentService
                 Config = serial.Session.CurrentConfig,
                 Framing = McpFramingInfo.FromOptions(serial.Session.FramingOptions),
                 Pins = McpPinsInfo.FromPins(serial.Session.CurrentPins),
-                McpAuthorized = IsTabMcpAuthorized(serial.IsMcpAuthorized),
+                McpAuthorized = IsSerialTabMcpAuthorized(serial),
                 LatestSeq = serial.Frames.LatestSequenceId,
                 Traffic = McpTrafficInfo.FromSnapshot(serial.Session.Traffic),
                 ActiveModes = BuildSerialActiveModes(serial),
@@ -69,7 +69,7 @@ public sealed partial class GuiSerialAgentService
                 Framing = McpFramingInfo.FromOptions(bus.MonitorSession.FramingOptions),
                 PinsA = McpPinsInfo.FromPins(bus.MonitorSession.CurrentPinsA),
                 PinsB = McpPinsInfo.FromPins(bus.MonitorSession.CurrentPinsB),
-                McpAuthorized = IsTabMcpAuthorized(bus.IsMcpAuthorized),
+                McpAuthorized = IsBusTabMcpAuthorized(bus),
                 LatestSeq = bus.Frames.LatestSequenceId,
                 Traffic = ToBusTraffic(bus.MonitorSession.Traffic),
                 ActiveModes = _captures.IsActive(tab.TabId) ? new[] { "mcp_capture" } : Array.Empty<string>(),
@@ -79,10 +79,58 @@ public sealed partial class GuiSerialAgentService
 
     /// <summary>
     /// <c>AllPorts</c> scope grants every tab implicitly, so <c>serial_discover</c> must not expose a
-    /// stale per-tab badge as "not authorized" (Spec 12 §3.2).
+    /// stale per-tab badge as "not authorized" (Spec 12 §3.2). For <c>PerTab</c> the badge must also
+    /// still match the live device: a tab switched to another port must project as unauthorized.
     /// </summary>
-    private bool IsTabMcpAuthorized(bool perTabAuthorized) =>
-        _settingsStore.Current.Scope == McpAccessScope.AllPorts || perTabAuthorized;
+    private bool IsSerialTabMcpAuthorized(ISessionWorkspace serial)
+    {
+        if (_settingsStore.Current.Scope == McpAccessScope.AllPorts)
+        {
+            return true;
+        }
+
+        if (!serial.IsMcpAuthorized)
+        {
+            return false;
+        }
+
+        var liveFingerprint = serial.Session.CurrentPort?.Identity.Fingerprint
+            ?? serial.SelectedPort?.Identity.Fingerprint;
+        return IsGrantStillBound(serial.AuthorizedDeviceFingerprint, liveFingerprint);
+    }
+
+    private bool IsBusTabMcpAuthorized(IBusMonitorWorkspace bus)
+    {
+        if (_settingsStore.Current.Scope == McpAccessScope.AllPorts)
+        {
+            return true;
+        }
+
+        if (!bus.IsMcpAuthorized)
+        {
+            return false;
+        }
+
+        var portA = bus.MonitorSession.CurrentPortA ?? bus.SelectedPortA;
+        var portB = bus.MonitorSession.CurrentPortB ?? bus.SelectedPortB;
+        var liveFingerprint = portA is not null && portB is not null
+            ? $"{portA.Identity.Fingerprint}|{portB.Identity.Fingerprint}"
+            : null;
+        return IsGrantStillBound(bus.AuthorizedDeviceFingerprint, liveFingerprint);
+    }
+
+    private static bool IsGrantStillBound(string? authorizedFingerprint, string? liveFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(authorizedFingerprint))
+        {
+            return false;
+        }
+
+        // No live device to compare against (disconnected) keeps the grant visible; a live device
+        // that no longer matches the bound fingerprint is treated as unauthorized.
+        return string.IsNullOrWhiteSpace(liveFingerprint)
+            || string.Equals(authorizedFingerprint, liveFingerprint, StringComparison.OrdinalIgnoreCase);
+    }
 
     private List<string> BuildSerialActiveModes(ISessionWorkspace serial)
     {

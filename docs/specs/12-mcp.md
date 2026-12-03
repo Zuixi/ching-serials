@@ -93,6 +93,7 @@ public sealed record McpSettings(
 public interface IMcpSettingsStore
 {
     McpSettings Current { get; }
+    bool LastTokenDecryptFailed { get; }                   // True after a DPAPI decrypt failure (Settings notice)
     event EventHandler<McpSettings>? Changed;             // Raised monotonically on load, update, and external file change
 
     Task LoadAsync(CancellationToken ct = default);
@@ -600,7 +601,7 @@ ServerCts          (cancelled on: IsEmergencyPaused=true | IsEnabled=false | hos
    - Distinguish `ERROR_PIPE_BUSY` (all 8 instances occupied -> busy/`GUI_UNAVAILABLE`, no launch) from `ERROR_FILE_NOT_FOUND` (no server -> launch allowed).
    - Otherwise run the launch workflow **on one dedicated synchronous thread**: acquire `Local\ChingSerials.Mcp.Launch.<suffix>` (`25 s`; `AbandonedMutexException` = acquired) -> re-check pipe -> verify sibling `ChingSerials.App.exe` exists and passes the path/reparse/signature checks -> launch detached (§7.4) -> poll the pipe up to `20 s` -> release the mutex on the same thread.
 4. **Handshake on connect**: for legacy-era clients, replay the cached `initialize` with a relay-reserved request id (`"cs-relay-init-<guid>"`) and swallow its response; for modern-era clients forward requests verbatim (stateless `_meta`). Compare the host's `catalogHash` (advertised in `serverInfo` / discover `_meta` under `io.chingserials/catalogHash`) with the local hash; on mismatch (version skew) send `notifications/tools/list_changed` and proxy all list requests from then on.
-5. **Pumping**: newline-delimited JSON-RPC, client request ids forwarded unchanged, server notifications (`progress`, `resources/updated`, `list_changed`) and `notifications/cancelled` passed through. Strict `stdout` hygiene; diagnostics on `stderr`.
+5. **Pumping**: newline-delimited JSON-RPC, client request ids forwarded unchanged, server notifications (`progress`, `resources/updated`, `list_changed`) and `notifications/cancelled` passed through. Strict `stdout` hygiene; diagnostics on `stderr`. Reads are line-bounded (default `16 MiB`, `MaxJsonRpcLineLength`): an oversized client line is answered with `-32600` and stops further reading, and an oversized upstream line fails the connection with `-32603` rather than buffering unbounded.
 6. **Disconnect**: on pipe EOF/error, pending `tools/call` requests receive `isError` `GUI_UNAVAILABLE` ("Ching Serials restarted; retry"), other pending requests receive JSON-RPC error `-32603` with `data.error_code = "GUI_UNAVAILABLE"`; the relay reconnects on the next GUI-requiring call (re-running the handshake and re-establishing subscriptions).
 
 ### 7.4 Job-Object-Detached GUI Launch (CsWin32 in `ChingSerials.Mcp`)

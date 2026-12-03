@@ -74,7 +74,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
         McpSettings loaded;
         long sequence;
-        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        await AcquireIoLockAsync(ct).ConfigureAwait(false);
         try
         {
             var (settings, protectedToken) = await ReadDocumentAsync(ct).ConfigureAwait(false);
@@ -98,7 +98,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
         McpSettings updated;
         long sequence;
-        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        await AcquireIoLockAsync(ct).ConfigureAwait(false);
         FileStream? lockFile = null;
         try
         {
@@ -177,7 +177,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
         McpSettings updated;
         long sequence;
-        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        await AcquireIoLockAsync(ct).ConfigureAwait(false);
         FileStream? lockFile = null;
         try
         {
@@ -206,7 +206,8 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         }
 
         // Wait briefly for an in-flight I/O operation so Dispose does not throw ObjectDisposedException
-        // from Release(), then dispose the semaphore.
+        // from Release(). Only dispose the semaphore when this call actually owns it: disposing it while
+        // a holder/waiter is still active would surface a raw ObjectDisposedException into that caller.
         var acquired = false;
         try
         {
@@ -216,15 +217,22 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         {
             return;
         }
-        finally
-        {
-            if (acquired)
-            {
-                _ioLock.Release();
-            }
 
-            _ioLock.Dispose();
+        if (!acquired)
+        {
+            return;
         }
+
+        try
+        {
+            _ioLock.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed by a concurrent Dispose call.
+        }
+
+        _ioLock.Dispose();
     }
 
     internal static McpSettings Sanitize(McpSettings settings)
@@ -372,6 +380,23 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         catch (ObjectDisposedException)
         {
             // Store was disposed concurrently while this call was unwinding.
+        }
+    }
+
+    /// <summary>
+    /// Acquires the serialized I/O lock. A concurrent <see cref="Dispose"/> that disposes the
+    /// semaphore while this call waits is translated into <see cref="OperationCanceledException"/>
+    /// so shutdown never leaks a raw <see cref="ObjectDisposedException"/> to callers.
+    /// </summary>
+    private async Task AcquireIoLockAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            throw new OperationCanceledException("The MCP settings store was disposed.");
         }
     }
 }

@@ -45,10 +45,17 @@ public sealed partial class BusMonitorWorkspace
             var resolved = enabled
                 ? (string.IsNullOrWhiteSpace(deviceFingerprint) ? BuildCurrentPairFingerprint() : deviceFingerprint)
                 : null;
+
+            // A bus-monitor grant must bind to the concrete A+B pair; never enable unbound.
+            if (enabled && string.IsNullOrWhiteSpace(resolved))
+            {
+                enabled = false;
+            }
+
             changed = _isMcpAuthorized != enabled
                 || !string.Equals(_authorizedDeviceFingerprint, resolved, StringComparison.OrdinalIgnoreCase);
             _isMcpAuthorized = enabled;
-            _authorizedDeviceFingerprint = resolved;
+            _authorizedDeviceFingerprint = enabled ? resolved : null;
         }
 
         if (!changed)
@@ -68,8 +75,15 @@ public sealed partial class BusMonitorWorkspace
     private void OnMonitoringStartedForMcp(PortDescriptor portA, PortDescriptor portB)
     {
         var currentFingerprint = BuildPairFingerprint(portA, portB);
-        if (!IsMcpAuthorized || string.IsNullOrWhiteSpace(AuthorizedDeviceFingerprint))
+        if (!IsMcpAuthorized)
         {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(AuthorizedDeviceFingerprint))
+        {
+            // Defensive bind-or-revoke for a grant that somehow lost its pair fingerprint.
+            SetMcpAuthorized(true, currentFingerprint);
             return;
         }
 

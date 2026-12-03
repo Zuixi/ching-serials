@@ -9,7 +9,10 @@ internal sealed class RelayHarness : IAsyncDisposable
     private readonly InMemoryDuplex _client;
     private readonly CancellationTokenSource _cts = new();
 
-    private RelayHarness(McpCatalogSnapshot catalog, ScriptedUpstreamConnector connector)
+    private RelayHarness(
+        McpCatalogSnapshot catalog,
+        ScriptedUpstreamConnector connector,
+        McpRelayRouterOptions? options = null)
     {
         _client = new InMemoryDuplex();
         Connector = connector;
@@ -18,7 +21,7 @@ internal sealed class RelayHarness : IAsyncDisposable
             connector,
             _client.RouterInput,
             _client.RouterOutput,
-            new McpRelayRouterOptions { HandshakeTimeout = TimeSpan.FromSeconds(3) });
+            options ?? new McpRelayRouterOptions { HandshakeTimeout = TimeSpan.FromSeconds(3) });
         Client = new JsonLineChannel(_client.ClientInput, _client.ClientOutput);
         RunTask = Router.RunAsync(_cts.Token);
     }
@@ -33,8 +36,9 @@ internal sealed class RelayHarness : IAsyncDisposable
 
     public static RelayHarness Create(
         McpCatalogSnapshot? catalog = null,
-        Func<InMemoryUpstreamConnection, Task>? upstreamHandler = null) =>
-        new(catalog ?? TestCatalog.Create(), new ScriptedUpstreamConnector(upstreamHandler));
+        Func<InMemoryUpstreamConnection, Task>? upstreamHandler = null,
+        McpRelayRouterOptions? options = null) =>
+        new(catalog ?? TestCatalog.Create(), new ScriptedUpstreamConnector(upstreamHandler), options);
 
     public void CloseClientInput() => _client.CloseClientInput();
 

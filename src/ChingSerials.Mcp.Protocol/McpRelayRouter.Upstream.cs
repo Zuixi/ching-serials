@@ -207,12 +207,21 @@ public sealed partial class McpRelayRouter
     {
         try
         {
+            var lineReader = new BoundedLineReader(reader);
             while (!token.IsCancellationRequested)
             {
                 string? line;
                 try
                 {
-                    line = await reader.ReadLineAsync(token).ConfigureAwait(false);
+                    line = await lineReader.ReadLineAsync(_options.MaxJsonRpcLineLength, token)
+                        .ConfigureAwait(false);
+                }
+                catch (JsonRpcLineTooLongException ex)
+                {
+                    // Treat an oversized upstream frame as a broken GUI connection; the finally
+                    // block fails every pending request with GUI_UNAVAILABLE.
+                    Trace.TraceWarning($"[MCP] Dropping the GUI upstream: {ex.Message}");
+                    break;
                 }
                 catch (OperationCanceledException)
                 {
@@ -594,7 +603,7 @@ public sealed partial class McpRelayRouter
             try
             {
                 await connection.DisposeAsync().AsTask()
-                    .WaitAsync(TimeSpan.FromMilliseconds(100))
+                    .WaitAsync(TimeSpan.FromMilliseconds(40))
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is TimeoutException or IOException or ObjectDisposedException)
@@ -615,12 +624,12 @@ public sealed partial class McpRelayRouter
             try
             {
                 await Task.WhenAll(drainTasks)
-                    .WaitAsync(TimeSpan.FromMilliseconds(150))
+                    .WaitAsync(TimeSpan.FromMilliseconds(60))
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException)
             {
-                // Best effort bounded drain so relay exits promptly on stdin EOF.
+                // Best effort bounded drain so relay exits promptly on stdin EOF (Spec 12 §2.3).
             }
         }
     }

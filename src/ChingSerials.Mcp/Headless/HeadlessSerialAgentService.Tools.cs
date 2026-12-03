@@ -14,8 +14,7 @@ internal sealed partial class HeadlessSerialAgentService
 {
     private const int MinExpectTimeoutMs = 50;
     private const int MaxExpectTimeoutMs = 30_000;
-    private const int DefaultCaptureDurationSeconds = 300;
-    private const int MaxCaptureDurationSeconds = 3_600;
+    private const int MaxCaptureDurationSeconds = 86_400;
     private const int CapturePollIntervalMs = 250;
 
     public async Task<AgentResult<McpSendResult>> SendAsync(
@@ -101,8 +100,16 @@ internal sealed partial class HeadlessSerialAgentService
                 $"The payload would take {wireMs:F0} ms on the wire, exceeding {WireTimeEstimator.MaxWireTimeMs} ms.");
         }
 
+        var expectMode = AutoReplyMatchMode.Contains;
         if (request.Expect is { } expect)
         {
+            if (!TryParseMatchMode(expect.MatchMode, out expectMode))
+            {
+                return AgentResult<McpSendResult>.Fail(
+                    McpErrorCodes.InvalidArgument,
+                    "match_mode must be 'contains', 'equals', 'starts_with', 'regex', or 'hex_prefix'.");
+            }
+
             if (expect.TimeoutMs is < MinExpectTimeoutMs or > MaxExpectTimeoutMs)
             {
                 return AgentResult<McpSendResult>.Fail(
@@ -126,7 +133,7 @@ internal sealed partial class HeadlessSerialAgentService
             Encoding: request.Encoding,
             LineEnding: format == PayloadFormat.Hex ? LineEndingKind.None : lineEnding,
             ChecksumProviderId: request.ChecksumId,
-            Expectation: request.Expect is null ? null : ParseExpectation(request.Expect),
+            Expectation: request.Expect is null ? null : ParseExpectation(request.Expect, expectMode),
             DelayAfterMs: 0,
             OnFailure: SequenceFailurePolicy.Stop);
 
@@ -317,11 +324,29 @@ internal sealed partial class HeadlessSerialAgentService
                     $"Step {index + 1} has an invalid format or line_ending.");
             }
 
-            if (inline.Expect is { TimeoutMs: < MinExpectTimeoutMs or > MaxExpectTimeoutMs })
+            var expectMode = AutoReplyMatchMode.Contains;
+            if (inline.Expect is { } stepExpect)
+            {
+                if (!TryParseMatchMode(stepExpect.MatchMode, out expectMode))
+                {
+                    return AgentResult<McpRunSequenceResult>.Fail(
+                        McpErrorCodes.InvalidArgument,
+                        $"Step {index + 1} has an invalid match_mode.");
+                }
+
+                if (stepExpect.TimeoutMs is < MinExpectTimeoutMs or > MaxExpectTimeoutMs)
+                {
+                    return AgentResult<McpRunSequenceResult>.Fail(
+                        McpErrorCodes.InvalidArgument,
+                        $"Step {index + 1} has an expect timeout outside {MinExpectTimeoutMs}..{MaxExpectTimeoutMs} ms.");
+                }
+            }
+
+            if (!TryParseFailurePolicy(inline.OnFailure, out var onFailure))
             {
                 return AgentResult<McpRunSequenceResult>.Fail(
                     McpErrorCodes.InvalidArgument,
-                    $"Step {index + 1} has an expect timeout outside {MinExpectTimeoutMs}..{MaxExpectTimeoutMs} ms.");
+                    $"Step {index + 1} has an invalid on_failure policy.");
             }
 
             if (!TryBuildWireBytes(
@@ -356,9 +381,9 @@ internal sealed partial class HeadlessSerialAgentService
                 Encoding: inline.Encoding,
                 LineEnding: format == PayloadFormat.Hex ? LineEndingKind.None : lineEnding,
                 ChecksumProviderId: inline.ChecksumId,
-                Expectation: inline.Expect is null ? null : ParseExpectation(inline.Expect),
+                Expectation: inline.Expect is null ? null : ParseExpectation(inline.Expect, expectMode),
                 DelayAfterMs: Math.Clamp(inline.DelayAfterMs, 0, 60_000),
-                OnFailure: ParseFailurePolicy(inline.OnFailure),
+                OnFailure: onFailure,
                 MaxRetries: Math.Clamp(inline.MaxRetries, 0, 10),
                 RetryDelayMs: Math.Clamp(inline.RetryDelayMs, 0, 10_000),
                 IsEnabled: true));
@@ -763,10 +788,14 @@ internal sealed partial class HeadlessSerialAgentService
         }
 
         var maxMegabytes = Math.Clamp(request.MaxMb, MinCaptureMegabytes, MaxCaptureMegabytes);
-        var maxDurationSeconds = request.MaxDurationSeconds <= 0
-            ? DefaultCaptureDurationSeconds
-            : Math.Clamp(request.MaxDurationSeconds, 1, MaxCaptureDurationSeconds);
-        var recordingFormat = ParseRecordingFormat(request.Format);
+        var maxDurationSeconds = Math.Clamp(request.MaxDurationSeconds, 10, MaxCaptureDurationSeconds);
+        if (!TryParseRecordingFormat(request.Format, out var recordingFormat))
+        {
+            return AgentResult<McpLogResult>.Fail(
+                McpErrorCodes.InvalidArgument,
+                "format must be one of raw, text, or hex.");
+        }
+
         var safeName = SanitizeCaptureFileName(request.FileName, tab.TabId, recordingFormat);
         var maxBytes = maxMegabytes * 1024L * 1024L;
         var quotaBytes = MaxCaptureMegabytes * 1024L * 1024L;
@@ -835,7 +864,7 @@ internal sealed partial class HeadlessSerialAgentService
             try
             {
                 await recorder
-                    .StartAsync(path, recordingFormat, TextEncodingKind.Utf8, cancellationToken)
+                    .StartAsync(path, recordingFormat, TextEncodingKind.Utf8, createNew: true, cancellationToken)
                     .ConfigureAwait(false);
                 McpFileSecurity.ApplyCurrentUserOnlyDacl(path);
             }

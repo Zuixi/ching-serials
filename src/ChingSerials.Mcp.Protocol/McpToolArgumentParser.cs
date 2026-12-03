@@ -312,6 +312,12 @@ internal static class McpToolArgumentParser
             return false;
         }
 
+        if (!TryParseMatchMode(expect.MatchMode))
+        {
+            error = "match_mode must be contains, equals, starts_with, regex, or hex_prefix.";
+            return false;
+        }
+
         if (!TryParseTextEncoding(expect.MatchEncoding, out var encoding))
         {
             error = $"Unknown match_encoding '{expect.MatchEncoding}'.";
@@ -361,6 +367,24 @@ internal static class McpToolArgumentParser
                 return false;
             }
 
+            if (!TryParseFormat(step.Format))
+            {
+                error = "step.format must be text, hex, or mixed.";
+                return false;
+            }
+
+            if (!TryParseLineEnding(step.LineEnding))
+            {
+                error = "step.line_ending must be none, lf, cr, or crlf.";
+                return false;
+            }
+
+            if (!TryParseFailurePolicy(step.OnFailure))
+            {
+                error = "step.on_failure must be stop, retry_then_stop, or continue.";
+                return false;
+            }
+
             if (step.DelayAfterMs is < 0 or > 60_000)
             {
                 error = "step.delay_after_ms must be between 0 and 60000.";
@@ -402,5 +426,44 @@ internal static class McpToolArgumentParser
 
         result = list;
         return true;
+    }
+
+    /// <summary>Validates a <c>match_mode</c> value; null/blank means the schema default (<c>contains</c>).</summary>
+    internal static bool TryParseMatchMode(string? raw) =>
+        IsBlankOrDefault(raw, "contains", "equals", "starts_with", "startswith", "regex", "hex_prefix", "hexprefix");
+
+    /// <summary>Validates a payload <c>format</c>; null/blank means the schema default (<c>text</c>).</summary>
+    internal static bool TryParseFormat(string? raw) =>
+        IsBlankOrDefault(raw, "text", "hex", "mixed");
+
+    /// <summary>Validates a <c>line_ending</c>; null/blank means the schema default (<c>none</c>).</summary>
+    internal static bool TryParseLineEnding(string? raw) =>
+        IsBlankOrDefault(raw, "none", "lf", "cr", "crlf");
+
+    /// <summary>Validates an <c>on_failure</c> policy; null/blank means the schema default (<c>stop</c>).</summary>
+    internal static bool TryParseFailurePolicy(string? raw) =>
+        IsBlankOrDefault(raw, "stop", "retry_then_stop", "continue");
+
+    /// <summary>Validates a capture <c>format</c>; null/blank means the schema default (<c>raw</c>).</summary>
+    internal static bool TryParseCaptureFormat(string? raw) =>
+        IsBlankOrDefault(raw, "raw", "text", "hex");
+
+    private static bool IsBlankOrDefault(string? raw, params string[] allowed)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        var normalized = raw.Trim().ToLowerInvariant();
+        foreach (var candidate in allowed)
+        {
+            if (string.Equals(normalized, candidate, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

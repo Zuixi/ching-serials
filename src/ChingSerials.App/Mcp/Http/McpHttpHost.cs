@@ -24,7 +24,6 @@ public sealed class McpHttpHost : IMcpHttpHost
 {
     private const int MaxRequestBodyBytes = 262_144;
     private const string HttpConnectionIdPrefix = "mcp-http";
-    private const string McpSessionHeaderName = "Mcp-Session-Id";
     private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _unauthorizedWindow = TimeSpan.FromMinutes(1);
     private const int MaxUnauthorizedPerWindow = 30;
@@ -220,12 +219,12 @@ public sealed class McpHttpHost : IMcpHttpHost
             RequestContextFactory = () =>
             {
                 var httpContext = httpContextAccessor?.HttpContext;
-                var sessionId = httpContext?.Request.Headers[McpSessionHeaderName].ToString();
-                var connectionId = !string.IsNullOrWhiteSpace(sessionId)
-                    ? $"{HttpConnectionIdPrefix}:{sessionId.Trim()}"
-                    : !string.IsNullOrWhiteSpace(httpContext?.TraceIdentifier)
-                        ? $"{HttpConnectionIdPrefix}:{httpContext.TraceIdentifier}"
-                        : HttpConnectionIdPrefix;
+
+                // Key on the server-assigned transport connection, never on a client-supplied
+                // Mcp-Session-Id (spoofable/collidable) or a per-request TraceIdentifier.
+                var connectionId = !string.IsNullOrWhiteSpace(httpContext?.Connection.Id)
+                    ? $"{HttpConnectionIdPrefix}:{httpContext!.Connection.Id}"
+                    : HttpConnectionIdPrefix;
 
                 return new McpRequestContext(
                     McpTransportKind.StreamableHttp,

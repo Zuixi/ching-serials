@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -32,6 +33,7 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
     private readonly IMcpUpstreamConnector _connector;
     private readonly McpRelayRouterOptions _options;
     private readonly StreamReader _clientReader;
+    private readonly BoundedLineReader _clientLineReader;
     private readonly StreamWriter _clientWriter;
     private readonly SemaphoreSlim _clientWriteLock = new(1, 1);
     private readonly SemaphoreSlim _upstreamWriteLock = new(1, 1);
@@ -77,6 +79,7 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
 
         var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         _clientReader = new StreamReader(clientInput, encoding, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+        _clientLineReader = new BoundedLineReader(_clientReader);
         _clientWriter = new StreamWriter(clientOutput, encoding, leaveOpen: true)
         {
             AutoFlush = false,
@@ -125,7 +128,28 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
                 string? line;
                 try
                 {
-                    line = await _clientReader.ReadLineAsync(token).ConfigureAwait(false);
+                    line = await _clientLineReader.ReadLineAsync(_options.MaxJsonRpcLineLength, token)
+                        .ConfigureAwait(false);
+                }
+                catch (JsonRpcLineTooLongException ex)
+                {
+                    // Never buffer an unbounded client line: answer and stop reading this stream.
+                    Trace.TraceWarning($"[MCP] Closing the relay: {ex.Message}");
+                    try
+                    {
+                        await WriteClientErrorAsync(
+                            null,
+                            -32600,
+                            ex.Message,
+                            data: null,
+                            token).ConfigureAwait(false);
+                    }
+                    catch (Exception writeEx) when (writeEx is IOException or ObjectDisposedException or OperationCanceledException)
+                    {
+                        // Client already gone.
+                    }
+
+                    break;
                 }
                 catch (OperationCanceledException)
                 {
@@ -328,6 +352,11 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
                 {
                     // Client stream closed.
                 }
+                catch (Exception ex)
+                {
+                    // Backstop: never let a client request hang unanswered.
+                    await WriteUnexpectedFailureAsync(id, method, ex, token).ConfigureAwait(false);
+                }
                 finally
                 {
                     lock (_stateLock)
@@ -359,6 +388,16 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
                 return;
 
             case "notifications/cancelled":
+                // Drop the tracked request so a later upstream disconnect cannot emit a stale
+                // GUI_UNAVAILABLE response for a request the client already cancelled.
+                if (message["params"]?["requestId"] is { } cancelledId)
+                {
+                    lock (_stateLock)
+                    {
+                        _pending.Remove(IdKey(cancelledId));
+                    }
+                }
+
                 if (IsUpstreamReady())
                 {
                     await WriteUpstreamAsync(message, token).ConfigureAwait(false);
@@ -501,6 +540,44 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
                 await WriteUpstreamErrorAsync(id, method, ex.ErrorCode, ex.Message, token)
                     .ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Client disconnected or router torn down.
+        }
+        catch (Exception ex)
+        {
+            // Any unexpected failure must still produce a JSON-RPC error instead of leaving the
+            // client waiting forever (for example a connector throwing a non-structured exception).
+            await WriteUnexpectedFailureAsync(id, method, ex, token).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WriteUnexpectedFailureAsync(
+        JsonNode id,
+        string method,
+        Exception exception,
+        CancellationToken token)
+    {
+        lock (_stateLock)
+        {
+            _pending.Remove(IdKey(id));
+        }
+
+        Trace.TraceError($"[MCP] GUI request '{method}' failed unexpectedly: {exception}");
+
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            await WriteClientErrorAsync(id, -32603, "Internal error", data: null, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // The client is already gone; nothing left to answer.
         }
     }
 

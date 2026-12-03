@@ -134,11 +134,10 @@ internal static class ExplorerShellLauncher
                 {
                     outcome = LaunchOnStaThread(executablePath, arguments, minimized);
                 }
-                catch (Exception ex) when (ex is COMException
-                    or InvalidCastException
-                    or InvalidOperationException
-                    or UnauthorizedAccessException)
+                catch (Exception ex)
                 {
+                    // The Explorer fallback runs on a background STA thread: no exception may ever
+                    // escape and crash the relay process. TryLaunch surfaces GUI_UNAVAILABLE instead.
                     failure = ex;
                 }
             })

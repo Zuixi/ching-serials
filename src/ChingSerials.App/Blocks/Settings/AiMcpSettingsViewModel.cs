@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
@@ -37,6 +38,10 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     private const int MaxHttpPort = 65_535;
     private const int PipeProbeTimeoutMs = 750;
     private const int HttpProbeTimeoutMs = 1_500;
+
+    /// <summary>Minimal modern-era MCP discovery request used to prove the endpoint is ours.</summary>
+    private const string DiscoverRequestBody =
+        """{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}""";
 
     private const int HttpPortDebounceMs = 250;
 
@@ -105,6 +110,9 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
 
     [ObservableProperty]
     public partial string TokenRevealButtonText { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasTokenDecryptWarning { get; set; }
 
     [ObservableProperty]
     public partial bool HasAuditEntries { get; set; }
@@ -354,6 +362,9 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
             }
             else
             {
+                // HTTP is an explicit opt-in: when the user enabled it but the host is not bound,
+                // the test must fail rather than silently report a partial success.
+                httpReachable = !_settingsStore.Current.EnableHttpTransport;
                 httpState = _localization.GetString("McpSettings_TestResultNotRunning");
             }
 
@@ -553,6 +564,7 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         }
 
         OnPropertyChanged(nameof(HasBearerToken));
+        HasTokenDecryptWarning = _settingsStore.LastTokenDecryptFailed;
         TokenRevealButtonText = _localization.GetString(
             IsTokenRevealed ? "McpSettings_TokenHide" : "McpSettings_TokenReveal");
     }
@@ -644,18 +656,30 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
             {
                 Timeout = TimeSpan.FromMilliseconds(HttpProbeTimeoutMs),
             };
-            using var request = new HttpRequestMessage(HttpMethod.Get, McpConfigTemplateBuilder.BuildHttpUrl(port));
+            using var request = new HttpRequestMessage(HttpMethod.Post, McpConfigTemplateBuilder.BuildHttpUrl(port))
+            {
+                Content = new StringContent(DiscoverRequestBody, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2026-07-28");
+            request.Headers.TryAddWithoutValidation("Mcp-Method", "server/discover");
+            request.Headers.Accept.Clear();
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
             if (!string.IsNullOrEmpty(bearerToken))
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
             }
 
             using var response = await client.SendAsync(request).ConfigureAwait(true);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return false;
+            }
 
-            // Direct non-proxied loopback responses from McpHttpHost are 2xx/4xx (never proxy 502/503).
-            return response.StatusCode != HttpStatusCode.BadGateway
-                && response.StatusCode != HttpStatusCode.ServiceUnavailable
-                && response.StatusCode != HttpStatusCode.GatewayTimeout;
+            // The SDK may answer with JSON or a data: event-stream frame; either way the discovery
+            // payload must identify this server, so a foreign process on the port is not accepted.
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
+            return body.Contains(McpCatalog.ServerName, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {

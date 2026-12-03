@@ -74,7 +74,20 @@ public sealed class DetachedGuiLauncherTests
             child?.Dispose();
             if (File.Exists(filePath))
             {
-                File.Delete(filePath);
+                // Best-effort cleanup: a concurrent test run can briefly keep the delete pending, and
+                // an IOException here must never mask the real assertion result.
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    try
+                    {
+                        File.Delete(filePath);
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        Thread.Sleep(20);
+                    }
+                }
             }
         }
     }

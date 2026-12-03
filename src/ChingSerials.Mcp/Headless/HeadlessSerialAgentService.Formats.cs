@@ -17,7 +17,7 @@ internal sealed partial class HeadlessSerialAgentService
 
     private static readonly HashSet<string> _reservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
@@ -68,29 +68,56 @@ internal sealed partial class HeadlessSerialAgentService
         return sanitized;
     }
 
-    private static SequenceStepExpectation ParseExpectation(McpExpectSpec spec) => new(
+    private static SequenceStepExpectation ParseExpectation(McpExpectSpec spec, AutoReplyMatchMode mode) => new(
         spec.Pattern ?? string.Empty,
-        ParseMatchMode(spec.MatchMode),
+        mode,
         spec.CaseSensitive,
         spec.MatchEncoding,
         spec.TimeoutMs);
 
-    private static AutoReplyMatchMode ParseMatchMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
+    private static bool TryParseMatchMode(string? mode, out AutoReplyMatchMode parsed)
     {
-        "equals" or "equal" => AutoReplyMatchMode.Equals,
-        "starts_with" or "startswith" or "prefix" => AutoReplyMatchMode.StartsWith,
-        "regex" => AutoReplyMatchMode.Regex,
-        "hex_prefix" => AutoReplyMatchMode.HexPrefix,
-        _ => AutoReplyMatchMode.Contains,
-    };
-
-    private static SequenceFailurePolicy ParseFailurePolicy(string? policy) =>
-        policy?.Trim().ToLowerInvariant() switch
+        switch (mode?.Trim().ToLowerInvariant())
         {
-            "retry" or "retry_then_stop" => SequenceFailurePolicy.RetryThenStop,
-            "continue" => SequenceFailurePolicy.Continue,
-            _ => SequenceFailurePolicy.Stop,
-        };
+            case null or "" or "contains":
+                parsed = AutoReplyMatchMode.Contains;
+                return true;
+            case "equals":
+                parsed = AutoReplyMatchMode.Equals;
+                return true;
+            case "starts_with" or "startswith":
+                parsed = AutoReplyMatchMode.StartsWith;
+                return true;
+            case "regex":
+                parsed = AutoReplyMatchMode.Regex;
+                return true;
+            case "hex_prefix" or "hexprefix":
+                parsed = AutoReplyMatchMode.HexPrefix;
+                return true;
+            default:
+                parsed = default;
+                return false;
+        }
+    }
+
+    private static bool TryParseFailurePolicy(string? policy, out SequenceFailurePolicy parsed)
+    {
+        switch (policy?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "stop":
+                parsed = SequenceFailurePolicy.Stop;
+                return true;
+            case "retry_then_stop":
+                parsed = SequenceFailurePolicy.RetryThenStop;
+                return true;
+            case "continue":
+                parsed = SequenceFailurePolicy.Continue;
+                return true;
+            default:
+                parsed = default;
+                return false;
+        }
+    }
 
     private static bool TryParsePayloadFormat(string? format, out PayloadFormat parsed)
     {
@@ -133,12 +160,24 @@ internal sealed partial class HeadlessSerialAgentService
         }
     }
 
-    private static RecordingFormat ParseRecordingFormat(string? format) => format?.Trim().ToLowerInvariant() switch
+    private static bool TryParseRecordingFormat(string? format, out RecordingFormat parsed)
     {
-        "text" or "txt" => RecordingFormat.TimestampedTextLog,
-        "hex" => RecordingFormat.TimestampedHexLog,
-        _ => RecordingFormat.RawBinary,
-    };
+        switch (format?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "raw":
+                parsed = RecordingFormat.RawBinary;
+                return true;
+            case "text":
+                parsed = RecordingFormat.TimestampedTextLog;
+                return true;
+            case "hex":
+                parsed = RecordingFormat.TimestampedHexLog;
+                return true;
+            default:
+                parsed = default;
+                return false;
+        }
+    }
 
     private static string DescribeStepState(SequenceStepState state) => state switch
     {

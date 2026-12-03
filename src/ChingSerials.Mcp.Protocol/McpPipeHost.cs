@@ -169,9 +169,10 @@ public sealed class McpPipeHost : IAsyncDisposable
             {
                 await runTask.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            catch (Exception ex)
             {
-                // Shutdown is best effort; the process is tearing the host down anyway.
+                // Shutdown is best effort; never let a faulting accept loop escape StopAsync.
+                Trace.TraceWarning($"[MCP] Pipe host accept loop did not stop cleanly: {ex.Message}");
             }
         }
 
@@ -189,9 +190,10 @@ public sealed class McpPipeHost : IAsyncDisposable
                     .WaitAsync(TimeSpan.FromSeconds(5))
                     .ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            catch (Exception ex)
             {
-                // Bounded drain so shutdown never hangs indefinitely.
+                // Bounded drain so shutdown never hangs indefinitely or fails on a faulted connection.
+                Trace.TraceWarning($"[MCP] Pipe host connection drain did not complete cleanly: {ex.Message}");
             }
         }
 
@@ -416,13 +418,15 @@ public sealed class McpPipeHost : IAsyncDisposable
             _activeConnections[connectionId] = context;
         }
 
-        ConnectionAccepted?.Invoke(this, context);
-
         using var connectionCts = CancellationTokenSource.CreateLinkedTokenSource(hostToken);
         IServiceScope? scope = null;
 
         try
         {
+            // A throwing subscriber must never leak the pipe, the active-connection entry, or the
+            // capacity semaphore slot; invoke it inside the protected region.
+            RaiseConnectionAccepted(context);
+
             using var ambient = McpConnectionContextAccessor.Push(context);
             await using var tracked = new ActivityTrackingStream(pipe);
 
@@ -658,7 +662,27 @@ public sealed class McpPipeHost : IAsyncDisposable
 
         if (changed)
         {
-            RoleChanged?.Invoke(this, role);
+            try
+            {
+                RoleChanged?.Invoke(this, role);
+            }
+            catch (Exception ex)
+            {
+                // A throwing subscriber must never kill the accept loop or StopAsync.
+                Trace.TraceWarning($"[MCP] RoleChanged subscriber failed: {ex.Message}");
+            }
+        }
+    }
+
+    private void RaiseConnectionAccepted(McpConnectionContext context)
+    {
+        try
+        {
+            ConnectionAccepted?.Invoke(this, context);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"[MCP] ConnectionAccepted subscriber failed: {ex.Message}");
         }
     }
 

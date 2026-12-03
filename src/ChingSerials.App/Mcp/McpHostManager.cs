@@ -33,6 +33,7 @@ public sealed class McpHostManager : IAsyncDisposable
     private McpRuntimeStatus _status = McpRuntimeStatus.Initial;
     private bool _started;
     private bool _disposed;
+    private bool _settingsLoadFailed;
     private string? _lastError;
     private int? _activeHttpPort;
     private string? _activeHttpToken;
@@ -84,8 +85,10 @@ public sealed class McpHostManager : IAsyncDisposable
 
     /// <summary>
     /// Loads <c>mcp.json</c> (read-only when absent), subscribes to in-process store updates,
-    /// starts the file watcher only when MCP is enabled or <c>mcp.json</c> exists (ADR-0010 Z9),
-    /// and applies the enabled/disabled state. Safe to call more than once.
+    /// always starts the read-only <see cref="McpSettingsWatcher"/> (Spec 12 §2.1), and applies the
+    /// enabled/disabled state. The watcher creates no files, directories, or pipes; it lets a window
+    /// started while MCP is disabled observe another window (or the user) enabling MCP and observe an
+    /// Emergency Pause. Safe to call more than once.
     /// </summary>
     public async Task StartAsync(CancellationToken ct = default)
     {
@@ -99,10 +102,23 @@ public sealed class McpHostManager : IAsyncDisposable
             _started = true;
         }
 
-        await _settingsStore.LoadAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _settingsStore.LoadAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException)
+        {
+            // A persistently unreadable mcp.json must not brick the host: keep the in-memory default
+            // (disabled), surface the reason, and stay subscribed so a later fix is observed.
+            Volatile.Write(ref _settingsLoadFailed, true);
+            SetLastError(ex.Message);
+            Trace.TraceError($"[MCP] Unable to load mcp.json: {ex.Message}");
+        }
+
         _settingsStore.Changed += OnSettingsStoreChanged;
 
         EnsureWatcherStartedIfNeeded();
+        RefreshStatus();
 
         await ApplyAsync(ct).ConfigureAwait(false);
     }
@@ -254,13 +270,6 @@ public sealed class McpHostManager : IAsyncDisposable
 
     private void EnsureWatcherStartedIfNeeded()
     {
-        var shouldWatch = _settingsStore.Current.IsEnabled
-            || File.Exists(_storagePaths.McpSettingsFilePath);
-        if (!shouldWatch)
-        {
-            return;
-        }
-
         lock (_stateLock)
         {
             if (_disposed || !_started)
@@ -275,12 +284,15 @@ public sealed class McpHostManager : IAsyncDisposable
             }
         }
 
+        // Read-only watcher: creates no files, directories, or pipes. It must run even while MCP is
+        // disabled so a first enable (or Emergency Pause) from another window is observed (Spec 12 §2.1).
         _watcher.Start();
     }
 
     private void OnSettingsStoreChanged(object? sender, McpSettings settings)
     {
         _ = settings;
+        Volatile.Write(ref _settingsLoadFailed, false);
         EnsureWatcherStartedIfNeeded();
         _ = ApplyFromCallbackAsync();
     }
@@ -362,7 +374,11 @@ public sealed class McpHostManager : IAsyncDisposable
             await StopPipeCoreAsync().ConfigureAwait(false);
             _operationCoordinator.CancelServer();
             _roleProvider.SetHostRole("disabled");
-            SetLastError(null);
+            if (!Volatile.Read(ref _settingsLoadFailed))
+            {
+                SetLastError(null);
+            }
+
             RefreshStatus();
             return;
         }

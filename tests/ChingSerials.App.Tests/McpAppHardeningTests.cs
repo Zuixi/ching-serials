@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
@@ -319,6 +322,40 @@ public sealed class McpAppHardeningTests
     }
 
     [Fact]
+    public async Task McpCaptureManager_ConcurrentCrossTabStarts_ReserveQuotaAtomically()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.Set(McpSettings.Default with { MaxCaptureMegabytes = 16 });
+        await using var first = env.CreateSerialWorkspace();
+        await using var second = env.CreateSerialWorkspace();
+        var coordinator = new DummyTabShellCoordinator(first, second);
+        await using var manager = new McpCaptureManager(env.Paths, env.McpSettings, coordinator);
+
+        var results = await Task.WhenAll(
+            manager.StartAsync(
+                new McpLogRequest(first.TabId, McpLogAction.CaptureStart, Format: "text", MaxMb: 12),
+                CancellationToken.None),
+            manager.StartAsync(
+                new McpLogRequest(second.TabId, McpLogAction.CaptureStart, Format: "text", MaxMb: 12),
+                CancellationToken.None));
+
+        Assert.Equal(1, results.Count(static result => result.Success));
+        var rejected = results.Single(static result => !result.Success);
+        Assert.Equal(McpErrorCodes.CaptureLimitExceeded, rejected.ErrorCode);
+
+        var activeTab = results[0].Success ? first.TabId : second.TabId;
+        var waitingTab = results[0].Success ? second.TabId : first.TabId;
+        await manager.StopAsync(activeTab, CancellationToken.None);
+
+        var retry = await manager.StartAsync(
+            new McpLogRequest(waitingTab, McpLogAction.CaptureStart, Format: "text", MaxMb: 12),
+            CancellationToken.None);
+        Assert.True(retry.Success, retry.Message);
+
+        await manager.StopAsync(waitingTab, CancellationToken.None);
+    }
+
+    [Fact]
     public void McpConfigTemplateBuilder_NullOrBlankToken_UsesPlaceholder()
     {
         var json = McpConfigTemplateBuilder.BuildHttpConfig(11228, null);
@@ -382,6 +419,298 @@ public sealed class McpAppHardeningTests
         auditLog.Record(new McpAuditEntry(
             DateTimeOffset.UtcNow, McpTransportKind.NamedPipe, "c1", null, "serial_read", null, true, McpErrorCodes.None, 2, null));
         Assert.Single(vm.AuditEntries);
+    }
+
+    [Fact]
+    public async Task AiMcpSettingsViewModel_SurfacesDpapiTokenDecryptWarning()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.LastTokenDecryptFailed = true;
+        using var hub = new McpResourceSubscriptionHub();
+        await using var hostManager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            new FakeSerialAgentService(),
+            env.Paths,
+            () => throw new InvalidOperationException("HTTP host should not be created"));
+
+        using var vm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new DummyTabShellCoordinator());
+
+        Assert.True(vm.HasTokenDecryptWarning);
+
+        env.McpSettings.LastTokenDecryptFailed = false;
+        vm.OnViewOpened();
+
+        Assert.False(vm.HasTokenDecryptWarning);
+    }
+
+    [Fact]
+    public async Task TestLocalEndpoint_VerifiesTheRealMcpHttpEndpoint()
+    {
+        await using var env = new TestEnvironment();
+        var port = FindFreePort();
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = port,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        var agent = new FakeSerialAgentService();
+        await using var hostManager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            agent,
+            env.Paths,
+            () => ChingSerials.App.Mcp.Http.McpHttpHostFactory.Create(
+                agent,
+                env.Coordinator,
+                () => env.McpSettings.Current.OutputMode,
+                hub,
+                () => env.McpSettings.Current.DefaultMaxReadBytes));
+
+        await hostManager.StartAsync();
+        await WaitUntilAsync(
+            () => hostManager.Status.HttpRunning
+                && hostManager.Status.HttpPort == port
+                && hostManager.Status.PipeRole == McpPipeHostRole.Primary,
+            timeoutMs: 15_000);
+
+        using var vm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new DummyTabShellCoordinator());
+
+        await vm.TestLocalEndpointAsync();
+
+        Assert.False(vm.IsTestEndpointResultError, vm.TestEndpointResultText);
+    }
+
+    [Fact]
+    public async Task TestLocalEndpoint_FailsWhenHttpIsEnabledButTheHostIsNotRunning()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = FindFreePort(),
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        await using var hostManager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            new FakeSerialAgentService(),
+            env.Paths,
+            () => new DisabledHttpHost());
+
+        await hostManager.StartAsync();
+        await WaitUntilAsync(() => hostManager.Status.PipeRole == McpPipeHostRole.Primary);
+
+        Assert.False(hostManager.Status.HttpRunning);
+
+        using var vm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new DummyTabShellCoordinator());
+
+        await vm.TestLocalEndpointAsync();
+
+        Assert.True(vm.IsTestEndpointResultError);
+    }
+
+    [Fact]
+    public async Task TestLocalEndpoint_RejectsAForeignLoopbackHttpResponder()
+    {
+        await using var env = new TestEnvironment();
+
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var foreignPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var responder = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            await using var stream = client.GetStream();
+
+            // Drain request headers so the probe can finish sending before the reply arrives.
+            var buffer = new byte[1024];
+            var received = 0;
+            while (FindHeaderTerminator(buffer, received) < 0 && received < buffer.Length)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(received));
+                if (read == 0)
+                {
+                    break;
+                }
+
+                received += read;
+            }
+
+            const string body = """{"serverInfo":{"name":"foreign-service"}}""";
+            var response =
+                $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(response));
+            await stream.FlushAsync();
+        });
+
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = foreignPort,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        await using var hostManager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            new FakeSerialAgentService(),
+            env.Paths,
+            () => new ForeignHttpHost(foreignPort));
+
+        await hostManager.StartAsync();
+        await WaitUntilAsync(
+            () => hostManager.Status.HttpRunning && hostManager.Status.HttpPort == foreignPort);
+
+        using var vm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new DummyTabShellCoordinator());
+
+        await vm.TestLocalEndpointAsync();
+        await responder.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // A foreign 200 OK that does not identify this MCP server must fail the endpoint test.
+        Assert.True(vm.IsTestEndpointResultError);
+    }
+
+    [Fact]
+    public async Task ConnectSelected_RevokesAStaleGrantBeforeAProfilePersistenceFailure()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace(profileStore: new ThrowingProfileStore());
+        var device = env.DemoPort with
+        {
+            Identity = env.DemoPort.Identity with
+            {
+                Fingerprint = "new:device:v2",
+                SerialNumber = "NEW",
+            },
+        };
+
+        // The tab was authorized for a different device (A). Connecting B must revoke the stale
+        // grant before persistence runs, so the tab can never stay connected-but-authorized for A.
+        workspace.SelectedPort = device;
+        workspace.SetMcpAuthorized(true, "old:device:v1");
+
+        await Assert.ThrowsAsync<StorageException>(() => workspace.ConnectSelectedAsync());
+
+        Assert.Equal(SessionState.Connected, workspace.Session.State);
+        Assert.False(workspace.IsMcpAuthorized);
+        Assert.Null(workspace.AuthorizedDeviceFingerprint);
+    }
+
+    private static int FindFreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(
+            System.Net.IPAddress.Loopback,
+            0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    private static int FindHeaderTerminator(byte[] buffer, int length)
+    {
+        for (var i = 3; i < length; i++)
+        {
+            if (buffer[i - 3] == '\r'
+                && buffer[i - 2] == '\n'
+                && buffer[i - 1] == '\r'
+                && buffer[i] == '\n')
+            {
+                return i + 1;
+            }
+        }
+
+        return -1;
+    }
+
+    private sealed class DisabledHttpHost : IMcpHttpHost
+    {
+        public bool IsRunning => false;
+
+        public int? BoundPort => null;
+
+        public string? LastError => null;
+
+        public Task StartAsync(int port, string bearerToken, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ForeignHttpHost(int boundPort) : IMcpHttpHost
+    {
+        public bool IsRunning => true;
+
+        public int? BoundPort => boundPort;
+
+        public string? LastError => null;
+
+        public Task StartAsync(int port, string bearerToken, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ThrowingProfileStore : IDeviceProfileStore
+    {
+        public DeviceProfile? FindByFingerprint(string fingerprint) => null;
+
+        public IReadOnlyList<DeviceProfile> GetAll() => Array.Empty<DeviceProfile>();
+
+        public Task LoadAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task SaveProfileAsync(DeviceProfile profile, CancellationToken ct = default) =>
+            throw new StorageException(
+                StorageErrorKind.IoFailure,
+                "profile store is unavailable (simulated).");
     }
 
     private static SequenceStep CreateWaitingStep() =>

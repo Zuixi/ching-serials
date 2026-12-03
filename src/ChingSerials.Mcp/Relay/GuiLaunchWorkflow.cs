@@ -131,6 +131,7 @@ internal sealed class GuiLaunchWorkflow
                     return;
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 var validation = _validator.Validate();
                 if (!validation.IsValid || string.IsNullOrEmpty(validation.ResolvedPath))
                 {
@@ -140,6 +141,8 @@ internal sealed class GuiLaunchWorkflow
                             validation.Reason ?? "The Ching Serials executable failed validation."));
                     return;
                 }
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 var outcome = _launcher.Launch(
                     validation.ResolvedPath,

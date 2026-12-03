@@ -1825,6 +1825,9 @@ F1	Show this list</value>
   <data name="McpSettings_PrivacyNotice.Text" xml:space="preserve">
     <value>When enabled, any local process running as your Windows user in this logon session can connect over the named pipe. Serial traffic (including passwords or keys) read by an agent is sent to your configured AI provider. Review capabilities carefully before enabling write or port/line control.</value>
   </data>
+  <data name="McpSettings_TokenDecryptWarning.Message" xml:space="preserve">
+    <value>The HTTP bearer token could not be decrypted for this Windows user (for example after copying a Portable folder to another machine or account). Regenerate the token before using the HTTP endpoint.</value>
+  </data>
   <data name="McpSettings_CapabilitiesTitle.Text" xml:space="preserve">
     <value>Agent capabilities</value>
   </data>

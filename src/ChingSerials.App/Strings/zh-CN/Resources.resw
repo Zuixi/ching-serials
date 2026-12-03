@@ -1825,6 +1825,9 @@ F1	显示此列表</value>
   <data name="McpSettings_PrivacyNotice.Text" xml:space="preserve">
     <value>启用后，同一登录会话中以当前 Windows 用户身份运行的任何本地进程均可连接命名管道。智能体读取的串口流量（包括密码或密钥）会发送给所配置的 AI 服务提供商。启用写入或端口/控制线权限前请仔细核对。</value>
   </data>
+  <data name="McpSettings_TokenDecryptWarning.Message" xml:space="preserve">
+    <value>无法使用当前 Windows 用户解密 HTTP 访问令牌（例如将便携版文件夹复制到其他计算机或帐户后）。请在使用 HTTP 端点前重新生成令牌。</value>
+  </data>
   <data name="McpSettings_CapabilitiesTitle.Text" xml:space="preserve">
     <value>智能体能力</value>
   </data>

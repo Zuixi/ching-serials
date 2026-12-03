@@ -25,6 +25,9 @@ public sealed class McpHttpHostTests
         {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"app-tests","version":"1.0.0"}}}
         """;
 
+    private const string DiscoverBody =
+        """{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}""";
+
     [Fact]
     public async Task MissingBearerToken_Returns401()
     {
@@ -284,6 +287,21 @@ public sealed class McpHttpHostTests
         Assert.False(factoryCalled);
         Assert.False(manager.Status.HttpRunning);
         Assert.Contains("network", manager.Status.LastError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ServerDiscover_ReturnsTheChingSerialsServerIdentity()
+    {
+        await using var harness = await McpHttpHostHarness.StartAsync(Token);
+        using var request = CreateJsonRequest(DiscoverBody, Token);
+        request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2026-07-28");
+        request.Headers.TryAddWithoutValidation("Mcp-Method", "server/discover");
+
+        using var response = await harness.Client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {body}");
+        Assert.Contains(McpCatalog.ServerName, body, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int FindFreePort()

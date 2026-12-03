@@ -13,9 +13,6 @@ namespace ChingSerials.App.Blocks.ConnectionBar;
 public sealed partial class ConnectionBarViewModel
 {
     [ObservableProperty]
-    public partial bool IsMcpBadgeVisible { get; set; }
-
-    [ObservableProperty]
     public partial bool IsMcpPerTabBadgeVisible { get; set; }
 
     [ObservableProperty]
@@ -65,7 +62,23 @@ public sealed partial class ConnectionBarViewModel
         }
 
         var enable = !_workspace.IsMcpAuthorized;
-        _workspace.SetMcpAuthorized(enable, enable ? ResolveSelectedFingerprint() : null);
+        if (enable)
+        {
+            var fingerprint = ResolveSelectedFingerprint();
+            if (string.IsNullOrWhiteSpace(fingerprint))
+            {
+                // Never create an unbound per-tab grant: nothing is selected, so snap back.
+                OnPropertyChanged(nameof(IsMcpAuthorized));
+                return;
+            }
+
+            _workspace.SetMcpAuthorized(true, fingerprint);
+        }
+        else
+        {
+            _workspace.SetMcpAuthorized(false);
+        }
+
         RefreshMcpBadge();
     }
 
@@ -118,7 +131,6 @@ public sealed partial class ConnectionBarViewModel
         var allPorts = settings.Scope == McpAccessScope.AllPorts;
         var secondary = _mcpHostManager.Status.PipeRole == McpPipeHostRole.Secondary;
 
-        IsMcpBadgeVisible = enabled;
         IsMcpPerTabBadgeVisible = enabled && !allPorts;
         IsMcpAllBadgeVisible = enabled && allPorts;
         IsMcpAuthorized = _workspace.IsMcpAuthorized;

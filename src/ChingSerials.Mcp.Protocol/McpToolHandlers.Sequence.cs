@@ -238,6 +238,12 @@ public sealed partial class McpToolHandlers
             return InvalidArgument("file_name must not exceed 128 characters.");
         }
 
+        if (parsedAction == McpLogAction.CaptureStart
+            && !McpToolArgumentParser.TryParseCaptureFormat(format))
+        {
+            return InvalidArgument("format must be raw, text, or hex.");
+        }
+
         string? noteText = null;
         if (parsedAction == McpLogAction.Note)
         {
