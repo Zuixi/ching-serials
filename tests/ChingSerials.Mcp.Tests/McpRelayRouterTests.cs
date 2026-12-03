@@ -350,6 +350,122 @@ public sealed class McpRelayRouterTests
             $"Relay took {stopwatch.ElapsedMilliseconds} ms to stop on stdin EOF.");
     }
 
+    [Fact]
+    public async Task StructuredUpstreamFailure_PropagatesVerbatimForToolCallsAndResources()
+    {
+        const string message = "MCP is disabled in Ching Serials settings.";
+        await using var harness = RelayHarness.Create();
+        harness.Connector.ConnectException = new McpRelayUpstreamException("MCP_DISABLED", message);
+
+        await harness.SendRequestAsync(1, "tools/call", ToolCallParameters("serial_read"));
+        var toolResponse = await harness.Client.ReadRequiredAsync();
+
+        Assert.True(toolResponse["result"]!["isError"]!.GetValue<bool>());
+        Assert.Equal(
+            "MCP_DISABLED",
+            toolResponse["result"]!["structuredContent"]!["error_code"]!.GetValue<string>());
+        Assert.Equal(
+            message,
+            toolResponse["result"]!["structuredContent"]!["message"]!.GetValue<string>());
+        var textPayload = JsonNode.Parse(
+            toolResponse["result"]!["content"]![0]!["text"]!.GetValue<string>())!.AsObject();
+        Assert.Equal("MCP_DISABLED", textPayload["error_code"]!.GetValue<string>());
+        Assert.Equal(message, textPayload["message"]!.GetValue<string>());
+
+        await harness.SendRequestAsync(
+            2,
+            "resources/read",
+            new JsonObject { ["uri"] = "serial://ports" });
+        var readResponse = await harness.Client.ReadRequiredAsync();
+
+        Assert.Equal(-32603, readResponse["error"]!["code"]!.GetValue<int>());
+        Assert.Equal(message, readResponse["error"]!["message"]!.GetValue<string>());
+        Assert.Equal(
+            "MCP_DISABLED",
+            readResponse["error"]!["data"]!["error_code"]!.GetValue<string>());
+        Assert.False(harness.Router.IsUpstreamConnected);
+    }
+
+    [Fact]
+    public async Task Capabilities_AdvertiseResourcesSubscribeTrueAndListChangedFalse()
+    {
+        await using var harness = RelayHarness.Create();
+
+        await harness.SendRequestAsync(
+            20,
+            "initialize",
+            new JsonObject
+            {
+                ["protocolVersion"] = LegacyVersion,
+                ["capabilities"] = new JsonObject(),
+                ["clientInfo"] = new JsonObject { ["name"] = "relay-test", ["version"] = "1.0" },
+            });
+        var initialize = await harness.Client.ReadRequiredAsync();
+        var initializeResources = initialize["result"]!["capabilities"]!["resources"]!;
+        Assert.True(initializeResources["subscribe"]!.GetValue<bool>());
+        Assert.False(initializeResources["listChanged"]!.GetValue<bool>());
+        Assert.True(initialize["result"]!["capabilities"]!["tools"]!["listChanged"]!.GetValue<bool>());
+
+        await harness.SendRequestAsync(
+            21,
+            "server/discover",
+            new JsonObject
+            {
+                ["_meta"] = new JsonObject { [ProtocolVersionKey] = ModernVersion },
+            });
+        var discover = await harness.Client.ReadRequiredAsync();
+        var discoverResources = discover["result"]!["capabilities"]!["resources"]!;
+        Assert.True(discoverResources["subscribe"]!.GetValue<bool>());
+        Assert.False(discoverResources["listChanged"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task HandshakeError_FailsCleanlyWithoutSendingInitializedNotification()
+    {
+        var catalog = TestCatalog.Create();
+        var unexpectedAfterError = new ConcurrentQueue<string>();
+
+        await using var harness = RelayHarness.Create(
+            catalog,
+            async connection =>
+            {
+                using var server = new JsonLineChannel(connection.ServerInput, connection.ServerOutput);
+                var initialize = await server.ReadRequiredAsync();
+                await server.SendAsync(
+                    new JsonObject
+                    {
+                        ["jsonrpc"] = "2.0",
+                        ["id"] = initialize["id"]!.DeepClone(),
+                        ["error"] = new JsonObject { ["code"] = -32603, ["message"] = "boom" },
+                    });
+
+                var next = await server.ReadAsync(timeoutMs: 2_000);
+                if (next is not null)
+                {
+                    unexpectedAfterError.Enqueue(
+                        next["method"]?.GetValue<string>() ?? "<no-method>");
+                }
+            });
+
+        await SendLegacyInitializeAsync(harness);
+        await harness.SendRequestAsync(2, "tools/call", ToolCallParameters("serial_read"));
+
+        var response = await harness.Client.ReadRequiredAsync();
+
+        Assert.True(response["result"]!["isError"]!.GetValue<bool>());
+        Assert.Equal(
+            "GUI_UNAVAILABLE",
+            response["result"]!["structuredContent"]!["error_code"]!.GetValue<string>());
+        Assert.True(unexpectedAfterError.IsEmpty);
+        Assert.False(harness.Router.IsUpstreamConnected);
+        Assert.Equal(1, harness.Connector.ConnectCount);
+
+        // The relay remains alive after the failed handshake.
+        await harness.SendRequestAsync(3, "ping");
+        var ping = await harness.Client.ReadRequiredAsync();
+        Assert.True(ping.ContainsKey("result"));
+    }
+
     private static async Task<JsonObject> SendModernAsync(
         RelayHarness harness,
         long id,

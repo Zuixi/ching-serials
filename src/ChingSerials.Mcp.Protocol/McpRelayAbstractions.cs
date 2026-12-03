@@ -6,6 +6,39 @@ public interface IMcpUpstreamConnector
     Task<IMcpUpstreamConnection> ConnectAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Structured failure raised by <see cref="IMcpUpstreamConnector"/> implementations (for example
+/// <c>MCP_DISABLED</c> or a specific <c>GUI_UNAVAILABLE</c> diagnostic). The relay projects
+/// <see cref="ErrorCode"/> and <see cref="Exception.Message"/> verbatim into the agent-facing result.
+/// </summary>
+public sealed class McpRelayUpstreamException : Exception
+{
+    public McpRelayUpstreamException()
+        : this("GUI_UNAVAILABLE", "Ching Serials is unavailable.")
+    {
+    }
+
+    public McpRelayUpstreamException(string message)
+        : this("GUI_UNAVAILABLE", message)
+    {
+    }
+
+    public McpRelayUpstreamException(string errorCode, string message)
+        : this(errorCode, message, innerException: null)
+    {
+    }
+
+    public McpRelayUpstreamException(string errorCode, string message, Exception? innerException)
+        : base(message, innerException)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
+        ErrorCode = errorCode;
+    }
+
+    /// <summary>Canonical UPPER_SNAKE_CASE error code emitted in <c>data.error_code</c>.</summary>
+    public string ErrorCode { get; }
+}
+
 /// <summary>Duplex stream pair of one upstream (GUI) connection.</summary>
 public interface IMcpUpstreamConnection : IAsyncDisposable
 {

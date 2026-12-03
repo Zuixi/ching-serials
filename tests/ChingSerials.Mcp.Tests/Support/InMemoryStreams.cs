@@ -87,13 +87,22 @@ internal sealed class ScriptedUpstreamConnector : IMcpUpstreamConnector
 
     public Func<InMemoryUpstreamConnection, Task>? Handler { get; set; }
 
+    /// <summary>When set, every connect attempt fails with this exception.</summary>
+    public Exception? ConnectException { get; set; }
+
     public int ConnectCount => Volatile.Read(ref _connectCount);
 
     public Task<IMcpUpstreamConnection> ConnectAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var connection = new InMemoryUpstreamConnection();
         Interlocked.Increment(ref _connectCount);
+
+        if (ConnectException is { } error)
+        {
+            return Task.FromException<IMcpUpstreamConnection>(error);
+        }
+
+        var connection = new InMemoryUpstreamConnection();
 
         if (Handler is { } handler)
         {

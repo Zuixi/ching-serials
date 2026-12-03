@@ -46,6 +46,12 @@ public sealed partial class McpRelayRouter
                 ? true
                 : await DropUpstreamAndFailAsync().ConfigureAwait(false);
         }
+        catch (McpRelayUpstreamException)
+        {
+            // A structured connector failure: never leave a partially linked upstream behind.
+            await DropUpstreamAsync().ConfigureAwait(false);
+            throw;
+        }
         catch (Exception ex) when (ex is IOException
             or OperationCanceledException
             or TimeoutException
@@ -239,6 +245,20 @@ public sealed partial class McpRelayRouter
 
     private async Task CompleteHandshakeAsync(JsonObject message, CancellationToken token)
     {
+        if (message["error"] is not null)
+        {
+            // The host rejected the replayed initialize: fail the handshake without sending
+            // notifications/initialized or marking the connection ready.
+            lock (_stateLock)
+            {
+                _handshakeCompletion?.TrySetResult(false);
+                _handshakeCompletion = null;
+                _handshakeReservedId = null;
+            }
+
+            return;
+        }
+
         var catalogHash = ExtractCatalogHash(message);
         var shouldProxy = catalogHash is not null && !IsCatalogHashEqual(catalogHash);
 

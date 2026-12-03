@@ -370,29 +370,45 @@ public sealed partial class McpRelayRouter : IAsyncDisposable
         string method,
         CancellationToken token)
     {
-        if (!await EnsureUpstreamReadyAsync(token).ConfigureAwait(false))
-        {
-            await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
-            return;
-        }
-
-        lock (_stateLock)
-        {
-            _pending[IdKey(id)] = new PendingRequest(method, id.DeepClone());
-        }
-
         try
         {
-            await WriteUpstreamAsync(message, token).ConfigureAwait(false);
+            if (!await EnsureUpstreamReadyAsync(token).ConfigureAwait(false))
+            {
+                await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+                return;
+            }
+
+            lock (_stateLock)
+            {
+                _pending[IdKey(id)] = new PendingRequest(method, id.DeepClone());
+            }
+
+            try
+            {
+                await WriteUpstreamAsync(message, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                lock (_stateLock)
+                {
+                    _pending.Remove(IdKey(id));
+                }
+
+                await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+            }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        catch (McpRelayUpstreamException ex)
         {
+            // Structured connector failure (MCP_DISABLED, auto-launch disabled, integrity
+            // mismatch, ...): surface the connector's exact code and message.
             lock (_stateLock)
             {
                 _pending.Remove(IdKey(id));
             }
 
-            await WriteGuiUnavailableAsync(id, method, token).ConfigureAwait(false);
+            await DropUpstreamAsync().ConfigureAwait(false);
+            await WriteUpstreamErrorAsync(id, method, ex.ErrorCode, ex.Message, token)
+                .ConfigureAwait(false);
         }
     }
 

@@ -86,6 +86,55 @@ public sealed partial class McpRelayRouter
             token).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Projects a structured upstream failure (<see cref="McpRelayUpstreamException"/>) verbatim:
+    /// tool calls receive an <c>isError</c> result, other GUI methods a JSON-RPC <c>-32603</c>
+    /// whose <c>data.error_code</c> carries the connector's code.
+    /// </summary>
+    private async Task WriteUpstreamErrorAsync(
+        JsonNode id,
+        string method,
+        string errorCode,
+        string message,
+        CancellationToken token)
+    {
+        if (string.Equals(method, "tools/call", StringComparison.Ordinal))
+        {
+            var payload = new JsonObject
+            {
+                ["error_code"] = errorCode,
+                ["message"] = message,
+            };
+
+            await WriteClientAsync(
+                new JsonObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = id.DeepClone(),
+                    ["result"] = new JsonObject
+                    {
+                        ["content"] = new JsonArray(
+                            new JsonObject
+                            {
+                                ["type"] = "text",
+                                ["text"] = payload.ToJsonString(),
+                            }),
+                        ["structuredContent"] = payload,
+                        ["isError"] = true,
+                    },
+                },
+                token).ConfigureAwait(false);
+            return;
+        }
+
+        await WriteClientErrorAsync(
+            id,
+            -32603,
+            message,
+            new JsonObject { ["error_code"] = errorCode },
+            token).ConfigureAwait(false);
+    }
+
     private async Task WriteClientErrorAsync(
         JsonNode? id,
         int code,
@@ -207,7 +256,7 @@ public sealed partial class McpRelayRouter
         new()
         {
             ["tools"] = new JsonObject { ["listChanged"] = true },
-            ["resources"] = new JsonObject { ["subscribe"] = true, ["listChanged"] = true },
+            ["resources"] = new JsonObject { ["subscribe"] = true, ["listChanged"] = false },
             ["prompts"] = new JsonObject { ["listChanged"] = true },
             ["completions"] = new JsonObject(),
         };
