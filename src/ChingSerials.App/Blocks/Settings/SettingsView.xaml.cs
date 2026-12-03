@@ -11,21 +11,36 @@ public sealed partial class SettingsView : UserControl
     private const double CompactSidebarWidth = 156.0;
     private const double DefaultSidebarWidth = 188.0;
 
+    private readonly AiMcpSettingsView _aiMcpView;
     private double _lastAppliedWidth;
     private bool _hasAppliedSidebarWidth;
     private bool _sidebarUpdateQueued;
 
-    public SettingsView(SettingsViewModel viewModel)
+    public SettingsView(SettingsViewModel viewModel, AiMcpSettingsViewModel aiMcpViewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
+        ArgumentNullException.ThrowIfNull(aiMcpViewModel);
         ViewModel = viewModel;
         InitializeComponent();
+        _aiMcpView = new AiMcpSettingsView(aiMcpViewModel);
+        AiMcpSectionHost.Content = _aiMcpView;
         Unloaded += OnUnloaded;
     }
 
     public SettingsViewModel ViewModel { get; }
 
-    public void RefreshState() => ViewModel.RefreshFromCurrentState();
+    public void RefreshState()
+    {
+        ViewModel.RefreshFromCurrentState();
+        _aiMcpView.Activate();
+    }
+
+    public void Cleanup()
+    {
+        _aiMcpView.Cleanup();
+        AiMcpSectionHost.Content = null;
+        Bindings.StopTracking();
+    }
 
     private void OnNavItemClicked(object sender, RoutedEventArgs e)
     {

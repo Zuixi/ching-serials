@@ -6,6 +6,7 @@ using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
+using ChingSerials.App.Mcp;
 using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
 using ChingSerials.App.Panels.PeriodicSend;
@@ -14,9 +15,11 @@ using ChingSerials.App.Panels.SequenceRunner;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
 using ChingSerials.Core.Waveform;
+using ChingSerials.Mcp.Protocol;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
@@ -72,7 +75,21 @@ public sealed partial class App : Application
 
         _mainWindow = Services.GetRequiredService<MainWindow>();
         _mainWindow.AppWindow.Closing += OnMainWindowClosing;
-        _mainWindow.Activate();
+
+        if (cmdArgs.Any(static a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase)))
+        {
+            _mainWindow.AppWindow.Show(activateWindow: false);
+            if (_mainWindow.AppWindow.Presenter is OverlappedPresenter presenter)
+            {
+                presenter.Minimize();
+            }
+
+            _mainWindow.StartInitialization();
+        }
+        else
+        {
+            _mainWindow.Activate();
+        }
     }
 
     private static void ConfigureServices(IServiceCollection services)
@@ -90,7 +107,18 @@ public sealed partial class App : Application
         services.AddSingleton<ISettingsWindowService, SettingsWindowService>();
         services.AddSingleton<TabShellCoordinator>();
         services.AddSingleton<ITabShellCoordinator>(static sp => sp.GetRequiredService<TabShellCoordinator>());
+
+        // v2.1 MCP host: zero side effects until mcp.json enables the master switch.
+        services.AddSingleton<McpHostRoleProvider>();
+        services.AddSingleton<IMcpHostRoleProvider>(static sp => sp.GetRequiredService<McpHostRoleProvider>());
+        services.AddSingleton<McpResourceSubscriptionHub>();
+        services.AddSingleton<GuiSerialAgentService>();
+        services.AddSingleton<ISerialAgentService>(static sp => sp.GetRequiredService<GuiSerialAgentService>());
+        services.AddSingleton<McpHostManager>();
+
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<AiMcpSettingsViewModel>();
+        services.AddSingleton<IMcpSettingsNavigator, McpSettingsNavigator>();
         services.AddTransient<SettingsView>();
         services.AddTransient<SettingsWindow>();
         services.AddTransient<MainWindow>();

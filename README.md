@@ -5,7 +5,7 @@
 A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
 port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
 
-> **Status: v2.0 release-ready (`M0`–`M10` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, and Interactive `Send + Expect` Sequence Runner are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer, and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
+> **Status: v2.1 release-ready (`M0`–`M11` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, Interactive `Send + Expect` Sequence Runner, and the zero-side-effect dual-transport **MCP Server for AI agents** are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer, and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
 
 ## Why another serial tool?
 
@@ -33,6 +33,18 @@ timed send, streaming recording, and per-device memory of your settings.
   panel with `O(1)` background matching, Arm-Before-Send race protection, live per-step `PASS (ms)` /
   `WAIT` / `TIMEOUT` / `RX OVERFLOW` pills, one-click Quick Command group import, and full bidirectional
   TX & Auto-Reply mutual exclusion (safe OFF-by-default).
+- **AI agent integration (MCP, v2.1)** — a persistent lazy `stdio` relay (`ChingSerials.Mcp.exe`)
+  exposes 8 tools (`serial_discover`, `serial_connection`, `serial_read`, `serial_send`,
+  `serial_run_sequence`, `serial_waveform_summary`, `serial_control_pins`, `serial_log`), 2 resources
+  with subscriptions, 2 prompts, and untrusted-device guidance to Claude Code, Cursor, VS Code,
+  WSL2, or any MCP client. Discovery/list answers come from the shared catalog without launching the
+  GUI; GUI-requiring calls use a session-scoped `CurrentUserOnly` Named Pipe with primary/secondary
+  election. An opt-in, fail-closed loopback **Streamable HTTP** endpoint (`127.0.0.1:11228/mcp`,
+  DPAPI-protected Bearer token, `Origin`/`Host` checks) serves remote SSH/container agents.
+  `--headless` runs the same tools with no GUI at all. Safety: MCP is off until enabled, `mcp.json`
+  is isolated from `settings.json`, the GUI always wins on TX conflicts, Emergency Pause cancels
+  in-flight work, writes require explicit consent, and `release_for_flash` hands a port to an
+  external flasher and reconnects by device fingerprint after USB re-enumeration.
 - **Port explorer** — instant COM port enumeration via Win32 `CfgMgr32`/`SetupAPI` (no slow WMI)
   with friendly names, USB VID/PID and driver info; live hot-plug refresh; reconnects to a device
   even if it comes back under a new COM number.
@@ -64,6 +76,7 @@ timed send, streaming recording, and per-device memory of your settings.
 | Serial engine | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) — a reliability-focused `SerialPort` replacement |
 | MVVM / DI | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
 | Plotting | [ScottPlot 5](https://scottplot.net/) (`ScottPlot.WinUI` + SkiaSharp) |
+| Agent integration | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0 — stdio relay + opt-in loopback Streamable HTTP |
 | Tests | xUnit + [com0com](https://com0com.sourceforge.net/) virtual port pairs |
 
 Architecture: a UI-free `ChingSerials.Core` library built from six composable domain blocks and
@@ -91,10 +104,13 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for attribution details.
 pwsh scripts/verify.ps1 -Full
 
 # Build portable win-x64 release ZIP + SHA256SUMS.txt (output: dist/)
-pwsh scripts/verify.ps1 -Release -Version 2.0.0
+pwsh scripts/verify.ps1 -Release -Version 2.1.0
 
 # Launch directly in hardware-free Demo / Loopback mode
 .\publish\win-x64\ChingSerials.App.exe --demo
+
+# Serve the same 8 MCP tools without the GUI (stdio for an AI client)
+.\publish\win-x64\ChingSerials.Mcp.exe --headless --port COM5
 ```
 
 ## Roadmap
@@ -108,7 +124,8 @@ pwsh scripts/verify.ps1 -Release -Version 2.0.0
 - [x] zh-CN / en-US localization, Settings dialog, theme/DPI polish, and GitHub Actions portable ZIP release workflow
 - [x] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`, safe OFF-by-default), extra checksums (CRC-32, CRC-8, LRC, Fletcher-16, Adler-32), optional installer + opt-in `winget` release automation
 - [x] v2.0 (`M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
-- [ ] v2.1+ ideas: sandboxed scripting engine, MCP/AI assistant integration, auto-update
+- [x] v2.1 (`M11`): zero-side-effect dual-transport MCP Server — persistent lazy `stdio` relay, Named Pipe election/failover, opt-in loopback Streamable HTTP, 8 tools + resources/prompts, `--headless`, isolated `mcp.json`, Emergency Pause, and user-always-wins workspace arbitration
+- [ ] v2.2+ ideas: sandboxed scripting engine, transparent A-to-B bus bridging, auto-update
 
 ## Contributing
 

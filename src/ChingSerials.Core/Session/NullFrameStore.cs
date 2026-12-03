@@ -21,6 +21,8 @@ public sealed class NullFrameStore : IRawFrameStore
 
     public long LatestSequenceId => 0;
 
+    public long ClearedThroughSequenceId => 0;
+
     public long OldestSequenceId => 0;
 
     public int MaxFrames => 0;
@@ -33,6 +35,13 @@ public sealed class NullFrameStore : IRawFrameStore
     }
 
     public int CopySince(long afterSequenceId, List<DataFrame> destination, int maxCount = 2000)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+        return 0;
+    }
+
+    public int CopyLatest(List<DataFrame> destination, int maxCount)
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);

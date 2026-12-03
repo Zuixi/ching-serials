@@ -269,7 +269,7 @@ public sealed class QuickCommandSequenceRunner : IQuickCommandSequenceRunner
 
                 StatusChanged?.Invoke(this, stepStatus);
 
-                await session.SendAsync(command.ToSendRequest(), ct);
+                await session.SendAsync(command.ToSendRequest(FrameOrigin.Automation), ct);
 
                 if (i < commands.Length - 1)
                 {

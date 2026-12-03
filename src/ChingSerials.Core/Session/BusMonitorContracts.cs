@@ -98,6 +98,12 @@ public interface IBusMonitorSession : IAsyncDisposable
 
     void ResetCounters();
 
+    /// <summary>
+    /// Commits an agent/system marker into the merged store with a fresh merged sequence id.
+    /// Never touches either port, so the strictly-passive invariant is preserved.
+    /// </summary>
+    void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown);
+
     void AttachTap(ISessionTap tap);
 
     void DetachTap(string tapId);

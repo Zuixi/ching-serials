@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
@@ -78,6 +80,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMessenger _messenger;
+    private readonly IMcpSettingsStore _mcpSettingsStore;
+    private readonly McpHostManager _mcpHostManager;
 
     private bool _isUpdatingFromProfile;
     private bool _isAutoSelectingPort;
@@ -154,7 +158,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         ISettingsWindowService settingsWindowService,
         ILocalizationService localization,
         IUiDispatcher dispatcher,
-        IMessenger messenger)
+        IMessenger messenger,
+        IMcpSettingsStore mcpSettingsStore,
+        McpHostManager mcpHostManager)
     {
         _workspace = workspace;
         _discovery = discovery;
@@ -165,6 +171,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _localization = localization;
         _dispatcher = dispatcher;
         _messenger = messenger;
+        _mcpSettingsStore = mcpSettingsStore;
+        _mcpHostManager = mcpHostManager;
 
         Ports = new ObservableCollection<PortPickerItem>();
         BaudRateOptions = new ObservableCollection<string>();
@@ -206,9 +214,16 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         CenterLayout = _workspace.CenterLayout;
         _messenger.Register(this);
 
+        _workspace.McpStateChanged += OnMcpStateChanged;
+        _workspace.TabMetadataChanged += OnTabMetadataChanged;
+        _mcpSettingsStore.Changed += OnMcpSettingsChanged;
+        _mcpHostManager.StatusChanged += OnMcpHostStatusChanged;
+
         RefreshActionText();
         RebuildBaudRateOptions();
         RebuildConfigSummary();
+        RefreshMcpBadge();
+        RefreshFlashBanner();
     }
 
     public ObservableCollection<PortPickerItem> Ports { get; }
@@ -486,6 +501,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             RefreshActionText();
             OnPropertyChanged(nameof(IsSessionActive));
             OnPropertyChanged(nameof(SessionStatusText));
+            RefreshMcpBadge();
+            RefreshFlashBanner();
         });
 
     private void RefreshPortLeaseBadges()
@@ -609,6 +626,10 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _workspace.CenterLayoutChanged -= OnWorkspaceCenterLayoutChanged;
+        _workspace.McpStateChanged -= OnMcpStateChanged;
+        _workspace.TabMetadataChanged -= OnTabMetadataChanged;
+        _mcpSettingsStore.Changed -= OnMcpSettingsChanged;
+        _mcpHostManager.StatusChanged -= OnMcpHostStatusChanged;
         _messenger.UnregisterAll(this);
     }
 }

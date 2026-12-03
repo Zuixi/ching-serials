@@ -1,6 +1,7 @@
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 
 namespace ChingSerials.App.Shell;
@@ -76,4 +77,54 @@ public interface ISessionWorkspace : ITabWorkspaceBase
     Task StopLoopbackFloodAsync();
 
     Task PersistActiveProfileAsync(CancellationToken ct = default);
+
+    // --- Added in M11.4 (Spec 12 §3.2 workspace MCP arbitration) ---
+
+    /// <summary>True while an MCP operation that blocks manual TX is active on this tab.</summary>
+    bool IsMcpOperationActive { get; }
+
+    /// <summary>
+    /// MCP-specific manual-TX lockout (distinct from the v2.0 user sequence-runner lockout so the UI
+    /// can show "Stop AI operation").
+    /// </summary>
+    bool IsManualTxBlockedByMcp { get; }
+
+    /// <summary>True while the tab is released to an external flasher and keeps its port lease.</summary>
+    bool IsReleasedForFlash { get; }
+
+    /// <summary>The port name snapshot when the tab was released for flashing, for the UI banner.</summary>
+    string? ReleasedForFlashPortName { get; }
+
+    Task<AgentResult<SendOutcome>> SendFromMcpAsync(
+        SendRequest request,
+        int? wireByteCount = null,
+        McpRequestContext? mcpContext = null,
+        CancellationToken ct = default);
+
+    Task<AgentResult<SequenceStepResult>> SendAndExpectFromMcpAsync(
+        SequenceStep sequenceStep,
+        McpRequestContext? mcpContext = null,
+        CancellationToken ct = default);
+
+    Task<AgentResult<SequenceRunCompletion>> RunSequenceFromMcpAsync(
+        SequenceDefinition sequence,
+        IProgress<InteractiveSequenceStatus>? progress = null,
+        McpRequestContext? mcpContext = null,
+        int? totalTimeoutMs = null,
+        CancellationToken ct = default);
+
+    Task<AgentResult<ConnectionOperationResult>> ExecuteConnectionFromMcpAsync(
+        McpConnectionRequest request,
+        McpRequestContext? mcpContext = null,
+        CancellationToken ct = default);
+
+    Task<AgentResult<PinControlResult>> ControlLineFromMcpAsync(
+        McpLineControlRequest request,
+        McpRequestContext? mcpContext = null,
+        CancellationToken ct = default);
+
+    Task<AgentResult<long>> AppendMcpNoteAsync(string text, CancellationToken ct = default);
+
+    /// <summary>Reconnects a <see cref="IsReleasedForFlash"/> tab from the UI banner.</summary>
+    Task<AgentResult<ConnectionOperationResult>> ReconnectFromFlashBannerAsync(CancellationToken ct = default);
 }

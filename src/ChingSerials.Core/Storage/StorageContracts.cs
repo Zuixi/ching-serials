@@ -47,6 +47,12 @@ public interface IStoragePaths
     string SendHistoryFilePath { get; }
 
     string SequencesFilePath { get; }
+
+    /// <summary><c>&lt;DataDirectory&gt;/mcp.json</c>; owned exclusively by <c>IMcpSettingsStore</c>.</summary>
+    string McpSettingsFilePath { get; }
+
+    /// <summary><c>&lt;DataDirectory&gt;/captures</c>; sandbox for MCP agent captures (created lazily).</summary>
+    string CapturesDirectory { get; }
 }
 
 public interface IAtomicJsonStore

@@ -152,6 +152,43 @@ public sealed class FrameExporterTests : IDisposable
         Assert.Contains("[RX] [CH-B] mcu-reply", logLines[1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task FrameOriginIsNotPersisted_ExportBytesAreIdentical()
+    {
+        var ts = new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+        var baseline = new[]
+        {
+            new DataFrame(1, ts, FrameDirection.Rx, Encoding.UTF8.GetBytes("hello")),
+            new DataFrame(2, ts.AddMilliseconds(1), FrameDirection.Tx, Encoding.UTF8.GetBytes("AT")),
+            new DataFrame(3, ts.AddMilliseconds(2), FrameDirection.Marker, Encoding.UTF8.GetBytes("marker:agent_note:flash started")),
+        };
+        var withOrigin = new[]
+        {
+            baseline[0] with { Origin = FrameOrigin.Unknown },
+            baseline[1] with { Origin = FrameOrigin.Mcp },
+            baseline[2] with { Origin = FrameOrigin.Automation },
+        };
+
+        foreach (var format in new[]
+                 {
+                     ExportFormat.PlainText,
+                     ExportFormat.TimestampedLog,
+                     ExportFormat.Csv,
+                     ExportFormat.RawBinary,
+                 })
+        {
+            var legacyPath = Path.Combine(_tempRoot, $"z6-legacy-{format}.dat");
+            var originPath = Path.Combine(_tempRoot, $"z6-origin-{format}.dat");
+
+            await _exporter.ExportAsync(baseline, legacyPath, new ExportOptions(format));
+            await _exporter.ExportAsync(withOrigin, originPath, new ExportOptions(format));
+
+            Assert.Equal(
+                await File.ReadAllBytesAsync(legacyPath),
+                await File.ReadAllBytesAsync(originPath));
+        }
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

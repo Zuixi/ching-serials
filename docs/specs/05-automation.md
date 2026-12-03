@@ -44,12 +44,13 @@ public sealed record QuickCommand(
     string? GroupId = null,
     int? DelayAfterMs = null)
 {
-    public SendRequest ToSendRequest() => new(
+    public SendRequest ToSendRequest(FrameOrigin origin = FrameOrigin.User) => new(
         Payload,
         Format,
         Encoding,
         Format == PayloadFormat.Hex ? LineEndingKind.None : LineEnding,
-        ChecksumProviderId);
+        ChecksumProviderId,
+        origin); // v2.1 (M11, ADR-0010): User default (manual clicks / Ctrl+1..9); QuickCommandSequenceRunner passes Automation
 }
 
 public sealed record QuickCommandsDocument(
@@ -97,7 +98,7 @@ public interface IQuickCommandSequenceRunner : IAsyncDisposable
 
 // --- Periodic Sender ---
 public sealed record PeriodicSendOptions(
-    SendRequest Request,
+    SendRequest Request,               // v2.1 (M11): PeriodicSender dispatches Request with { Origin = FrameOrigin.Automation }
     int IntervalMs,
     int? MaxCount = null); // null = infinite until stopped
 
@@ -139,7 +140,7 @@ public sealed record AutoReplyRule(
     int? MaxFires = null,
     bool IsEnabled = true)
 {
-    public SendRequest ToSendRequest(); // Hex replies force LineEnding=None
+    public SendRequest ToSendRequest(FrameOrigin origin = FrameOrigin.Automation); // Hex replies force LineEnding=None; v2.1 (M11) origin defaults to Automation
 }
 
 public sealed record AutoReplyDryRunMatch(
@@ -285,6 +286,7 @@ public sealed class TxArbitrationLease : IDisposable { CancellationToken Token {
 
 ## 6. Acceptance Criteria & Unit Tests (`Core.Tests/Automation/`)
 
+- `QuickCommandOriginTests` (v2.1): `QuickCommand.ToSendRequest()` yields `FrameOrigin.User`; `QuickCommandSequenceRunner` sends with `FrameOrigin.Automation`; `PeriodicSender` frames carry `Automation`; `AutoReplyTap` replies carry `Automation`.
 - `PeriodicSenderTests`:
   - Sends exact `MaxCount` frames and auto-stops.
   - Stops automatically when `IPortSession` transitions from `Connected` to `Disconnected` or `Reconnecting`.

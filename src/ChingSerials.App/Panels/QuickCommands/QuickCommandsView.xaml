@@ -124,8 +124,49 @@
         </controls:ToolPanelChrome.Filter>
 
         <controls:ToolPanelChrome.Body>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- MCP manual-TX lockout: the v2.0 sequence-runner notice is intentionally unchanged. -->
+                <Border
+                    Grid.Row="0"
+                    Margin="0,0,0,6"
+                    Padding="{StaticResource PaddingToolbarPill}"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="{StaticResource RadiusChip}"
+                    Visibility="{x:Bind ViewModel.IsManualTxBlockedByMcp, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid ColumnSpacing="{StaticResource Space4}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource IconSizeChip}"
+                            Glyph="&#xE99A;" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontCaption}"
+                            Text="{x:Bind ViewModel.McpLockText, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <Button
+                            Grid.Column="2"
+                            Padding="{StaticResource PaddingCardAction}"
+                            Command="{x:Bind ViewModel.StopAiOperationCommand}"
+                            res:Res.Key="McpLock_StopAiOperation"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
+                    </Grid>
+                </Border>
+
             <ListView
                 x:Name="CommandsListView"
+                Grid.Row="1"
                 AllowDrop="{x:Bind ViewModel.CanReorderItems, Mode=OneWay}"
                 CanDragItems="{x:Bind ViewModel.CanReorderItems, Mode=OneWay}"
                 CanReorderItems="{x:Bind ViewModel.CanReorderItems, Mode=OneWay}"
@@ -239,6 +280,7 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+            </Grid>
         </controls:ToolPanelChrome.Body>
 
         <controls:ToolPanelChrome.EmptyState>

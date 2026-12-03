@@ -1,5 +1,6 @@
 using ChingSerials.Core;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -52,6 +53,26 @@ public interface ITabWorkspaceBase : IAsyncDisposable
     event EventHandler<DisplayOptions>? DisplayOptionsChanged;
 
     void UpdateDisplayOptions(Func<DisplayOptions, DisplayOptions> updater);
+
+    // --- Added in M11.4 (per-tab MCP authorization badge state) ---
+
+    /// <summary>
+    /// PerTab explicit authorization toggle. Defaults to <see langword="false"/> on every new tab and
+    /// is never persisted; <c>AllPorts</c> scope ignores it.
+    /// </summary>
+    bool IsMcpAuthorized { get; }
+
+    /// <summary>Fingerprint of the physical device snapshotted when the user enabled the badge.</summary>
+    string? AuthorizedDeviceFingerprint { get; }
+
+    /// <summary>Raised whenever <see cref="IsMcpAuthorized"/> or <see cref="AuthorizedDeviceFingerprint"/> changes.</summary>
+    event EventHandler? McpStateChanged;
+
+    /// <summary>
+    /// Updates the per-tab MCP grant. Revoking cancels the tab's in-flight MCP operation and stops the
+    /// MCP-owned runner; the user's interactive runner is never touched.
+    /// </summary>
+    void SetMcpAuthorized(bool enabled, string? deviceFingerprint = null);
 }
 
 // Added in M9.2 (Dual-Port Bus Monitor)
@@ -82,6 +103,12 @@ public interface IBusMonitorWorkspace : ITabWorkspaceBase
     void SwapChannels();
 
     Task ToggleDemoBusAsync();
+
+    /// <summary>
+    /// Commits an agent note marker (<c>marker:agent_note:&lt;text&gt;</c>) into the merged store with
+    /// <see cref="FrameOrigin.Mcp"/>. Never touches either port (M11.4).
+    /// </summary>
+    Task<AgentResult<long>> AppendMcpNoteAsync(string text, CancellationToken ct = default);
 }
 
 public interface ITabShellCoordinator

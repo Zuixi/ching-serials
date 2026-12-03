@@ -349,7 +349,10 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         {
             Receive(new ShowBannerMessage(
                 _localization.GetString("Banner_WarningTitle"),
-                _localization.GetString("SequenceRunner_ManualTxBlockedNotice"),
+                _localization.GetString(
+                    _workspace.IsManualTxBlockedByMcp
+                        ? "McpLock_ManualTx"
+                        : "SequenceRunner_ManualTxBlockedNotice"),
                 InfoBarSeverity.Warning));
             return;
         }

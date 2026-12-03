@@ -33,9 +33,11 @@
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" />
     <PackageReference Include="CommunityToolkit.WinUI.Converters" />
     <PackageReference Include="ScottPlot.WinUI" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ChingSerials.Core\ChingSerials.Core.csproj" />
+    <ProjectReference Include="..\ChingSerials.Mcp.Protocol\ChingSerials.Mcp.Protocol.csproj" />
   </ItemGroup>
 </Project>

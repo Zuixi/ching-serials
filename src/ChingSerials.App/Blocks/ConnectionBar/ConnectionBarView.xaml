@@ -7,11 +7,18 @@
     xmlns:res="using:ChingSerials.App.Services"
     xmlns:local="using:ChingSerials.App.Blocks.ConnectionBar">
 
-    <Border
-        Padding="{StaticResource PaddingComposerRoot}"
-        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-        BorderThickness="0,0,0,1">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border
+            Grid.Row="0"
+            Padding="{StaticResource PaddingComposerRoot}"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,0,0,1">
         <Grid ColumnSpacing="{StaticResource Space4}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -304,36 +311,69 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-            <Border
+            <StackPanel
                 Grid.Column="0"
-                MaxWidth="240"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Center"
-                Padding="{StaticResource PaddingToolbarPill}"
-                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                CornerRadius="{StaticResource RadiusFloating}">
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
-                    <Grid Width="8" Height="8" VerticalAlignment="Center">
-                        <Ellipse
-                            Fill="{ThemeResource LedActiveBrush}"
-                            Visibility="{x:Bind ViewModel.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <Ellipse
-                            Fill="{ThemeResource ReconnectingStatusBrush}"
-                            Visibility="{x:Bind ViewModel.IsConnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <Ellipse
-                            Fill="{ThemeResource ReconnectingStatusBrush}"
-                            Visibility="{x:Bind ViewModel.IsReconnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <Ellipse
-                            Fill="{ThemeResource LedInactiveBrush}"
-                            Visibility="{x:Bind ViewModel.IsSessionActive, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
-                    </Grid>
+                Orientation="Horizontal"
+                Spacing="8">
+                <Border
+                    MaxWidth="240"
+                    VerticalAlignment="Center"
+                    Padding="{StaticResource PaddingToolbarPill}"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="{StaticResource RadiusFloating}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space3}">
+                        <Grid Width="8" Height="8" VerticalAlignment="Center">
+                            <Ellipse
+                                Fill="{ThemeResource LedActiveBrush}"
+                                Visibility="{x:Bind ViewModel.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Ellipse
+                                Fill="{ThemeResource ReconnectingStatusBrush}"
+                                Visibility="{x:Bind ViewModel.IsConnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Ellipse
+                                Fill="{ThemeResource ReconnectingStatusBrush}"
+                                Visibility="{x:Bind ViewModel.IsReconnecting, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Ellipse
+                                Fill="{ThemeResource LedInactiveBrush}"
+                                Visibility="{x:Bind ViewModel.IsSessionActive, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                        </Grid>
+                        <TextBlock
+                            FontSize="{StaticResource FontCaption}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.SessionStatusText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+
+                <!-- PerTab MCP grant: clickable, default off, never persisted. -->
+                <ToggleButton
+                    res:Res.Key="McpBadge_PerTab"
+                    AutomationProperties.Name="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleMcpBadgeCommand}"
+                    IsChecked="{x:Bind ViewModel.IsMcpAuthorized, Mode=OneWay}"
+                    IsEnabled="{x:Bind ViewModel.IsMcpBadgeInteractionEnabled, Mode=OneWay}"
+                    Style="{StaticResource ToolbarPillToggleStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsMcpPerTabBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!-- AllPorts scope: always-on indicator. -->
+                <Border
+                    Padding="{StaticResource PaddingToolbarPill}"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusFloating}"
+                    Opacity="{x:Bind ViewModel.McpAllBadgeOpacity, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsMcpAllBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <TextBlock
+                        res:Res.Key="McpBadge_AllPorts"
                         FontSize="{StaticResource FontCaption}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.SessionStatusText, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Border>
+                        FontWeight="SemiBold" />
+                </Border>
+            </StackPanel>
 
             <Border
                 Grid.Column="1"
@@ -375,5 +415,47 @@
                 <FontIcon Glyph="&#xE713;" Style="{StaticResource ToolbarGlyphStyle}" />
             </Button>
         </Grid>
-    </Border>
+        </Border>
+
+        <!-- ReleasedForFlash banner: shown only while this tab is owned by an external flasher. -->
+        <Border
+            Grid.Row="1"
+            Padding="12,8"
+            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+            BorderBrush="{ThemeResource ReconnectingStatusBrush}"
+            BorderThickness="0,0,0,1"
+            Visibility="{x:Bind ViewModel.IsFlashBannerVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon
+                            FontSize="{StaticResource IconSizeToolbar}"
+                            Foreground="{ThemeResource ReconnectingStatusBrush}"
+                            Glyph="&#xE7BA;" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontBody}"
+                            Text="{x:Bind ViewModel.FlashBannerText, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock
+                        FontSize="{StaticResource FontCaption}"
+                        Foreground="{ThemeResource ErrorStatusBrush}"
+                        Text="{x:Bind ViewModel.FlashBannerErrorText, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ViewModel.HasFlashBannerError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Command="{x:Bind ViewModel.ReconnectFromFlashCommand}"
+                    IsEnabled="{x:Bind ViewModel.IsFlashReconnecting, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+                    res:Res.Key="McpFlash_Reconnect" />
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>

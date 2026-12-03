@@ -16,6 +16,7 @@
     <!-- Core (zero UI dependencies; System.Text.Encoding.CodePages & DI.Abstractions are inbox in .NET 11) -->
     <PackageVersion Include="RJCP.SerialPortStream" Version="3.0.5" />
     <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.183" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
 
     <!-- WinUI 3 App & CommunityToolkit reusable components -->
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="1.7.260224002" />
@@ -26,6 +27,11 @@
     <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.250402" />
     <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.2.250402" />
     <PackageVersion Include="ScottPlot.WinUI" Version="5.1.59" />
+
+    <!-- MCP SDK (Apache-2.0) & hosting primitives (MIT) -->
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
 
     <!-- Testing & Coverage -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

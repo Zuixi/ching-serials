@@ -50,12 +50,13 @@ public sealed record SequenceStep(
     /// Builds the outbound request for this step. HEX payloads never carry a line ending,
     /// mirroring the send composer, quick commands, and auto-reply behavior.
     /// </summary>
-    public SendRequest ToSendRequest() => new(
+    public SendRequest ToSendRequest(FrameOrigin origin = FrameOrigin.Automation) => new(
         RawInput: Payload ?? string.Empty,
         Format: Format,
         Encoding: Encoding,
         LineEnding: Format == PayloadFormat.Hex ? LineEndingKind.None : LineEnding,
-        ChecksumProviderId: ChecksumProviderId);
+        ChecksumProviderId: ChecksumProviderId,
+        Origin: origin);
 }
 
 /// <summary>
@@ -94,7 +95,34 @@ public readonly record struct SequenceStepResult(
     SequenceStepState State,
     int AttemptsUsed,
     long ElapsedMs,
-    string? MatchedPreview);
+    string? MatchedPreview,
+    long? TxSequenceId = null,
+    int BytesSent = 0);
+
+/// <summary>Generation-bound completion payload for <see cref="SequenceRunHandle"/>.</summary>
+public sealed record SequenceRunCompletion(
+    InteractiveSequenceStatus FinalStatus,
+    bool WasStoppedExternally,
+    bool WasDisconnected);
+
+/// <summary>
+/// Handle returned by <see cref="IInteractiveSequenceRunner.StartTrackedAsync"/>. <see cref="Completion"/>
+/// completes exactly when the run generation it was created for ends, so a later run can never be
+/// reported for an earlier handle.
+/// </summary>
+public sealed class SequenceRunHandle
+{
+    public SequenceRunHandle(long generation, Task<SequenceRunCompletion> completion)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+        Generation = generation;
+        Completion = completion;
+    }
+
+    public long Generation { get; }
+
+    public Task<SequenceRunCompletion> Completion { get; }
+}
 
 /// <summary>Top-level runner mode surfaced to the workbench for TX arbitration.</summary>
 public enum SequenceRunMode : byte
@@ -151,6 +179,27 @@ public interface IInteractiveSequenceRunner : ISessionTap, IAsyncDisposable
     /// while <see cref="SequenceRunMode.RunningAll"/> or another step is in flight.
     /// </summary>
     Task StepNextAsync(IPortSession session, SequenceDefinition sequence, CancellationToken ct = default);
+
+    /// <summary>
+    /// Like <see cref="StartAsync"/> but stamps <paramref name="origin"/> on every TX and returns a
+    /// generation-bound completion handle. Used only by the per-tab MCP-owned runner instance.
+    /// </summary>
+    Task<SequenceRunHandle> StartTrackedAsync(
+        IPortSession session,
+        SequenceDefinition sequence,
+        FrameOrigin origin,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Executes exactly one step (honoring its retry policy) with <see cref="SequenceRunMode.RunningAll"/>
+    /// for its duration, then returns to <see cref="SequenceRunMode.Idle"/> without mutating the
+    /// single-step cursor.
+    /// </summary>
+    Task<SequenceStepResult> ExecuteStepAsync(
+        IPortSession session,
+        SequenceStep sequenceStep,
+        FrameOrigin origin,
+        CancellationToken ct = default);
 
     Task StopAsync();
 

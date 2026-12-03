@@ -326,13 +326,37 @@
                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                 CornerRadius="{StaticResource RadiusChip}"
                 Visibility="{x:Bind ViewModel.IsManualTxBlocked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
-                    <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE72E;" />
-                    <TextBlock
-                        FontSize="{StaticResource FontMicro}"
-                        Text="{x:Bind ViewModel.SequenceLockText, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                <Grid>
+                    <!-- v2.0 user sequence-runner lockout: unchanged. -->
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource Space2}"
+                        Visibility="{x:Bind ViewModel.IsManualTxBlockedByMcp, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                        <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE72E;" />
+                        <TextBlock
+                            FontSize="{StaticResource FontMicro}"
+                            Text="{x:Bind ViewModel.SequenceLockText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <!-- MCP-specific lockout with a user-wins stop action. -->
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource Space2}"
+                        Visibility="{x:Bind ViewModel.IsManualTxBlockedByMcp, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE99A;" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontMicro}"
+                            Text="{x:Bind ViewModel.McpLockText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <Button
+                            Padding="6,2"
+                            Command="{x:Bind ViewModel.StopAiOperationCommand}"
+                            res:Res.Key="McpLock_StopAiOperation"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <Button

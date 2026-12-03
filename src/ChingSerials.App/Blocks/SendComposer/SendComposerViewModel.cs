@@ -4,6 +4,7 @@ using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
@@ -64,6 +65,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMessenger _messenger;
+    private readonly McpOperationCoordinator _mcpOperationCoordinator;
 
     private IReadOnlyList<SendHistoryEntry> _allHistory = [];
     private int _historyCursor = -1;
@@ -112,8 +114,15 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     [ObservableProperty]
     public partial bool IsManualTxBlocked { get; set; }
 
+    /// <summary>True when the manual-TX lockout comes from an MCP operation (not the user's sequence runner).</summary>
+    [ObservableProperty]
+    public partial bool IsManualTxBlockedByMcp { get; set; }
+
     [ObservableProperty]
     public partial string SequenceLockText { get; set; }
+
+    [ObservableProperty]
+    public partial string McpLockText { get; set; }
 
     public SendComposerViewModel(
         ISessionWorkspace workspace,
@@ -121,7 +130,8 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         ISendHistoryStore historyStore,
         ILocalizationService localization,
         IUiDispatcher dispatcher,
-        IMessenger messenger)
+        IMessenger messenger,
+        McpOperationCoordinator mcpOperationCoordinator)
     {
         _workspace = workspace;
         _checksumRegistry = checksumRegistry;
@@ -129,6 +139,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _localization = localization;
         _dispatcher = dispatcher;
         _messenger = messenger;
+        _mcpOperationCoordinator = mcpOperationCoordinator;
 
         FilteredHistory = new ObservableCollection<SendHistoryItemViewModel>();
         LineEndingOptions = new ObservableCollection<LineEndingOptionItem>();
@@ -146,6 +157,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             PlaceholderText = string.Empty;
             PeriodicBadgeText = string.Empty;
             SequenceLockText = string.Empty;
+            McpLockText = string.Empty;
             RebuildLineEndingOptions(LineEndingKind.CrLf);
             RebuildChecksumOptions();
             SelectedChecksum = ChecksumOptions[0];
@@ -167,6 +179,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
         IsConnected = _workspace.Session.State == SessionState.Connected;
         IsManualTxBlocked = _workspace.IsManualTxBlocked;
+        IsManualTxBlockedByMcp = _workspace.IsManualTxBlockedByMcp;
         UpdateSequenceLockText();
         RebuildFilteredHistory();
         UpdatePeriodicStatus(_workspace.PeriodicSender.Status);
@@ -413,10 +426,17 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         UpdateSequenceLockText();
     }
 
-    private void UpdateSequenceLockText() =>
+    [RelayCommand]
+    public void StopAiOperation() =>
+        _mcpOperationCoordinator.CancelTabOperation(_workspace.TabId, "user_stop");
+
+    private void UpdateSequenceLockText()
+    {
         SequenceLockText = IsManualTxBlocked
             ? _localization.GetString("SequenceRunner_ManualTxLockedShort")
             : string.Empty;
+        McpLockText = _localization.GetString("McpLock_ManualTx");
+    }
 
     private void ValidateAndComputePreview()
     {
@@ -628,7 +648,11 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _dispatcher.Enqueue(() => UpdatePeriodicStatus(status));
 
     private void OnManualTxBlockedChanged(object? sender, bool blocked) =>
-        _dispatcher.Enqueue(() => IsManualTxBlocked = blocked);
+        _dispatcher.Enqueue(() =>
+        {
+            IsManualTxBlocked = blocked;
+            IsManualTxBlockedByMcp = _workspace.IsManualTxBlockedByMcp;
+        });
 
     private void OnDisplayOptionsChanged(object? sender, DisplayOptions options) =>
         _dispatcher.Enqueue(ValidateAndComputePreview);

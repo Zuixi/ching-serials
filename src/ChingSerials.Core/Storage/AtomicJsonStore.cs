@@ -90,7 +90,14 @@ public sealed class AtomicJsonStore : IAtomicJsonStore
         return defaultFactory();
     }
 
-    public async Task WriteAsync<T>(string filePath, T value, CancellationToken ct = default)
+    public Task WriteAsync<T>(string filePath, T value, CancellationToken ct = default) =>
+        WriteInternalAsync(filePath, value, beforeMove: null, ct);
+
+    internal static async Task WriteInternalAsync<T>(
+        string filePath,
+        T value,
+        Action<string>? beforeMove,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(value);
@@ -117,6 +124,8 @@ public sealed class AtomicJsonStore : IAtomicJsonStore
                 await JsonSerializer.SerializeAsync(stream, envelope, _serializerOptions, ct);
                 await stream.FlushAsync(ct);
             }
+
+            beforeMove?.Invoke(tempPath);
 
             Exception? lastError = null;
             for (var attempt = 0; attempt < MaxRetryAttempts; attempt++)

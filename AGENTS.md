@@ -7,7 +7,7 @@ Guidance for AI coding agents working in this repository.
 **Ching Serials** — a Windows-only serial port debugging tool: enumerate/inspect COM ports,
 configure port settings, send commands, and inspect received data (Text / HEX / HEX+ASCII).
 
-**Current status: M10 complete (v2.0 release-ready)** — M0–M10 are shipped and verified (`verify.ps1 -Release -Version 2.0.0` exit 0), covering v1.x foundation plus v2.0 Multi-Port Tabs (`M7`), Split-Pane Live Waveform (`M8`), Strictly-Passive Dual-Port Bus Monitor (`M9`), and Interactive `Send + Expect` Sequence Runner (`M10`). Follow the decisions and specs below — they are settled, do not re-litigate them.
+**Current status: M0–M11 shipped (v2.1 release-ready)** — M0–M10 are shipped and verified (`verify.ps1 -Release -Version 2.0.0` exit 0), covering v1.x foundation plus v2.0 Multi-Port Tabs (`M7`), Split-Pane Live Waveform (`M8`), Strictly-Passive Dual-Port Bus Monitor (`M9`), and Interactive `Send + Expect` Sequence Runner (`M10`). M11 (zero-side-effect dual-transport MCP Server: [ADR-0009](docs/adr/0009-mcp-dual-transport-and-safety-model.md) as amended by [ADR-0010](docs/adr/0010-mcp-isolation-and-zero-side-effect-amendments.md) and [ADR-0011](docs/adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md), [Spec 12](docs/specs/12-mcp.md), [task plan](docs/tasks/M11-mcp-integration.md), [protocol reference](docs/references/mcp-protocol-reference.md)) is implemented: `ChingSerials.Mcp.Protocol`, the `ChingSerials.Mcp` relay/headless exe, the GUI host, the acceptance suite, packaging, and the M11 gate. Follow the decisions and specs below — they are settled, do not re-litigate them. There is no M12: all accepted corrections fold into M11.
 
 ## Documentation Routing Table (Read Only What Your Task Needs)
 
@@ -30,6 +30,7 @@ mapped to your task to keep context lean and accurate:
 | **v2.0 Waveform (`M8`)** | [docs/specs/09-waveform.md](docs/specs/09-waveform.md), [docs/adr/0007-waveform-split-viewport-and-scottplot5.md](docs/adr/0007-waveform-split-viewport-and-scottplot5.md), [docs/tasks/M8-live-waveform.md](docs/tasks/M8-live-waveform.md) | `src/ChingSerials.App/Blocks/ReceiveViewport/**` |
 | **v2.0 Bus Monitor (`M9`)** | [docs/specs/10-bus-monitor.md](docs/specs/10-bus-monitor.md), [docs/adr/0008-multi-tab-per-session-di-scope.md](docs/adr/0008-multi-tab-per-session-di-scope.md), [docs/tasks/M9-bus-monitor.md](docs/tasks/M9-bus-monitor.md) | — |
 | **v2.0 Sequence Runner (`M10`)** | [docs/specs/11-sequence-runner.md](docs/specs/11-sequence-runner.md), [docs/specs/05-automation.md](docs/specs/05-automation.md), [docs/tasks/M10-sequence-runner.md](docs/tasks/M10-sequence-runner.md) | Adding Expect/sequence-runner UI to `Panels/QuickCommands/**` (only `IsManualTxBlocked` lockout binding is permitted) |
+| **v2.1 MCP Integration (`M11`)** | [docs/adr/0009-mcp-dual-transport-and-safety-model.md](docs/adr/0009-mcp-dual-transport-and-safety-model.md), [docs/adr/0010-mcp-isolation-and-zero-side-effect-amendments.md](docs/adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [docs/adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md](docs/adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md), [docs/specs/12-mcp.md](docs/specs/12-mcp.md), [docs/tasks/M11-mcp-integration.md](docs/tasks/M11-mcp-integration.md), [docs/references/mcp-protocol-reference.md](docs/references/mcp-protocol-reference.md) | Referencing `ModelContextProtocol*` or `Microsoft.AspNetCore.*` from `ChingSerials.Core` / `ChingSerials.Core.Tests`; referencing `Microsoft.AspNetCore.*` outside `src/ChingSerials.App/Mcp/Http/**`; adding MCP properties to `AppSettings`; running MCP operations on the user's `InteractiveSequenceRunner`; enabling writes on `BusMonitor` tabs; using `WithStreamServerTransport` for the multi-client pipe host; skipping the `M11.0` SDK spike |
 | **Testing & Release** | [docs/testing/test-strategy.md](docs/testing/test-strategy.md), [docs/tasks/M5-polish-i18n-and-release.md](docs/tasks/M5-polish-i18n-and-release.md) | — |
 | **Visual design language / tokens** | [DESIGN.md](DESIGN.md) (values), [docs/standards/winui3-and-ux.md](docs/standards/winui3-and-ux.md) (behavior) | — |
 
@@ -71,7 +72,11 @@ ching-serials/                    # repository root (this workspace)
       Automation/                 # PeriodicSender, QuickCommandStore, AutoReplyTap (v1.1), InteractiveSequenceRunner (v2.0)
       Waveform/                   # (v2.0) IWaveformParser (CsvFireWater/KeyValueRegex/JustFloat), WaveformTap, bounded channel ring buffers
       Storage/                    # AtomicJsonStore (multi-instance safe), DeviceProfileStore, Portable mode, Exporters, FileRecorderTap
+      Mcp/                        # (v2.1) MCP-SDK-free domain: mcp.json store (DPAPI token), policy gate, operation coordinator, audit ring, frame query engine
+    ChingSerials.Mcp.Protocol/    # (v2.1) class library: [McpServerTool] wrappers, static McpCatalog, result projection, Named Pipe host + election, relay router
+    ChingSerials.Mcp/             # (v2.1) companion exe: persistent lazy stdio relay, Job-Object-detached GUI launcher, --headless host
     ChingSerials.App/             # WinUI 3 thin workbench shell + composable UI blocks
+      Mcp/                        # (v2.1) GUI agent service, workspace bridge, McpHostManager; Mcp/Http/ = only place allowed to reference ASP.NET Core
       Shell/                      # MainWindow (v2.0 Title-Bar TabView + Per-Tab DI Scope), WorkbenchHost, BusMonitorHost, IToolPanel registry
       Blocks/                     # ConnectionBar, BusMonitorBar (v2.0), ReceiveViewport (33ms batcher), Waveform (v2.0 split ScottPlot 5), SendComposer, StatusStrip
       Panels/                     # Lazy-loaded IToolPanel plugins: QuickCommands, PeriodicSend, LineSignals, AutoReply (v1.1), SequenceRunner (v2.0)
@@ -79,7 +84,9 @@ ching-serials/                    # repository root (this workspace)
       Strings/                    # zh-CN / en-US Resources.resw
   tests/
     ChingSerials.Core.Tests/      # unit tests (framing, hex/encoding codecs, CRC, ANSI, RawFrameStore, settings, device identity)
-    ChingSerials.IntegrationTests/  # virtual-port tests (com0com) + high-throughput soak tests
+    ChingSerials.IntegrationTests/  # virtual-port tests (com0com) + high-throughput soak tests + the M11 E2E MCP acceptance suite
+    ChingSerials.App.Tests/       # (v2.1) WinUI-facing MCP dispatch/arbitration wiring tests
+    ChingSerials.Mcp.Tests/       # (v2.1) MCP protocol, relay, pipe election & headless tests (keeps Core.Tests MCP-SDK-free)
 ```
 
 ## Architecture rules (must follow)
@@ -166,15 +173,38 @@ searchable Send History, Inno Setup installer + `winget` release packaging.
 - **M9**: Strictly-Passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator` + `NullFrameStore` + `BusMonitorSession` arrival-order merger in dedicated Bus Monitor tabs).
 - **M10**: Interactive `Send + Expect` Command Sequence Runner (`SequenceRunnerPanel`, `IInteractiveSequenceRunner` with `O(1)` channel handoff + Arm-Before-Send background matching, Auto-Reply/TX mutual exclusion, retry/timeout/loop/single-step, Quick Command group import).
 
-**Deferred to v2.1+ (do not implement unprompted)**: sandboxed Lua/JS scripting engine, MCP/AI
-assistant integration, intra-tab split panes, transparent A-to-B bus bridging, auto-update.
+**v2.1 (Complete — `M11`)**: Dual-transport MCP Server with zero side effects for users who never enable it — persistent lazy `stdio` relay (`ChingSerials.Mcp.exe`, local discovery answers, survives GUI restarts) over a session-scoped Named Pipe (`CurrentUserOnly` both ends, `FirstPipeInstance` election) + opt-in lazily constructed loopback Streamable HTTP (`127.0.0.1:11228/mcp`), 8 agent tools (incl. `serial_log` notes/capture) + Resources/Prompts, isolated `mcp.json` (DPAPI token, locked read-modify-write, persisted Emergency Pause), per-tab MCP-owned sequence runner, workspace TX/hardware arbitration with user-always-wins, `FrameOrigin` provenance, `ReleasedForFlash` surviving USB re-enumeration, SDK-free Core + `ChingSerials.Mcp.Protocol` library, and fail-closed HTTP auth (`ADR-0009` as amended by `ADR-0010`, `Spec 12`). Implemented across `M11.0`–`M11.6`; the mandatory acceptance suite lives in `tests/ChingSerials.IntegrationTests/Mcp/**`.
+
+**Deferred beyond v2.1 (do not implement unprompted)**: sandboxed Lua/JS scripting engine, intra-tab split panes, transparent A-to-B bus bridging, auto-update.
 
 ## Testing
 
 - Unit-test pure logic (hex parsing, CRC, framing, device-identity parsing, settings) in `Core.Tests`.
 - Integration tests use [com0com](https://com0com.sourceforge.net/) virtual port pairs — no hardware needed.
+- MCP suites: `ChingSerials.Core.Tests/Mcp/**` (SDK-free domain), `ChingSerials.Mcp.Tests/**`
+  (protocol/relay/pipe/headless, may reference the MCP SDK), `ChingSerials.App.Tests` (UI dispatch and
+  arbitration wiring), and the mandatory end-to-end acceptance suite in
+  `ChingSerials.IntegrationTests/Mcp/**` (contention, `ReleasedForFlash`, Emergency Pause, pipe
+  failover, wait/scan budgets, DPAPI/ACL, zero side effects, dual-era relay, `--headless`). The
+  IntegrationTests project MUST NOT reference `ChingSerials.App`.
 - Manual test matrix before releases: USB unplug mid-read, port occupied by another app, COM number > 9,
   wrong baud rate (garbage data), high-throughput flood (921600 baud).
+- v2.1 MCP manual matrix:
+  - **Emergency Pause** during a 30 s `serial_read` wait and mid-sequence -> immediate `PAUSED` /
+    `CANCELLED`, no later MCP write; pause survives a GUI restart and applies to a second window.
+  - **Dual-client contention**: two MCP clients plus manual typing on the same tab -> serialized
+    frame-atomic TX, `TAB_BUSY` for conflicting sequences, user input always wins.
+  - **SSH reverse tunnel**: remote agent -> `ssh -N -R 11228:127.0.0.1:11228` -> loopback HTTP with a
+    DPAPI-regenerated token; missing/wrong token `401`, foreign `Origin` `403`.
+  - **`release_for_flash` with renumbering**: ESP32 / RP2040 port disappears and returns on a different
+    COM number -> release, flash externally, `reconnect` resolves by fingerprint within
+    `wait_for_port_ms`; `restore_pins` stays false (no accidental boot-mode reset).
+  - **HTTP port conflict**: occupy `11228` -> HTTP bind fails closed while the Named Pipe stays
+    operational (secondary windows stay usable).
+  - **Elevated GUI vs non-elevated relay**: relay reports `GUI_UNAVAILABLE` with a clear integrity
+    diagnostic instead of silently launching.
+  - **IDE start without GUI launch**: opening the workspace in an MCP-aware IDE answers
+    `initialize`/`tools/list` from the relay and spawns zero `ChingSerials.App` processes.
 
 ## Build & run
 
@@ -187,6 +217,10 @@ dotnet test tests/ChingSerials.Core.Tests/ChingSerials.Core.Tests.csproj -c Rele
 
 # Run integration tests (skips cleanly unless CHINGSERIALS_TEST_PORT_A/B are set)
 dotnet test tests/ChingSerials.IntegrationTests/ChingSerials.IntegrationTests.csproj -c Release
+
+# Run MCP protocol/relay/headless tests and App-layer MCP tests
+dotnet test tests/ChingSerials.Mcp.Tests/ChingSerials.Mcp.Tests.csproj -c Release
+dotnet test tests/ChingSerials.App.Tests/ChingSerials.App.Tests.csproj -c Release -p:Platform=x64
 
 # Publish unpackaged self-contained WinUI 3 win-x64 bundle (output: publish/win-x64)
 dotnet publish src/ChingSerials.App/ChingSerials.App.csproj -c Release -r win-x64 --self-contained -p:Platform=x64 -o publish/win-x64

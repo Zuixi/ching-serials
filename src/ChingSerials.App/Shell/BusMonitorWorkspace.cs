@@ -1,6 +1,7 @@
 using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -23,6 +24,7 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
     private readonly IAppSettingsStore _settingsStore;
     private readonly ILocalizationService _localization;
     private readonly IMessenger _messenger;
+    private readonly McpOperationCoordinator? _mcpOperationCoordinator;
     private readonly Lock _stateLock = new();
 
     private AppSettings _lastAppliedSettings;
@@ -44,7 +46,8 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
         IPortLeaseRegistry leaseRegistry,
         IAppSettingsStore settingsStore,
         ILocalizationService localization,
-        IMessenger messenger)
+        IMessenger messenger,
+        McpOperationCoordinator? mcpOperationCoordinator = null)
     {
         ArgumentNullException.ThrowIfNull(monitorSession);
         ArgumentNullException.ThrowIfNull(recorder);
@@ -63,6 +66,7 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
         _settingsStore = settingsStore;
         _localization = localization;
         _messenger = messenger;
+        _mcpOperationCoordinator = mcpOperationCoordinator;
 
         var initialSettings = _settingsStore.Current;
         _lastAppliedSettings = initialSettings;
@@ -366,6 +370,7 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
         {
             MonitorSession.UpdateFraming(MonitorSession.FramingOptions, DisplayOptions.ViewMode);
             await MonitorSession.StartAsync(options, ct);
+            OnMonitoringStartedForMcp(portA, portB);
         }
         catch
         {
@@ -413,6 +418,8 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
 
             _disposed = true;
         }
+
+        _mcpOperationCoordinator?.RemoveTab(TabId);
 
         _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
