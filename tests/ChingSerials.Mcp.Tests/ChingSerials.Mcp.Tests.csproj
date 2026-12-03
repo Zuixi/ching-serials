@@ -19,5 +19,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ChingSerials.Core\ChingSerials.Core.csproj" />
     <ProjectReference Include="..\..\src\ChingSerials.Mcp.Protocol\ChingSerials.Mcp.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\ChingSerials.Mcp\ChingSerials.Mcp.csproj" />
   </ItemGroup>
 </Project>
