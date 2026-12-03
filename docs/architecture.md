@@ -3,15 +3,16 @@
 > **North Star**: A world-class, effortless Windows serial debugging tool built on **high-cohesion, low-coupling, composable building blocks** — clean and simple on the surface, rock-solid at 921600 baud underneath, and extensible from v1.0 to v2 without modifying core plumbing.
 
 ### Related Documentation
-- **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md) · [09-waveform](specs/09-waveform.md) · [10-bus-monitor](specs/10-bus-monitor.md) · [11-sequence-runner](specs/11-sequence-runner.md)
+- **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md) · [09-waveform](specs/09-waveform.md) · [10-bus-monitor](specs/10-bus-monitor.md) · [11-sequence-runner](specs/11-sequence-runner.md) · [12-mcp](specs/12-mcp.md)
 - **Standards**: [Coding & MVVM](standards/coding-and-mvvm.md) · [Acceptance Gates](standards/acceptance-gates.md) · [WinUI 3 & UX](standards/winui3-and-ux.md) · [Localization](standards/localization.md) · [Serial Quirks](standards/serial-quirks.md)
 - **Decisions & Tasks**: [ADRs](adr/README.md) · [Milestone Task Board](tasks/README.md) · [Test Strategy](testing/test-strategy.md)
+- **Research & References**: [Competitive Survey](competitive/competitive-survey.md) · [MCP Protocol Reference](references/mcp-protocol-reference.md)
 
 ---
 
 ## 1. Three Composable Axes
 
-Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching Serials keeps **2 production assemblies** (`ChingSerials.Core` + `ChingSerials.App`) and **2 test assemblies** (`ChingSerials.Core.Tests` + `ChingSerials.IntegrationTests`), organizing internals along three orthogonal composable axes:
+Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching Serials keeps **2 production assemblies** (`ChingSerials.Core` + `ChingSerials.App`), **thin v2.1 MCP companions** (`ChingSerials.Mcp.Protocol` class library + `ChingSerials.Mcp` `stdio` relay / `--headless` exe; Core stays MCP-SDK-free), and **test assemblies** (`ChingSerials.Core.Tests` + `ChingSerials.IntegrationTests`, plus `ChingSerials.Mcp.Tests` in v2.1), organizing internals along three orthogonal composable axes:
 
 1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`, and v2.0 `Waveform`).
 2. **Data Pipeline & Tap Blocks**: Pluggable TX/RX processors and side-channel consumers (`IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `ISessionTap`, `IWaveformParser`) attached to `PortSession` (or `BusMonitorSession`).
@@ -275,9 +276,13 @@ ching-serials/
       Processing/      # IPacketFramer, IByteCodec (Text/Hex/GBK/UTF-8), IChecksumProvider, AnsiSgrParser
       Session/         # PortSession, RawFrameStore, ISessionTap, ReconnectCoordinator, BusMonitorSession (v2.0)
       Automation/      # PeriodicSender, QuickCommandStore, AutoReplyTap (v1.1), InteractiveSequenceRunner (v2.0)
+      Mcp/             # (v2.1) MCP-SDK-free domain: mcp.json store, policy gate, operation coordinator, audit ring, frame query engine
       Waveform/        # (v2.0) IWaveformParser (CsvFireWater/KeyValueRegex/JustFloat), WaveformTap, RingBuffer
       Storage/         # AtomicJsonStore, DeviceProfileStore, PortableResolver, Exporters, FileRecorderTap
+    ChingSerials.Mcp.Protocol/ # (v2.1) [McpServerTool] wrappers, static McpCatalog, result projection, Named Pipe host + election, relay router
+    ChingSerials.Mcp/  # (v2.1) persistent lazy stdio relay + Job-Object-detached GUI launcher + --headless host
     ChingSerials.App/
+      Mcp/             # (v2.1) GUI agent service, workspace bridge, McpHostManager; Mcp/Http/ = lazy Kestrel (only ASP.NET Core consumer)
       Shell/           # MainWindow (Title-bar TabView), WorkbenchHost, BusMonitorHost, Per-Tab DI Scope
       Blocks/
         ConnectionBar/
@@ -309,5 +314,6 @@ ching-serials/
 |---|---|---|
 | **v1.0 (Done)** | Rock-solid single-port debugging: Port Discovery (`CfgMgr32`), Smart Framing, Text/HEX/HEX+ASCII, UTF-8/GBK, basic ANSI SGR, Search/Filter, Quick Commands, Periodic Send, CRC16, Streaming Recording & Export, Per-Device Profiles, Multi-instance & Portable mode, zh-CN/en-US | Establishes 6 Core blocks & Workbench Shell |
 | **v1.1 (Done)** | Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), 10 checksums, persisted Send History, Inno installer + `winget` release automation | Plug-in only — zero changes to `PortSession` |
-| **v2.0 (Planned: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
-| **v2.1+ (Deferred)** | Sandboxed scripting engine, MCP/AI assistant integration, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |
+| **v2.0 (Done: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
+| **v2.1 (`M11`)** | Dual-transport MCP Server (`M11`, begins with the `M11.0` SDK spike): persistent lazy `stdio` relay over a session-scoped Named Pipe + opt-in loopback Streamable HTTP `:11228`, 8 agent tools, isolated `mcp.json`, per-tab MCP-owned runner, workspace TX/hardware arbitration (user always wins), `FrameOrigin` provenance, `ReleasedForFlash`, Emergency Pause, zero side effects when disabled | Adds `ChingSerials.Core/Mcp` (SDK-free), `ChingSerials.Mcp.Protocol` library, `ChingSerials.Mcp` companion EXE, `ChingSerials.App/Mcp` host; extends `DataFrame`/`SendRequest`/`IPortSession`/`IRawFrameStore`/`IBusMonitorSession`/`IInteractiveSequenceRunner`/`IStoragePaths`/`FileRecorderTap` additively (see [Spec 12](specs/12-mcp.md), [ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md)) |
+| **v2.1+ (Deferred)** | Sandboxed scripting engine, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |

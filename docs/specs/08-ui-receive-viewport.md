@@ -14,6 +14,7 @@
     - **Backpressure / Trimmed-View Pill**: Displayed subtly when `IRawFrameStore.EvictedFrameCount > 0` (*"Older frames trimmed from display — disk recording stays lossless"*).
   - Search & Filter Strip (`Ctrl+F`): a toolbar-plane row between the receive toolbar and the data surface (never a floating overlay, so nothing covers received bytes); substring/regex match toggle, case-sensitivity toggle, **Filter Mode** (show matching frames only) vs **Highlight Mode** (jump Prev/Next with match count).
   - `FrameViewProjector`: pure C# projector (unit-testable!) converting `DataFrame` + `DisplayOptions` -> `RenderedFrameItem` (using `EncodingRegistry.DecodeWithHexEscape` so invalid bytes render as `\xHH`, never `U+FFFD`).
+  - **TX Provenance Badge (`[MCP]`)**: `FrameViewProjector` copies `DataFrame.Origin` into `RenderedFrameItem.Origin`; TX rows and Marker rows (agent notes written via `serial_log(action="note")`, rendered as `[MCP] note: ...`) show a compact `[MCP]` badge when `Origin == FrameOrigin.Mcp` (read directly from the frame, zero per-tab lookup tables). RX frames never show an origin badge; manual Quick Command clicks/hotkeys are `User` and never badged.
   - `UiFrameBatcher`: 33 ms `DispatcherQueueTimer` polling delta frames from `IRawFrameStore`.
   - Virtualized `ItemsRepeater` + WinUI 3 `ScrollView` (`ScrollPresenter`) with smart sticky-bottom auto-scroll + a floating jump-to-latest control (32 px accent circle, icon only) when scrolled up; the unread count rides in its tooltip and accessible name so the data plane never grows a label.
   - Row wrapping policy: `Text` mode wraps prose payloads; `HEX` / `HEX+ASCII` keep fixed byte columns (`NoWrap`) and hand overflow to horizontal scrolling so columns never shift. `RenderedFrameItem.WrapsPayload` carries the decision (UI-free, unit-testable) and `BoolToTextWrappingConverter` maps it in XAML.
@@ -42,6 +43,8 @@ public sealed class RenderedFrameItem
     public string TimestampText { get; init; } = string.Empty;  // "10:15:01.024"
     public bool ShowTimestamp { get; init; } = true;
     public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS" (or custom AliasA / AliasB in Bus Monitor)
+    public FrameOrigin Origin { get; init; }                    // v2.1 (M11): TX/Marker provenance; Unknown for RX
+    public bool ShowMcpBadge { get; init; }                     // v2.1 (M11): (Direction is Tx or Marker) && Origin == FrameOrigin.Mcp
     public string PlainText { get; init; } = string.Empty;      // Used for copy & search matching
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }  // Non-null only in Text mode with ANSI
     public bool IsSearchMatch { get; set; }

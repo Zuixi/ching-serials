@@ -20,7 +20,7 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11')]
     [string]$Milestone = '',
     [string]$Version = '0.0.3'
 )
@@ -33,6 +33,7 @@ $SlnPath = Join-Path $RepoRoot 'ChingSerials.sln'
 $AppProj = Join-Path $RepoRoot 'src\ChingSerials.App\ChingSerials.App.csproj'
 $CoreTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Core.Tests\ChingSerials.Core.Tests.csproj'
 $IntegrationTestProj = Join-Path $RepoRoot 'tests\ChingSerials.IntegrationTests\ChingSerials.IntegrationTests.csproj'
+$McpTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Mcp.Tests\ChingSerials.Mcp.Tests.csproj'
 $PackagesProps = Join-Path $RepoRoot 'Directory.Packages.props'
 
 # Default to -Fast if no mode switch was supplied
@@ -236,6 +237,17 @@ function Invoke-FullExtraGates {
         if ($LASTEXITCODE -ne 0) { throw "IntegrationTests failed (exit $LASTEXITCODE)." }
     }
 
+    # v2.1 (M11): MCP protocol/relay/pipe/headless tests live outside Core.Tests to keep it SDK-free.
+    # Conditional so pre-M11 checkouts and M11.0 (spike only, no production projects) stay green.
+    Invoke-GateStep -Name 'Tests: ChingSerials.Mcp.Tests' -Remediation 'Fix MCP protocol, relay, pipe election, or headless tests' -Action {
+        if (-not (Test-Path $McpTestProj)) {
+            Write-Host 'ChingSerials.Mcp.Tests not scaffolded yet (pre-M11).'
+            return 'SKIP'
+        }
+        & dotnet test $McpTestProj -c Release --no-build --nologo
+        if ($LASTEXITCODE -ne 0) { throw "Mcp.Tests failed (exit $LASTEXITCODE)." }
+    }
+
     Invoke-GateStep -Name 'Publish: WinUI 3 Unpackaged Self-Contained Smoke Check' -Remediation 'Verify WindowsPackageType=None, WindowsAppSDKSelfContained=true, EnableMsixTooling=true in App.csproj' -Action {
         if (-not (Test-Path $AppProj)) {
             Write-Host 'ChingSerials.App not scaffolded yet (pre-M0).'
@@ -316,10 +328,11 @@ if ($Milestone) {
         'M8'  = 'FullyQualifiedName~Waveform|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M9'  = 'FullyQualifiedName~BusMonitor|FullyQualifiedName~NullFrameStore|FullyQualifiedName~ReadOnlySerialTransport|FullyQualifiedName~Exporter|FullyQualifiedName~Recorder|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M10' = 'FullyQualifiedName~InteractiveSequence|FullyQualifiedName~SequenceDefinition|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
+        'M11' = 'FullyQualifiedName~Mcp|FullyQualifiedName~FrameQuery|FullyQualifiedName~TabArbiter|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]
-    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10')) {
+    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11')) {
         Invoke-FullExtraGates
     }
 }

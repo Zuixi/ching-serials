@@ -75,6 +75,12 @@ public interface ITabWorkspaceBase : IAsyncDisposable
     event EventHandler<CenterLayoutMode>? CenterLayoutChanged;
     void SetCenterLayout(CenterLayoutMode mode);
 
+    // --- Added in M11 (MCP per-tab authorization) ---
+    bool IsMcpEnabled { get; }               // PerTab scope: user-toggled badge; always metadata-visible in AllPorts
+    string? McpAuthorizedDeviceFingerprint { get; } // Device the user granted; a different device requires re-authorization
+    event EventHandler? McpAuthorizationChanged;
+    void SetMcpEnabled(bool enabled);        // Revoking cancels in-flight MCP operations for this tab
+
     event EventHandler? TabMetadataChanged;
     event EventHandler<DisplayOptions>? DisplayOptionsChanged;
 
@@ -94,9 +100,27 @@ public interface ISessionWorkspace : ITabWorkspaceBase
     bool IsLoopbackFloodRunning { get; }
 
     // --- Added in M10.2 (Interactive Sequence Runner) ---
-    IInteractiveSequenceRunner InteractiveSequenceRunner { get; }
-    bool IsManualTxBlocked { get; } // True while InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle
+    IInteractiveSequenceRunner InteractiveSequenceRunner { get; } // user-owned runner; never used by MCP (Spec 12 Z7)
+    // M11: computed by the single RecomputeManualTxBlocked():
+    //   userRunner.Mode != Idle || mcpRunner?.Mode != Idle || _mcpWriteActive != 0
+    // Plain MCP serial_send does NOT set _mcpWriteActive (parity with manual send).
+    bool IsManualTxBlocked { get; }
     event EventHandler<bool>? ManualTxBlockedChanged;
+
+    // --- Added in M11 (MCP workspace arbitration; see Spec 12 §3.2 / ADR-0010) ---
+    // Lock order: _mcpWriteLock (outer) -> _txGate (inner, released before any I/O await).
+    // MCP never preempts user-owned automation; user actions (start sequence/periodic/quick group,
+    // enable Auto-Reply) always win and cancel the active MCP operation on this tab.
+    // expect/sequence calls use a lazily created, MCP-owned runner ("mcp-interactive-sequence"),
+    // disposed on tab close; the user's runner and Sequence Runner panel are never touched.
+    Task<AgentResult<SendOutcome>> SendFromMcpAsync(SendRequest request, CancellationToken ct = default);
+    Task<AgentResult<SequenceStepResult>> SendAndExpectFromMcpAsync(SequenceStep step, CancellationToken ct = default);
+    Task<AgentResult<SequenceRunCompletion>> RunSequenceFromMcpAsync(SequenceDefinition sequence, IProgress<InteractiveSequenceStatus>? progress = null, CancellationToken ct = default);
+    Task<AgentResult<ConnectionOperationResult>> ExecuteConnectionFromMcpAsync(McpConnectionRequest request, CancellationToken ct = default);
+    Task<AgentResult<PinControlResult>> ControlLineFromMcpAsync(McpLineControlRequest request, CancellationToken ct = default); // Set | PulseReset | SendBreak
+    Task<AgentResult<long>> AppendMcpNoteAsync(string text, CancellationToken ct = default); // Marker frame, Origin = Mcp; returns SequenceId
+    bool IsReleasedForFlash { get; }   // keeps the port lease, suppresses auto-reconnect; blocks open/TX until reconnect
+    bool IsMcpOperationActive { get; } // drives the MCP-specific lockout notice + "Stop AI operation" action
 
     event EventHandler<bool>? DemoModeChanged;
     event EventHandler<bool>? LoopbackFloodChanged;
@@ -169,7 +193,7 @@ Every workspace MUST keep `IPortLeaseRegistry` ([Spec 04](04-session.md)) 100% s
    - Serial `Session.StateChanged` is **post-transition bookkeeping only**:
      - On `Connected(newPort)`: set `_leasedPort = newPort`, `Release` any distinct old `_leasedPort` (`COM5`), clear `_pendingReconnectLeasePort`, and `UpdateState(newPort, ...)`.
      - On fallback `Reconnecting(targetPort)`: `Release(_pendingReconnectLeasePort)` when it is distinct from `targetPort`. The next attempt must `TryAcquire` again; the released pending lease does not cover that later `Open`.
-     - On `Disconnected`: `ReleaseAllForTab(TabId)` and clear `_leasedPort` / `_pendingReconnectLeasePort`.
+     - On `Disconnected`: `ReleaseAllForTab(TabId)` and clear `_leasedPort` / `_pendingReconnectLeasePort` **unless** the tab is in `ReleasedForFlash`; in that state the lease is retained until reconnect, manual user connect, or tab close (ADR-0011 §3 / Spec 12 §6.3).
    - **Bus Monitor tab (`BusMonitorWorkspace`) does not reuse this single-port state machine.** It has two leases (`_leasedPortA` / `_leasedPortB` plus `_pendingPortA` / `_pendingPortB`) wired to `IBusMonitorSession.ReconnectPortClaimer(channelId, candidate)` and `IBusMonitorSession.ReconnectPortReleaser(channelId, portName)`. Inner `SessionA` / `SessionB` keep `AutoReconnectEnabled = false` ([Spec 10](10-bus-monitor.md)); only `BusMonitorSession` reconnects.
      - A failed `TryAcquire` for `channelId` records the conflict, leaves that slot in `DegradedReconnecting`, and does **not** `Release` the surviving slot, `ReleaseAllForTab`, or disconnect the surviving session.
      - If `TryAcquire` succeeded for `channelId` and `BusMonitorSession`'s internal `ConnectAsync` subsequently throws, `BusMonitorSession` catches the error and invokes `ReconnectPortReleaser(channelId, candidate.PortName)`, releasing **only** that slot's pending name (inner `ConnectAsync` failure transitions that `PortSession` to `Disconnected`, which is **not** the serial `Reconnecting` path).

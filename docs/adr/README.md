@@ -12,3 +12,6 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0006](0006-live-localization-via-res-key.md) | Live Localization via `Res.Key` Attached Property Over `x:Uid` | Accepted |
 | [ADR-0007](0007-waveform-split-viewport-and-scottplot5.md) | Center Split-Pane Waveform Viewport & ScottPlot 5 Rendering Engine | Accepted |
 | [ADR-0008](0008-multi-tab-per-session-di-scope.md) | Title-Bar Multi-Tab Shell, Per-Tab DI Scope & Strictly-Passive Bus Monitor Tabs | Accepted |
+| [ADR-0009](0009-mcp-dual-transport-and-safety-model.md) | Dual-Transport MCP Server (Named Pipe + Streamable HTTP `:11228`), GUI Single-Host Model & Tiered Hardware Safety | Accepted (amended by ADR-0010 and ADR-0011) |
+| [ADR-0010](0010-mcp-isolation-and-zero-side-effect-amendments.md) | MCP Zero-Side-Effect Amendments (Isolated MCP Runner, `mcp.json` + DPAPI, Commit/Drain Emit, SDK-Free Core, Pipe-Based Election, Persistent Lazy Relay) | Accepted (amended by ADR-0011) |
+| [ADR-0011](0011-mcp-protocol-sdk-authorization-and-testability-corrections.md) | MCP Protocol/SDK Corrections, Device-Bound Tab Grants & App-Testable Arbitration | Accepted |

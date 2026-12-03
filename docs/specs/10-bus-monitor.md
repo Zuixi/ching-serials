@@ -14,6 +14,7 @@
   - **Dual-Port Arrival-Order Merger (`IBusMonitorSession`, `BusMonitorSession`)**: Coordinates two read-only `PortSession` instances (`Channel A` and `Channel B`), merges incoming RX frames in **host arrival order** into a single authoritative `IRawFrameStore` with unified monotonic `SequenceId`s, true unmodified `Timestamp`s, and `DataFrame.ChannelId` (`1` or `2`), aggregates per-channel + combined `BusTrafficSnapshot`, and fans out merged frames to `IFileRecorder` and `IWaveformEngine`.
   - **Hardware-Free Demo Bus Simulator (`DemoBusSimulator`)**: Virtual `DEMO-BUS-A` (`Host TX`) and `DEMO-BUS-B` (`Device RX`) request-response traffic generator for zero-hardware testing and UI verification (resolves both virtual `LoopbackSerialTransport` handles via the tab's scoped `SwitchableSerialTransportFactory` for passive `InjectRx` feeding).
   - **Bus Monitor Tab UI (`BusMonitorBarView`, `BusMonitorHost`)**: Dedicated tab type (`Ctrl+Shift+T` or `+ -> New Bus Monitor`) with dual port pickers, customizable channel aliases (`TX / RX`, `Host / MCU`), shared-by-default serial parameters (with optional `Independent B Config` toggle), compact read-only live pin indicators (`CTS/DSR/CD/RI`) inside `BusMonitorBar`, channel filter (`All | A | B`) inside `ReceiveViewport`, and complete omission of `SendComposer` and `ToolShelf`.
+  - **MCP Read-Only Exposure (v2.1 `M11`, ADR-0010)**: Bus Monitor tabs remain observable through MCP (`serial_discover` including `pins_a` / `pins_b`, `serial_read`, `serial_waveform_summary`, `serial_log` notes and captures, which never touch either port), while every write / sequence / break / pin mutation is rejected at the policy layer (`BUS_MONITOR_READ_ONLY`) and structurally impossible through `ReadOnlySerialTransportDecorator`.
 - **Does NOT own (Explicit Non-Goals for v2.0)**:
   - **Transparent A↔B Bridging / MITM Forwarding**: Software never forwards bytes from Port A to Port B; users tap hardware TX/RX lines passively via two USB-UART RX pins or RS-485 sniffers.
   - **Sub-millisecond Hardware Timestamp Sorting**: USB-UART bulk transfers have inherent `0.5–2 ms` OS/USB scheduling jitter; `BusMonitorSession` merges in arrival order and preserves each frame's true read-completion timestamp verbatim without artificial timestamp rewriting.
@@ -38,7 +39,8 @@ public readonly record struct DataFrame(
     DateTimeOffset Timestamp,
     FrameDirection Direction,
     ReadOnlyMemory<byte> Payload,
-    byte ChannelId = BusChannelIds.Default);
+    byte ChannelId = BusChannelIds.Default,
+    FrameOrigin Origin = FrameOrigin.Unknown); // v2.1 (M11): appended after ChannelId; 48-byte layout preserved
 ```
 
 ```csharp
@@ -111,6 +113,10 @@ public interface IBusMonitorSession : IAsyncDisposable
     void ClearFrames();
     void ResetCounters();
 
+    // v2.1 (M11, ADR-0010): commits a Marker (e.g. MCP agent note) into the merged store with a fresh merged
+    // SequenceId; never touches either port, so the strictly-passive invariant is preserved.
+    void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown);
+
     void AttachTap(ISessionTap tap);
     void DetachTap(string tapId);
 }
@@ -136,7 +142,7 @@ public interface IBusMonitorSession : IAsyncDisposable
 3. `BusMonitorSession.EmitMergedFrame` executes under a short `Lock` (`_mergeLock`):
    - Assigns `seq = ++_mergedSequenceId` strictly monotonically.
    - **Preserves `frame.Timestamp` verbatim** (never clamps or rewrites timestamps; if OS thread scheduling delivers a Channel B read completion `0.2 ms` after a slightly newer Channel A timestamp, both true timestamps remain intact).
-   - Tags `ChannelId = BusChannelIds.ChannelA` or `ChannelB` on both `Rx` and `Marker` frames.
+   - Tags `ChannelId = BusChannelIds.ChannelA` or `ChannelB` on both `Rx` and `Marker` frames **and copies `source.Origin`** (never leaves an MCP note as `Unknown`). TX frames are still dropped.
    - Appends to `IBusMonitorSession.Frames` and fans out non-blockingly (`O(1)`) to attached taps (`IFileRecorder`, `IWaveformEngine`).
 
 ### 3.4 Atomic Dual-Open & Slot-Safe Hot-Plug Reconnect
@@ -211,7 +217,7 @@ public interface IBusMonitorSession : IAsyncDisposable
 - `BusMonitorSessionTests`:
   - Verifies internal `SessionA`/`SessionB` retain `0` frames via `NullFrameStore`.
   - Rejects identical `PortA` and `PortB` names; rolls back `PortA` cleanly when `PortB.OpenAsync` throws `PortBusy`.
-  - Arrival-order merge assigns monotonic `SequenceId`, preserves exact unmodified `Timestamp`s, and tags `ChannelId` (`1` vs `2`).
+  - Arrival-order merge assigns monotonic `SequenceId`, preserves exact unmodified `Timestamp`s, tags `ChannelId` (`1` vs `2`), and copies `FrameOrigin` (an MCP note remains `Mcp`).
   - Internal `SessionA` / `SessionB` stay at `AutoReconnectEnabled == false` for the lifetime of the monitor (no inner `ReconnectCoordinator` opens).
   - Single-slot unplug enters `DegradedReconnecting` while surviving channel keeps streaming; single-slot replug claims only that slot and reconnects without touching the surviving port. A failed claim, or a claim followed by `ConnectAsync` throwing, releases only the pending slot and leaves the surviving lease in place. Dual unplug of ambiguous `VidPid`-only dongles aborts reconnect safely instead of swapping channels.
 - `FrameExporterTests` & `FileRecorderTapTests`: verifies `[AliasA]` / `[AliasB]` output in `.log`/`.csv` and `ArgumentException` rejection on `RawBinary` when channel aliases are active.

@@ -1,6 +1,6 @@
 # Milestone Task Board & Multi-Agent Handoff Protocol
 
-> This folder breaks Ching Serials v1.0, v1.1, and v2.0 into **small, independently verifiable work packages** organized by milestone (`M0` through `M10`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
+> This folder breaks Ching Serials v1.0, v1.1, v2.0, and v2.1 into **small, independently verifiable work packages** organized by milestone (`M0` through `M11`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
 
 ---
 
@@ -28,11 +28,21 @@ flowchart LR
     M8UI & M9Core --> M9UI["M9.2: Bus Monitor Tab UI"]
     M9UI & M10Core --> M10UI["M10.2: Sequence Runner Panel"]
     M10UI --> M10Rel["M10.3: v2.0 Release Gate"]
+    M10Rel --> M11A["M11.1a: Core Contract Extensions"]
+    M10Rel --> M11S["M11.0: SDK Compatibility Spike"]
+    M11S --> M11A
+    M11A --> M11B["M11.1b: SDK-Free Core MCP Domain"]
+    M11B --> M11P["M11.2: Mcp.Protocol & Mcp.Tests"]
+    M11P --> M11R["M11.3: Relay & Read-Only E2E Slice"]
+    M11P --> M11G["M11.4: GUI Host & Arbitration"]
+    M11G --> M11U["M11.5: MCP UI & Settings"]
+    M11R & M11U --> M11Rel["M11.6: v2.1 Release Gate"]
 ```
 
 - **Parallelizable lanes**:
   - **v1.0**: After `M1.1`, `M1.2` (Discovery), `M1.3` (Transport), and `M1.4` (Processing) run in parallel; after `M2`, `M3`, `M4.1`, and `M4.2` run in parallel.
   - **v2.0**: After the small `M7.0` shared-seam & file-split commit lands, **four lanes (`M7.1–M7.3` in `App/**`, `M8.2` in `Core/Waveform/**`, `M9.1` in `Core/Session/BusMonitor*` + `ReadOnlySerialTransportDecorator`, and `M10.1` in `Core/Automation/InteractiveSequence*`) have 100% disjoint `Owned Paths`** and can run in parallel; after `M7` completes, UI integration executes **strictly sequentially (`M8.3 -> M9.2 -> M10.2 -> M10.3`)** because those three steps share `CoreServiceCollectionExtensions.cs`, `App.xaml.cs`, `SessionWorkspace.cs`, and `Strings/**`.
+  - **v2.1**: `M11.0` (SDK spike) must pass before `M11.1a`; `M11.1a -> M11.1b -> M11.2` are sequential; then `M11.3` (`src/ChingSerials.Mcp/**`) and `M11.4` (`App/Mcp/**`, `App/Shell/**`) run in parallel, but MCP write tools are enabled end-to-end only after the `M11.3` read-only slice passes.
 
 ---
 
@@ -51,6 +61,7 @@ flowchart LR
 | **M8** | [M8-live-waveform.md](M8-live-waveform.md) | `[x] Completed` | v2.0 P0: `ScottPlot.WinUI` publish probe, `WaveformTap` (`CsvFireWater` / `KeyValueRegex` / resyncing `JustFloat`), split `WaveformViewport` (`SignalXY` + per-channel `IYAxis`) |
 | **M9** | [M9-bus-monitor.md](M9-bus-monitor.md) | `[x] Completed` | v2.0 P1: Strictly-passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` arrival-order merger, Bus Monitor Tab) |
 | **M10** | [M10-sequence-runner.md](M10-sequence-runner.md) | `[x] Completed` | v2.0 P1: Interactive `Send + Expect` `SequenceRunnerPanel` (`IInteractiveSequenceRunner` async matcher, AutoReply/TX mutual exclusion, single-step) & v2.0 release gate |
+| **M11** | [M11-mcp-integration.md](M11-mcp-integration.md) | `[ ] Planned (M11.0 spike complete)` | v2.1: Zero-side-effect dual-transport MCP Server (persistent lazy Named Pipe `stdio` relay + opt-in Streamable HTTP `:11228`), 8 tools, isolated `mcp.json`, MCP-owned runner, `--headless`, tiered safety & Settings UI (`M11.0`-`M11.6`) |
 
 ---
 
