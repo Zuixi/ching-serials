@@ -286,10 +286,12 @@
                     Grid.Column="1"
                     Content="{x:Bind ViewModel.TokenRevealButtonText, Mode=OneWay}"
                     IsChecked="{x:Bind ViewModel.IsTokenRevealed, Mode=TwoWay}"
+                    IsEnabled="{x:Bind ViewModel.HasBearerToken, Mode=OneWay}"
                     Style="{StaticResource SegmentedToggleStyle}" />
                 <Button
                     Grid.Column="2"
                     Click="OnCopyTokenClicked"
+                    IsEnabled="{x:Bind ViewModel.HasBearerToken, Mode=OneWay}"
                     res:Res.Key="McpSettings_Copy" />
                 <Button
                     Grid.Column="3"
@@ -472,7 +474,7 @@
                     FontWeight="SemiBold" />
                 <Button
                     Grid.Column="1"
-                    Click="OnCopyTemplateClicked"
+                    Click="OnCopyHttpTemplateClicked"
                     res:Res.Key="McpSettings_Copy"
                     Tag="{x:Bind ViewModel.HttpTemplate, Mode=OneWay}" />
             </Grid>

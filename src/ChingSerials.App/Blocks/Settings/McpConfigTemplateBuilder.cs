@@ -11,6 +11,8 @@ public static class McpConfigTemplateBuilder
 {
     public const string ServerName = "ching-serials";
 
+    public const string MaskedTokenPlaceholder = "<bearer-token>";
+
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         WriteIndented = true,
@@ -69,6 +71,21 @@ public static class McpConfigTemplateBuilder
         });
 
     public static string BuildHttpUrl(int port) => $"http://127.0.0.1:{port}/mcp";
+
+    /// <summary>
+    /// Masks a bearer token for on-screen templates. Revealing the real token requires an explicit
+    /// user action so a shared screen or screenshot cannot leak it.
+    /// </summary>
+    public static string MaskToken(string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return MaskedTokenPlaceholder;
+        }
+
+        var tail = token.Length > 4 ? token[^4..] : token;
+        return $"••••••••{tail}";
+    }
 
     public static string BuildSshReverseTunnelCommand(int port) =>
         $"ssh -N -R 127.0.0.1:{port}:127.0.0.1:{port} <user>@<server>";

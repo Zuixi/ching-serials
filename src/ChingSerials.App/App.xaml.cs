@@ -118,6 +118,7 @@ public sealed partial class App : Application
 
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AiMcpSettingsViewModel>();
+        services.AddSingleton<IMcpSettingsNavigator, McpSettingsNavigator>();
         services.AddTransient<SettingsView>();
         services.AddTransient<SettingsWindow>();
         services.AddTransient<MainWindow>();

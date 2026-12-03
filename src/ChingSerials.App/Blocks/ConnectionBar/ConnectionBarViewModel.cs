@@ -501,6 +501,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             RefreshActionText();
             OnPropertyChanged(nameof(IsSessionActive));
             OnPropertyChanged(nameof(SessionStatusText));
+            RefreshMcpBadge();
+            RefreshFlashBanner();
         });
 
     private void RefreshPortLeaseBadges()

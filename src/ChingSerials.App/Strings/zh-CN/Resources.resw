@@ -1898,7 +1898,7 @@ F1	显示此列表</value>
     <value>Bearer 令牌</value>
   </data>
   <data name="McpSettings_TokenNote.Text" xml:space="preserve">
-    <value>使用 Windows DPAPI 加密存储。未携带此令牌的工具调用会被拒绝。</value>
+    <value>使用 Windows DPAPI 加密存储，并绑定当前 Windows 用户与本机。复制便携版文件夹时令牌不会随之迁移，请在其他电脑上重新生成。未携带此令牌的工具调用会被拒绝。</value>
   </data>
   <data name="McpSettings_Copy.Content" xml:space="preserve">
     <value>复制</value>
@@ -1934,7 +1934,7 @@ F1	显示此列表</value>
     <value>SSH 反向隧道</value>
   </data>
   <data name="McpSettings_TemplateSshNote.Text" xml:space="preserve">
-    <value>在远程客户端主机上运行此命令，然后在该主机上使用 127.0.0.1 的 HTTP 模板。</value>
+    <value>请在本机 Windows 上运行，然后在远程主机上使用 127.0.0.1 的 HTTP 模板。在共享 SSH 服务器上，其他用户可能访问转发的回环端口；若令牌可能已泄露，请轮换 Bearer 令牌。</value>
   </data>
   <data name="McpSettings_StatusTitle.Text" xml:space="preserve">
     <value>实时状态</value>

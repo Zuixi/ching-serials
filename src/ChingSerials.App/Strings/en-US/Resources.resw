@@ -1898,7 +1898,7 @@ F1	Show this list</value>
     <value>Bearer token</value>
   </data>
   <data name="McpSettings_TokenNote.Text" xml:space="preserve">
-    <value>Stored encrypted with Windows DPAPI. Tool calls without this token are rejected.</value>
+    <value>Stored encrypted with Windows DPAPI and bound to the current Windows user and this machine. It does not travel with a copied Portable folder — regenerate the token on the other PC. Tool calls without this token are rejected.</value>
   </data>
   <data name="McpSettings_Copy.Content" xml:space="preserve">
     <value>Copy</value>
@@ -1934,7 +1934,7 @@ F1	Show this list</value>
     <value>SSH reverse tunnel</value>
   </data>
   <data name="McpSettings_TemplateSshNote.Text" xml:space="preserve">
-    <value>Run this on a remote client host, then use the HTTP template with 127.0.0.1 on that host.</value>
+    <value>Run on your local Windows machine, then use the HTTP template with 127.0.0.1 on the remote host. On a shared SSH server other users may reach the forwarded loopback port; rotate the bearer token if it is exposed.</value>
   </data>
   <data name="McpSettings_StatusTitle.Text" xml:space="preserve">
     <value>Live status</value>

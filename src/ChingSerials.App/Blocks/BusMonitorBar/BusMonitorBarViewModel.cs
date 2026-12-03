@@ -673,6 +673,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
             RefreshConfigSummary();
             RefreshPins();
             RefreshActionText();
+            RefreshMcpBadge();
         });
 
     public void Dispose()

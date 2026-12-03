@@ -23,6 +23,9 @@ public sealed partial class AiMcpSettingsView : UserControl
         }
     }
 
+    private void OnCopyHttpTemplateClicked(object sender, RoutedEventArgs e) =>
+        CopyToClipboard(ViewModel.GetCopyableHttpTemplate());
+
     private void OnCopyTokenClicked(object sender, RoutedEventArgs e)
     {
         var token = ViewModel.CopyBearerToken();

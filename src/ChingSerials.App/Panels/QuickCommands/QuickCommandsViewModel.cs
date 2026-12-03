@@ -406,6 +406,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         {
             IsManualTxBlocked = _workspace.IsManualTxBlocked;
             IsManualTxBlockedByMcp = _workspace.IsManualTxBlockedByMcp;
+            McpLockText = _localization.GetString("McpLock_ManualTx");
             RebuildView();
             UpdateSequenceStatus(_workspace.SequenceRunner.Status);
         });

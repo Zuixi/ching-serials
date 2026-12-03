@@ -158,6 +158,46 @@ public sealed class McpConfigTemplateBuilderTests
     }
 
     [Fact]
+    public void MaskToken_KeepsOnlyTailOrUsesPlaceholder()
+    {
+        Assert.Equal("••••••••oken", McpConfigTemplateBuilder.MaskToken("supersecrettoken"));
+        Assert.Equal("<bearer-token>", McpConfigTemplateBuilder.MaskToken(null));
+        Assert.Equal("<bearer-token>", McpConfigTemplateBuilder.MaskToken(string.Empty));
+    }
+
+    [Fact]
+    public void HttpConfig_WithMaskedToken_DoesNotLeakPlaintext()
+    {
+        const string token = "supersecrettoken";
+        using var doc = JsonDocument.Parse(
+            McpConfigTemplateBuilder.BuildHttpConfig(11228, McpConfigTemplateBuilder.MaskToken(token)));
+        var authorization = doc.RootElement
+            .GetProperty("mcpServers")
+            .GetProperty("ching-serials")
+            .GetProperty("headers")
+            .GetProperty("Authorization")
+            .GetString();
+
+        Assert.Equal("Bearer ••••••••oken", authorization);
+        Assert.DoesNotContain(token, authorization);
+    }
+
+    [Fact]
+    public void HttpConfig_WithRevealedToken_CarriesPlaintext()
+    {
+        using var doc = JsonDocument.Parse(
+            McpConfigTemplateBuilder.BuildHttpConfig(11228, "supersecrettoken"));
+        var authorization = doc.RootElement
+            .GetProperty("mcpServers")
+            .GetProperty("ching-serials")
+            .GetProperty("headers")
+            .GetProperty("Authorization")
+            .GetString();
+
+        Assert.Equal("Bearer supersecrettoken", authorization);
+    }
+
+    [Fact]
     public void SshTunnelCommand_ForwardsLoopbackPortBidirectionally()
     {
         Assert.Equal(

@@ -68,9 +68,10 @@
             </Grid>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Space3}" VerticalAlignment="Center">
-                <Border
-                    Padding="{StaticResource PaddingChip}"
-                    Style="{StaticResource ChipBorderStyle}"
+                <Button
+                    AutomationProperties.Name="{x:Bind ViewModel.McpStatusText, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.OpenMcpSettingsCommand}"
+                    Style="{StaticResource ToolbarPillButtonStyle}"
                     ToolTipService.ToolTip="{x:Bind ViewModel.McpStatusTooltip, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsMcpVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
@@ -81,7 +82,7 @@
                             Text="{x:Bind ViewModel.McpStatusText, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                </Border>
+                </Button>
 
                 <Button
                     Command="{x:Bind ViewModel.ToggleEmergencyPauseCommand}"

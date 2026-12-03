@@ -26,6 +26,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     private readonly IMessenger _messenger;
     private readonly IMcpSettingsStore _mcpSettingsStore;
     private readonly McpHostManager _mcpHostManager;
+    private readonly IMcpSettingsNavigator _mcpSettingsNavigator;
 
     private DispatcherQueueTimer? _statsTimer;
     private long _lastRxBytes;
@@ -100,7 +101,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         IUiDispatcher dispatcher,
         IMessenger messenger,
         IMcpSettingsStore mcpSettingsStore,
-        McpHostManager mcpHostManager)
+        McpHostManager mcpHostManager,
+        IMcpSettingsNavigator mcpSettingsNavigator)
     {
         _workspace = workspace;
         _exporter = exporter;
@@ -111,6 +113,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         _messenger = messenger;
         _mcpSettingsStore = mcpSettingsStore;
         _mcpHostManager = mcpHostManager;
+        _mcpSettingsNavigator = mcpSettingsNavigator;
 
         SessionState = SessionState.Disconnected;
         StatusText = string.Empty;
@@ -307,6 +310,9 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
                 InfoBarSeverity.Error));
         }
     }
+
+    [RelayCommand]
+    public void OpenMcpSettings() => _mcpSettingsNavigator.OpenAiMcpSection();
 
     [RelayCommand]
     public async Task ToggleEmergencyPauseAsync()

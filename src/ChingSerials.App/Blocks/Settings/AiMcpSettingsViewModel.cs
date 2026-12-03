@@ -349,6 +349,7 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         TokenRevealButtonText = _localization.GetString(
             value ? "McpSettings_TokenHide" : "McpSettings_TokenReveal");
         RefreshTokenDisplay();
+        RefreshTemplates();
     }
 
     partial void OnHttpPortChanged(double value)
@@ -437,8 +438,7 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         }
         else
         {
-            var tail = token.Length > 4 ? token[^4..] : token;
-            TokenDisplayText = $"••••••••{tail}";
+            TokenDisplayText = McpConfigTemplateBuilder.MaskToken(token);
         }
 
         OnPropertyChanged(nameof(HasBearerToken));
@@ -455,8 +455,21 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         Wsl2Template = McpConfigTemplateBuilder.BuildWsl2Config(ExePath);
 
         var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
-        HttpTemplate = McpConfigTemplateBuilder.BuildHttpConfig(port, _settingsStore.GetBearerToken());
+        var token = _settingsStore.GetBearerToken();
+        HttpTemplate = McpConfigTemplateBuilder.BuildHttpConfig(
+            port,
+            IsTokenRevealed ? token : McpConfigTemplateBuilder.MaskToken(token));
         SshTunnelCommand = McpConfigTemplateBuilder.BuildSshReverseTunnelCommand(port);
+    }
+
+    /// <summary>
+    /// Renders the HTTP template with the real bearer token for clipboard use only; the on-screen
+    /// template stays masked while <see cref="IsTokenRevealed"/> is false.
+    /// </summary>
+    public string GetCopyableHttpTemplate()
+    {
+        var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
+        return McpConfigTemplateBuilder.BuildHttpConfig(port, _settingsStore.GetBearerToken());
     }
 
     private void RefreshStatus()
@@ -552,6 +565,11 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     private void OnLanguageChanged(object? sender, string language) =>
         _dispatcher.Enqueue(() =>
         {
+            if (HasHttpPortError)
+            {
+                HttpPortError = _localization.GetString("McpSettings_HttpPortInvalid");
+            }
+
             RefreshTokenDisplay();
             RefreshStatus();
         });
