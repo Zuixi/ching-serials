@@ -242,12 +242,88 @@ public sealed class FileRecorderTapTests : IDisposable
         Assert.Equal("format", ex.ParamName);
     }
 
+    [Fact]
+    public async Task FrameOriginIsNotPersisted_RecordingBytesAreIdentical()
+    {
+        var ts = new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+        var baseline = new[]
+        {
+            new DataFrame(1, ts, FrameDirection.Rx, Encoding.UTF8.GetBytes("hello")),
+            new DataFrame(2, ts.AddMilliseconds(1), FrameDirection.Tx, Encoding.UTF8.GetBytes("AT")),
+            new DataFrame(3, ts.AddMilliseconds(2), FrameDirection.Marker, Encoding.UTF8.GetBytes("marker:agent_note:flash started")),
+        };
+        var withOrigin = new[]
+        {
+            baseline[0] with { Origin = FrameOrigin.Unknown },
+            baseline[1] with { Origin = FrameOrigin.Mcp },
+            baseline[2] with { Origin = FrameOrigin.Automation },
+        };
+
+        foreach (var format in new[]
+                 {
+                     RecordingFormat.TimestampedTextLog,
+                     RecordingFormat.TimestampedHexLog,
+                     RecordingFormat.RawBinary,
+                 })
+        {
+            var legacyPath = Path.Combine(_tempRoot, $"z6-legacy-{format}.log");
+            var originPath = Path.Combine(_tempRoot, $"z6-origin-{format}.log");
+
+            var legacyBytes = await RecordAsync(legacyPath, format, baseline);
+            var originBytes = await RecordAsync(originPath, format, withOrigin);
+
+            Assert.Equal(legacyBytes, originBytes);
+        }
+    }
+
+    [Fact]
+    public async Task McpCaptureRecorder_CoexistsWithDefaultRecorder()
+    {
+        var ts = new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
+        var frame = new DataFrame(1, ts, FrameDirection.Rx, Encoding.UTF8.GetBytes("data"), Origin: FrameOrigin.Mcp);
+        var userPath = Path.Combine(_tempRoot, "user.log");
+        var mcpPath = Path.Combine(_tempRoot, "mcp.log");
+
+        await using var userRecorder = new FileRecorderTap();
+        await using var mcpRecorder = new FileRecorderTap("mcp-capture");
+        Assert.Equal("file-recorder", userRecorder.Id);
+        Assert.Equal("mcp-capture", mcpRecorder.Id);
+
+        await userRecorder.StartAsync(userPath, RecordingFormat.TimestampedTextLog);
+        await mcpRecorder.StartAsync(mcpPath, RecordingFormat.TimestampedTextLog);
+
+        userRecorder.OnFrame(in frame);
+        mcpRecorder.OnFrame(in frame);
+
+        await userRecorder.StopAsync();
+        await mcpRecorder.StopAsync();
+
+        Assert.Contains("[RX] data", await File.ReadAllTextAsync(userPath), StringComparison.Ordinal);
+        Assert.Contains("[RX] data", await File.ReadAllTextAsync(mcpPath), StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
         {
             Directory.Delete(_tempRoot, recursive: true);
         }
+    }
+
+    private static async Task<byte[]> RecordAsync(
+        string path,
+        RecordingFormat format,
+        IEnumerable<DataFrame> frames)
+    {
+        await using var recorder = new FileRecorderTap();
+        await recorder.StartAsync(path, format);
+        foreach (var frame in frames)
+        {
+            recorder.OnFrame(in frame);
+        }
+
+        await recorder.StopAsync();
+        return await File.ReadAllBytesAsync(path);
     }
 
     private sealed class FailingWriteStream : Stream

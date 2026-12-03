@@ -362,12 +362,14 @@ public sealed partial class BusMonitorSession
             var sequenceId = ++_mergedSequenceId;
 
             // Timestamp is preserved verbatim: OS scheduling jitter must never be rewritten.
+            // Origin is copied so an MCP agent note keeps its provenance through the merge.
             var merged = new DataFrame(
                 sequenceId,
                 source.Timestamp,
                 source.Direction,
                 source.Payload,
-                channelId);
+                channelId,
+                source.Origin);
 
             _frames.Append(in merged);
 

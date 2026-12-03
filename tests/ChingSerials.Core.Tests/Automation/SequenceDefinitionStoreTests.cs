@@ -251,6 +251,22 @@ internal sealed class FakeSession : IPortSession
         }
     }
 
+    public async Task<SendOutcome> SendWithResultAsync(SendRequest request, CancellationToken ct = default)
+    {
+        await SendAsync(request, ct).ConfigureAwait(false);
+        return new SendOutcome(_sent.Count, request.RawInput.Length);
+    }
+
+    public Task<SendOutcome> SendRawWithResultAsync(
+        ReadOnlyMemory<byte> payload,
+        FrameOrigin origin = FrameOrigin.User,
+        CancellationToken ct = default) =>
+        Task.FromResult(new SendOutcome(0, payload.Length));
+
+    public void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown)
+    {
+    }
+
     public Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default) => Task.CompletedTask;
 
     public void UpdateFraming(FramingOptions options, ReceiveViewMode activeViewMode)

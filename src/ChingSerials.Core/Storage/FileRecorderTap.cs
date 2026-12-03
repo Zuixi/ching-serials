@@ -15,6 +15,7 @@ public sealed class FileRecorderTap : IFileRecorder
 
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private readonly Lock _stateLock = new();
+    private readonly string _tapId;
     private readonly Func<string, Stream>? _streamFactory;
 
     private Channel<DataFrame>? _channel;
@@ -27,16 +28,32 @@ public sealed class FileRecorderTap : IFileRecorder
     private long _writtenFrames;
 
     public FileRecorderTap()
-        : this(streamFactory: null)
+        : this(TapId, streamFactory: null)
+    {
+    }
+
+    /// <summary>
+    /// Creates a recorder with a distinct tap id so an MCP-owned capture recorder can coexist with
+    /// the user's default <c>"file-recorder"</c> on the same session.
+    /// </summary>
+    public FileRecorderTap(string tapId)
+        : this(tapId, streamFactory: null)
     {
     }
 
     internal FileRecorderTap(Func<string, Stream>? streamFactory)
+        : this(TapId, streamFactory)
     {
+    }
+
+    internal FileRecorderTap(string tapId, Func<string, Stream>? streamFactory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tapId);
+        _tapId = tapId;
         _streamFactory = streamFactory;
     }
 
-    public string Id => TapId;
+    public string Id => _tapId;
 
     public bool IsEnabled
     {

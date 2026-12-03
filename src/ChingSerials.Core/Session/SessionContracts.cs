@@ -31,12 +31,27 @@ public interface IRawFrameStore
 
     int CopySince(long afterSequenceId, List<DataFrame> destination, int maxCount = 2000);
 
+    /// <summary>
+    /// Copies the newest <paramref name="maxCount"/> frames in ascending <see cref="DataFrame.SequenceId"/>
+    /// order. Runs in <c>O(maxCount)</c> and never copies the whole ring.
+    /// </summary>
+    int CopyLatest(List<DataFrame> destination, int maxCount);
+
+    /// <summary>
+    /// The <see cref="LatestSequenceId"/> captured at the most recent <see cref="Clear"/>, or
+    /// <c>0</c> when the store has never been cleared.
+    /// </summary>
+    long ClearedThroughSequenceId { get; }
+
     IReadOnlyList<DataFrame> SnapshotAll();
 
     void SetCapacity(int maxFrames, long? maxTotalBytes = null);
 
     void Clear();
 }
+
+/// <summary>Result of a completed tracked write: the emitted TX frame id and exact wire byte count.</summary>
+public readonly record struct SendOutcome(long SequenceId, int BytesSent);
 
 public sealed class SessionStateChangedEventArgs(
     SessionState oldState,
@@ -96,6 +111,27 @@ public interface IPortSession : IAsyncDisposable
     Task ConnectAsync(PortDescriptor port, SerialConfig config, CancellationToken ct = default);
 
     Task DisconnectAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Tracked TX: returns the emitted TX <see cref="DataFrame.SequenceId"/> and exact wire byte count.
+    /// <see cref="SendAsync"/> delegates to this method.
+    /// </summary>
+    Task<SendOutcome> SendWithResultAsync(SendRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Tracked raw TX. Concurrent callers are serialized so wire order and TX sequence order agree;
+    /// tap fan-out never runs while the write lock is held.
+    /// </summary>
+    Task<SendOutcome> SendRawWithResultAsync(
+        ReadOnlyMemory<byte> payload,
+        FrameOrigin origin = FrameOrigin.User,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Commits a Marker frame through the same commit/drain path without touching the transport.
+    /// Valid in any state (frames are retained while disconnected).
+    /// </summary>
+    void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown);
 
     Task SendAsync(SendRequest request, CancellationToken ct = default);
 

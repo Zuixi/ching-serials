@@ -63,12 +63,13 @@ public sealed record AutoReplyRule(
     /// Builds the outbound request for this rule. HEX replies never carry a line ending,
     /// mirroring the send composer and quick-command behaviour.
     /// </summary>
-    public SendRequest ToSendRequest() => new(
+    public SendRequest ToSendRequest(FrameOrigin origin = FrameOrigin.Automation) => new(
         RawInput: ReplyPayload ?? string.Empty,
         Format: ReplyFormat,
         Encoding: ReplyEncoding,
         LineEnding: ReplyFormat == PayloadFormat.Hex ? LineEndingKind.None : ReplyLineEnding,
-        ChecksumProviderId: ReplyChecksumProviderId);
+        ChecksumProviderId: ReplyChecksumProviderId,
+        Origin: origin);
 }
 
 /// <summary>Result of a zero-hardware dry-run match against a simulated RX payload.</summary>
