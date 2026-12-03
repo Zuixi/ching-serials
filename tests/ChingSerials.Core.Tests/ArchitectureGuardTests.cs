@@ -17,6 +17,8 @@ public sealed class ArchitectureGuardTests
         "ScottPlot",
         "SkiaSharp",
         "HarfBuzzSharp",
+        "ModelContextProtocol",
+        "Microsoft.AspNetCore",
     ];
 
     private static readonly string[] _forbiddenCorePackagePrefixes =
@@ -32,6 +34,8 @@ public sealed class ArchitectureGuardTests
         "ScottPlot",
         "SkiaSharp",
         "HarfBuzzSharp",
+        "ModelContextProtocol",
+        "Microsoft.AspNetCore",
     ];
 
     [Fact]
