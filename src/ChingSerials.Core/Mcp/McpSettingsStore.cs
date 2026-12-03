@@ -13,8 +13,6 @@ internal sealed record McpSettingsDocument(McpSettings? Settings, string? Protec
 /// </summary>
 public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 {
-    private const string FileName = "mcp.json";
-    private const string LockFileName = "mcp.json.lock";
     private static readonly TimeSpan _lockTimeout = TimeSpan.FromSeconds(2);
     private static readonly McpSettingsDocument _emptyDocument = new(null, null);
 
@@ -37,8 +35,8 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
 
         _jsonStore = jsonStore;
         _dataDirectory = storagePaths.DataDirectory;
-        _mcpFilePath = Path.Combine(_dataDirectory, FileName);
-        _lockFilePath = Path.Combine(_dataDirectory, LockFileName);
+        _mcpFilePath = storagePaths.McpSettingsFilePath;
+        _lockFilePath = _mcpFilePath + ".lock";
     }
 
     public McpSettings Current
