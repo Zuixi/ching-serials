@@ -14,8 +14,7 @@ public static class McpToolResultFactory
     /// <summary>Maximum length of the human-facing text in <see cref="McpOutputMode.ConciseText"/>.</summary>
     public const int ConciseTextMaxLength = 2_048;
 
-    private static readonly JsonSerializerOptions _defaultSerializerOptions =
-        new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _defaultSerializerOptions = McpProtocolJson.Options;
 
     /// <summary>
     /// Success result: always sets <c>structuredContent</c>. In <see cref="McpOutputMode.Full"/> the
