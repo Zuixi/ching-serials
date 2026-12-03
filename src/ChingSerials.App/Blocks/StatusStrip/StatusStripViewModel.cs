@@ -1,9 +1,12 @@
 using System.Globalization;
+using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
+using ChingSerials.Mcp.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -21,6 +24,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMessenger _messenger;
+    private readonly IMcpSettingsStore _mcpSettingsStore;
+    private readonly McpHostManager _mcpHostManager;
 
     private DispatcherQueueTimer? _statsTimer;
     private long _lastRxBytes;
@@ -68,6 +73,24 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string RecordButtonText { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsMcpVisible { get; set; }
+
+    [ObservableProperty]
+    public partial string McpStatusText { get; set; }
+
+    [ObservableProperty]
+    public partial string McpStatusTooltip { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsMcpPaused { get; set; }
+
+    [ObservableProperty]
+    public partial string McpPauseButtonText { get; set; }
+
+    [ObservableProperty]
+    public partial string McpPauseTooltip { get; set; }
+
     public StatusStripViewModel(
         ITabWorkspaceBase workspace,
         IFrameExporter exporter,
@@ -75,7 +98,9 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         ILocalizationService localization,
         IDialogService dialogService,
         IUiDispatcher dispatcher,
-        IMessenger messenger)
+        IMessenger messenger,
+        IMcpSettingsStore mcpSettingsStore,
+        McpHostManager mcpHostManager)
     {
         _workspace = workspace;
         _exporter = exporter;
@@ -84,6 +109,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         _dialogService = dialogService;
         _dispatcher = dispatcher;
         _messenger = messenger;
+        _mcpSettingsStore = mcpSettingsStore;
+        _mcpHostManager = mcpHostManager;
 
         SessionState = SessionState.Disconnected;
         StatusText = string.Empty;
@@ -91,6 +118,10 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         TrafficText = FormatTraffic(0, 0, 0);
         TrafficTotalsText = FormatTrafficTotals(0, 0);
         RecordButtonText = string.Empty;
+        McpStatusText = string.Empty;
+        McpStatusTooltip = string.Empty;
+        McpPauseButtonText = string.Empty;
+        McpPauseTooltip = string.Empty;
 
         if (_workspace is ISessionWorkspace serial)
         {
@@ -103,10 +134,13 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
 
         _workspace.Recorder.StateChanged += OnRecorderStateChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        _mcpSettingsStore.Changed += OnMcpSettingsChanged;
+        _mcpHostManager.StatusChanged += OnMcpHostStatusChanged;
 
         SessionState = _workspace.GetConnectionState();
         UpdateStateLabels();
         UpdateRecordLabel();
+        RefreshMcpStatus();
     }
 
     public bool IsPortableMode => _storagePaths.IsPortableMode;
@@ -274,6 +308,33 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand]
+    public async Task ToggleEmergencyPauseAsync()
+    {
+        try
+        {
+            if (_mcpHostManager.Status.IsEmergencyPaused)
+            {
+                await _mcpHostManager.ResumeAsync();
+            }
+            else
+            {
+                await _mcpHostManager.TriggerEmergencyPauseAsync();
+            }
+        }
+        catch (StorageException ex)
+        {
+            _messenger.Send(new ShowBannerMessage(
+                _localization.GetString("Banner_ErrorTitle"),
+                ErrorMessageMapper.FormatStorageError(_localization, ex.Kind, ex.Message, ex.FilePath),
+                InfoBarSeverity.Error));
+        }
+        finally
+        {
+            RefreshMcpStatus();
+        }
+    }
+
     internal static RecordingFormat ResolveRecordingFormat(string filePath)
     {
         if (filePath.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
@@ -432,7 +493,63 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         {
             UpdateStateLabels();
             UpdateRecordLabel();
+            RefreshMcpStatus();
         });
+
+    private void RefreshMcpStatus()
+    {
+        var settings = _mcpSettingsStore.Current;
+        var status = _mcpHostManager.Status;
+
+        IsMcpVisible = settings.IsEnabled;
+        IsMcpPaused = status.IsEmergencyPaused;
+        McpPauseButtonText = _localization.GetString(
+            IsMcpPaused ? "McpStatus_Resume" : "McpStatus_Pause");
+        McpPauseTooltip = _localization.GetString(
+            IsMcpPaused ? "McpStatus_ResumeTooltip" : "McpStatus_PauseTooltip");
+
+        if (!IsMcpVisible)
+        {
+            McpStatusText = string.Empty;
+            McpStatusTooltip = string.Empty;
+            return;
+        }
+
+        if (status.IsEmergencyPaused)
+        {
+            McpStatusText = _localization.GetString("McpStatus_Paused");
+        }
+        else if (status.PipeRole == McpPipeHostRole.PipeConflictSquatted)
+        {
+            McpStatusText = _localization.GetString("McpStatus_PipeConflict");
+        }
+        else if (status.PipeRole == McpPipeHostRole.Secondary)
+        {
+            McpStatusText = _localization.GetString("McpStatus_OtherWindow");
+        }
+        else if (settings.EnableHttpTransport && !status.HttpRunning && !string.IsNullOrEmpty(status.LastError))
+        {
+            McpStatusText = _localization.GetString("McpStatus_HttpError");
+        }
+        else if (status.HttpRunning && status.HttpPort is int port)
+        {
+            McpStatusText = _localization.Format("McpStatus_PortFormat", port);
+        }
+        else
+        {
+            McpStatusText = _localization.GetString("McpStatus_Label");
+        }
+
+        McpStatusTooltip = string.IsNullOrWhiteSpace(status.LastError)
+            ? McpStatusText
+            : $"{McpStatusText} — {status.LastError}";
+    }
+
+    private void OnMcpSettingsChanged(object? sender, McpSettings settings) =>
+        _dispatcher.Enqueue(RefreshMcpStatus);
+
+    private void OnMcpHostStatusChanged(object? sender, McpRuntimeStatus status) =>
+        _dispatcher.Enqueue(RefreshMcpStatus);
 
     private (string? A, string? B) GetChannelAliases() =>
         _workspace is IBusMonitorWorkspace bus
@@ -478,5 +595,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
 
         _workspace.Recorder.StateChanged -= OnRecorderStateChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        _mcpSettingsStore.Changed -= OnMcpSettingsChanged;
+        _mcpHostManager.StatusChanged -= OnMcpHostStatusChanged;
     }
 }

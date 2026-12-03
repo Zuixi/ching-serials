@@ -656,7 +656,13 @@
                         </Grid>
                     </StackPanel>
 
-                    <!-- Section 4: Developer Tools -->
+                    <!-- Section 4: AI / MCP -->
+                    <StackPanel
+                        Visibility="{x:Bind ViewModel.IsAiMcpSection, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ContentControl x:Name="AiMcpSectionHost" HorizontalContentAlignment="Stretch" />
+                    </StackPanel>
+
+                    <!-- Section 5: Developer Tools -->
                     <StackPanel
                         Visibility="{x:Bind ViewModel.IsDeveloperSection, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
 

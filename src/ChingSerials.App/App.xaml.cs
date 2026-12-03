@@ -117,6 +117,7 @@ public sealed partial class App : Application
         services.AddSingleton<McpHostManager>();
 
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<AiMcpSettingsViewModel>();
         services.AddTransient<SettingsView>();
         services.AddTransient<SettingsWindow>();
         services.AddTransient<MainWindow>();

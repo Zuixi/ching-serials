@@ -397,7 +397,11 @@
                                         Text="{x:Bind TimestampText}"
                                         Visibility="{x:Bind ShowTimestamp, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                    <Grid Grid.Column="1" VerticalAlignment="Top">
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        VerticalAlignment="Top"
+                                        Orientation="Horizontal"
+                                        Spacing="4">
                                         <TextBlock
                                             FontFamily="{StaticResource MonospaceFontFamily}"
                                             FontSize="{StaticResource FontCaption}"
@@ -435,7 +439,14 @@
                                             Text="{x:Bind DirectionBadge}"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind IsChannelB, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    </Grid>
+                                        <TextBlock
+                                            res:Res.Key="McpBadge_Frame"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="{StaticResource FontCaption}"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource MarkerBadgeBrush}"
+                                            Visibility="{x:Bind ShowMcpBadge, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
 
                                     <TextBlock
                                         Grid.Column="2"

@@ -3,9 +3,11 @@ using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 
 namespace ChingSerials.App.Panels.QuickCommands;
@@ -23,6 +25,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMessenger _messenger;
+    private readonly McpOperationCoordinator _mcpOperationCoordinator;
 
     private readonly Dictionary<string, QuickCommandListItem> _visibleById = new(StringComparer.OrdinalIgnoreCase);
     private bool _suppressFilterRebuild;
@@ -55,6 +58,13 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
     [ObservableProperty]
     public partial bool IsManualTxBlocked { get; set; }
 
+    /// <summary>True when the lockout comes from an MCP operation (shows the Stop AI operation notice).</summary>
+    [ObservableProperty]
+    public partial bool IsManualTxBlockedByMcp { get; set; }
+
+    [ObservableProperty]
+    public partial string McpLockText { get; set; }
+
     public QuickCommandsViewModel(
         ISessionWorkspace workspace,
         IQuickCommandStore store,
@@ -62,7 +72,8 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         ILocalizationService localization,
         IDialogService dialogService,
         IUiDispatcher dispatcher,
-        IMessenger messenger)
+        IMessenger messenger,
+        McpOperationCoordinator mcpOperationCoordinator)
     {
         _workspace = workspace;
         _store = store;
@@ -71,6 +82,7 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _dialogService = dialogService;
         _dispatcher = dispatcher;
         _messenger = messenger;
+        _mcpOperationCoordinator = mcpOperationCoordinator;
 
         GroupFilters = new ObservableCollection<GroupFilterItem>();
         FilteredCommands = new ObservableCollection<QuickCommandListItem>();
@@ -82,6 +94,8 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
             ActiveFormatFilter = null;
             IsConnected = _workspace.Session.State == SessionState.Connected;
             IsManualTxBlocked = _workspace.IsManualTxBlocked;
+            IsManualTxBlockedByMcp = _workspace.IsManualTxBlockedByMcp;
+            McpLockText = _localization.GetString("McpLock_ManualTx");
             SequenceDelayMs = QuickCommandStore.DefaultGroupDelayMs;
             SequenceButtonLabel = string.Empty;
         }
@@ -141,6 +155,10 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
 
     public void Receive(CreateQuickCommandFromDraftMessage message) =>
         _dispatcher.Enqueue(() => ShowEditDialogAsync(existing: null, prefillDraft: message.Draft).Forget());
+
+    [RelayCommand]
+    public void StopAiOperation() =>
+        _mcpOperationCoordinator.CancelTabOperation(_workspace.TabId, "user_stop");
 
     partial void OnSelectedGroupFilterChanged(GroupFilterItem? value)
     {
@@ -377,11 +395,17 @@ public sealed partial class QuickCommandsViewModel : ObservableObject,
         _dispatcher.Enqueue(() => UpdateSequenceStatus(status));
 
     private void OnManualTxBlockedChanged(object? sender, bool blocked) =>
-        _dispatcher.Enqueue(() => IsManualTxBlocked = blocked);
+        _dispatcher.Enqueue(() =>
+        {
+            IsManualTxBlocked = blocked;
+            IsManualTxBlockedByMcp = _workspace.IsManualTxBlockedByMcp;
+        });
 
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>
         {
+            IsManualTxBlocked = _workspace.IsManualTxBlocked;
+            IsManualTxBlockedByMcp = _workspace.IsManualTxBlockedByMcp;
             RebuildView();
             UpdateSequenceStatus(_workspace.SequenceRunner.Status);
         });

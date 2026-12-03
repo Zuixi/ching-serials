@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
@@ -68,6 +70,8 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMessenger _messenger;
+    private readonly IMcpSettingsStore _mcpSettingsStore;
+    private readonly McpHostManager _mcpHostManager;
 
     private bool _isInitializing;
     private bool _disposed;
@@ -117,7 +121,9 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         ISettingsWindowService settingsWindowService,
         ILocalizationService localization,
         IUiDispatcher dispatcher,
-        IMessenger messenger)
+        IMessenger messenger,
+        IMcpSettingsStore mcpSettingsStore,
+        McpHostManager mcpHostManager)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(discovery);
@@ -134,6 +140,8 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         _localization = localization;
         _dispatcher = dispatcher;
         _messenger = messenger;
+        _mcpSettingsStore = mcpSettingsStore;
+        _mcpHostManager = mcpHostManager;
 
         PortAOptions = new ObservableCollection<BusChannelPortItem>();
         PortBOptions = new ObservableCollection<BusChannelPortItem>();
@@ -154,6 +162,10 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         _localization.LanguageChanged += OnLanguageChanged;
         _messenger.Register(this);
 
+        _workspace.McpStateChanged += OnMcpStateChanged;
+        _mcpSettingsStore.Changed += OnMcpSettingsChanged;
+        _mcpHostManager.StatusChanged += OnMcpHostStatusChanged;
+
         _isInitializing = true;
         try
         {
@@ -170,6 +182,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         RefreshPorts();
         RefreshPins();
         RefreshActionText();
+        RefreshMcpBadge();
     }
 
     public ObservableCollection<BusChannelPortItem> PortAOptions { get; }
@@ -676,6 +689,9 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         _workspace.MonitorSession.PinsChanged -= OnPinsChanged;
         _workspace.CenterLayoutChanged -= OnWorkspaceCenterLayoutChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        _workspace.McpStateChanged -= OnMcpStateChanged;
+        _mcpSettingsStore.Changed -= OnMcpSettingsChanged;
+        _mcpHostManager.StatusChanged -= OnMcpHostStatusChanged;
         _messenger.UnregisterAll(this);
     }
 
