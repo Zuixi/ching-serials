@@ -3,6 +3,7 @@ using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -48,7 +49,10 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         IDeviceProfileStore profileStore,
         IAppSettingsStore settingsStore,
         ILocalizationService localization,
-        IMessenger messenger)
+        IMessenger messenger,
+        McpOperationCoordinator mcpOperationCoordinator,
+        IPortDiscoveryService portDiscovery,
+        IMcpSettingsStore mcpSettingsStore)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(recorder);
@@ -63,6 +67,9 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(messenger);
+        ArgumentNullException.ThrowIfNull(mcpOperationCoordinator);
+        ArgumentNullException.ThrowIfNull(portDiscovery);
+        ArgumentNullException.ThrowIfNull(mcpSettingsStore);
 
         Session = session;
         Recorder = recorder;
@@ -77,6 +84,9 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         _settingsStore = settingsStore;
         _localization = localization;
         _messenger = messenger;
+        _mcpOperationCoordinator = mcpOperationCoordinator;
+        _portDiscovery = portDiscovery;
+        _mcpSettingsStore = mcpSettingsStore;
 
         var initialSettings = _settingsStore.Current;
         _lastAppliedSettings = initialSettings;
@@ -103,6 +113,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         InitializeSequenceArbitration();
+        InitializeMcpIntegration();
     }
 
     public Guid TabId { get; } = Guid.NewGuid();
@@ -145,7 +156,9 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         || PeriodicSender.Status.IsRunning
         || SequenceRunner.Status.IsRunning
         || AutoReply.Status.IsEnabled
-        || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle;
+        || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle
+        || IsMcpOperationActive
+        || IsReleasedForFlash;
 
     public DisplayOptions DisplayOptions
     {
@@ -310,6 +323,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         }
 
         var config = PendingConfig;
+        BeginManualConnect();
         var leaseTitle = FormatLeaseTitle(port, config);
         if (!_leaseRegistry.TryAcquire(port.PortName, TabId, leaseTitle, SessionState.Connecting, out var existingOwner))
         {
@@ -328,6 +342,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             Session.UpdateFraming(Session.FramingOptions, DisplayOptions.ViewMode);
             await Session.ConnectAsync(port, config, ct);
             await PersistActiveProfileAsync(ct);
+            OnManualConnectSucceeded();
         }
         catch
         {
@@ -351,6 +366,14 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
     }
 
     public async Task DisconnectAsync(CancellationToken ct = default)
+    {
+        // User-initiated disconnect always wins over an in-flight agent operation.
+        CancelActiveMcpOperationForUser("user_disconnect");
+        ClearReleasedForFlashState(releaseLease: true);
+        await StopAllUserTxAndDisconnectAsync(ct);
+    }
+
+    private async Task StopAllUserTxAndDisconnectAsync(CancellationToken ct)
     {
         AutoReply.IsEnabled = false;
         await InteractiveSequenceRunner.StopAsync();
@@ -489,6 +512,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             await StopLoopbackFloodAsync();
             await InteractiveSequenceRunner.StopAsync();
             await DisposeSequenceArbitrationAsync();
+            await DisposeMcpIntegrationAsync();
             await PeriodicSender.DisposeAsync();
             await SequenceRunner.DisposeAsync();
             Session.DetachTap(InteractiveSequenceRunner.Id);

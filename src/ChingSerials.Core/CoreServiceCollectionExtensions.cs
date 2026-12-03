@@ -1,5 +1,6 @@
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
@@ -57,6 +58,14 @@ public static class CoreServiceCollectionExtensions
 
         // v2.0 Interactive Send + Expect sequence runner and its atomic-JSON definition store.
         services.AddInteractiveSequenceCore();
+
+        // v2.1 MCP SDK-free domain (settings isolation, arbitration, audit, read engine).
+        // Resolving these never creates mcp.json and never loads ASP.NET Core or the MCP SDK.
+        services.AddSingleton<IMcpSettingsStore, McpSettingsStore>();
+        services.AddSingleton<McpAuditLog>();
+        services.AddSingleton<IMcpAuditSink>(static sp => sp.GetRequiredService<McpAuditLog>());
+        services.AddSingleton<McpOperationCoordinator>();
+        services.AddSingleton<FrameReadQueryEngine>();
 
         return services;
     }
