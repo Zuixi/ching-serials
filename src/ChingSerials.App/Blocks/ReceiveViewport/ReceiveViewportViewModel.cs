@@ -212,7 +212,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         ViewMode == ReceiveViewMode.Text ? ScrollingContentOrientation.Vertical : ScrollingContentOrientation.Both;
 
     public ScrollingScrollBarVisibility ViewportHorizontalScrollBar =>
-        ViewMode == ReceiveViewMode.Text ? ScrollingScrollBarVisibility.Hidden : ScrollingScrollBarVisibility.Auto;
+        ViewMode == ReceiveViewMode.Text ? ScrollingScrollBarVisibility.Hidden : ScrollingScrollBarVisibility.Visible;
 
     public ScrollingScrollMode ViewportHorizontalScrollMode =>
         ViewMode == ReceiveViewMode.Text ? ScrollingScrollMode.Disabled : ScrollingScrollMode.Auto;

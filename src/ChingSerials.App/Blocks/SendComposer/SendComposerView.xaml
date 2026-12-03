@@ -89,6 +89,7 @@
                     PlaceholderText="{x:Bind ViewModel.PlaceholderText, Mode=OneWay}"
                     PreviewKeyDown="OnInputPreviewKeyDown"
                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    SizeChanged="OnComposerInputSizeChanged"
                     Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     TextWrapping="Wrap" />
 

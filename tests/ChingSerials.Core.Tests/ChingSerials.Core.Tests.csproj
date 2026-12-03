@@ -24,5 +24,6 @@
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\FrameViewProjector.cs" Link="Viewport\Linked\FrameViewProjector.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\BulkObservableCollection.cs" Link="Viewport\Linked\BulkObservableCollection.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Controls\AutoScrollStateMachine.cs" Link="Viewport\Linked\AutoScrollStateMachine.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Services\CrashLogWriter.cs" Link="Diagnostics\Linked\CrashLogWriter.cs" />
   </ItemGroup>
 </Project>

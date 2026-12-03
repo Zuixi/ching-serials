@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
+using UiDispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 
 namespace ChingSerials.App.Shell;
 
@@ -26,6 +27,7 @@ public sealed partial class WorkbenchHost : UserControl
     private const double MinOverlayScrimWidth = 120;
     private const double MinViewportWidth = 440;
     private const double ShelfSizerWidth = 10;
+    private const double LayoutDimensionEpsilon = 0.5;
 
     private readonly IMessenger _messenger;
     private readonly ISessionWorkspace _workspace;
@@ -33,6 +35,9 @@ public sealed partial class WorkbenchHost : UserControl
 
     private double _preferredDockedWidth = DefaultShelfWidth;
     private double _overlayShelfWidth = DefaultShelfWidth;
+    private double _lastAppliedHostWidth;
+    private bool _hasAppliedShelfLayout;
+    private bool _shelfLayoutUpdateQueued;
     private bool _isOverlayMode;
 
     public WorkbenchHost(IServiceProvider tabServices)
@@ -106,7 +111,47 @@ public sealed partial class WorkbenchHost : UserControl
     }
 
     private void OnHostSizeChanged(object sender, SizeChangedEventArgs e)
-        => UpdateShelfLayout();
+    {
+        var roundedWidth = Math.Floor(e.NewSize.Width);
+        if (!double.IsFinite(roundedWidth) || roundedWidth <= 0)
+        {
+            return;
+        }
+
+        // Ignore height-only and sub-pixel resizes; defer width-driven shelf transitions off
+        // SizeChanged so Grid.ColumnSpan / Width writes never re-enter the active layout pass.
+        if (_hasAppliedShelfLayout && Math.Abs(roundedWidth - _lastAppliedHostWidth) < 1.0)
+        {
+            return;
+        }
+
+        ScheduleShelfLayoutUpdate();
+    }
+
+    private void ScheduleShelfLayoutUpdate()
+    {
+        if (_shelfLayoutUpdateQueued || DispatcherQueue is not { } queue)
+        {
+            return;
+        }
+
+        _shelfLayoutUpdateQueued = true;
+        if (!queue.TryEnqueue(UiDispatcherQueuePriority.Low, ApplyQueuedShelfLayout))
+        {
+            _shelfLayoutUpdateQueued = false;
+        }
+    }
+
+    private void ApplyQueuedShelfLayout()
+    {
+        _shelfLayoutUpdateQueued = false;
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        UpdateShelfLayout();
+    }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -115,8 +160,11 @@ public sealed partial class WorkbenchHost : UserControl
         UpdateShelfLayout();
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) =>
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _shelfLayoutUpdateQueued = false;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+    }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -147,7 +195,7 @@ public sealed partial class WorkbenchHost : UserControl
             return;
         }
 
-        _overlayShelfWidth = Math.Clamp(e.NewSize.Width, MinShelfWidth, MaxOverlayShelfWidth);
+        _overlayShelfWidth = Math.Round(Math.Clamp(e.NewSize.Width, MinShelfWidth, MaxOverlayShelfWidth));
     }
 
     private void OnShelfResizeCompleted(object? sender, EventArgs e)
@@ -165,7 +213,7 @@ public sealed partial class WorkbenchHost : UserControl
             return;
         }
 
-        _preferredDockedWidth = Math.Clamp(requested, MinShelfWidth, MaxShelfWidth);
+        _preferredDockedWidth = Math.Round(Math.Clamp(requested, MinShelfWidth, MaxShelfWidth));
         ViewModel.CommitToolShelfWidth(_preferredDockedWidth);
     }
 
@@ -190,8 +238,8 @@ public sealed partial class WorkbenchHost : UserControl
 
     private void UpdateShelfLayout()
     {
-        var width = ActualWidth;
-        if (width <= 0)
+        var width = Math.Floor(ActualWidth);
+        if (!double.IsFinite(width) || width <= 0)
         {
             return;
         }
@@ -199,50 +247,102 @@ public sealed partial class WorkbenchHost : UserControl
         var isOpen = ViewModel.IsToolShelfOpen;
         var isOverlay = width < OverlayThreshold;
 
-        ToolShelfContainer.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
-        ShelfSizer.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
-        ShelfScrim.Visibility = isOpen && isOverlay ? Visibility.Visible : Visibility.Collapsed;
+        SetVisibilityIfChanged(ToolShelfContainer, isOpen ? Visibility.Visible : Visibility.Collapsed);
+        SetVisibilityIfChanged(ShelfSizer, isOpen ? Visibility.Visible : Visibility.Collapsed);
+        SetVisibilityIfChanged(ShelfScrim, isOpen && isOverlay ? Visibility.Visible : Visibility.Collapsed);
 
         if (isOverlay)
         {
-            var maxOverlayWidth = Math.Max(
+            var maxOverlayWidth = Math.Floor(Math.Max(
                 MinShelfWidth,
-                Math.Min(MaxOverlayShelfWidth, width - MinOverlayScrimWidth - ShelfSizerWidth));
-            var defaultOverlayWidth = Math.Clamp(
+                Math.Min(MaxOverlayShelfWidth, width - MinOverlayScrimWidth - ShelfSizerWidth)));
+            var defaultOverlayWidth = Math.Floor(Math.Clamp(
                 width - MinViewportWidth,
                 MinShelfWidth,
-                Math.Min(DefaultShelfWidth, maxOverlayWidth));
+                Math.Min(DefaultShelfWidth, maxOverlayWidth)));
             _overlayShelfWidth = _isOverlayMode
-                ? Math.Clamp(_overlayShelfWidth, MinShelfWidth, maxOverlayWidth)
+                ? Math.Round(Math.Clamp(_overlayShelfWidth, MinShelfWidth, maxOverlayWidth))
                 : defaultOverlayWidth;
 
-            Grid.SetColumnSpan(CenterPane, 3);
-            ToolShelfContainer.MinWidth = MinShelfWidth;
-            ToolShelfContainer.MaxWidth = maxOverlayWidth;
-            ToolShelfContainer.Width = _overlayShelfWidth;
-            ShelfSizer.BorderThickness = new Thickness(1, 1, 0, 1);
-            ShelfSizer.CornerRadius = new CornerRadius(8, 0, 0, 8);
-            ToolShelfContainer.BorderThickness = new Thickness(0, 1, 1, 1);
-            ToolShelfContainer.CornerRadius = new CornerRadius(0);
+            SetColumnSpanIfChanged(CenterPane, 3);
+            SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.MinWidthProperty, ToolShelfContainer.MinWidth, MinShelfWidth);
+            SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.MaxWidthProperty, ToolShelfContainer.MaxWidth, maxOverlayWidth);
+            SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.WidthProperty, ToolShelfContainer.Width, _overlayShelfWidth);
+            SetBorderChromeIfChanged(ShelfSizer, new Thickness(1, 1, 0, 1), new CornerRadius(8, 0, 0, 8));
+            SetBorderChromeIfChanged(ToolShelfContainer, new Thickness(0, 1, 1, 1), new CornerRadius(0));
         }
         else
         {
-            var maxDockedWidth = Math.Max(
+            var maxDockedWidth = Math.Floor(Math.Max(
                 MinShelfWidth,
-                Math.Min(MaxShelfWidth, width - MinViewportWidth - ShelfSizerWidth));
-            var effectiveDockedWidth = Math.Clamp(_preferredDockedWidth, MinShelfWidth, maxDockedWidth);
+                Math.Min(MaxShelfWidth, width - MinViewportWidth - ShelfSizerWidth)));
+            var effectiveDockedWidth = Math.Round(Math.Clamp(_preferredDockedWidth, MinShelfWidth, maxDockedWidth));
 
-            Grid.SetColumnSpan(CenterPane, 1);
-            ToolShelfContainer.MinWidth = MinShelfWidth;
-            ToolShelfContainer.MaxWidth = maxDockedWidth;
-            ToolShelfContainer.Width = effectiveDockedWidth;
-            ShelfSizer.BorderThickness = new Thickness(1, 0, 0, 0);
-            ShelfSizer.CornerRadius = new CornerRadius(0);
-            ToolShelfContainer.BorderThickness = new Thickness(0);
-            ToolShelfContainer.CornerRadius = new CornerRadius(0);
+            SetColumnSpanIfChanged(CenterPane, 1);
+            SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.MinWidthProperty, ToolShelfContainer.MinWidth, MinShelfWidth);
+            SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.MaxWidthProperty, ToolShelfContainer.MaxWidth, maxDockedWidth);
+            SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.WidthProperty, ToolShelfContainer.Width, effectiveDockedWidth);
+            SetBorderChromeIfChanged(ShelfSizer, new Thickness(1, 0, 0, 0), new CornerRadius(0));
+            SetBorderChromeIfChanged(ToolShelfContainer, new Thickness(0), new CornerRadius(0));
         }
 
         _isOverlayMode = isOverlay;
+        _lastAppliedHostWidth = width;
+        _hasAppliedShelfLayout = true;
+    }
+
+    private static void SetVisibilityIfChanged(UIElement element, Visibility target)
+    {
+        if (element.Visibility != target)
+        {
+            element.Visibility = target;
+        }
+    }
+
+    private static void SetColumnSpanIfChanged(FrameworkElement element, int target)
+    {
+        if (Grid.GetColumnSpan(element) != target)
+        {
+            Grid.SetColumnSpan(element, target);
+        }
+    }
+
+    private static void SetDimensionIfChanged(
+        FrameworkElement element,
+        DependencyProperty property,
+        double current,
+        double target)
+    {
+        if (!double.IsFinite(current) || Math.Abs(current - target) >= LayoutDimensionEpsilon)
+        {
+            element.SetValue(property, target);
+        }
+    }
+
+    private static void SetBorderChromeIfChanged(Control control, Thickness borderThickness, CornerRadius cornerRadius)
+    {
+        if (control.BorderThickness != borderThickness)
+        {
+            control.BorderThickness = borderThickness;
+        }
+
+        if (control.CornerRadius != cornerRadius)
+        {
+            control.CornerRadius = cornerRadius;
+        }
+    }
+
+    private static void SetBorderChromeIfChanged(Border border, Thickness borderThickness, CornerRadius cornerRadius)
+    {
+        if (border.BorderThickness != borderThickness)
+        {
+            border.BorderThickness = borderThickness;
+        }
+
+        if (border.CornerRadius != cornerRadius)
+        {
+            border.CornerRadius = cornerRadius;
+        }
     }
 
     private void OnToggleSettingsAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

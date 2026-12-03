@@ -8,7 +8,7 @@
 ## 1. Scope & Non-Goals
 
 - **Owns**:
-  - **Portable Mode & Path Resolution** (`IStoragePaths`): detects `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`.
+  - **Portable Mode & Path Resolution** (`IStoragePaths`): detects `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`. App-layer crash diagnostics (`ChingSerials.App/Services/CrashLogWriter.cs`, consuming `IStoragePaths.DataDirectory`) also write exclusive append-only logs under `<DataDirectory>/logs/crash.log` (rotates around 512 KiB with a single `.1` backup and per-PID fallback under multi-instance contention; `%TEMP%\ChingSerials-crash.log` fallback), while unobserved task faults are isolated to `<DataDirectory>/logs/unobserved-tasks.log`.
   - **Multi-Instance Safe JSON Persistence** (`IAtomicJsonStore`): atomic write-to-temp + replace with bounded retry so multiple open Ching Serials windows never corrupt settings.
   - **App Settings & Per-Device Profiles** (`IAppSettingsStore`, `IDeviceProfileStore`): remembers `SerialConfig`, `ReceiveViewMode`, `TextEncodingKind`, and `FramingOptions` per `DeviceIdentity.Fingerprint`.
   - **Frame Exporters** (`IFrameExporter`): exports buffered `DataFrame` snapshots to `.txt`, `.csv`, and raw `.bin`.

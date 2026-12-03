@@ -319,7 +319,7 @@
                 HorizontalScrollBarVisibility="{x:Bind ViewModel.ViewportHorizontalScrollBar, Mode=OneWay}"
                 HorizontalScrollMode="{x:Bind ViewModel.ViewportHorizontalScrollMode, Mode=OneWay}"
                 PointerExited="OnScrollViewPointerExited"
-                VerticalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Visible"
                 VerticalScrollMode="Auto"
                 ZoomMode="Disabled">
                 <ItemsRepeater

@@ -334,5 +334,38 @@ public sealed partial class MainWindow
         _appliedMinHeight = minHeight;
     }
 
+    internal bool TryGetDiagnostics(out string? windowSize, out double? dpiScale)
+    {
+        windowSize = null;
+        dpiScale = null;
+
+        try
+        {
+            if (_isClosing || DispatcherQueue is not { HasThreadAccess: true })
+            {
+                return false;
+            }
+
+            var clientSize = AppWindow.ClientSize;
+            if (clientSize.Width > 0 && clientSize.Height > 0)
+            {
+                windowSize = $"{clientSize.Width}x{clientSize.Height}";
+            }
+
+            var scale = ShellTabView.XamlRoot?.RasterizationScale;
+            if (scale is > 0)
+            {
+                dpiScale = scale;
+            }
+
+            return true;
+        }
+        catch (Exception)
+        {
+            // Best-effort diagnostics during crash handling; never throw.
+            return false;
+        }
+    }
+
     private double GetWindowScale() => WindowDpiHelper.GetWindowScale(this);
 }
