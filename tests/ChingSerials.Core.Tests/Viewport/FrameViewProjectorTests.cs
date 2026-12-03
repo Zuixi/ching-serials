@@ -154,8 +154,11 @@ public sealed class FrameViewProjectorTests
         var actions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
         collection.CollectionChanged += (_, e) => actions.Add(e.Action);
 
-        collection.AddRange([1, 2, 3], maxItems: 4);
-        collection.AddRange([4, 5], maxItems: 4);
+        var firstShifted = collection.AddRange([1, 2, 3], maxItems: 4);
+        var secondShifted = collection.AddRange([4, 5], maxItems: 4);
+
+        Assert.False(firstShifted);
+        Assert.True(secondShifted);
 
         Assert.Equal([2, 3, 4, 5], collection.ToArray());
         Assert.DoesNotContain(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, actions);
@@ -171,7 +174,9 @@ public sealed class FrameViewProjectorTests
         collection.CollectionChanged += (_, e) => actions.Add(e.Action);
 
         var burst = Enumerable.Range(1, 100).ToArray();
-        collection.AddRange(burst, maxItems: 60);
+        var shifted = collection.AddRange(burst, maxItems: 60);
+
+        Assert.True(shifted);
 
         Assert.Equal(60, collection.Count);
         Assert.Equal(41, collection[0]);

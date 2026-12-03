@@ -205,13 +205,17 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     public bool IsHexAsciiMode => ViewMode == ReceiveViewMode.HexAscii;
 
     /// <summary>
-    /// HEX modes keep fixed byte columns, so overflow scrolls horizontally instead of wrapping.
+    /// Text mode constrains width to the viewport for line wrapping; HEX modes keep fixed byte
+    /// columns and scroll horizontally instead of wrapping.
     /// </summary>
-    public ScrollBarVisibility ViewportHorizontalScrollBar =>
-        ViewMode == ReceiveViewMode.Text ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+    public ScrollingContentOrientation ViewportContentOrientation =>
+        ViewMode == ReceiveViewMode.Text ? ScrollingContentOrientation.Vertical : ScrollingContentOrientation.Both;
 
-    public ScrollMode ViewportHorizontalScrollMode =>
-        ViewMode == ReceiveViewMode.Text ? ScrollMode.Disabled : ScrollMode.Auto;
+    public ScrollingScrollBarVisibility ViewportHorizontalScrollBar =>
+        ViewMode == ReceiveViewMode.Text ? ScrollingScrollBarVisibility.Hidden : ScrollingScrollBarVisibility.Auto;
+
+    public ScrollingScrollMode ViewportHorizontalScrollMode =>
+        ViewMode == ReceiveViewMode.Text ? ScrollingScrollMode.Disabled : ScrollingScrollMode.Auto;
 
     public bool IsDelimiterMode => SelectedFramingMode?.Mode == FramingMode.Delimiter;
 
@@ -302,13 +306,15 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
         _idleDisconnectedTicks = 0;
 
+        var layoutShiftExpected = false;
         if (tickResult.WasReset)
         {
             Items.ReplaceAll(_tickBuffer);
+            layoutShiftExpected = true;
         }
         else if (_tickBuffer.Count > 0)
         {
-            Items.AddRange(_tickBuffer, maxItems);
+            layoutShiftExpected = Items.AddRange(_tickBuffer, maxItems);
         }
 
         IsEmptyState = Items.Count == 0;
@@ -331,7 +337,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
         if (notifyScroll)
         {
-            ScrollToBottomRequested?.Invoke(this, EventArgs.Empty);
+            ScrollToBottomRequested?.Invoke(this, ContentAppendedEventArgs.For(layoutShiftExpected));
         }
 
         OnPropertyChanged(nameof(ShowJumpToBottomPill));

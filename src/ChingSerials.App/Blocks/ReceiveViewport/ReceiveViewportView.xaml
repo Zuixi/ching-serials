@@ -313,16 +313,18 @@
 
         <!-- Virtualized Frame List + Overlays -->
         <Grid Grid.Row="3" Background="{ThemeResource WorkbenchSurfaceBrush}" PreviewKeyDown="OnViewportPreviewKeyDown">
-            <ScrollViewer
-                x:Name="FramesScrollViewer"
+            <ScrollView
+                x:Name="FramesScrollView"
+                ContentOrientation="{x:Bind ViewModel.ViewportContentOrientation, Mode=OneWay}"
                 HorizontalScrollBarVisibility="{x:Bind ViewModel.ViewportHorizontalScrollBar, Mode=OneWay}"
                 HorizontalScrollMode="{x:Bind ViewModel.ViewportHorizontalScrollMode, Mode=OneWay}"
-                Padding="8,4"
-                PointerExited="OnScrollViewerPointerExited"
-                PointerWheelChanged="OnScrollViewerPointerWheelChanged"
-                VerticalScrollBarVisibility="Auto">
+                PointerExited="OnScrollViewPointerExited"
+                VerticalScrollBarVisibility="Auto"
+                VerticalScrollMode="Auto"
+                ZoomMode="Disabled">
                 <ItemsRepeater
                     x:Name="FramesRepeater"
+                    Margin="8,4,8,42"
                     ElementClearing="OnFramesRepeaterElementClearing"
                     ItemsSource="{x:Bind ViewModel.Items}">
                     <ItemsRepeater.Layout>
@@ -461,7 +463,7 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-            </ScrollViewer>
+            </ScrollView>
 
             <!-- Empty State -->
             <StackPanel

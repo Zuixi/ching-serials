@@ -11,12 +11,17 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
     // and scroll position rock-solid; above it fall back to a single batched Reset.
     private const int IncrementalEventThreshold = 48;
 
-    public void AddRange(IReadOnlyList<T> items, int maxItems)
+    /// <summary>
+    /// Appends <paramref name="items"/> while enforcing <paramref name="maxItems"/>.
+    /// Returns <c>true</c> when head items were evicted or a collection Reset was emitted
+    /// (meaning the host ScrollView may adjust <c>VerticalOffset</c> via layout anchoring).
+    /// </summary>
+    public bool AddRange(IReadOnlyList<T> items, int maxItems)
     {
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0)
         {
-            return;
+            return false;
         }
 
         CheckReentrancy();
@@ -43,7 +48,7 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
 
             OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
             OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-            return;
+            return excess > 0;
         }
 
         for (var i = 0; i < items.Count; i++)
@@ -69,6 +74,7 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
         OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        return true;
     }
 
     public void ReplaceAll(IReadOnlyList<T> items)
