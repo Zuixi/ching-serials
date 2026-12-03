@@ -122,7 +122,7 @@ internal sealed partial class HeadlessSerialAgentService :
     }
 
     internal static string NormalizePortName(string portName) =>
-        portName.Trim().ToUpperInvariant();
+        DeviceIdentityParser.NormalizePortName(portName);
 
     /// <summary>
     /// Resolves and opens the pinned port (if any) with <c>8N1</c> and DTR/RTS low.
@@ -139,7 +139,7 @@ internal sealed partial class HeadlessSerialAgentService :
                 McpErrorCodes.PortNotFound,
                 $"The pinned port or fingerprint '{spec}' was not found.");
 
-        await OpenNewTabAsync(descriptor, _options.BaudRate, cancellationToken).ConfigureAwait(false);
+        await OpenNewTabAsync(descriptor, HeadlessConfig(_options.BaudRate), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<AgentResult<McpDiscoverResult>> DiscoverAsync(
@@ -447,7 +447,7 @@ internal sealed partial class HeadlessSerialAgentService :
 
     private async Task<HeadlessTab> OpenNewTabAsync(
         PortDescriptor descriptor,
-        int baudRate,
+        SerialConfig config,
         CancellationToken cancellationToken)
     {
 #pragma warning disable CA2000 // Ownership transfers to the HeadlessTab; the catch path and DisposeAsync release both.
@@ -465,7 +465,7 @@ internal sealed partial class HeadlessSerialAgentService :
         {
             session.AttachTap(runner);
             await session
-                .ConnectAsync(descriptor, HeadlessConfig(baudRate), cancellationToken)
+                .ConnectAsync(descriptor, config, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch
@@ -474,16 +474,27 @@ internal sealed partial class HeadlessSerialAgentService :
             throw;
         }
 
+        HeadlessTab? existing = null;
+        HeadlessTab? duplicate = null;
         lock (_tabsLock)
         {
-            if (_tabs.TryGetValue(tab.TabId, out var existing))
+            if (_tabs.TryGetValue(tab.TabId, out var winner))
             {
                 // Another caller won the race; keep the first tab and discard this one.
-                tab.DisposeAsync().AsTask().GetAwaiter().GetResult();
-                return existing;
+                existing = winner;
+                duplicate = tab;
             }
+            else
+            {
+                _tabs[tab.TabId] = tab;
+            }
+        }
 
-            _tabs[tab.TabId] = tab;
+        if (duplicate is not null)
+        {
+            // Dispose outside the lock: DisposeAsync awaits session/runner teardown.
+            await duplicate.DisposeAsync().ConfigureAwait(false);
+            return existing!;
         }
 
         return tab;
@@ -529,11 +540,33 @@ internal sealed partial class HeadlessSerialAgentService :
             return await OpenDescriptorAsync(null, descriptor, request, cancellationToken).ConfigureAwait(false);
         }
 
-        if (tab.Session.State == SessionState.Connected)
+        if (tab.IsReleasedForFlash)
         {
             return AgentResult<ConnectionOperationResult>.Fail(
+                McpErrorCodes.ReleasedForFlash,
+                "The tab was released for flashing; use serial_connection reconnect.");
+        }
+
+        var effectiveConfig = BuildConfig(request.Config);
+
+        if (tab.Session.State == SessionState.Connected)
+        {
+            if (IsSameTarget(tab, request) && tab.Session.CurrentConfig == effectiveConfig)
+            {
+                // Idempotent open: the tab is already connected exactly as requested.
+                return AgentResult<ConnectionOperationResult>.Ok(
+                    new ConnectionOperationResult(
+                        tab.TabId,
+                        tab.Session.State,
+                        IsConnected: true,
+                        tab.IsReleasedForFlash,
+                        tab.PortName,
+                        PortChanged: false));
+            }
+
+            return AgentResult<ConnectionOperationResult>.Fail(
                 McpErrorCodes.AlreadyConnected,
-                $"Tab {tab.TabId} is already connected to {tab.PortName}.");
+                $"Tab {tab.TabId} is already connected to {tab.PortName} with a different port or configuration.");
         }
 
         var target = ResolvePort(
@@ -552,6 +585,37 @@ internal sealed partial class HeadlessSerialAgentService :
         return await OpenDescriptorAsync(tab, target, request, cancellationToken).ConfigureAwait(false);
     }
 
+    private bool IsSameTarget(HeadlessTab tab, McpConnectionRequest request)
+    {
+        var requested = request.PortName ?? request.DeviceFingerprint;
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            return true;
+        }
+
+        if (tab.PortName is { } current
+            && string.Equals(
+                DeviceIdentityParser.NormalizePortName(requested),
+                DeviceIdentityParser.NormalizePortName(current),
+                StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (tab.Identity?.Fingerprint is { } fingerprint
+            && string.Equals(requested, fingerprint, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return ResolvePort(requested) is { } descriptor
+            && tab.PortName is { } tabPort
+            && string.Equals(
+                DeviceIdentityParser.NormalizePortName(descriptor.PortName),
+                DeviceIdentityParser.NormalizePortName(tabPort),
+                StringComparison.Ordinal);
+    }
+
     private async Task<AgentResult<ConnectionOperationResult>> OpenDescriptorAsync(
         HeadlessTab? existing,
         PortDescriptor descriptor,
@@ -565,7 +629,7 @@ internal sealed partial class HeadlessSerialAgentService :
             HeadlessTab tab;
             if (existing is null)
             {
-                tab = await OpenNewTabAsync(descriptor, request.Config?.BaudRate ?? _options.BaudRate, cancellationToken)
+                tab = await OpenNewTabAsync(descriptor, BuildConfig(request.Config), cancellationToken)
                     .ConfigureAwait(false);
             }
             else
@@ -632,20 +696,45 @@ internal sealed partial class HeadlessSerialAgentService :
                 "The requested tab does not exist.");
         }
 
-        var target = ResolvePort(
-            request.PortName
+        var targetSpec = request.PortName
             ?? request.ExpectedDeviceFingerprint
+            ?? tab.Identity?.Fingerprint
             ?? tab.PortName
-            ?? string.Empty);
+            ?? string.Empty;
 
-        if (target is null)
+        // USB re-enumeration can briefly drop the port; poll within the caller's budget (Spec 12 §7.5).
+        var waitMs = Math.Clamp(request.WaitForPortMs, 0, 30_000);
+        var deadline = DateTimeOffset.UtcNow.AddMilliseconds(waitMs);
+        AgentResult<ConnectionOperationResult> last = default;
+
+        while (true)
         {
-            return AgentResult<ConnectionOperationResult>.Fail(
-                McpErrorCodes.PortNotFound,
-                "The requested port is not currently attached.");
-        }
+            var target = ResolvePort(targetSpec);
+            if (target is null)
+            {
+                last = AgentResult<ConnectionOperationResult>.Fail(
+                    McpErrorCodes.PortNotFound,
+                    "The requested port is not currently attached.");
+            }
+            else
+            {
+                last = await OpenDescriptorAsync(tab, target, request, cancellationToken)
+                    .ConfigureAwait(false);
 
-        return await OpenDescriptorAsync(tab, target, request, cancellationToken).ConfigureAwait(false);
+                if (last.Success
+                    || last.ErrorCode is not (McpErrorCodes.PortNotFound or McpErrorCodes.PortBusy))
+                {
+                    return last;
+                }
+            }
+
+            if (DateTimeOffset.UtcNow >= deadline)
+            {
+                return last;
+            }
+
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static async Task<AgentResult<ConnectionOperationResult>> ReleaseForFlashAsync(

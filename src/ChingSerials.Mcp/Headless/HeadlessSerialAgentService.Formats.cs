@@ -13,7 +13,7 @@ internal sealed partial class HeadlessSerialAgentService
     private const string CaptureNameFallback = "capture";
     private const int MinCaptureMegabytes = 1;
     private const int MaxCaptureMegabytes = 4_096;
-    private const int MaxSequenceTimeoutMs = 120_000;
+    private const int MaxSequenceTimeoutMs = 55_000;
 
     private static long DescribeDuration(HeadlessTab tab) =>
         tab.CaptureStartedUtc is { } started

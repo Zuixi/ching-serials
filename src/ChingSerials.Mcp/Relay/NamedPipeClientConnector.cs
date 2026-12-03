@@ -14,6 +14,7 @@ internal sealed class NamedPipeClientConnector : IPipeClientConnector
 {
     private const int ErrorFileNotFound = 2;
     private const int ErrorAccessDenied = 5;
+    private const int ErrorSemTimeout = 121;
     private const int ErrorPipeBusy = 231;
 
     public async Task<IMcpUpstreamConnection> ConnectAsync(
@@ -89,7 +90,7 @@ internal sealed class NamedPipeClientConnector : IPipeClientConnector
     private static PipeConnectFailure ProbeFailure(string pipeName)
     {
         // WaitNamedPipe with a zero timeout reports why an instance is unavailable without blocking.
-        if (NativeMethods.WaitNamedPipe(pipeName, 0) != false)
+        if (NativeMethods.WaitNamedPipe(ToWin32PipePath(pipeName), 0) != false)
         {
             // The pipe became available between the failed connect and this probe; treat it as a
             // transient timeout so the caller may retry.
@@ -98,11 +99,26 @@ internal sealed class NamedPipeClientConnector : IPipeClientConnector
 
         return Marshal.GetLastPInvokeError() switch
         {
-            ErrorPipeBusy => PipeConnectFailure.Busy,
+            // WaitNamedPipe reports ERROR_SEM_TIMEOUT when a pipe exists but every instance is
+            // busy; ERROR_PIPE_BUSY is included for the CreateFile-style classification.
+            ErrorSemTimeout or ErrorPipeBusy => PipeConnectFailure.Busy,
             ErrorAccessDenied => PipeConnectFailure.AccessDenied,
             ErrorFileNotFound => PipeConnectFailure.NotFound,
             _ => PipeConnectFailure.NotFound,
         };
+    }
+
+    /// <summary>
+    /// Win32 <c>WaitNamedPipeW</c> needs the full <c>\\.\pipe\</c> path, unlike
+    /// <see cref="NamedPipeClientStream"/> which accepts the bare name (Spec 12 §7.3).
+    /// </summary>
+    internal static string ToWin32PipePath(string pipeName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
+        const string prefix = @"\\.\pipe\";
+        return pipeName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? pipeName
+            : prefix + pipeName;
     }
 
     private sealed class NamedPipeUpstreamConnection(NamedPipeClientStream pipe) : IMcpUpstreamConnection

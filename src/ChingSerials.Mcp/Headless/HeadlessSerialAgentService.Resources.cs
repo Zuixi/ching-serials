@@ -117,7 +117,7 @@ internal sealed partial class HeadlessSerialAgentService
                 "user",
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Call serial_read for tab {tabId}:D as text with since_seq omitted, then identify reset loops, faults and boot-stage failures. MCU hint: {hint ?? "none"}.")),
+                    $"Call serial_read for tab {tabId:D} as text with since_seq omitted, then identify reset loops, faults and boot-stage failures. MCU hint: {hint ?? "none"}.")),
         ]);
 
     private static McpPromptPayload BuildHexProtocolPrompt(Guid tabId, string? hint) => new(

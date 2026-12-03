@@ -10,6 +10,8 @@ namespace ChingSerials.Mcp.Tests.Support;
 /// <summary>Discovery stub backed by a mutable descriptor list.</summary>
 internal sealed class FakePortDiscovery : IPortDiscoveryService
 {
+    private readonly Lock _lock = new();
+
     public FakePortDiscovery(params PortDescriptor[] ports) => Ports = [.. ports];
 
     public List<PortDescriptor> Ports { get; }
@@ -20,7 +22,21 @@ internal sealed class FakePortDiscovery : IPortDiscoveryService
         remove { }
     }
 
-    public IReadOnlyList<PortDescriptor> GetPorts() => [.. Ports];
+    public IReadOnlyList<PortDescriptor> GetPorts()
+    {
+        lock (_lock)
+        {
+            return [.. Ports];
+        }
+    }
+
+    public void Add(PortDescriptor descriptor)
+    {
+        lock (_lock)
+        {
+            Ports.Add(descriptor);
+        }
+    }
 
     public void StartWatching()
     {

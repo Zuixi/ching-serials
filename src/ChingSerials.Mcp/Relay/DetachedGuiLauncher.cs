@@ -182,36 +182,61 @@ internal static class ExplorerShellLauncher
 
         var serviceId = _sidTopLevelBrowser;
         var browserIid = _iidShellBrowser;
-        if (serviceProvider.QueryService(ref serviceId, ref browserIid, out var browserPointer) < 0
-            || browserPointer == IntPtr.Zero)
+        IntPtr browserPointer = IntPtr.Zero;
+        IntPtr viewPointer = IntPtr.Zero;
+        IntPtr dispatchPointer = IntPtr.Zero;
+
+        try
         {
-            return null;
-        }
+            if (serviceProvider.QueryService(ref serviceId, ref browserIid, out browserPointer) < 0
+                || browserPointer == IntPtr.Zero)
+            {
+                return null;
+            }
 
-        var browser = (IShellBrowser)Marshal.GetObjectForIUnknown(browserPointer);
-        if (browser.QueryActiveShellView(out var viewPointer) < 0 || viewPointer == IntPtr.Zero)
+            var browser = (IShellBrowser)Marshal.GetObjectForIUnknown(browserPointer);
+            if (browser.QueryActiveShellView(out viewPointer) < 0 || viewPointer == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            var view = (IShellView)Marshal.GetObjectForIUnknown(viewPointer);
+            var dispatchIid = _iidDispatch;
+            if (view.GetItemObject(SvgioBackground, ref dispatchIid, out dispatchPointer) < 0
+                || dispatchPointer == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            var folderView = (IShellFolderViewDual)Marshal.GetObjectForIUnknown(dispatchPointer);
+            var shellApplication = (IShellDispatch2)folderView.Application;
+            shellApplication.ShellExecute(
+                executablePath,
+                arguments,
+                Path.GetDirectoryName(executablePath),
+                "open",
+                minimized ? SwShowMinNoActive : SwShowNormal);
+
+            return GuiLaunchOutcome.Success(processId: null, usedExplorerFallback: true);
+        }
+        finally
         {
-            return null;
+            // Marshal.GetObjectForIUnknown AddRefs the RCW, so each raw pointer needs one Release.
+            if (dispatchPointer != IntPtr.Zero)
+            {
+                Marshal.Release(dispatchPointer);
+            }
+
+            if (viewPointer != IntPtr.Zero)
+            {
+                Marshal.Release(viewPointer);
+            }
+
+            if (browserPointer != IntPtr.Zero)
+            {
+                Marshal.Release(browserPointer);
+            }
         }
-
-        var view = (IShellView)Marshal.GetObjectForIUnknown(viewPointer);
-        var dispatchIid = _iidDispatch;
-        if (view.GetItemObject(SvgioBackground, ref dispatchIid, out var dispatchPointer) < 0
-            || dispatchPointer == IntPtr.Zero)
-        {
-            return null;
-        }
-
-        var folderView = (IShellFolderViewDual)Marshal.GetObjectForIUnknown(dispatchPointer);
-        var shellApplication = (IShellDispatch2)folderView.Application;
-        shellApplication.ShellExecute(
-            executablePath,
-            arguments,
-            Path.GetDirectoryName(executablePath),
-            "open",
-            minimized ? SwShowMinNoActive : SwShowNormal);
-
-        return GuiLaunchOutcome.Success(processId: null, usedExplorerFallback: true);
     }
 
     [ComImport]

@@ -37,6 +37,13 @@ internal sealed partial class HeadlessSerialAgentService
                 "The requested tab does not exist.");
         }
 
+        if (tab.IsReleasedForFlash)
+        {
+            return AgentResult<McpSendResult>.Fail(
+                McpErrorCodes.ReleasedForFlash,
+                "The tab was released for flashing; use serial_connection reconnect.");
+        }
+
         if (tab.Session.State != SessionState.Connected)
         {
             return AgentResult<McpSendResult>.Fail(
@@ -44,11 +51,20 @@ internal sealed partial class HeadlessSerialAgentService
                 "The tab is not connected.");
         }
 
-        if (System.Text.Encoding.UTF8.GetByteCount(request.Payload ?? string.Empty) > _settings.MaxSendPayloadBytes)
+        var payloadBytes = System.Text.Encoding.UTF8.GetByteCount(request.Payload ?? string.Empty);
+        if (payloadBytes > _settings.MaxSendPayloadBytes)
         {
             return AgentResult<McpSendResult>.Fail(
                 McpErrorCodes.PayloadTooLarge,
                 $"The payload exceeds the {_settings.MaxSendPayloadBytes}-byte limit.");
+        }
+
+        var wireMs = WireTimeEstimator.EstimateWireTimeMs(payloadBytes, tab.Session.CurrentConfig);
+        if (wireMs > WireTimeEstimator.MaxWireTimeMs)
+        {
+            return AgentResult<McpSendResult>.Fail(
+                McpErrorCodes.PayloadTooLarge,
+                $"The payload would take {wireMs:F0} ms on the wire, exceeding {WireTimeEstimator.MaxWireTimeMs} ms.");
         }
 
         if (!TryParsePayloadFormat(request.Format, out var format))
@@ -63,6 +79,23 @@ internal sealed partial class HeadlessSerialAgentService
             return AgentResult<McpSendResult>.Fail(
                 McpErrorCodes.InvalidArgument,
                 "line_ending must be 'none', 'lf', 'cr', or 'crlf'.");
+        }
+
+        if (request.Expect is { } expect)
+        {
+            if (expect.TimeoutMs is < 1 or > WireTimeEstimator.ExpectTotalBudgetMs)
+            {
+                return AgentResult<McpSendResult>.Fail(
+                    McpErrorCodes.InvalidArgument,
+                    $"expect.timeout_ms must be between 1 and {WireTimeEstimator.ExpectTotalBudgetMs}.");
+            }
+
+            if (wireMs + expect.TimeoutMs > WireTimeEstimator.ExpectTotalBudgetMs)
+            {
+                return AgentResult<McpSendResult>.Fail(
+                    McpErrorCodes.InvalidArgument,
+                    $"Wire time ({wireMs:F0} ms) plus expect timeout ({expect.TimeoutMs} ms) exceeds the {WireTimeEstimator.ExpectTotalBudgetMs} ms budget.");
+            }
         }
 
         var step = new SequenceStep(
@@ -98,13 +131,6 @@ internal sealed partial class HeadlessSerialAgentService
             {
                 return AgentResult<McpSendResult>.Fail(McpErrorCodes.TransportError, ex.Message);
             }
-        }
-
-        if (request.Expect.TimeoutMs is < 1 or > WireTimeEstimator.ExpectTotalBudgetMs)
-        {
-            return AgentResult<McpSendResult>.Fail(
-                McpErrorCodes.InvalidArgument,
-                $"expect.timeout_ms must be between 1 and {WireTimeEstimator.ExpectTotalBudgetMs}.");
         }
 
         try
@@ -174,6 +200,13 @@ internal sealed partial class HeadlessSerialAgentService
                 "The requested tab does not exist.");
         }
 
+        if (tab.IsReleasedForFlash)
+        {
+            return AgentResult<McpRunSequenceResult>.Fail(
+                McpErrorCodes.ReleasedForFlash,
+                "The tab was released for flashing; use serial_connection reconnect.");
+        }
+
         if (request.Steps is null || request.Steps.Count == 0)
         {
             var error = string.IsNullOrWhiteSpace(request.SequenceName)
@@ -186,11 +219,11 @@ internal sealed partial class HeadlessSerialAgentService
             return AgentResult<McpRunSequenceResult>.Fail(error, message);
         }
 
-        if (request.Steps.Count > 64)
+        if (request.Steps.Count > 32)
         {
             return AgentResult<McpRunSequenceResult>.Fail(
                 McpErrorCodes.InvalidArgument,
-                "steps may not contain more than 64 entries.");
+                "steps may not contain more than 32 entries.");
         }
 
         if (request.LoopCount == 0)
@@ -239,7 +272,7 @@ internal sealed partial class HeadlessSerialAgentService
             Id: Guid.NewGuid().ToString("N"),
             Name: string.IsNullOrWhiteSpace(request.SequenceName) ? "mcp-inline" : request.SequenceName,
             Steps: steps,
-            LoopCount: Math.Clamp(request.LoopCount, 1, 1_000),
+            LoopCount: Math.Clamp(request.LoopCount, 1, 100),
             LoopIntervalMs: Math.Clamp(request.LoopIntervalMs, 0, 60_000),
             Order: 0);
 
@@ -269,7 +302,7 @@ internal sealed partial class HeadlessSerialAgentService
         SequenceRunCompletion completion;
         try
         {
-            var timeout = Math.Clamp(request.TotalTimeoutMs, 100, MaxSequenceTimeoutMs);
+            var timeout = Math.Clamp(request.TotalTimeoutMs, 500, MaxSequenceTimeoutMs);
             var handle = await tab.Runner
                 .StartTrackedAsync(tab.Session, definition, FrameOrigin.Mcp, cancellationToken)
                 .ConfigureAwait(false);
@@ -364,6 +397,13 @@ internal sealed partial class HeadlessSerialAgentService
                 "The requested tab does not exist.");
         }
 
+        if (tab.IsReleasedForFlash)
+        {
+            return AgentResult<PinControlResult>.Fail(
+                McpErrorCodes.ReleasedForFlash,
+                "The tab was released for flashing; use serial_connection reconnect.");
+        }
+
         try
         {
             switch (request.Action)
@@ -382,15 +422,41 @@ internal sealed partial class HeadlessSerialAgentService
                     break;
 
                 case McpLineAction.PulseReset:
-                    var pulse = Math.Clamp(request.PulseMs, 10, 5_000);
-                    tab.Session.SetDtr(false);
-                    await Task.Delay(pulse, cancellationToken).ConfigureAwait(false);
-                    tab.Session.SetDtr(true);
+                    var profile = (request.ResetProfile ?? "dtr_low").Trim().ToLowerInvariant();
+                    var pulse = Math.Clamp(request.PulseMs, 10, 2_000);
+                    switch (profile)
+                    {
+                        case "dtr_low":
+                            tab.Session.SetDtr(false);
+                            await Task.Delay(pulse, cancellationToken).ConfigureAwait(false);
+                            tab.Session.SetDtr(true);
+                            break;
+
+                        case "rts_low":
+                            tab.Session.SetRts(false);
+                            await Task.Delay(pulse, cancellationToken).ConfigureAwait(false);
+                            tab.Session.SetRts(true);
+                            break;
+
+                        case "esp32_reset":
+                            tab.Session.SetDtr(false);
+                            tab.Session.SetRts(false);
+                            await Task.Delay(pulse, cancellationToken).ConfigureAwait(false);
+                            tab.Session.SetDtr(true);
+                            tab.Session.SetRts(true);
+                            break;
+
+                        default:
+                            return AgentResult<PinControlResult>.Fail(
+                                McpErrorCodes.InvalidArgument,
+                                "reset_profile must be 'dtr_low', 'rts_low', or 'esp32_reset'.");
+                    }
+
                     break;
 
                 case McpLineAction.SendBreak:
                     await tab.Session
-                        .SendBreakAsync(Math.Clamp(request.BreakMs, 10, 5_000), cancellationToken)
+                        .SendBreakAsync(Math.Clamp(request.BreakMs, 10, 2_000), cancellationToken)
                         .ConfigureAwait(false);
                     break;
 
@@ -455,13 +521,36 @@ internal sealed partial class HeadlessSerialAgentService
 
     private static AgentResult<McpLogResult> AppendNote(HeadlessTab tab, McpLogRequest request)
     {
-        var text = string.IsNullOrWhiteSpace(request.Text) ? "MCP note" : request.Text.Trim();
-        if (text.Length > 2_048)
+        if (string.IsNullOrWhiteSpace(request.Text))
         {
-            text = text[..2_048];
+            return AgentResult<McpLogResult>.Fail(
+                McpErrorCodes.InvalidArgument,
+                "text is required for a serial_log note and must contain 1..200 printable characters.");
         }
 
-        tab.Session.AppendMarker(text, FrameOrigin.Mcp);
+        var builder = new System.Text.StringBuilder(request.Text.Length);
+        foreach (var character in request.Text)
+        {
+            if (!char.IsControl(character))
+            {
+                builder.Append(character);
+            }
+        }
+
+        var text = builder.ToString().Trim();
+        if (text.Length == 0)
+        {
+            return AgentResult<McpLogResult>.Fail(
+                McpErrorCodes.InvalidArgument,
+                "text is required for a serial_log note and must contain 1..200 printable characters.");
+        }
+
+        if (text.Length > 200)
+        {
+            text = text[..200];
+        }
+
+        tab.Session.AppendMarker($"marker:agent_note:{text}", FrameOrigin.Mcp);
         var sequenceId = tab.Session.Frames.LatestSequenceId;
 
         return AgentResult<McpLogResult>.Ok(new McpLogResult(
@@ -584,9 +673,10 @@ internal sealed partial class HeadlessSerialAgentService
         var recorder = tab.Capture;
         if (recorder is null)
         {
-            return AgentResult<McpLogResult>.Fail(
-                McpErrorCodes.CaptureNotActive,
-                "No capture is active for this tab.");
+            return AgentResult<McpLogResult>.Ok(new McpLogResult(
+                tab.TabId,
+                "capture_status",
+                CaptureActive: false));
         }
 
         var bytes = recorder.WrittenBytes;
