@@ -32,8 +32,13 @@
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" />
     <PackageReference Include="CommunityToolkit.WinUI.Converters" />
-    <PackageReference Include="ScottPlot.WinUI" />
+    <PackageReference Include="ScottPlot" />
+    <PackageReference Include="SkiaSharp" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChingSerials.App.Tests" />
   </ItemGroup>
 
   <ItemGroup>

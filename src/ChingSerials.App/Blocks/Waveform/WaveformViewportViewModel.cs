@@ -7,13 +7,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using ScottPlot.WinUI;
 
 namespace ChingSerials.App.Blocks.Waveform;
 
 /// <summary>
-/// Drives one <c>ScottPlot.WinUI.WinUIPlot</c> from a tab-scoped <see cref="IWaveformEngine"/>.
-/// Injected <see cref="ITabWorkspaceBase"/> keeps this view reusable by a future BusMonitorHost.
+/// Drives one <see cref="AsyncWaveformPlotControl"/> from a tab-scoped <see cref="IWaveformEngine"/>.
+/// Injected <see cref="ITabWorkspaceBase"/> keeps this view reusable by <see cref="BusMonitorHost"/>.
 /// </summary>
 public sealed partial class WaveformViewportViewModel : ObservableObject, IDisposable
 {
@@ -26,20 +25,19 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         "#9D755D", "#BAB0AC", "#1F77B4", "#FF7F0E", "#2CA02C", "#D62728", "#9467BD", "#8C564B",
     ];
 
-    private static readonly double[] _timeWindowChoices = [5.0, 10.0, 30.0, 60.0, double.PositiveInfinity];
-
     private readonly ITabWorkspaceBase _workspace;
     private readonly IWaveformEngine _engine;
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
+    private WaveformPlotSurfaceState _surfaceState;
 
-    private WinUIPlot? _plotControl;
-    private ScottPlot.Plot? _plot;
+    private AsyncWaveformPlotControl? _plotControl;
     private DispatcherQueueTimer? _timer;
-    private ScottPlot.Plottables.VerticalLine? _crosshair;
+    private string? _renderFaultMessage;
     private bool _isDarkTheme;
     private bool _isAttached;
+    private bool _isWorkerInitialized;
     private bool _isDisposed;
 
     [ObservableProperty]
@@ -113,6 +111,7 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
+        _surfaceState = new WaveformPlotSurfaceState(_engine);
 
         Channels = new ObservableCollection<WaveformChannelItem>();
         ChannelCapacity = _engine.CapacityPerChannel;
@@ -131,7 +130,13 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
 
     public bool IsRegexVisible => ProtocolIndex == (int)WaveformProtocolKind.KeyValueRegex;
 
-    public void AttachPlot(WinUIPlot plotControl)
+    public (string AutoScaleLabel, string ExportPngLabel) GetContextMenuLabels() =>
+        (
+            _localization.GetString("Waveform_AutoYButton.AutomationProperties.Name"),
+            _localization.GetString("Waveform_ExportPngButton.AutomationProperties.Name")
+        );
+
+    public void AttachPlot(AsyncWaveformPlotControl plotControl)
     {
         ArgumentNullException.ThrowIfNull(plotControl);
         if (_isDisposed)
@@ -139,33 +144,60 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             return;
         }
 
-        if (_isAttached)
+        if (_plotControl is not null && !ReferenceEquals(_plotControl, plotControl))
         {
-            DetachPlot();
+            ShutdownPlotControl();
         }
 
         _plotControl = plotControl;
-        _plot = plotControl.Plot;
         _isAttached = true;
+        _isDarkTheme = plotControl.ActualTheme == ElementTheme.Dark;
 
-        ConfigurePlotBase();
-        RebuildAxes();
-        RefreshSignalsFromChannels(force: true);
-        ApplyTheme(plotControl.ActualTheme == ElementTheme.Dark);
-
-        var queue = plotControl.DispatcherQueue;
-        if (queue is not null)
+        var firstAttach = !_isWorkerInitialized;
+        if (firstAttach)
         {
-            _timer = queue.CreateTimer();
-            _timer.Interval = TimeSpan.FromMilliseconds(TickIntervalMs);
-            _timer.IsRepeating = true;
-            _timer.Tick += OnTick;
+            _isWorkerInitialized = true;
+            _renderFaultMessage = null;
+            var surface = _surfaceState;
+            plotControl.InitializeWorker(
+                surface.OnDataTick,
+                surface.BuildSnapshot,
+                surface.BuildCrosshairReadout);
+
+            var isDark = _isDarkTheme;
+            var xAxisMode = _xAxisMode;
+            var yScaleMode = _yScaleMode;
+            var windowIndex = WindowIndex;
+            var isPaused = IsPaused;
+
+            plotControl.EnqueuePlotCommand((plot, _) =>
+            {
+                surface.ConfigureBase(plot, isDark);
+                surface.SetXAxisMode(plot, xAxisMode);
+                surface.SetYScaleMode(plot, yScaleMode);
+                surface.SetWindowIndex(plot, windowIndex);
+                surface.SetPaused(plot, isPaused, restoreAutoFollow: false);
+            });
+        }
+        else
+        {
+            plotControl.ResumeRendering();
+            var isDark = _isDarkTheme;
+            EnqueueSurfaceCommand((surface, plot) => surface.ApplyTheme(plot, isDark));
         }
 
+        // Preserve existing legend items (and in-progress rename text) on tab-switch resume.
+        RefreshSignalsFromChannels(force: firstAttach);
+        EnsureTimers(plotControl.DispatcherQueue);
         UpdateTimerState();
     }
 
-    public void DetachPlot()
+    /// <summary>
+    /// Called on WinUI <see cref="FrameworkElement.Unloaded"/> (including tab switches). Suspends
+    /// UI timers and background rendering without tearing down the worker or plottables so switching
+    /// back to this tab is instant and hidden tabs consume zero CPU.
+    /// </summary>
+    public void SuspendPlot()
     {
         if (!_isAttached)
         {
@@ -173,19 +205,9 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         }
 
         _isAttached = false;
-        if (_timer is not null)
-        {
-            _timer.Stop();
-            _timer.Tick -= OnTick;
-            _timer = null;
-        }
-
-        // WinUI TabView unloads/reloads the view on every tab switch. Remove every plottable we
-        // own so the next AttachPlot starts from a clean plot instead of stacking duplicates.
-        DetachPlottables();
-        _plot = null;
-        _plotControl = null;
-        _crosshair = null;
+        StopTimers();
+        NotifyCrosshairExited();
+        _plotControl?.SuspendRendering();
     }
 
     public void UpdateTimerState()
@@ -197,10 +219,12 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
 
         var shouldRun = _isAttached
             && !_isDisposed
+            && _renderFaultMessage is null
             && _workspace.CenterLayout != CenterLayoutMode.LogOnly;
         if (shouldRun && !_timer.IsRunning)
         {
             _timer.Start();
+            _plotControl?.RequestDataTick();
         }
         else if (!shouldRun && _timer.IsRunning)
         {
@@ -219,22 +243,23 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         UpdatePauseLabels();
         if (value)
         {
+            EnqueueSurfaceCommand(
+                (surface, plot) => surface.SetPaused(plot, paused: true, restoreAutoFollow: false),
+                requestRender: false);
             return;
         }
 
         // Resume restores live follow immediately, including after a paused manual pan/zoom.
-        _autoFollowSuspended = false;
         if (_yScaleMode == WaveformYScaleMode.LockedManual)
         {
-            // Do not rebuild axes: keep the current shared/independent layout and its spines.
+            // Keep the current shared/independent layout and its spines.
             YScaleIndex = _isSharedAxisLayout
                 ? (int)WaveformYScaleMode.SharedAxis
                 : (int)WaveformYScaleMode.IndependentPerChannel;
         }
 
-        CopyLatestWindows();
-        UpdateAxisLimits();
-        _plotControl?.Refresh();
+        EnqueueSurfaceCommand(
+            (surface, plot) => surface.SetPaused(plot, paused: false, restoreAutoFollow: true));
     }
 
     private void UpdatePauseLabels()
@@ -255,54 +280,36 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
 
     partial void OnXAxisIndexChanged(int value)
     {
-        _xAxisMode = (WaveformXAxisMode)Math.Clamp(value, 0, 1);
-        ResetRenderState();
-        CopyLatestWindows();
-        UpdateAxisLimits();
-        _plotControl?.Refresh();
+        var mode = (WaveformXAxisMode)Math.Clamp(value, 0, 1);
+        _xAxisMode = mode;
+        EnqueueSurfaceCommand((surface, plot) => surface.SetXAxisMode(plot, mode));
     }
 
     partial void OnYScaleIndexChanged(int value)
     {
         var mode = (WaveformYScaleMode)Math.Clamp(value, 0, 2);
         _yScaleMode = mode;
-        _autoFollowSuspended = mode == WaveformYScaleMode.LockedManual;
-
-        if (mode == WaveformYScaleMode.LockedManual)
+        if (mode != WaveformYScaleMode.LockedManual)
         {
-            // Manual pan/zoom must preserve the axes and their current limits; only stop following.
-            UpdateAxisAppearance();
-            _plotControl?.Refresh();
-            return;
+            _isSharedAxisLayout = mode == WaveformYScaleMode.SharedAxis;
         }
 
-        var useSharedLayout = mode == WaveformYScaleMode.SharedAxis;
-        if (useSharedLayout != _isSharedAxisLayout)
-        {
-            _isSharedAxisLayout = useSharedLayout;
-            RebuildAxes();
-            UpdateYScale();
-        }
-        else
-        {
-            UpdateAxisAppearance();
-            UpdateYScale();
-        }
-
-        _plotControl?.Refresh();
+        UpdateFocusIndicators();
+        EnqueueSurfaceCommand((surface, plot) => surface.SetYScaleMode(plot, mode));
     }
 
     partial void OnWindowIndexChanged(int value)
     {
-        UpdateAxisLimits();
-        _plotControl?.Refresh();
+        var idx = value;
+        EnqueueSurfaceCommand((surface, plot) => surface.SetWindowIndex(plot, idx));
     }
 
     [RelayCommand]
     public void AutoScaleY()
     {
         YScaleIndex = (int)WaveformYScaleMode.IndependentPerChannel;
-        _autoFollowSuspended = false;
+        EnqueueSurfaceCommand((surface, plot) =>
+            surface.SetYScaleMode(plot, WaveformYScaleMode.IndependentPerChannel));
         RefreshSignalsFromChannels(force: true);
     }
 
@@ -310,13 +317,11 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     public void Clear()
     {
         _engine.Clear();
-        ResetRenderState();
         Channels.Clear();
+        _channelInfos = [];
         HasChannels = false;
-        CrosshairText = string.Empty;
-        IsCrosshairActive = false;
-        RefreshSignalsFromChannels(force: true);
-        _plotControl?.Refresh();
+        NotifyCrosshairExited();
+        EnqueueSurfaceCommand((surface, plot) => surface.ResetForClear(plot));
     }
 
     [RelayCommand]
@@ -331,10 +336,10 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             ResolveSourceChannelFilter());
 
         _engine.SetCapacity((int)Math.Round(ChannelCapacity));
-        ChannelCapacity = _engine.CapacityPerChannel;
+        var capacity = _engine.CapacityPerChannel;
+        ChannelCapacity = capacity;
         _engine.Configure(options);
-        ReallocateForCapacity();
-        ResetRenderState();
+        EnqueueSurfaceCommand((surface, plot) => surface.ReallocateForCapacity(plot, capacity));
         UpdateStatus(_engine.Status);
     }
 
@@ -348,19 +353,77 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             string.IsNullOrWhiteSpace(CustomRegex) ? null : CustomRegex.Trim(),
             ResolveSourceChannelFilter());
         _engine.Configure(options);
-        ResetRenderState();
+        EnqueueSurfaceCommand((surface, _) => surface.ResetRenderState());
         UpdateStatus(_engine.Status);
     }
 
+    private void EnsureTimers(DispatcherQueue? queue)
+    {
+        if (queue is null || _timer is not null)
+        {
+            return;
+        }
+
+        _timer = queue.CreateTimer();
+        _timer.Interval = TimeSpan.FromMilliseconds(TickIntervalMs);
+        _timer.IsRepeating = true;
+        _timer.Tick += OnTick;
+    }
+
+    private void StopTimers() => _timer?.Stop();
+
+    private void ShutdownPlotControl()
+    {
+        _isAttached = false;
+        _isWorkerInitialized = false;
+
+        if (_timer is not null)
+        {
+            _timer.Stop();
+            _timer.Tick -= OnTick;
+            _timer = null;
+        }
+
+        _plotControl?.Shutdown();
+        _plotControl = null;
+
+        // Swap to a fresh surface state instead of mutating the previous one from the UI thread
+        // while the retiring background worker may still be finishing its final frame.
+        _surfaceState = new WaveformPlotSurfaceState(_engine);
+    }
+
+    private void EnqueueSurfaceCommand(Action<WaveformPlotSurfaceState, ScottPlot.Plot> action, bool requestRender = true)
+    {
+        var surface = _surfaceState;
+        _plotControl?.EnqueuePlotCommand((plot, _) => action(surface, plot), requestRender);
+    }
+
     private void OnEngineChannelsChanged(object? sender, EventArgs e) =>
-        _dispatcher.Enqueue(() => RefreshSignalsFromChannels(force: false));
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_isDisposed)
+            {
+                RefreshSignalsFromChannels(force: false);
+            }
+        });
 
     private void OnEngineStatusChanged(object? sender, WaveformEngineStatus status) =>
-        _dispatcher.Enqueue(() => UpdateStatus(status));
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_isDisposed)
+            {
+                UpdateStatus(status);
+            }
+        });
 
     private void OnCenterLayoutChanged(object? sender, CenterLayoutMode mode) =>
         _dispatcher.Enqueue(() =>
         {
+            if (_isDisposed)
+            {
+                return;
+            }
+
             UpdateTimerState();
             if (mode != CenterLayoutMode.LogOnly)
             {
@@ -372,18 +435,43 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     private void OnLanguageChanged(object? sender, string language) =>
         _dispatcher.Enqueue(() =>
         {
+            if (_isDisposed)
+            {
+                return;
+            }
+
             UpdatePauseLabels();
             UpdateStatus(_engine.Status);
         });
 
+    internal void NotifyRenderWorkerFaulted(Exception exception)
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _renderFaultMessage = string.IsNullOrWhiteSpace(exception.Message)
+            ? exception.GetType().Name
+            : exception.Message;
+        StopTimers();
+        UpdateStatus(_engine.Status);
+    }
+
     private void UpdateStatus(WaveformEngineStatus status)
     {
-        StatusText = _localization.Format(
-            "Waveform_StatusFormat",
-            status.TotalRowsParsed,
-            status.ChannelCount,
-            status.ResyncCount,
-            status.DroppedFramesCount);
+        var formatted = _renderFaultMessage is not null
+            ? _localization.Format("Waveform_RenderFaultedFormat", _renderFaultMessage)
+            : _localization.Format(
+                "Waveform_StatusFormat",
+                status.TotalRowsParsed,
+                status.ChannelCount,
+                status.ResyncCount,
+                status.DroppedFramesCount);
+        if (!string.Equals(StatusText, formatted, StringComparison.Ordinal))
+        {
+            StatusText = formatted;
+        }
 
         var error = status.LastParserError;
         if (!string.IsNullOrWhiteSpace(error))
@@ -410,7 +498,6 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         _engine.ChannelsChanged -= OnEngineChannelsChanged;
         _engine.StatusChanged -= OnEngineStatusChanged;
         _workspace.CenterLayoutChanged -= OnCenterLayoutChanged;
-        DetachPlot();
+        ShutdownPlotControl();
     }
 }
-

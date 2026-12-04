@@ -28,33 +28,32 @@ public sealed partial class WaveformViewportViewModel
                     Channels[i].DisplayName = infos[i].DisplayName;
                 }
 
-                Channels[i].LatestValueText = FormatValue(infos[i].LatestValue);
+                var formatted = FormatValue(infos[i].LatestValue);
+                if (!string.Equals(Channels[i].LatestValueText, formatted, StringComparison.Ordinal))
+                {
+                    Channels[i].LatestValueText = formatted;
+                }
             }
         }
 
         HasChannels = infos.Count > 0;
-        if (!HasChannels)
-        {
-            RemoveAllSignals();
-        }
+        UpdateFocusIndicators();
 
-        if (_plot is not null)
+        if (_plotControl is not null)
         {
-            if (structureChanged)
-            {
-                RebuildAxes();
-            }
-            else
-            {
-                UpdateAxisAppearance();
-            }
-
-            _plotControl?.Refresh();
+            var descriptors = BuildChannelDescriptors();
+            var structChanged = structureChanged;
+            EnqueueSurfaceCommand((surface, plot) => surface.SyncChannels(plot, descriptors, structChanged));
         }
     }
 
     private bool KeysMatch(IReadOnlyList<WaveformChannelInfo> infos)
     {
+        if (Channels.Count < infos.Count)
+        {
+            return false;
+        }
+
         for (var i = 0; i < infos.Count; i++)
         {
             if (!string.Equals(Channels[i].Key, infos[i].Key, StringComparison.Ordinal))
@@ -80,7 +79,7 @@ public sealed partial class WaveformViewportViewModel
                 info.DisplayName,
                 _channelPalette[i % _channelPalette.Length]);
             item.LatestValueText = FormatValue(info.LatestValue);
-            item.IsFocused = i == _focusedChannelIndex;
+            item.IsFocused = !_isSharedAxisLayout && i == _focusedChannelIndex;
 
             if (previous.TryGetValue(info.Key, out var oldItem))
             {
@@ -89,91 +88,28 @@ public sealed partial class WaveformViewportViewModel
 
             Channels.Add(item);
         }
-
-        RemoveStaleSignals(infos.Count);
-        EnsureSignals(infos.Count);
     }
 
-    private void EnsureSignals(int count)
+    private ChannelRenderDescriptor[] BuildChannelDescriptors()
     {
-        if (_plot is null)
+        var count = Math.Min(Channels.Count, MaxChannels);
+        if (count == 0)
         {
-            return;
+            return [];
         }
 
-        var capacity = _engine.CapacityPerChannel;
-        for (var i = 0; i < count && i < MaxChannels; i++)
+        var descriptors = new ChannelRenderDescriptor[count];
+        for (var i = 0; i < count; i++)
         {
-            if (_xs[i] is null || _xs[i]!.Length != capacity)
-            {
-                _xs[i] = new double[capacity];
-                _ys[i] = new double[capacity];
-                if (_signals[i] is { } existing)
-                {
-                    existing.Data = new ScottPlot.DataSources.SignalXYSourceDoubleArray(_xs[i]!, _ys[i]!);
-                }
-            }
-
-            if (_signals[i] is null)
-            {
-                var sig = _plot.Add.SignalXY(_xs[i]!, _ys[i]!, Channels[i].PlotColor);
-                sig.LineWidth = 1.4f;
-                sig.MarkerSize = 0;
-                sig.LegendText = Channels[i].DisplayName;
-                sig.IsVisible = false;
-                sig.MinRenderIndex = 0;
-                sig.MaxRenderIndex = 0;
-                _signals[i] = sig;
-                _renderedCounts[i] = 0;
-                _lastRenderedSeq[i] = -1;
-            }
-        }
-    }
-
-    private void RemoveStaleSignals(int keepCount)
-    {
-        if (_plot is null)
-        {
-            return;
+            var item = Channels[i];
+            descriptors[i] = new ChannelRenderDescriptor(
+                item.Key,
+                item.DisplayName,
+                item.PlotColor,
+                item.IsVisible);
         }
 
-        for (var i = keepCount; i < MaxChannels; i++)
-        {
-            if (_signals[i] is { } sig)
-            {
-                _plot.Remove(sig);
-                _signals[i] = null;
-                _xs[i] = null;
-                _ys[i] = null;
-            }
-
-            _renderedCounts[i] = 0;
-            _lastRenderedSeq[i] = -1;
-        }
-    }
-
-    private void RemoveAllSignals()
-    {
-        if (_plot is not null)
-        {
-            for (var i = 0; i < MaxChannels; i++)
-            {
-                if (_signals[i] is { } sig)
-                {
-                    _plot.Remove(sig);
-                    _signals[i] = null;
-                }
-            }
-        }
-        else
-        {
-            Array.Clear(_signals);
-        }
-
-        Array.Clear(_xs);
-        Array.Clear(_ys);
-        Array.Clear(_renderedCounts);
-        ResetRenderState();
+        return descriptors;
     }
 
     public void ToggleChannelVisibility(WaveformChannelItem item)
@@ -184,14 +120,10 @@ public sealed partial class WaveformViewportViewModel
             return;
         }
 
-        item.IsVisible = !item.IsVisible;
-        if (_signals[item.Index] is { } sig)
-        {
-            sig.IsVisible = item.IsVisible && _renderedCounts[item.Index] > 0;
-        }
-
-        UpdateYScale();
-        _plotControl?.Refresh();
+        var nextVisible = !item.IsVisible;
+        item.IsVisible = nextVisible;
+        var index = item.Index;
+        EnqueueSurfaceCommand((surface, plot) => surface.SetChannelVisibility(plot, index, nextVisible));
     }
 
     public void CommitChannelRename(WaveformChannelItem item)
@@ -210,8 +142,8 @@ public sealed partial class WaveformViewportViewModel
         }
 
         _engine.RenameChannel(item.Index, name);
-        UpdateAxisAppearance();
-        _plotControl?.Refresh();
+        var index = item.Index;
+        EnqueueSurfaceCommand((surface, plot) => surface.SetChannelDisplayName(plot, index, name));
     }
 
     private static string FormatValue(double value) =>

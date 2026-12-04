@@ -133,14 +133,23 @@ public sealed partial class ReceiveViewportViewModel
             return;
         }
 
+        _hasPendingSearchDebounce = true;
         _searchDebounceTimer.Stop();
-        _searchDebounceTimer.Start();
+        if (_isBatchPumpActive)
+        {
+            _searchDebounceTimer.Start();
+        }
     }
 
-    private void OnSearchDebounceTick(DispatcherQueueTimer sender, object args) => ApplySearchNow();
+    private void OnSearchDebounceTick(DispatcherQueueTimer sender, object args)
+    {
+        _hasPendingSearchDebounce = false;
+        ApplySearchNow();
+    }
 
     private void ApplySearchNow()
     {
+        _hasPendingSearchDebounce = false;
         var compiled = CompiledSearchFilter.Compile(new SearchFilterOptions(
             Query: SearchQuery ?? string.Empty,
             IsFilterMode: SearchIsFilterMode,
@@ -211,7 +220,7 @@ public sealed partial class ReceiveViewportViewModel
 
                 ScrollToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
 
-                OnPropertyChanged(nameof(ShowJumpToBottomPill));
+                NotifyShowJumpToBottomPillIfChanged();
             });
         }
         catch (OperationCanceledException)

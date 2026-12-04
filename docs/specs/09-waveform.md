@@ -2,7 +2,7 @@
 
 - **Owned Directories**: `src/ChingSerials.Core/Waveform/`, `src/ChingSerials.App/Blocks/Waveform/`
 - **Scope Milestone**: v2.0 (`M8`)
-- **Related ADRs**: [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md), [ADR-0007](../adr/0007-waveform-split-viewport-and-scottplot5.md)
+- **Related ADRs**: [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md), [ADR-0007](../adr/0007-waveform-split-viewport-and-scottplot5.md), [ADR-0012](../adr/0012-off-thread-scottplot5-waveform-host.md)
 
 ---
 
@@ -16,7 +16,7 @@
   - `WaveformChannelBuffer`: thread-safe, bounded ring buffer per channel (`MaxChannels = 16`, configurable `1,000–100,000` samples/channel, default `10,000`) with monotonic sample sequence IDs and non-decreasing `TimestampSeconds`.
   - `WaveformTap` (implements `IWaveformEngine : ISessionTap, IAsyncDisposable`): `O(1)` non-blocking frame handoff, `TapIngressSeq` + `marker:data_loss:*` discontinuity resync, `NaN`/`±Infinity` frame guard, and CSV sample export.
 - **Owns (`ChingSerials.App/Blocks/Waveform` — Peer UI Block)**:
-  - `WaveformViewportView` & `WaveformViewportViewModel` (injecting `ITabWorkspaceBase` so both `WorkbenchHost` and `BusMonitorHost` reuse it directly) hosting `ScottPlot.WinUI` (`WinUIPlot` with **`SignalXY`** plottables and **per-channel independent `IYAxis` scaling** by default), driven by a **33 ms `DispatcherQueueTimer`** batch pump.
+  - `WaveformViewportView` & `WaveformViewportViewModel` (injecting `ITabWorkspaceBase` so both `WorkbenchHost` and `BusMonitorHost` reuse it directly) hosting `AsyncWaveformPlotControl` backed by an off-thread single-flight `ScottPlot` 5 + `SkiaSharp` render worker (`SignalXY` plottables, per-channel independent `IYAxis` scaling, and a GPU-composited XAML crosshair overlay), driven by a **33 ms `DispatcherQueueTimer`** tick signal.
   - Protocol selector + config flyout (with inline custom-regex error reporting), X-axis mode toggle (`TimeSeconds` / `SampleIndex`), Y-scale mode toggle (`IndependentPerChannel` / `SharedAxis` / `LockedManual`), channel legend strip (focus Y-axis, visibility toggle, live numeric readout, rename via `IWaveformEngine.RenameChannel`), snapshot-freeze Pause/Resume, Time-Window depth selector, multi-channel X-snapped Crosshair cursor readout, and Export (CSV / PNG).
 - **Does NOT own**:
   - Modifying `PortSession` framing or stalling serial RX.
@@ -227,7 +227,7 @@ Maintains a fixed `8 KB` (`8192`-byte) internal byte buffer synced on the 4-byte
    - **Multi-Axis Crosshair**:
      - Snaps by shared X coordinate via `O(log N)` binary search over each visible channel's ordered `Xs[0..count-1]`, rendering a shared vertical hairline and updating every visible channel's value readout simultaneously.
 3. **Pause, Resume & Clear Semantics**:
-   - **Pause (toolbar button, or `Space` ONLY via `WinUIPlot` focused `KeyDown` — never a View/Host-level `KeyboardAccelerator`)**: Skips calling `CopyOrderedWindow` on the 33 ms tick, freezing the linear `Xs`/`Ys` arrays in place for panning, zooming, and crosshair inspection while `WaveformTap` keeps updating its ring buffer.
+   - **Pause (toolbar button, or `Space` ONLY via `AsyncWaveformPlotControl` focused `KeyDown` — never a View/Host-level `KeyboardAccelerator`)**: Skips calling `CopyOrderedWindow` on the 33 ms tick, freezing the linear `Xs`/`Ys` arrays in place for panning, zooming, and crosshair inspection while `WaveformTap` keeps updating its ring buffer.
    - **Resume**: Next 33 ms tick sees `LatestSampleSequenceId != _lastRenderedSeq[ch]` and calls `CopyOrderedWindow(...)` — seamlessly restoring live auto-follow on the newest contiguous window!
    - **Clear Independence**: `Ctrl+L` clears `ReceiveViewport` only; `WaveformViewport` provides its own independent Clear button calling `WaveformEngine.Clear()`.
 4. **Per-Tab Layout vs. Default Seed Persistence**:

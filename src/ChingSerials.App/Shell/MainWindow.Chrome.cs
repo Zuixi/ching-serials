@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using ChingSerials.App.Services;
 using ChingSerials.Core.Storage;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Foundation;
 using Windows.Graphics;
@@ -12,6 +14,13 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class MainWindow
 {
+    private bool _dragRectsUpdateQueued;
+    private bool _emptyDragRectsRetryScheduled;
+    private RectInt32[]? _lastDragRectangles;
+    private FrameworkElement? _tabListView;
+    private bool _tabListViewSearched;
+    private bool _dragRegionViewportSubscribed;
+
     private void ConfigureWindowChrome()
     {
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
@@ -45,18 +54,66 @@ public sealed partial class MainWindow
         AppWindow.Changed += OnAppWindowChanged;
     }
 
+    private void AttachTabStripLayoutWatchers()
+    {
+        if (!_dragRegionViewportSubscribed)
+        {
+            CustomDragRegion.EffectiveViewportChanged += OnDragRegionViewportChanged;
+            _dragRegionViewportSubscribed = true;
+        }
+
+        if (!_tabListViewSearched && _tabListView is null)
+        {
+            _tabListViewSearched = true;
+            _tabListView = FindDescendantByName(ShellTabView, "TabListView", maxDepth: 5);
+            if (_tabListView is not null)
+            {
+                _tabListView.SizeChanged += OnDragRegionSizeChanged;
+            }
+            else
+            {
+                Trace.TraceWarning("[ChingSerials.App] TabView template part 'TabListView' not found within tab strip.");
+            }
+        }
+    }
+
+    private void DetachTabStripLayoutWatchers()
+    {
+        _dragRectsUpdateQueued = false;
+        if (_dragRegionViewportSubscribed)
+        {
+            CustomDragRegion.EffectiveViewportChanged -= OnDragRegionViewportChanged;
+            _dragRegionViewportSubscribed = false;
+        }
+
+        if (_tabListView is not null)
+        {
+            _tabListView.SizeChanged -= OnDragRegionSizeChanged;
+            _tabListView = null;
+        }
+    }
+
+    private void OnDragRegionViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args) =>
+        ScheduleDragRectanglesUpdate();
+
     private void ScheduleDragRectanglesUpdate()
     {
-        if (_isClosing)
+        if (_isClosing || _dragRectsUpdateQueued)
         {
             return;
         }
 
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, UpdateDragRectangles);
+        _dragRectsUpdateQueued = true;
+        if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, UpdateDragRectangles))
+        {
+            _dragRectsUpdateQueued = false;
+        }
     }
 
     private void UpdateDragRectangles()
     {
+        _dragRectsUpdateQueued = false;
+
         if (_isClosing
             || !AppWindowTitleBar.IsCustomizationSupported()
             || !ShellTabView.IsLoaded
@@ -74,41 +131,91 @@ public sealed partial class MainWindow
         var titleBar = AppWindow.TitleBar;
         var rightInsetDips = Math.Ceiling(titleBar.RightInset / scale);
         var leftInsetDips = Math.Ceiling(titleBar.LeftInset / scale);
+        var layoutAdjusted = false;
 
         var targetFooterMinWidth = rightInsetDips + 48;
         if (Math.Abs(CustomDragRegion.MinWidth - targetFooterMinWidth) > 0.5)
         {
             CustomDragRegion.MinWidth = targetFooterMinWidth;
+            layoutAdjusted = true;
         }
 
         var targetLeftPadding = leftInsetDips + 12;
         if (Math.Abs(TabStripHeaderRegion.Padding.Left - targetLeftPadding) > 0.5)
         {
             TabStripHeaderRegion.Padding = new Thickness(targetLeftPadding, 0, 8, 0);
+            layoutAdjusted = true;
         }
 
-        var rects = new List<RectInt32>(2);
-        var clientWidth = AppWindow.ClientSize.Width;
+        RectInt32? headerRect = TryGetPhysicalRect(TabStripHeaderRegion, scale, out var header) ? header : null;
+        RectInt32? footerRect = TryGetPhysicalRect(CustomDragRegion, scale, out var footer) ? footer : null;
+        var nextRects = TitleBarDragRegionHelper.ComputeDragRectangles(
+            headerRect,
+            footerRect,
+            AppWindow.ClientSize.Width,
+            titleBar.RightInset);
 
-        if (TryGetPhysicalRect(TabStripHeaderRegion, scale, out var headerRect))
+        if (nextRects.Length == 0)
         {
-            rects.Add(headerRect);
-        }
-
-        if (TryGetPhysicalRect(CustomDragRegion, scale, out var footerRect))
-        {
-            var maxRight = Math.Max(footerRect.X, clientWidth - titleBar.RightInset);
-            var clampedWidth = Math.Min(footerRect.Width, maxRight - footerRect.X);
-            if (clampedWidth > 0 && footerRect.Height > 0)
+            if (_lastDragRectangles is not null)
             {
-                rects.Add(new RectInt32(footerRect.X, footerRect.Y, clampedWidth, footerRect.Height));
+                _lastDragRectangles = null;
+                titleBar.SetDragRectangles([]);
+                if (!_emptyDragRectsRetryScheduled)
+                {
+                    _emptyDragRectsRetryScheduled = true;
+                    layoutAdjusted = true;
+                }
+            }
+        }
+        else
+        {
+            _emptyDragRectsRetryScheduled = false;
+            if (!TitleBarDragRegionHelper.AreEqual(_lastDragRectangles, nextRects))
+            {
+                _lastDragRectangles = nextRects;
+                titleBar.SetDragRectangles(nextRects);
             }
         }
 
-        if (rects.Count > 0)
+        if (layoutAdjusted)
         {
-            titleBar.SetDragRectangles([.. rects]);
+            ScheduleDragRectanglesUpdate();
         }
+    }
+
+    private static FrameworkElement? FindDescendantByName(DependencyObject root, string name, int maxDepth)
+    {
+        if (maxDepth <= 0)
+        {
+            return null;
+        }
+
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement fe)
+            {
+                if (string.Equals(fe.Name, name, StringComparison.Ordinal))
+                {
+                    return fe;
+                }
+
+                // Never walk into the tab content host (ReceiveViewport / Waveform / ToolShelf).
+                if (string.Equals(fe.Name, "TabContentPresenter", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+            }
+
+            if (FindDescendantByName(child, name, maxDepth - 1) is { } match)
+            {
+                return match;
+            }
+        }
+
+        return null;
     }
 
     private static bool TryGetPhysicalRect(FrameworkElement element, double scale, out RectInt32 rect)

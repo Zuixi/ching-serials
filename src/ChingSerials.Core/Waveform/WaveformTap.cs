@@ -8,7 +8,7 @@ public sealed partial class WaveformTap : IWaveformEngine
     public const int IngressChannelCapacity = 1024;
     private const double SameTimestampMicroStepSeconds = 1e-6;
     private const double MaxInterpolationSpanSeconds = 0.25;
-    private const int RoutineStatusNotifyIntervalMs = 50;
+    private const int RoutineStatusNotifyIntervalMs = 250;
 
     private readonly Channel<WaveformQueuedFrame> _channel;
     private readonly CancellationTokenSource _disposeCts = new();

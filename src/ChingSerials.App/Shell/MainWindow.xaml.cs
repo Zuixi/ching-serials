@@ -130,6 +130,7 @@ public sealed partial class MainWindow : Window
         ShellTabView.TabItemsChanged -= OnTabItemsChanged;
         TabStripHeaderRegion.SizeChanged -= OnDragRegionSizeChanged;
         CustomDragRegion.SizeChanged -= OnDragRegionSizeChanged;
+        DetachTabStripLayoutWatchers();
 
         if (_xamlRootSubscribed && ShellTabView.XamlRoot is { } xamlRoot)
         {
@@ -211,6 +212,8 @@ public sealed partial class MainWindow : Window
             _xamlRootSubscribed = true;
         }
 
+        AttachTabStripLayoutWatchers();
+        UpdateTabDragCapability();
         ScheduleDragRectanglesUpdate();
     }
 
@@ -257,7 +260,13 @@ public sealed partial class MainWindow : Window
                 .Select(static item => item.Tag)
                 .OfType<Guid>()
                 .ToArray();
-            _tabCoordinator.SyncTabOrder(orderedIds);
+
+            // WinUI raises ItemRemoved then ItemInserted during drag-reorder; wait until all tabs
+            // are present before syncing order so the dragged tab isn't pushed to the end.
+            if (orderedIds.Length == _tabCoordinator.OpenTabs.Count)
+            {
+                _tabCoordinator.SyncTabOrder(orderedIds);
+            }
         }
 
         ScheduleDragRectanglesUpdate();
@@ -414,6 +423,22 @@ public sealed partial class MainWindow : Window
         {
             _isSyncingTabs = false;
             _isSyncingSelection = false;
+        }
+
+        UpdateTabDragCapability();
+    }
+
+    private void UpdateTabDragCapability()
+    {
+        var canReorder = _tabCoordinator.OpenTabs.Count > 1;
+        if (ShellTabView.CanReorderTabs != canReorder)
+        {
+            ShellTabView.CanReorderTabs = canReorder;
+        }
+
+        if (ShellTabView.CanDragTabs)
+        {
+            ShellTabView.CanDragTabs = false;
         }
     }
 
