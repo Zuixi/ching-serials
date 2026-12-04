@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Xunit;
 
 namespace ChingSerials.Core.Tests;
@@ -54,6 +56,17 @@ public sealed partial class UiStyleGuardTests
 
     [GeneratedRegex(@"(?<attribute>Visibility|Opacity)\s*=\s*""\{x:Bind\s+ShowRowActions\b", RegexOptions.CultureInvariant)]
     private static partial Regex RowActionRevealRegex();
+
+    private static readonly HashSet<string> _keyboardAcceleratorContainerHosts = new(StringComparer.Ordinal)
+    {
+        "Grid",
+        "StackPanel",
+        "Border",
+        "RelativePanel",
+        "Canvas",
+        "UserControl",
+        "Page",
+    };
 
     [GeneratedRegex(@"<CornerRadius x:Key=""(?<key>[A-Za-z]+)""", RegexOptions.CultureInvariant)]
     private static partial Regex RadiusTokenRegex();
@@ -368,6 +381,46 @@ public sealed partial class UiStyleGuardTests
         Assert.True(
             violations.Count == 0,
             $"ToggleButtons must use a quiet checked style ({string.Join(", ", _quietToggleStyles)}) instead of default WinUI accent fill (DESIGN.md accent budget):{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    [Fact]
+    public void AppXaml_KeyboardAcceleratorContainerHosts_HideSystemTooltip()
+    {
+        var violations = new List<string>();
+        var hostsFound = 0;
+
+        foreach (var file in EnumerateUiXamlFiles(_uiDirectories))
+        {
+            var doc = XDocument.Load(file, LoadOptions.SetLineInfo);
+            foreach (var propElement in doc.Descendants())
+            {
+                if (!propElement.Name.LocalName.EndsWith(".KeyboardAccelerators", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var owner = propElement.Parent;
+                if (owner is null || !_keyboardAcceleratorContainerHosts.Contains(owner.Name.LocalName))
+                {
+                    continue;
+                }
+
+                hostsFound++;
+                var placement = owner.Attribute("KeyboardAcceleratorPlacementMode")?.Value;
+                if (string.Equals(placement, "Hidden", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var line = owner is IXmlLineInfo info && info.HasLineInfo() ? info.LineNumber : 1;
+                violations.Add($"{RelativePath(file)}:{line} (<{owner.Name.LocalName}>)");
+            }
+        }
+
+        Assert.True(hostsFound > 0, "Expected at least one container KeyboardAccelerators host in App XAML.");
+        Assert.True(
+            violations.Count == 0,
+            $"Container hosts with KeyboardAccelerators must set KeyboardAcceleratorPlacementMode=\"Hidden\" to avoid stray floating accelerator tooltips (e.g. 'Esc') on hover:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
     }
 
     private static string ExtractThemeDictionary(string content, string key)

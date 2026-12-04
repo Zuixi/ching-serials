@@ -292,6 +292,9 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     public void SelectConciseOutput() => OutputMode = McpOutputMode.ConciseText;
 
     [RelayCommand]
+    public void ToggleTokenReveal() => IsTokenRevealed = !IsTokenRevealed;
+
+    [RelayCommand]
     public async Task RegenerateBearerTokenAsync()
     {
         try

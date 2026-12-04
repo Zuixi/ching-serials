@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ChingSerials.App.Blocks.BusMonitorBar">
 
-    <Grid>
+    <Grid KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F5" Invoked="OnToggleMonitoringAccelerator" />
         </Grid.KeyboardAccelerators>
@@ -449,7 +449,6 @@
                     Grid.Column="5"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
-                    Padding="8,5"
                     Command="{x:Bind ViewModel.ToggleDemoBusCommand}"
                     IsChecked="{x:Bind ViewModel.IsDemoBusRunning, Mode=OneWay}" />
 
@@ -459,15 +458,36 @@
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
                     Spacing="8">
-                    <ToggleButton
-                        res:Res.Key="McpBadge_BusReadOnly"
-                        AutomationProperties.Name="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.ToggleMcpBadgeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsMcpAuthorized, Mode=OneWay}"
-                        IsEnabled="{x:Bind ViewModel.IsMcpBadgeInteractionEnabled, Mode=OneWay}"
-                        Style="{StaticResource ToolbarPillToggleStyle}"
+                    <Grid
+                        VerticalAlignment="Center"
+                        Background="Transparent"
                         ToolTipService.ToolTip="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.IsMcpPerTabBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        Visibility="{x:Bind ViewModel.IsMcpPerTabBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ToggleButton
+                            AutomationProperties.Name="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ToggleMcpBadgeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsMcpAuthorized, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.IsMcpBadgeInteractionEnabled, Mode=OneWay}"
+                            Style="{StaticResource ToolbarPillToggleStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                                <Grid Width="8" Height="8" VerticalAlignment="Center">
+                                    <Ellipse
+                                        Fill="{ThemeResource LedActiveBrush}"
+                                        Visibility="{x:Bind ViewModel.IsMcpPerTabLedActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <Ellipse
+                                        Fill="{ThemeResource ReconnectingStatusBrush}"
+                                        Visibility="{x:Bind ViewModel.IsMcpPerTabLedPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <Ellipse
+                                        Fill="{ThemeResource DisconnectedStatusBrush}"
+                                        Visibility="{x:Bind ViewModel.IsMcpPerTabLedInactive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
+                                <TextBlock
+                                    res:Res.Key="McpBadge_BusReadOnly"
+                                    VerticalAlignment="Center"
+                                    FontWeight="SemiBold" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </Grid>
 
                     <Border
                         Padding="{StaticResource PaddingToolbarPill}"
@@ -479,10 +499,24 @@
                         Opacity="{x:Bind ViewModel.McpAllBadgeOpacity, Mode=OneWay}"
                         ToolTipService.ToolTip="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.IsMcpAllBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <TextBlock
-                            res:Res.Key="McpBadge_AllPortsReadOnly"
-                            FontSize="{StaticResource FontCaption}"
-                            FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                            <Grid Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse
+                                    Fill="{ThemeResource LedActiveBrush}"
+                                    Visibility="{x:Bind ViewModel.IsMcpAllLedActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Ellipse
+                                    Fill="{ThemeResource ReconnectingStatusBrush}"
+                                    Visibility="{x:Bind ViewModel.IsMcpAllLedPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Ellipse
+                                    Fill="{ThemeResource DisconnectedStatusBrush}"
+                                    Visibility="{x:Bind ViewModel.IsMcpAllLedInactive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </Grid>
+                            <TextBlock
+                                res:Res.Key="McpBadge_AllPortsReadOnly"
+                                VerticalAlignment="Center"
+                                FontSize="{StaticResource FontCaption}"
+                                FontWeight="SemiBold" />
+                        </StackPanel>
                     </Border>
                 </StackPanel>
 

@@ -2411,18 +2411,42 @@ F1	显示此列表</value>
     <value>允许 AI 智能体重新操作。</value>
   </data>
   <data name="McpBadge_PerTabTooltip" xml:space="preserve">
-    <value>允许 MCP 智能体读取本标签页，并在获准后控制它。关闭标签页后重置。</value>
+    <value>本标签页未授权 MCP。点击允许 AI 智能体访问本标签页（关闭标签页后自动重置）。</value>
+  </data>
+  <data name="McpBadge_PerTabAuthorizedTooltip" xml:space="preserve">
+    <value>本标签页已授权 MCP 访问。点击撤销（关闭标签页后自动重置）。</value>
+  </data>
+  <data name="McpBadge_PerTabPausedTooltip" xml:space="preserve">
+    <value>本标签页已授权 MCP，但全局紧急暂停已生效。可在底部状态栏恢复，或点击撤销本页授权。</value>
+  </data>
+  <data name="McpBadge_NoPortTooltip" xml:space="preserve">
+    <value>请先选择串口，再为本标签页授权 MCP 访问。</value>
+  </data>
+  <data name="McpBadge_BusPerTabTooltip" xml:space="preserve">
+    <value>本总线监听标签页未授权 MCP（只读）。点击允许 AI 智能体读取抓包数据。</value>
+  </data>
+  <data name="McpBadge_BusPerTabAuthorizedTooltip" xml:space="preserve">
+    <value>本总线监听标签页已授权 MCP 只读访问。点击撤销（关闭标签页后自动重置）。</value>
+  </data>
+  <data name="McpBadge_BusPerTabPausedTooltip" xml:space="preserve">
+    <value>本总线监听标签页已授权 MCP 只读访问，但全局紧急暂停已生效。可在底部状态栏恢复，或点击撤销。</value>
+  </data>
+  <data name="McpBadge_BusNoPortsTooltip" xml:space="preserve">
+    <value>请先为通道 A 和通道 B 选择两个不同的串口，再授权 MCP 访问。</value>
   </data>
   <data name="McpBadge_AllPortsTooltip" xml:space="preserve">
     <value>设置中已启用“所有端口”范围，每个符合条件的标签页都可访问。</value>
   </data>
+  <data name="McpBadge_AllPortsPausedTooltip" xml:space="preserve">
+    <value>设置中已启用“所有端口”范围，但全局紧急暂停已生效。可在底部状态栏恢复。</value>
+  </data>
   <data name="McpBadge_SecondaryTooltip" xml:space="preserve">
     <value>MCP 由另一个 Ching Serials 窗口提供服务，此处标识为只读。</value>
   </data>
-  <data name="McpBadge_PerTab.Content" xml:space="preserve">
+  <data name="McpBadge_PerTab.Text" xml:space="preserve">
     <value>MCP</value>
   </data>
-  <data name="McpBadge_BusReadOnly.Content" xml:space="preserve">
+  <data name="McpBadge_BusReadOnly.Text" xml:space="preserve">
     <value>MCP（只读）</value>
   </data>
   <data name="McpBadge_AllPorts.Text" xml:space="preserve">

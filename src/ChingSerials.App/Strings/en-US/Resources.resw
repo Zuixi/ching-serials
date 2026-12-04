@@ -2411,18 +2411,42 @@ F1	Show this list</value>
     <value>Allow AI agents to operate again.</value>
   </data>
   <data name="McpBadge_PerTabTooltip" xml:space="preserve">
-    <value>Allow MCP agents to read and, if permitted, control this tab. Resets when the tab closes.</value>
+    <value>MCP access is off for this tab. Click to authorize AI agents for this tab (resets when closed).</value>
+  </data>
+  <data name="McpBadge_PerTabAuthorizedTooltip" xml:space="preserve">
+    <value>MCP access is enabled for this tab. Click to revoke (resets automatically when closed).</value>
+  </data>
+  <data name="McpBadge_PerTabPausedTooltip" xml:space="preserve">
+    <value>MCP access is authorized for this tab, but emergency pause is active globally. Resume from the status bar or click to revoke.</value>
+  </data>
+  <data name="McpBadge_NoPortTooltip" xml:space="preserve">
+    <value>Select a serial port before authorizing MCP access for this tab.</value>
+  </data>
+  <data name="McpBadge_BusPerTabTooltip" xml:space="preserve">
+    <value>MCP read-only access is off for this bus monitor tab. Click to authorize AI agents to read captured traffic.</value>
+  </data>
+  <data name="McpBadge_BusPerTabAuthorizedTooltip" xml:space="preserve">
+    <value>MCP read-only access is enabled for this bus monitor tab. Click to revoke (resets when closed).</value>
+  </data>
+  <data name="McpBadge_BusPerTabPausedTooltip" xml:space="preserve">
+    <value>MCP read-only access is authorized for this bus monitor tab, but emergency pause is active globally. Resume from the status bar or click to revoke.</value>
+  </data>
+  <data name="McpBadge_BusNoPortsTooltip" xml:space="preserve">
+    <value>Select two distinct serial ports (Channel A and Channel B) before authorizing MCP access.</value>
   </data>
   <data name="McpBadge_AllPortsTooltip" xml:space="preserve">
     <value>MCP AllPorts scope is enabled in Settings. Every eligible tab is accessible.</value>
   </data>
+  <data name="McpBadge_AllPortsPausedTooltip" xml:space="preserve">
+    <value>MCP AllPorts scope is enabled, but emergency pause is active globally. Resume from the status bar.</value>
+  </data>
   <data name="McpBadge_SecondaryTooltip" xml:space="preserve">
     <value>MCP is served by another Ching Serials window. Badges are read-only here.</value>
   </data>
-  <data name="McpBadge_PerTab.Content" xml:space="preserve">
+  <data name="McpBadge_PerTab.Text" xml:space="preserve">
     <value>MCP</value>
   </data>
-  <data name="McpBadge_BusReadOnly.Content" xml:space="preserve">
+  <data name="McpBadge_BusReadOnly.Text" xml:space="preserve">
     <value>MCP (RO)</value>
   </data>
   <data name="McpBadge_AllPorts.Text" xml:space="preserve">

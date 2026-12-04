@@ -346,18 +346,39 @@
                     </StackPanel>
                 </Border>
 
-                <!-- PerTab MCP grant: clickable, default off, never persisted. -->
-                <ToggleButton
-                    res:Res.Key="McpBadge_PerTab"
-                    AutomationProperties.Name="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.ToggleMcpBadgeCommand}"
-                    IsChecked="{x:Bind ViewModel.IsMcpAuthorized, Mode=OneWay}"
-                    IsEnabled="{x:Bind ViewModel.IsMcpBadgeInteractionEnabled, Mode=OneWay}"
-                    Style="{StaticResource ToolbarPillToggleStyle}"
+                <!-- PerTab MCP grant: explicit bordered toggle with green/yellow/gray status dot; default off, never persisted. -->
+                <Grid
+                    VerticalAlignment="Center"
+                    Background="Transparent"
                     ToolTipService.ToolTip="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsMcpPerTabBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    Visibility="{x:Bind ViewModel.IsMcpPerTabBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <ToggleButton
+                        AutomationProperties.Name="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ToggleMcpBadgeCommand}"
+                        IsChecked="{x:Bind ViewModel.IsMcpAuthorized, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsMcpBadgeInteractionEnabled, Mode=OneWay}"
+                        Style="{StaticResource ToolbarPillToggleStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                            <Grid Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse
+                                    Fill="{ThemeResource LedActiveBrush}"
+                                    Visibility="{x:Bind ViewModel.IsMcpPerTabLedActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Ellipse
+                                    Fill="{ThemeResource ReconnectingStatusBrush}"
+                                    Visibility="{x:Bind ViewModel.IsMcpPerTabLedPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Ellipse
+                                    Fill="{ThemeResource DisconnectedStatusBrush}"
+                                    Visibility="{x:Bind ViewModel.IsMcpPerTabLedInactive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </Grid>
+                            <TextBlock
+                                res:Res.Key="McpBadge_PerTab"
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold" />
+                        </StackPanel>
+                    </ToggleButton>
+                </Grid>
 
-                <!-- AllPorts scope: always-on indicator. -->
+                <!-- AllPorts scope: always-on read-only status capsule. -->
                 <Border
                     Padding="{StaticResource PaddingToolbarPill}"
                     VerticalAlignment="Center"
@@ -368,10 +389,24 @@
                     Opacity="{x:Bind ViewModel.McpAllBadgeOpacity, Mode=OneWay}"
                     ToolTipService.ToolTip="{x:Bind ViewModel.McpBadgeTooltip, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsMcpAllBadgeVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock
-                        res:Res.Key="McpBadge_AllPorts"
-                        FontSize="{StaticResource FontCaption}"
-                        FontWeight="SemiBold" />
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                        <Grid Width="8" Height="8" VerticalAlignment="Center">
+                            <Ellipse
+                                Fill="{ThemeResource LedActiveBrush}"
+                                Visibility="{x:Bind ViewModel.IsMcpAllLedActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Ellipse
+                                Fill="{ThemeResource ReconnectingStatusBrush}"
+                                Visibility="{x:Bind ViewModel.IsMcpAllLedPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Ellipse
+                                Fill="{ThemeResource DisconnectedStatusBrush}"
+                                Visibility="{x:Bind ViewModel.IsMcpAllLedInactive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        </Grid>
+                        <TextBlock
+                            res:Res.Key="McpBadge_AllPorts"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontCaption}"
+                            FontWeight="SemiBold" />
+                    </StackPanel>
                 </Border>
             </StackPanel>
 
@@ -431,17 +466,25 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Spacing="2">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <FontIcon
+                            Grid.Column="0"
+                            Margin="0,2,0,0"
+                            VerticalAlignment="Top"
                             FontSize="{StaticResource IconSizeToolbar}"
                             Foreground="{ThemeResource ReconnectingStatusBrush}"
                             Glyph="&#xE7BA;" />
                         <TextBlock
+                            Grid.Column="1"
                             VerticalAlignment="Center"
                             FontSize="{StaticResource FontBody}"
                             Text="{x:Bind ViewModel.FlashBannerText, Mode=OneWay}"
                             TextWrapping="Wrap" />
-                    </StackPanel>
+                    </Grid>
                     <TextBlock
                         FontSize="{StaticResource FontCaption}"
                         Foreground="{ThemeResource ErrorStatusBrush}"
