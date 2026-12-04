@@ -1,6 +1,6 @@
 # ADR-0012: `cserial.exe` Command-Line Companion — Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes
 
-- **Status**: Accepted (`M13.0` spike passed Q1-Q16; ready for `M13.1`)
+- **Status**: Accepted (`M13.0`-`M13.3` implemented and verified; pre-release manual matrix pending before tagging)
 - **Date**: 2026-12-04
 - **Milestone**: `M13` ([task plan](../tasks/M13-cli.md), [Spec 13](../specs/13-cli.md))
 - **Origin**: GitHub issue #2 ("add a command-line version"): a PowerShell/`adb`-like tool to connect and disconnect often while keeping interactive I/O. The primary scenario confirmed by the maintainer is an **interactive shell on an embedded device** (Ctrl+C, Tab and arrow keys must reach the device).

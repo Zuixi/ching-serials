@@ -480,6 +480,86 @@ public sealed class InputRouterTests
         Assert.False(router.HasPendingPrefix);
     }
 
+    [Theory]
+    [InlineData(Esc + "[A")]
+    [InlineData(Esc + "[15~")]
+    [InlineData(Esc + "OP")]
+    public void ArmedChord_FollowedByVtKey_CancelsChordWithoutLeakingTail(string vtKey)
+    {
+        var router = CreateRouter();
+
+        router.ProcessChunk(CommandKey.ToString());
+        var actions = router.ProcessChunk(vtKey);
+
+        Assert.False(router.IsChordArmed);
+        Assert.Equal(InputAction.ChordCancelled(null, timedOut: false), Assert.Single(actions));
+        Assert.Equal(string.Empty, ForwardedText(actions));
+    }
+
+    [Theory]
+    [InlineData(Esc + "[24;80R")]
+    [InlineData(Esc + "[0n")]
+    public void ArmedChord_FollowedByTerminalReply_ForwardsReplyAndKeepsChordArmed(string reply)
+    {
+        var router = CreateRouter();
+
+        router.ProcessChunk(CommandKey.ToString());
+        var replyActions = router.ProcessChunk(reply);
+
+        Assert.True(router.IsChordArmed);
+        Assert.Equal(reply, ForwardedText(replyActions));
+
+        var chordActions = router.ProcessChunk("b");
+        Assert.Equal(InputAction.Chord('b'), Assert.Single(chordActions));
+        Assert.False(router.IsChordArmed);
+    }
+
+    [Fact]
+    public void ArmedChord_FollowedByBracketedPaste_CancelsChordAndProtectsInnerExitKey()
+    {
+        var router = CreateRouter();
+        const string inner = "ab\u001Dcd";
+
+        router.ProcessChunk(CommandKey.ToString());
+        var actions = router.ProcessChunk(PasteEnter + inner + PasteLeave);
+
+        Assert.False(router.IsChordArmed);
+        Assert.False(router.IsInBracketedPaste);
+        Assert.DoesNotContain(actions, static action => action.Kind == InputActionKind.Exit);
+        Assert.Contains(actions, static action => action.Kind == InputActionKind.ChordCancelled);
+        Assert.Equal(inner, ForwardedText(actions));
+    }
+
+    [Fact]
+    public void ArmedChord_FollowedByBareEscape_CancelsChordAfterThirtyMsWithoutForwarding()
+    {
+        var time = new FakeTimeProvider();
+        var router = CreateRouter(time);
+
+        router.ProcessChunk(CommandKey.ToString());
+        Assert.Empty(router.ProcessChunk(Esc));
+
+        time.Advance(TimeSpan.FromMilliseconds(30));
+        var actions = router.FlushPending();
+
+        Assert.False(router.IsChordArmed);
+        Assert.Equal(InputAction.ChordCancelled('\u001B', timedOut: false), Assert.Single(actions));
+        Assert.Equal(string.Empty, ForwardedText(actions));
+    }
+
+    [Fact]
+    public void ArmedChord_FollowedBySurrogatePair_CancelsChordWithoutLeakingLowSurrogate()
+    {
+        var router = CreateRouter();
+
+        router.ProcessChunk(CommandKey.ToString());
+        var actions = router.ProcessChunk("😀");
+
+        Assert.False(router.IsChordArmed);
+        Assert.Equal(InputAction.ChordCancelled(null, timedOut: false), Assert.Single(actions));
+        Assert.Equal(string.Empty, ForwardedText(actions));
+    }
+
     [Fact]
     public void PlainText_IsCoalescedIntoOneForwardAction()
     {

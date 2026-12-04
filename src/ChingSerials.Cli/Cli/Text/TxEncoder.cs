@@ -24,11 +24,11 @@ internal sealed class TxEncoder
     private const int StackCharThreshold = 512;
 
     private readonly Encoding _encoding;
-    private readonly Encoding _probeEncoding;
     private readonly Encoder _encoder;
     private readonly UnmappableCounter _counter = new();
     private readonly EnterKeyMode _enter;
     private readonly BackspaceMode _backspace;
+    private readonly bool _supportsSupplementaryPlane;
 
     private char _pendingHighSurrogate;
 
@@ -38,11 +38,11 @@ internal sealed class TxEncoder
         BackspaceMode backspace = BackspaceMode.Del)
     {
         EncodingRegistry.EnsureRegistered();
-        _encoding = CreateEncoding(encoding, _counter, new EncoderReplacementFallback("?"));
-        _probeEncoding = CreateEncoding(encoding, _counter, EncoderFallback.ExceptionFallback);
+        _encoding = CreateEncoding(encoding, _counter);
         _encoder = _encoding.GetEncoder();
         _enter = enter;
         _backspace = backspace;
+        _supportsSupplementaryPlane = encoding is TextEncodingKind.Utf8 or TextEncodingKind.Gb18030;
     }
 
     /// <summary>Total number of characters replaced by <c>?</c> since construction or <see cref="Reset"/>.</summary>
@@ -204,7 +204,9 @@ internal sealed class TxEncoder
 
     private void EmitScalarPair(char high, char low, Span<char> destination, ref int count)
     {
-        if (IsMappablePair(high, low))
+        // ASCII and GBK (CP936) map BMP only, and .NET's ASCII/DBCS encoders emit two '?' bytes
+        // for an unmappable surrogate pair; emit a single '?' replacement per Unicode scalar.
+        if (_supportsSupplementaryPlane)
         {
             destination[count++] = high;
             destination[count++] = low;
@@ -221,51 +223,30 @@ internal sealed class TxEncoder
         _counter.Increment();
     }
 
-    private bool IsMappablePair(char high, char low)
+    private static Encoding CreateEncoding(TextEncodingKind kind, UnmappableCounter counter)
     {
-        Span<char> pair = stackalloc char[2];
-        pair[0] = high;
-        pair[1] = low;
-
-        try
-        {
-            _ = _probeEncoding.GetByteCount(pair);
-            return true;
-        }
-        catch (EncoderFallbackException)
-        {
-            return false;
-        }
-    }
-
-    private static Encoding CreateEncoding(
-        TextEncodingKind kind,
-        UnmappableCounter counter,
-        EncoderFallback fallback) => kind switch
+        var fallback = new CountingEncoderFallback(counter, new EncoderReplacementFallback("?"));
+        return kind switch
         {
             TextEncodingKind.Utf8 => Encoding.GetEncoding(
                 CodePageUtf8,
-                Wrap(counter, fallback),
+                fallback,
                 DecoderFallback.ReplacementFallback),
             TextEncodingKind.Gbk => Encoding.GetEncoding(
                 CodePageGbk,
-                Wrap(counter, fallback),
+                fallback,
                 DecoderFallback.ReplacementFallback),
             TextEncodingKind.Gb18030 => Encoding.GetEncoding(
                 CodePageGb18030,
-                Wrap(counter, fallback),
+                fallback,
                 DecoderFallback.ReplacementFallback),
             TextEncodingKind.Ascii => Encoding.GetEncoding(
                 CodePageAscii,
-                Wrap(counter, fallback),
+                fallback,
                 DecoderFallback.ReplacementFallback),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported text encoding."),
         };
-
-    private static EncoderFallback Wrap(UnmappableCounter counter, EncoderFallback fallback) =>
-        fallback is EncoderReplacementFallback replacement
-            ? new CountingEncoderFallback(counter, replacement)
-            : fallback;
+    }
 
     private sealed class UnmappableCounter
     {

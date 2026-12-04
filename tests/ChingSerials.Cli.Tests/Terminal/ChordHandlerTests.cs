@@ -50,6 +50,20 @@ public sealed class ChordHandlerTests
     }
 
     [Fact]
+    public async Task Break_WhenDeviceRemovedDuringSend_ReportsNotConnectedInsteadOfThrowing()
+    {
+        var session = CreateSession();
+        session.BreakErrorKind = SerialErrorKind.DeviceRemoved;
+        var notices = new List<string>();
+        var handler = CreateHandler(session, new ExplicitPinState(), notices);
+
+        var result = await handler.HandleAsync('b');
+
+        Assert.False(result.ShouldExit);
+        Assert.Equal(ChordHandler.NotConnectedNotice, Assert.Single(notices));
+    }
+
+    [Fact]
     public async Task Dtr_WhenDisconnected_ReportsNotConnected()
     {
         var session = CreateSession(SessionState.Disconnected);

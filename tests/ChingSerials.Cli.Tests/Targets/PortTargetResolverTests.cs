@@ -17,13 +17,23 @@ public sealed class PortTargetResolverTests
 
     // ---- classification ------------------------------------------------------------------------
 
+    [Fact]
+    public void Classify_NullTarget_IsOmitted()
+    {
+        Assert.Equal(TargetKind.Omitted, PortTargetResolver.Classify(null, []).Kind);
+    }
+
     [Theory]
-    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void Classify_BlankTarget_IsOmitted(string? target)
+    public void Classify_EmptyOrWhitespaceTarget_IsEmptyAndResolvesNotFound(string target)
     {
-        Assert.Equal(TargetKind.Omitted, PortTargetResolver.Classify(target, []).Kind);
+        var spec = PortTargetResolver.Classify(target, [_com5Usb]);
+
+        Assert.Equal(TargetKind.Empty, spec.Kind);
+        Assert.Equal(
+            TargetResolutionStatus.NotFound,
+            PortTargetResolver.Resolve(spec, [_com5Usb], null).Status);
     }
 
     [Theory]

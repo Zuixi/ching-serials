@@ -472,22 +472,36 @@ internal sealed class VtStreamFilter
     private void ProcessStringDropEsc(ReadOnlySpan<char> input, ref int index)
     {
         var current = input[index];
-        if (current == '\\')
+        if (current == '\\'
+            || current == '\u009C'
+            || current is '\u0018' or '\u001A'
+            || (current == '\u0007' && _stringAllowsBel))
         {
             _state = State.Ground;
             index++;
         }
         else if (current == '\u001B')
         {
-            index++;
-        }
-        else if (current is '\u0018' or '\u001A')
-        {
-            _state = State.Ground;
+            // Confirm the pending ESC as dropped payload; if this ESC itself reaches the cap,
+            // recover immediately so exact DroppedStringCap runs of ESC abort cleanly.
+            _stringCount++;
+            if (_stringCount + 1 >= DroppedStringCap)
+            {
+                _state = State.Ground;
+            }
+
             index++;
         }
         else
         {
+            // Confirm the pending ESC first; if it hits the cap, recover without consuming current.
+            _stringCount++;
+            if (_stringCount >= DroppedStringCap)
+            {
+                _state = State.Ground;
+                return;
+            }
+
             _state = State.StringDrop;
             CountDroppedStringPayload();
             index++;

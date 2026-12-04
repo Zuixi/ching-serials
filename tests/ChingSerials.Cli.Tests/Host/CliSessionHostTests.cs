@@ -595,6 +595,167 @@ public sealed class CliSessionHostTests
         Assert.Empty(harness.Transports.Created);
     }
 
+    [Fact]
+    public async Task WaitForMissingTarget_EntersRawModeEarlyAndKeepsInteractiveTypingWorkingAfterConnect()
+    {
+        using var harness = new HostTestHarness();
+        var run = harness.RunConnectAsync(HostTestHarness.Options() with { Wait = true });
+
+        await TestWait.UntilAsync(
+            () => harness.Discovery.StartWatchingCount > 0 && harness.Console.TryEnterRawModeCount == 1,
+            "interactive --wait must enter raw mode before the target arrives");
+
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        await TestWait.AdvanceUntilAsync(
+            harness.Time,
+            () => harness.Transports.Last is { IsOpen: true },
+            "port must open after the 300 ms driver settle delay");
+
+        // With sticky FakeConsoleDriver cancellation, typing and Ctrl+] prove CancelPendingRead was never tripped early.
+        Assert.Equal(0, harness.Console.CancelPendingReadCount);
+        harness.Console.EnqueueInput("ping\r");
+        await TestWait.UntilAsync(
+            () => Encoding.ASCII.GetString(harness.Transports.Last!.WrittenBytes) == "ping\r",
+            "keyboard typing must still work after --wait connects");
+
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task EscapeDuringBusyWait_CancelsWithExitThree()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        harness.Transports.OpenErrorForIndex = _ => SerialErrorKind.PortBusy;
+
+        var run = harness.RunConnectAsync(HostTestHarness.Options() with { Wait = true });
+        await TestWait.UntilAsync(
+            () => harness.Transports.Created.Count >= 1,
+            "first busy open attempt must occur");
+
+        harness.Console.EnqueueInput("\u001D");
+        Assert.Equal(ExitCode.PortNotFound, await TestWait.RunToExitAsync(run));
+    }
+
+    [Fact]
+    public async Task LogPathInMissingSubdirectory_CreatesParentAndRecords()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        var logPath = Path.Combine(harness.Storage.RootDirectory, "nested", "logs", "session.log");
+
+        var run = harness.RunConnectAsync(HostTestHarness.Options() with { LogPath = logPath });
+        await HostScenario.WaitForOpenAsync(harness);
+
+        Assert.True(File.Exists(logPath));
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task ExistingLogFile_WithMissingPortAndWait_ExitsTwoImmediately()
+    {
+        using var harness = new HostTestHarness();
+        var logPath = Path.Combine(harness.Storage.RootDirectory, "existing.log");
+        await File.WriteAllTextAsync(logPath, "keep-me");
+
+        var exit = await TestWait.RunToExitAsync(
+            harness.RunConnectAsync(HostTestHarness.Options("COM999") with { Wait = true, LogPath = logPath }),
+            timeoutMs: 2_000);
+
+        Assert.Equal(ExitCode.Usage, exit);
+        Assert.Equal(0, harness.Discovery.StartWatchingCount);
+        Assert.Empty(harness.Transports.Created);
+    }
+
+    [Fact]
+    public async Task EmptyExplicitTarget_ExitsThreeWithoutOpeningOnlyPort()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+
+        var exit = await TestWait.RunToExitAsync(
+            harness.RunConnectAsync(HostTestHarness.Options(string.Empty) with { Wait = true }),
+            timeoutMs: 2_000);
+
+        Assert.Equal(ExitCode.PortNotFound, exit);
+        Assert.Empty(harness.Transports.Created);
+    }
+
+    [Fact]
+    public async Task ChordTimeout_FiresFromFlushTimerWithoutFurtherInput()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        var run = harness.RunConnectAsync(HostTestHarness.Options());
+        await HostScenario.WaitForOpenAsync(harness);
+
+        harness.Console.EnqueueInput("\u001E");
+        await Task.Delay(50);
+
+        await TestWait.AdvanceUntilAsync(
+            harness.Time,
+            () => harness.Console.StderrText.Contains("chord cancelled", StringComparison.Ordinal),
+            "flush timer must cancel an armed chord after 2 s without another keypress",
+            steps: 40);
+
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task DefaultConnect_InputTypedDuringSlowOpen_ReachesDeviceAndEscapeExitsZero()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        harness.Transports.DelayProvider = harness.Time;
+        harness.Transports.OpenDelay = TimeSpan.FromMilliseconds(500);
+
+        var run = harness.RunConnectAsync(HostTestHarness.Options());
+        await TestWait.UntilAsync(
+            () => harness.Transports.Created.Count == 1,
+            "initial slow open must be in progress");
+
+        // On the default (non---wait) path the reader must not start early and swallow keystrokes.
+        harness.Console.EnqueueInput("help\r\u001D");
+        await Task.Delay(30);
+        Assert.False(run.IsCompleted);
+
+        await TestWait.AdvanceUntilAsync(
+            harness.Time,
+            () => run.IsCompleted,
+            "once open completes, buffered input is forwarded and Ctrl+] exits 0",
+            steps: 20);
+
+        Assert.Equal(ExitCode.Success, await run);
+        Assert.Equal("help\r", Encoding.ASCII.GetString(harness.Transports.Last!.WrittenBytes));
+    }
+
+    [Fact]
+    public async Task Echo_DoesNotEchoInputDroppedWhenTxQueueIsFull()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        harness.Transports.DelayProvider = harness.Time;
+        harness.Transports.WriteDelay = TimeSpan.FromSeconds(10);
+
+        var run = harness.RunConnectAsync(HostTestHarness.Options() with { Echo = true });
+        await HostScenario.WaitForOpenAsync(harness);
+
+        // First chunk enters WriteAsync; next 256 fill the bounded TX queue; overflow must not echo.
+        for (var index = 0; index < TxPump.Capacity + 5; index++)
+        {
+            harness.Console.EnqueueInput($"k{index};");
+        }
+
+        await TestWait.UntilAsync(
+            () => harness.Console.StderrText.Contains(CliMessages.InputDropped(), StringComparison.Ordinal),
+            "overflowing TX chunks must trigger the input-dropped notice");
+
+        var overflowMarker = $"k{TxPump.Capacity + 4};";
+        Assert.DoesNotContain(overflowMarker, harness.Console.StdoutText, StringComparison.Ordinal);
+
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
     private static readonly string[] _expectedRecorderCalls = ["start", "stop", "dispose"];
 
     private static PortSession GetSession(CliSessionHost host)

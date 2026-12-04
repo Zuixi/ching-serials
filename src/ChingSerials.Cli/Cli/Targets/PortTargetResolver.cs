@@ -5,6 +5,7 @@ namespace ChingSerials.Cli.Cli.Targets;
 internal enum TargetKind : byte
 {
     Omitted = 0,
+    Empty,
     ExactPortName,
     VidPid,
     Last,
@@ -53,9 +54,14 @@ internal static class PortTargetResolver
     {
         ArgumentNullException.ThrowIfNull(currentPorts);
 
-        if (string.IsNullOrWhiteSpace(target))
+        if (target is null)
         {
             return new TargetSpec(TargetKind.Omitted, string.Empty);
+        }
+
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return new TargetSpec(TargetKind.Empty, string.Empty);
         }
 
         var trimmed = target.Trim();
@@ -102,6 +108,7 @@ internal static class PortTargetResolver
         return target.Kind switch
         {
             TargetKind.Omitted => FromMatches(ports),
+            TargetKind.Empty => new TargetResolution(TargetResolutionStatus.NotFound, null, Array.Empty<PortDescriptor>()),
             TargetKind.ExactPortName => FromMatches(FindExactPortName(ports, target.Value)),
             TargetKind.VidPid => FromMatches(FindVidPid(ports, target.Value)),
             TargetKind.Last => ResolveLast(ports, lastDeviceFingerprint),

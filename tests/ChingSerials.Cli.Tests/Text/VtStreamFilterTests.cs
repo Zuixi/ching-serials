@@ -319,6 +319,22 @@ public sealed class VtStreamFilterTests
     }
 
     [Fact]
+    public void Safe_StringDropEsc_HandlesBelC1StAndCapsRepeatedEscapes()
+    {
+        Assert.Equal("OK", new VtStreamFilter(VtPolicy.Safe).Process("\u001b]0;a\u001b\u0007OK"));
+        Assert.Equal("OK", new VtStreamFilter(VtPolicy.Safe).Process("\u001bPa\u001b\u009cOK"));
+        Assert.Equal(
+            "OK",
+            new VtStreamFilter(VtPolicy.Safe).Process("\u001b]" + new string('\u001b', VtStreamFilter.DroppedStringCap) + "OK"));
+        Assert.Equal(
+            "OK",
+            new VtStreamFilter(VtPolicy.Safe).Process("\u001b]" + new string('X', VtStreamFilter.DroppedStringCap - 1) + "\u001bOK"));
+        Assert.Equal(
+            "OK",
+            new VtStreamFilter(VtPolicy.Safe).Process("\u001b]" + new string('X', VtStreamFilter.DroppedStringCap - 1) + "\u001b\\OK"));
+    }
+
+    [Fact]
     public void Safe_CarriesHighSurrogateAcrossChunks()
     {
         var filter = new VtStreamFilter(VtPolicy.Safe);

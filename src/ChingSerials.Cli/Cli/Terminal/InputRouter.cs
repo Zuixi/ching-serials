@@ -106,7 +106,7 @@ internal sealed class InputRouter
                 _inBracketedPaste = false;
             }
 
-            var index = ReleaseCarriedSurrogate(chunk, text, now);
+            var index = ReleaseCarriedSurrogate(chunk, text, actions, now);
             while (index < chunk.Length)
             {
                 var current = chunk[index];
@@ -141,18 +141,41 @@ internal sealed class InputRouter
                     continue;
                 }
 
-                if (_chordArmed && TryHandleChordCharacter(current, text, actions, now))
-                {
-                    index++;
-                    continue;
-                }
-
                 if (current == EscapeCharacter)
                 {
+                    ExpireChordIfTimedOut(text, actions, now);
                     _pending.Append(current);
                     _pendingSinceUtc ??= now;
                     index++;
                     continue;
+                }
+
+                if (_chordArmed)
+                {
+                    if (char.IsHighSurrogate(current))
+                    {
+                        if (!ExpireChordIfTimedOut(text, actions, now))
+                        {
+                            if (index == chunk.Length - 1)
+                            {
+                                _carriedHighSurrogate = current;
+                                _pendingSinceUtc ??= now;
+                                index++;
+                                continue;
+                            }
+
+                            _chordArmed = false;
+                            FlushText(text, actions);
+                            actions.Add(InputAction.ChordCancelled(null, timedOut: false));
+                            index += char.IsLowSurrogate(chunk[index + 1]) ? 2 : 1;
+                            continue;
+                        }
+                    }
+                    else if (TryHandleChordCharacter(current, text, actions, now))
+                    {
+                        index++;
+                        continue;
+                    }
                 }
 
                 if (char.IsHighSurrogate(current))
@@ -194,36 +217,70 @@ internal sealed class InputRouter
             var actions = new List<InputAction>();
             var now = _timeProvider.GetUtcNow();
 
+            if (_pendingSinceUtc is { } since && now - since >= _pendingPrefixTimeout)
+            {
+                if (_carriedHighSurrogate is char carried)
+                {
+                    _carriedHighSurrogate = null;
+                    if (_chordArmed && since - _chordArmedAtUtc < _chordTimeout)
+                    {
+                        _chordArmed = false;
+                        actions.Add(InputAction.ChordCancelled(null, timedOut: false));
+                    }
+                    else
+                    {
+                        if (_chordArmed)
+                        {
+                            _chordArmed = false;
+                            actions.Add(InputAction.ChordCancelled(null, timedOut: true));
+                        }
+
+                        actions.Add(InputAction.Forward(carried.ToString()));
+                        _lastNonEscapeInputUtc = now;
+                    }
+                }
+
+                if (_pending.Length > 0)
+                {
+                    if (_chordArmed && since - _chordArmedAtUtc < _chordTimeout)
+                    {
+                        var key = _pending.Length == 1 ? EscapeCharacter : (char?)null;
+                        _chordArmed = false;
+                        _pending.Clear();
+                        actions.Add(InputAction.ChordCancelled(key, timedOut: false));
+                    }
+                    else
+                    {
+                        if (_chordArmed)
+                        {
+                            _chordArmed = false;
+                            actions.Add(InputAction.ChordCancelled(null, timedOut: true));
+                        }
+
+                        actions.Add(InputAction.Forward(_pending.ToString()));
+                        _pending.Clear();
+                        _lastNonEscapeInputUtc = now;
+                    }
+                }
+
+                _pendingSinceUtc = null;
+            }
+
             if (_chordArmed && now - _chordArmedAtUtc >= _chordTimeout)
             {
                 _chordArmed = false;
                 actions.Add(InputAction.ChordCancelled(null, timedOut: true));
             }
 
-            if (_pendingSinceUtc is { } since && now - since >= _pendingPrefixTimeout)
-            {
-                if (_carriedHighSurrogate is char carried)
-                {
-                    _carriedHighSurrogate = null;
-                    actions.Add(InputAction.Forward(carried.ToString()));
-                    _lastNonEscapeInputUtc = now;
-                }
-
-                if (_pending.Length > 0)
-                {
-                    actions.Add(InputAction.Forward(_pending.ToString()));
-                    _pending.Clear();
-                    _lastNonEscapeInputUtc = now;
-                }
-
-                _pendingSinceUtc = null;
-            }
-
             return actions;
         }
     }
 
-    private int ReleaseCarriedSurrogate(ReadOnlySpan<char> chunk, StringBuilder text, DateTimeOffset now)
+    private int ReleaseCarriedSurrogate(
+        ReadOnlySpan<char> chunk,
+        StringBuilder text,
+        List<InputAction> actions,
+        DateTimeOffset now)
     {
         if (_carriedHighSurrogate is not char carried || chunk.IsEmpty)
         {
@@ -234,6 +291,14 @@ internal sealed class InputRouter
         if (_pending.Length == 0)
         {
             _pendingSinceUtc = null;
+        }
+
+        if (_chordArmed && !ExpireChordIfTimedOut(text, actions, now))
+        {
+            _chordArmed = false;
+            FlushText(text, actions);
+            actions.Add(InputAction.ChordCancelled(null, timedOut: false));
+            return char.IsLowSurrogate(chunk[0]) ? 1 : 0;
         }
 
         if (char.IsLowSurrogate(chunk[0]))
@@ -265,6 +330,16 @@ internal sealed class InputRouter
 
         if (!_inBracketedPaste && _commandKey is char commandKey && current == commandKey)
         {
+            if (_chordArmed && !ExpireChordIfTimedOut(text, actions, now))
+            {
+                var key = _pending.Length == 1 ? EscapeCharacter : (char?)null;
+                _chordArmed = false;
+                ClearPending();
+                FlushText(text, actions);
+                actions.Add(InputAction.ChordCancelled(key, timedOut: false));
+                return PendingContinuation.Reprocess;
+            }
+
             ReleasePending(text, now);
             return PendingContinuation.Reprocess;
         }
@@ -277,6 +352,24 @@ internal sealed class InputRouter
                 return PendingContinuation.Advanced;
 
             case PendingExtension.CompleteToken:
+                if (_chordArmed && !ExpireChordIfTimedOut(text, actions, now))
+                {
+                    if (IsTerminalReply(_pending))
+                    {
+                        FlushText(text, actions);
+                        actions.Add(InputAction.Forward(_pending.ToString()));
+                        ClearPending();
+                        _lastNonEscapeInputUtc = now;
+                        return PendingContinuation.Advanced;
+                    }
+
+                    _chordArmed = false;
+                    ClearPending();
+                    FlushText(text, actions);
+                    actions.Add(InputAction.ChordCancelled(null, timedOut: false));
+                    return PendingContinuation.Advanced;
+                }
+
                 FlushText(text, actions);
                 actions.Add(InputAction.Forward(_pending.ToString()));
                 ClearPending();
@@ -284,6 +377,14 @@ internal sealed class InputRouter
                 return PendingContinuation.Advanced;
 
             case PendingExtension.CompletePasteEnter:
+                if (_chordArmed)
+                {
+                    var timedOut = now - _chordArmedAtUtc >= _chordTimeout;
+                    _chordArmed = false;
+                    FlushText(text, actions);
+                    actions.Add(InputAction.ChordCancelled(null, timedOut));
+                }
+
                 _inBracketedPaste = !_inBracketedPaste;
                 ClearPending();
                 return PendingContinuation.Advanced;
@@ -294,9 +395,77 @@ internal sealed class InputRouter
                 return PendingContinuation.Advanced;
 
             default:
+                if (_chordArmed && !ExpireChordIfTimedOut(text, actions, now))
+                {
+                    var key = _pending.Length == 1 ? EscapeCharacter : (char?)null;
+                    _chordArmed = false;
+                    ClearPending();
+                    FlushText(text, actions);
+                    actions.Add(InputAction.ChordCancelled(key, timedOut: false));
+                    return PendingContinuation.Reprocess;
+                }
+
                 ReleasePending(text, now);
                 return PendingContinuation.Reprocess;
         }
+    }
+
+    private bool ExpireChordIfTimedOut(StringBuilder text, List<InputAction> actions, DateTimeOffset now)
+    {
+        if (!_chordArmed || now - _chordArmedAtUtc < _chordTimeout)
+        {
+            return false;
+        }
+
+        _chordArmed = false;
+        FlushText(text, actions);
+        actions.Add(InputAction.ChordCancelled(null, timedOut: true));
+        return true;
+    }
+
+    /// <summary>
+    /// Recognizes host terminal replies to <c>CSI 6n</c> (CPR: <c>ESC[row;colR</c>) and
+    /// <c>CSI 5n</c> (DSR: <c>ESC[0n</c>/<c>ESC[3n</c>) so an in-flight probe response never
+    /// disrupts an armed chord or leaks split bytes.
+    /// </summary>
+    private static bool IsTerminalReply(StringBuilder pending)
+    {
+        if (pending.Length < 4 || pending[0] != EscapeCharacter || pending[1] != '[')
+        {
+            return false;
+        }
+
+        var final = pending[^1];
+        if (final == 'n')
+        {
+            return pending.Length == 4 && pending[2] is '0' or '3';
+        }
+
+        if (final != 'R')
+        {
+            return false;
+        }
+
+        var semicolonIndex = -1;
+        for (var i = 2; i < pending.Length - 1; i++)
+        {
+            var ch = pending[i];
+            if (ch == ';')
+            {
+                if (semicolonIndex >= 0)
+                {
+                    return false;
+                }
+
+                semicolonIndex = i;
+            }
+            else if (ch is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return semicolonIndex > 2 && semicolonIndex < pending.Length - 2;
     }
 
     private PendingExtension ExtendPending(char current)

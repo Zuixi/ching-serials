@@ -146,6 +146,154 @@ public sealed class ReconnectControllerTests
             steps: 40);
 
         Assert.Equal(ExitCode.Disconnected, await fixture.Shutdown.Task);
+        Assert.Contains(CliMessages.DeviceRemoved("COM5"), fixture.Console.StderrText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DeviceRemoved_DoesNotSpamStillWaitingAtZeroMs_EmitsAfterThirtySeconds()
+    {
+        await using var fixture = await ControllerFixture.CreateAsync("COM5");
+        fixture.Discovery.SetPorts([], raiseEvent: false);
+        await fixture.Session.DisconnectAsync();
+
+        await fixture.Controller.NotifyDeviceRemovedAsync("COM5");
+        Assert.DoesNotContain("still waiting", fixture.Console.StderrText, StringComparison.Ordinal);
+
+        fixture.Time.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(20);
+        Assert.DoesNotContain("still waiting", fixture.Console.StderrText, StringComparison.Ordinal);
+
+        await TestWait.AdvanceUntilAsync(
+            fixture.Time,
+            () => fixture.Console.StderrText.Contains("still waiting", StringComparison.Ordinal),
+            "still-waiting notice must appear once 30 s have elapsed",
+            steps: 20);
+    }
+
+    [Fact]
+    public async Task ManualReconnect_WhenPortMissing_ClearsManualFlagAndAllowsTimeout()
+    {
+        await using var fixture = await ControllerFixture.CreateAsync(
+            "COM5",
+            options: HostTestHarness.Options("COM5") with { ReconnectTimeoutMs = 1_000 });
+
+        fixture.Discovery.SetPorts([], raiseEvent: false);
+        await fixture.Session.DisconnectAsync();
+        await fixture.Controller.TriggerManualReconnectAsync();
+
+        Assert.False(fixture.Controller.IsManualReconnectInFlight);
+        Assert.True(fixture.Controller.IsAwaitingReconnect);
+
+        await TestWait.AdvanceUntilAsync(
+            fixture.Time,
+            () => fixture.Shutdown.Task.IsCompleted,
+            "reconnect timeout must still fire after a manual reconnect misses the port",
+            steps: 30);
+
+        Assert.Equal(ExitCode.Disconnected, await fixture.Shutdown.Task);
+    }
+
+    [Fact]
+    public async Task ManualReconnect_UnderNoReconnect_WhenPortMissing_ClearsManualFlag()
+    {
+        await using var fixture = await ControllerFixture.CreateAsync(
+            "COM5",
+            options: HostTestHarness.Options("COM5") with { NoReconnect = true });
+
+        fixture.Discovery.SetPorts([], raiseEvent: false);
+        await fixture.Session.DisconnectAsync();
+        await fixture.Controller.TriggerManualReconnectAsync();
+
+        Assert.False(fixture.Controller.IsManualReconnectInFlight);
+        Assert.False(fixture.Controller.IsAwaitingReconnect);
+        Assert.Contains(CliMessages.NotConnected(), fixture.Console.StderrText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ShutdownTokenCancelledDuringSlowOpen_CancelsAttemptAndDisposesSafely()
+    {
+        using var cts = new CancellationTokenSource();
+        await using var fixture = await ControllerFixture.CreateAsync("COM5", shutdownToken: cts.Token);
+        fixture.Factory.DelayProvider = fixture.Time;
+        fixture.Factory.OpenDelay = TimeSpan.FromSeconds(10);
+
+        var descriptor = fixture.Discovery.GetPorts()[0];
+        await fixture.Session.DisconnectAsync();
+        var attempt = fixture.Controller.NotifyDeviceRemovedAsync("COM5");
+        await TestWait.AdvanceUntilAsync(
+            fixture.Time,
+            () => fixture.Factory.Created.Count == 2,
+            "slow reconnect open must start",
+            steps: 20);
+
+        cts.Cancel();
+        fixture.Controller.Dispose();
+        await attempt.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(fixture.Factory.Last?.IsOpen ?? false);
+    }
+
+    [Fact]
+    public async Task ManualReconnect_WhileGateBusyWithFailingAttempt_QueuesAndRecovers()
+    {
+        await using var fixture = await ControllerFixture.CreateAsync("COM5");
+        fixture.Factory.DelayProvider = fixture.Time;
+        fixture.Factory.OpenDelay = TimeSpan.FromMilliseconds(500);
+        fixture.Factory.OpenErrorForIndex = index => index == 1 ? SerialErrorKind.PortBusy : null;
+
+        await fixture.Session.DisconnectAsync();
+        var background = fixture.Controller.NotifyDeviceRemovedAsync("COM5");
+        await TestWait.AdvanceUntilAsync(
+            fixture.Time,
+            () => fixture.Factory.Created.Count == 2,
+            "background attempt must hold the gate during its slow open",
+            steps: 20);
+
+        // Press 'c' while the background attempt holds _reconnectGate and is about to fail with PortBusy.
+        var manual = fixture.Controller.TriggerManualReconnectAsync();
+
+        await TestWait.AdvanceUntilAsync(
+            fixture.Time,
+            () => manual.IsCompleted && fixture.Factory.Last?.IsOpen == true,
+            "queued manual reconnect must run once the failing attempt releases the gate",
+            steps: 30);
+
+        await background.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, fixture.Factory.Created.Count);
+        Assert.Equal(SessionState.Connected, fixture.Session.State);
+    }
+
+    [Fact]
+    public async Task PortNotFoundTimeout_ReportsDisconnectedErrorAndExitsFive()
+    {
+        await using var fixture = await ControllerFixture.CreateAsync(
+            "COM5",
+            options: HostTestHarness.Options("COM5") with { ReconnectTimeoutMs = 1_000 });
+
+        fixture.Discovery.SetPorts([], raiseEvent: false);
+        await fixture.Session.DisconnectAsync();
+        _ = fixture.Controller.NotifyPortNotFoundAsync("COM5");
+
+        await TestWait.AdvanceUntilAsync(
+            fixture.Time,
+            () => fixture.Shutdown.Task.IsCompleted,
+            "port-not-found reconnect timeout must request shutdown",
+            steps: 40);
+
+        Assert.Equal(ExitCode.Disconnected, await fixture.Shutdown.Task);
+        Assert.Contains("error: COM5 disconnected.", fixture.Console.StderrText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ManualReconnect_WhileConnectedAndMissingFromDiscovery_EmitsSkipNotice()
+    {
+        await using var fixture = await ControllerFixture.CreateAsync("COM5");
+        fixture.Discovery.SetPorts([], raiseEvent: false);
+
+        await fixture.Controller.TriggerManualReconnectAsync();
+
+        Assert.False(fixture.Controller.IsManualReconnectInFlight);
+        Assert.Equal(SessionState.Connected, fixture.Session.State);
+        Assert.Contains("reconnect skipped", fixture.Console.StderrText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -291,7 +439,8 @@ public sealed class ReconnectControllerTests
         public static async Task<ControllerFixture> CreateAsync(
             string target,
             ConnectOptions? options = null,
-            SerialConfig? config = null)
+            SerialConfig? config = null,
+            CancellationToken shutdownToken = default)
         {
             var resolvedOptions = options ?? HostTestHarness.Options(target);
             var discovery = new FakePortDiscoveryService();
@@ -340,7 +489,7 @@ public sealed class ReconnectControllerTests
                     return Task.CompletedTask;
                 },
                 onConnected: () => { },
-                CancellationToken.None);
+                shutdownToken);
             controller.Start();
 
             return new ControllerFixture(session, discovery, factory, recorder, console, time, pinState, controller, shutdown);

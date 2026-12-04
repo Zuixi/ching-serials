@@ -36,6 +36,8 @@ internal sealed class FakePortSession : IPortSession
 
     public bool ThrowPortNotFoundOnBreak { get; set; }
 
+    public SerialErrorKind? BreakErrorKind { get; set; }
+
     /// <summary>When set, <see cref="SetDtr"/>/<see cref="SetRts"/> silently no-op like a closed transport.</summary>
     public bool SimulateClosedTransport { get; set; }
 
@@ -132,6 +134,11 @@ internal sealed class FakePortSession : IPortSession
     {
         BreakCallCount++;
         BreakDurationMs = durationMs;
+        if (BreakErrorKind is { } errorKind)
+        {
+            throw new SerialTransportException(errorKind, $"fake break error: {errorKind}");
+        }
+
         if (ThrowPortNotFoundOnBreak)
         {
             throw new SerialTransportException(SerialErrorKind.PortNotFound, "fake port gone");

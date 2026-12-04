@@ -40,9 +40,16 @@ internal sealed partial class CliSessionHost
         }
     }
 
-    private async Task<StartupOutcome> ResolveStartupAsync(CancellationToken ct)
+    private async Task<StartupOutcome> ResolveStartupAsync(DateTimeOffset? waitDeadline, CancellationToken ct)
     {
-        var target = PortTargetResolver.Classify(_options.Target, _discovery.GetPorts());
+        var initialPorts = _discovery.GetPorts();
+        var target = PortTargetResolver.Classify(_options.Target, initialPorts);
+        if (target.Kind == TargetKind.Empty)
+        {
+            _notices!.WriteError(CliMessages.PortNotFound(DisplayTarget()));
+            return StartupOutcome.Failure(ExitCode.PortNotFound);
+        }
+
         string? lastFingerprint = null;
 
         ReadOnlyJsonStore? jsonStore = null;
@@ -61,9 +68,29 @@ internal sealed partial class CliSessionHost
             }
 
             var wait = _options.Wait || _options.WaitTimeoutMs.HasValue;
-            var resolution = wait
-                ? await WaitForTargetAsync(target, lastFingerprint, ct).ConfigureAwait(false)
-                : PortTargetResolver.Resolve(target, _discovery.GetPorts(), lastFingerprint);
+            var resolution = PortTargetResolver.Resolve(target, initialPorts, lastFingerprint);
+
+            if (resolution.Status == TargetResolutionStatus.NotFound && wait)
+            {
+                if (!EnsureConsoleModeEntered())
+                {
+                    return StartupOutcome.Failure(ExitCode.Error);
+                }
+
+                if (_isInteractive)
+                {
+                    EnsureInteractiveReaderStarted(ct);
+                }
+
+                resolution = await WaitForTargetAsync(target, lastFingerprint, waitDeadline, ct).ConfigureAwait(false);
+                if (Volatile.Read(ref _shutdownRequested) != 0 || ct.IsCancellationRequested)
+                {
+                    var cancelCode = Volatile.Read(ref _requestedExit) >= 0
+                        ? CurrentExitCode()
+                        : ExitCode.Interrupted;
+                    return StartupOutcome.Failure(cancelCode);
+                }
+            }
 
             switch (resolution.Status)
             {
@@ -95,11 +122,11 @@ internal sealed partial class CliSessionHost
     private async Task<TargetResolution> WaitForTargetAsync(
         TargetSpec target,
         string? lastFingerprint,
+        DateTimeOffset? deadline,
         CancellationToken ct)
     {
         _discovery.StartWatching();
 
-        using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var signal = new SemaphoreSlim(0, 1_024);
         void Handler(object? sender, PortsChangedEventArgs e)
         {
@@ -114,62 +141,81 @@ internal sealed partial class CliSessionHost
             {
                 // A wake is already pending.
             }
+            catch (ObjectDisposedException)
+            {
+                // Wait already ended.
+            }
         }
 
         _discovery.PortsChanged += Handler;
-        var exitSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var router = new InputRouter((char)_options.Escape.Value, commandKey: null, _timeProvider);
-        var thread = StartWaitReader(router, waitCts, exitSource);
-        var deadline = _options.WaitTimeoutMs is > 0
-            ? _timeProvider.GetUtcNow() + TimeSpan.FromMilliseconds(_options.WaitTimeoutMs.Value)
-            : (DateTimeOffset?)null;
-
         try
         {
             while (true)
             {
-                if (ct.IsCancellationRequested)
+                if (ct.IsCancellationRequested || Volatile.Read(ref _shutdownRequested) != 0)
                 {
                     return new TargetResolution(TargetResolutionStatus.NotFound, null, Array.Empty<PortDescriptor>());
                 }
 
                 var resolution = PortTargetResolver.Resolve(target, _discovery.GetPorts(), lastFingerprint);
-                if (resolution.Status != TargetResolutionStatus.NotFound)
+                if (resolution.Status is TargetResolutionStatus.Ambiguous or TargetResolutionStatus.NoLastDevice)
                 {
                     return resolution;
                 }
 
-                if (exitSource.Task.IsCompleted)
+                if (resolution.Status == TargetResolutionStatus.Resolved)
                 {
-                    return resolution;
+                    // Spec 13 §3.6: wait the 300 ms driver settle delay and re-resolve after arrival.
+                    await Task.Delay(_driverSettleDelay, _timeProvider, ct).ConfigureAwait(false);
+                    var settled = PortTargetResolver.Resolve(target, _discovery.GetPorts(), lastFingerprint);
+                    if (settled.Status != TargetResolutionStatus.NotFound)
+                    {
+                        return settled;
+                    }
                 }
 
                 if (deadline is { } expiresAt && _timeProvider.GetUtcNow() >= expiresAt)
                 {
-                    return resolution;
+                    return new TargetResolution(TargetResolutionStatus.NotFound, null, Array.Empty<PortDescriptor>());
                 }
 
-                await WaitForNextTickAsync(signal, exitSource, ct).ConfigureAwait(false);
+                await WaitForNextTickAsync(signal, deadline, ct).ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            return new TargetResolution(TargetResolutionStatus.NotFound, null, Array.Empty<PortDescriptor>());
         }
         finally
         {
             _discovery.PortsChanged -= Handler;
-            waitCts.Cancel();
-            _console.CancelPendingRead();
-            thread.Join(ReaderJoinBudgetMs);
         }
     }
 
     private async Task WaitForNextTickAsync(
         SemaphoreSlim signal,
-        TaskCompletionSource<bool> exitSource,
+        DateTimeOffset? deadline,
         CancellationToken ct)
     {
+        var delay = TimeSpan.FromSeconds(1);
+        if (deadline is { } expiresAt)
+        {
+            var remaining = expiresAt - _timeProvider.GetUtcNow();
+            if (remaining <= TimeSpan.Zero)
+            {
+                return;
+            }
+
+            if (remaining < delay)
+            {
+                delay = remaining;
+            }
+        }
+
         using var iterationCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var signalTask = signal.WaitAsync(iterationCts.Token);
-        var delayTask = Task.Delay(TimeSpan.FromSeconds(1), _timeProvider, iterationCts.Token);
-        await Task.WhenAny(signalTask, delayTask, exitSource.Task).ConfigureAwait(false);
+        var delayTask = Task.Delay(delay, _timeProvider, iterationCts.Token);
+        await Task.WhenAny(signalTask, delayTask).ConfigureAwait(false);
         iterationCts.Cancel();
         try
         {
@@ -190,57 +236,11 @@ internal sealed partial class CliSessionHost
         }
     }
 
-    private Thread StartWaitReader(
-        InputRouter router,
-        CancellationTokenSource waitCts,
-        TaskCompletionSource<bool> exitSource)
-    {
-        var buffer = new char[1_024];
-        var thread = new Thread(() =>
-        {
-            while (!waitCts.IsCancellationRequested)
-            {
-                int read;
-                try
-                {
-                    read = _console.ReadConsoleChars(buffer);
-                }
-                catch (Exception)
-                {
-                    return;
-                }
-
-                if (read <= 0)
-                {
-                    return;
-                }
-
-                IReadOnlyList<InputAction> actions;
-                lock (router.SyncRoot)
-                {
-                    actions = router.ProcessChunk(buffer.AsSpan(0, read));
-                }
-
-                foreach (var action in actions)
-                {
-                    if (action.Kind == InputActionKind.Exit)
-                    {
-                        exitSource.TrySetResult(true);
-                        return;
-                    }
-                }
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "cserial-wait-reader",
-        };
-
-        thread.Start();
-        return thread;
-    }
-
-    private bool CheckLogPath(CancellationToken ct)
+    /// <summary>
+    /// Fast, side-effect-free validation of <c>--log</c> before discovery or <c>--wait</c>:
+    /// rejects an existing directory or existing file without <c>--log-overwrite</c> immediately (C1).
+    /// </summary>
+    private bool ValidateLogPathPreconditions()
     {
         if (_options.LogPath is null)
         {
@@ -251,7 +251,34 @@ internal sealed partial class CliSessionHost
         if (Directory.Exists(_logPath))
         {
             _notices!.WriteError(CliMessages.LogPathIsDirectory(_logPath));
-            RequestShutdown(ExitCode.Usage);
+            return false;
+        }
+
+        if (!_options.LogOverwrite && File.Exists(_logPath))
+        {
+            _notices!.WriteError(CliMessages.LogFileExists(_logPath));
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Creates any missing parent directory (C3) and atomically reserves the target file when
+    /// <c>--log-overwrite</c> is not set, closing the TOCTOU window before <c>FileRecorderTap</c> opens it.
+    /// </summary>
+    private bool ReserveLogPath(out ExitCode exitCode)
+    {
+        exitCode = ExitCode.Success;
+        if (_logPath is null)
+        {
+            return true;
+        }
+
+        if (Directory.Exists(_logPath))
+        {
+            _notices!.WriteError(CliMessages.LogPathIsDirectory(_logPath));
+            exitCode = ExitCode.Usage;
             return false;
         }
 
@@ -263,42 +290,44 @@ internal sealed partial class CliSessionHost
 
         try
         {
-            using var reservation = new FileStream(
+            var directory = Path.GetDirectoryName(_logPath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            using var reservation = File.OpenHandle(
                 _logPath,
                 FileMode.CreateNew,
                 FileAccess.Write,
-                FileShare.Read);
+                FileShare.None);
             _createdLogFile = true;
             return true;
         }
-        catch (IOException) when (File.Exists(_logPath) || Directory.Exists(_logPath))
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException)
+                                   && (File.Exists(_logPath) || Directory.Exists(_logPath)))
         {
-            _notices!.WriteError(CliMessages.LogFileExists(_logPath));
-            RequestShutdown(ExitCode.Usage);
-            return false;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _notices!.WriteError(CliMessages.LogOpenFailed(_logPath, ex.Message));
-            RequestShutdown(ExitCode.Error);
-            return false;
-        }
-        catch (IOException ex)
-        {
-            _notices!.WriteError(CliMessages.LogOpenFailed(_logPath, ex.Message));
-            RequestShutdown(ExitCode.Error);
+            _notices!.WriteError(Directory.Exists(_logPath)
+                ? CliMessages.LogPathIsDirectory(_logPath)
+                : CliMessages.LogFileExists(_logPath));
+            exitCode = ExitCode.Usage;
             return false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _notices!.WriteError(CliMessages.LogOpenFailed(_logPath, ex.Message));
-            RequestShutdown(ExitCode.Error);
+            exitCode = ExitCode.Error;
             return false;
         }
     }
 
-    private bool EnterConsoleMode()
+    private bool EnsureConsoleModeEntered()
     {
+        if (_consoleModeEntered)
+        {
+            return true;
+        }
+
         if (_isInteractive)
         {
             if (!_console.TryEnterRawMode(
@@ -310,6 +339,7 @@ internal sealed partial class CliSessionHost
                 return false;
             }
 
+            _consoleModeEntered = true;
             return true;
         }
 
@@ -318,6 +348,7 @@ internal sealed partial class CliSessionHost
             _console.EnableConsoleVtOutput();
         }
 
+        _consoleModeEntered = true;
         return true;
     }
 
@@ -356,6 +387,11 @@ internal sealed partial class CliSessionHost
         }
         catch (OperationCanceledException)
         {
+            if (_createdLogFile)
+            {
+                CleanupCreatedLogFile();
+            }
+
             throw;
         }
         catch (Exception ex)
@@ -373,16 +409,18 @@ internal sealed partial class CliSessionHost
     private async Task<ExitCode> ConnectWithWaitAsync(
         PortDescriptor port,
         SerialConfig config,
+        DateTimeOffset? deadline,
         CancellationToken ct)
     {
         var wait = _options.Wait || _options.WaitTimeoutMs.HasValue;
-        var deadline = _options.WaitTimeoutMs is > 0
-            ? _timeProvider.GetUtcNow() + TimeSpan.FromMilliseconds(_options.WaitTimeoutMs.Value)
-            : (DateTimeOffset?)null;
 
         while (true)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested || Volatile.Read(ref _shutdownRequested) != 0)
+            {
+                return Volatile.Read(ref _requestedExit) >= 0 ? CurrentExitCode() : ExitCode.Interrupted;
+            }
+
             try
             {
                 await _session!.ConnectAsync(port, config, ct).ConfigureAwait(false);
@@ -390,7 +428,7 @@ internal sealed partial class CliSessionHost
             }
             catch (OperationCanceledException)
             {
-                return CurrentExitCode();
+                return Volatile.Read(ref _requestedExit) >= 0 ? CurrentExitCode() : ExitCode.Interrupted;
             }
             catch (SerialTransportException ex)
             {
@@ -409,13 +447,32 @@ internal sealed partial class CliSessionHost
                             "port-busy",
                             CliMessages.PortBusyWaiting(port.PortName),
                             _inputNoticeThrottle);
-                        if (deadline is { } expiresAt && _timeProvider.GetUtcNow() >= expiresAt)
+
+                        var delay = TimeSpan.FromSeconds(1);
+                        if (deadline is { } expiresAt)
                         {
-                            _notices!.WriteError(CliMessages.PortBusy(port.PortName));
-                            return ExitCode.PortBusy;
+                            var remaining = expiresAt - _timeProvider.GetUtcNow();
+                            if (remaining <= TimeSpan.Zero)
+                            {
+                                _notices!.WriteError(CliMessages.PortBusy(port.PortName));
+                                return ExitCode.PortBusy;
+                            }
+
+                            if (remaining < delay)
+                            {
+                                delay = remaining;
+                            }
                         }
 
-                        await Task.Delay(TimeSpan.FromSeconds(1), _timeProvider, ct).ConfigureAwait(false);
+                        try
+                        {
+                            await Task.Delay(delay, _timeProvider, ct).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            return Volatile.Read(ref _requestedExit) >= 0 ? CurrentExitCode() : ExitCode.Interrupted;
+                        }
+
                         continue;
 
                     case var kind when kind is SerialErrorKind.PortBusy or SerialErrorKind.AccessDenied:
@@ -432,7 +489,11 @@ internal sealed partial class CliSessionHost
 
 
     private string DisplayTarget() =>
-        string.IsNullOrWhiteSpace(_options.Target) ? "(only port)" : _options.Target;
+        _options.Target is null
+            ? "(only port)"
+            : string.IsNullOrWhiteSpace(_options.Target)
+                ? "(empty target)"
+                : _options.Target;
 
     private static string DescribeCandidates(IReadOnlyList<PortDescriptor> candidates) =>
         string.Join(", ", candidates.Select(static port => port.PortName));

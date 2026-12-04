@@ -12,7 +12,7 @@
 
 ## 1. Three Composable Axes
 
-Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching Serials keeps **2 primary production assemblies** (`ChingSerials.Core` + `ChingSerials.App`), **thin v2.1 MCP companions** (`ChingSerials.Mcp.Protocol` class library + `ChingSerials.Mcp` `stdio` relay / `--headless` exe; Core stays MCP-SDK-free), a **planned v2.2 CLI companion** (`ChingSerials.Cli` standalone `cserial.exe`), and **test assemblies** (`ChingSerials.Core.Tests` + `ChingSerials.IntegrationTests`, `ChingSerials.Mcp.Tests` + `ChingSerials.App.Tests` in v2.1, plus planned `ChingSerials.Cli.Tests` in v2.2), organizing internals along three orthogonal composable axes:
+Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching Serials keeps **2 primary production assemblies** (`ChingSerials.Core` + `ChingSerials.App`), **thin v2.1 MCP companions** (`ChingSerials.Mcp.Protocol` class library + `ChingSerials.Mcp` `stdio` relay / `--headless` exe; Core stays MCP-SDK-free), a **v2.2 CLI companion** (`ChingSerials.Cli` standalone `cserial.exe`), and **test assemblies** (`ChingSerials.Core.Tests` + `ChingSerials.IntegrationTests`, `ChingSerials.Mcp.Tests` + `ChingSerials.App.Tests` in v2.1, plus `ChingSerials.Cli.Tests` in v2.2), organizing internals along three orthogonal composable axes:
 
 1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`, v2.0 `Waveform`, and v2.1 `Mcp` / `Forwarding`).
 2. **Data Pipeline & Tap Blocks**: Pluggable TX/RX processors and side-channel consumers (`IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `ISessionTap`, `IWaveformParser`) attached to `PortSession` (or `BusMonitorSession`).
@@ -301,7 +301,7 @@ Ching Serials ships a **zero-side-effect dual-transport MCP server** ([ADR-0009]
 
 ---
 
-## 8a. Command-Line Companion (v2.2, planned M13)
+## 8a. Command-Line Companion (v2.2, `M13`)
 
 `cserial.exe` ([ADR-0012](adr/0012-cli-companion-exe-and-terminal-passthrough.md), [Spec 13](specs/13-cli.md)) is a **standalone console-subsystem exe** that composes the existing public Core (`Win32PortDiscoveryService`, `PortSession` with `Immediate` framing and `AutoReconnectEnabled = false`, `ISessionTap`, `IFileRecorder` / `FileRecorderTap`, `EncodingRegistry`, standalone read-only `DeviceProfileStore`) behind a raw-VT console driver. It targets the embedded interactive-shell workflow: every key (`Ctrl+C`, `Tab`, arrows) is forwarded to the device, RX is unframed with post-decode `--vt safe` sanitizing, `Ctrl+]` exits, and a single-flight CLI reconnect controller over `PortSession` keeps the session alive across rapid USB re-enumeration.
 
@@ -335,7 +335,7 @@ ching-serials/
       Storage/         # AtomicJsonStore, DeviceProfileStore, PortableResolver, Exporters, FileRecorderTap
     ChingSerials.Mcp.Protocol/ # (v2.1) [McpServerTool] wrappers, static McpCatalog, result projection, Named Pipe host + election, relay router
     ChingSerials.Mcp/  # (v2.1) persistent lazy stdio relay + Job-Object-detached GUI launcher + --headless host
-    ChingSerials.Cli/  # (v2.2, planned M13) cserial.exe terminal-passthrough CLI: connect/ls, console raw mode, VT filter; references Core only
+    ChingSerials.Cli/  # (v2.2, M13) cserial.exe terminal-passthrough CLI: connect/ls, console raw mode, VT filter; references Core only
     ChingSerials.App/
       Mcp/             # (v2.1) GUI agent service, workspace bridge, McpHostManager; Mcp/Http/ = lazy Kestrel (only ASP.NET Core consumer)
       Shell/           # MainWindow (Title-bar TabView), WorkbenchHost, BusMonitorHost, Per-Tab DI Scope
@@ -362,7 +362,7 @@ ching-serials/
     ChingSerials.IntegrationTests/    # com0com virtual pairs, soak tests, MCP E2E acceptance (Mcp/)
     ChingSerials.Mcp.Tests/           # MCP protocol, relay, pipe election, headless
     ChingSerials.App.Tests/           # WinUI-layer MCP dispatch/arbitration wiring
-    ChingSerials.Cli.Tests/           # (v2.2, planned M13) CLI args, key routing, VT filter, fake-console session host
+    ChingSerials.Cli.Tests/           # (v2.2, M13) CLI args, key routing, VT filter, fake-console session host
 ```
 
 ---
@@ -376,5 +376,5 @@ ching-serials/
 | **v2.0 (Done: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
 | **v2.1 (Done: `M11`)** | Dual-transport MCP Server (`M11`): persistent lazy `stdio` relay over a session-scoped Named Pipe + opt-in loopback Streamable HTTP `:11228`, 8 agent tools, isolated `mcp.json`, per-tab MCP-owned runner, workspace TX/hardware arbitration (user always wins), `FrameOrigin` provenance, `ReleasedForFlash`, Emergency Pause, zero side effects when disabled | Adds `ChingSerials.Core/Mcp` (SDK-free), `ChingSerials.Mcp.Protocol` library, `ChingSerials.Mcp` companion EXE, `ChingSerials.App/Mcp` host; extends `DataFrame`/`SendRequest`/`IPortSession`/`IRawFrameStore`/`IBusMonitorSession`/`IInteractiveSequenceRunner`/`IStoragePaths`/`FileRecorderTap` additively (see [Spec 12 (MCP)](specs/12-mcp.md), [ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md)) |
 | **v2.1 (Done: `M12`)** | Serial-to-Network Forwarding for Linux/WSL2/CI observers (`PortForwarderEngine` + `NetworkForwardPanel`): TCP server/client and UDP, copyable `socat` / `ssh -R` / `pyserial` commands, hot-plug & firmware-flash survival | Adds the standalone `Forwarding` block + `IStoragePaths.ForwardRulesFilePath`; `PortSession` RX/TX pipeline untouched (serial -> network via `ISessionTap`, network -> serial via `SendRawAsync`) (see [Spec 12 (Network Forwarding)](specs/12-network-forwarding.md)) |
-| **v2.2 (Planned: `M13`)** | Standalone `cserial.exe` terminal-passthrough CLI (GitHub issue #2): `connect`/`ls`, `Ctrl+]` exit, `Ctrl+^` chords, auto-reconnect, `--vt safe`, stream mode | Adds `ChingSerials.Cli` + `ChingSerials.Cli.Tests` only; zero Core changes (see [ADR-0012](adr/0012-cli-companion-exe-and-terminal-passthrough.md), [Spec 13](specs/13-cli.md)) |
+| **v2.2 (Done: `M13`)** | Standalone `cserial.exe` terminal-passthrough CLI (GitHub issue #2): `connect`/`ls`, `Ctrl+]` exit, `Ctrl+^` chords, auto-reconnect, `--vt safe`, stream mode | Adds `ChingSerials.Cli` + `ChingSerials.Cli.Tests` only; zero Core changes (see [ADR-0012](adr/0012-cli-companion-exe-and-terminal-passthrough.md), [Spec 13](specs/13-cli.md)) |
 | **v2.1+ (Deferred)** | Sandboxed scripting engine, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |

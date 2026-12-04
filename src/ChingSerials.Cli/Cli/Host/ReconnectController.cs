@@ -40,14 +40,17 @@ internal sealed class ReconnectController : IDisposable
     private ITimer? _pollTimer;
     private string? _previousPortName;
     private DateTimeOffset? _disconnectAtUtc;
+    private DateTimeOffset? _lastStillWaitingAtUtc;
     private int _attempt;
     private bool _awaitingReconnect;
     private bool _manualReconnectInFlight;
+    private bool _lastDisconnectWasPortNotFound;
     private bool _shutdownRequested;
+    private int _manualQueued;
     private int _deviceRemovedMarkerEmitted;
     private int _removalNoticeEmitted;
     private bool _started;
-    private bool _disposed;
+    private int _disposed;
 
     public ReconnectController(
         IPortSession session,
@@ -132,7 +135,7 @@ internal sealed class ReconnectController : IDisposable
 
     public void Start()
     {
-        if (_started || _disposed)
+        if (_started || Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
@@ -177,10 +180,13 @@ internal sealed class ReconnectController : IDisposable
             return ShutdownAsync(ExitCode.Disconnected);
         }
 
+        var now = _timeProvider.GetUtcNow();
         lock (_stateLock)
         {
             _previousPortName ??= name;
-            _disconnectAtUtc ??= _timeProvider.GetUtcNow();
+            _disconnectAtUtc ??= now;
+            _lastStillWaitingAtUtc ??= now;
+            _lastDisconnectWasPortNotFound = false;
             _awaitingReconnect = true;
         }
 
@@ -194,7 +200,7 @@ internal sealed class ReconnectController : IDisposable
             _notices.WriteNotice(CliMessages.RemovedWaiting(name));
         }
 
-        return AttemptAsync();
+        return AttemptAsync(isManual: false, wasConnectedAtRequest: false);
     }
 
     /// <summary>
@@ -218,10 +224,17 @@ internal sealed class ReconnectController : IDisposable
             return ShutdownAsync(ExitCode.Disconnected);
         }
 
+        var now = _timeProvider.GetUtcNow();
         lock (_stateLock)
         {
             _previousPortName ??= name;
-            _disconnectAtUtc ??= _timeProvider.GetUtcNow();
+            if (_disconnectAtUtc is null)
+            {
+                _disconnectAtUtc = now;
+                _lastDisconnectWasPortNotFound = true;
+            }
+
+            _lastStillWaitingAtUtc ??= now;
             _awaitingReconnect = true;
         }
 
@@ -230,38 +243,34 @@ internal sealed class ReconnectController : IDisposable
             CliMessages.Disconnected(name),
             TimeSpan.FromSeconds(1));
 
-        return AttemptAsync();
+        return AttemptAsync(isManual: false, wasConnectedAtRequest: false);
     }
 
     /// <summary>Manual <c>c</c> chord: close and re-open the current port with tracked pins.</summary>
     public Task TriggerManualReconnectAsync(CancellationToken ct = default)
     {
-        if (IsShutdownRequested())
+        if (IsShutdownRequested() || Volatile.Read(ref _disposed) != 0)
         {
             return Task.CompletedTask;
         }
 
-        lock (_stateLock)
+        if (Interlocked.CompareExchange(ref _manualQueued, 1, 0) != 0)
         {
-            _manualReconnectInFlight = true;
-            if (_session.State != SessionState.Connected)
-            {
-                _awaitingReconnect = true;
-                _disconnectAtUtc ??= _timeProvider.GetUtcNow();
-            }
+            // A manual reconnect is already queued or running; coalesce redundant chord presses.
+            return Task.CompletedTask;
         }
 
-        return AttemptAsync(ct);
+        var wasConnectedAtRequest = _session.State == SessionState.Connected;
+        return AttemptAsync(isManual: true, wasConnectedAtRequest, ct);
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         MarkShutdown();
         _pollTimer?.Dispose();
         _pollTimer = null;
@@ -281,172 +290,302 @@ internal sealed class ReconnectController : IDisposable
         }
     }
 
-    private void OnPortsChanged(object? sender, PortsChangedEventArgs e) => _ = AttemptAsync();
+    private void OnPortsChanged(object? sender, PortsChangedEventArgs e) =>
+        _ = AttemptAsync(isManual: false, wasConnectedAtRequest: false);
 
-    private void OnPollTimer(object? state) => _ = AttemptAsync();
+    private void OnPollTimer(object? state) =>
+        _ = AttemptAsync(isManual: false, wasConnectedAtRequest: false);
 
-    private async Task AttemptAsync(CancellationToken ct = default)
+    private async Task AttemptAsync(bool isManual, bool wasConnectedAtRequest, CancellationToken ct = default)
     {
-        if (IsShutdownRequested())
-        {
-            return;
-        }
-
-        if (!_reconnectGate.Wait(0, ct))
-        {
-            // A trigger is already running; it re-checks state after settling, so nothing is lost.
-            return;
-        }
-
+        var acquired = false;
         try
         {
-            await AttemptCoreAsync(ct).ConfigureAwait(false);
+            if (IsShutdownRequested() || Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
+            using var linkedCts = ct.CanBeCanceled && ct != _shutdownToken
+                ? CancellationTokenSource.CreateLinkedTokenSource(_shutdownToken, ct)
+                : null;
+            var effectiveCt = linkedCts?.Token ?? _shutdownToken;
+
+            if (isManual)
+            {
+                // Manual `c` chords serialize behind an active attempt rather than being dropped
+                // by a concurrent 1 s poll tick or finishing background retry.
+                await _reconnectGate.WaitAsync(effectiveCt).ConfigureAwait(false);
+                acquired = true;
+            }
+            else
+            {
+                acquired = _reconnectGate.Wait(0, effectiveCt);
+                if (!acquired)
+                {
+                    // Non-manual poll/event bursts never stack; the active attempt or next 1 s poll covers it.
+                    return;
+                }
+            }
+
+            await AttemptCoreAsync(isManual, wasConnectedAtRequest, effectiveCt).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             // Shutdown.
         }
-        catch (Exception)
+        catch (ObjectDisposedException)
         {
+            // Disposed while waiting or winding down.
+        }
+        catch (Exception ex)
+        {
+            if (isManual)
+            {
+                _notices.WriteNotice(CliMessages.Notice($"reconnect failed: {ex.Message}"));
+            }
+
             // A timer/event trigger must never tear down the process; the 1 s poll retries.
         }
         finally
         {
-            _reconnectGate.Release();
-        }
-    }
-
-    private async Task AttemptCoreAsync(CancellationToken ct)
-    {
-        bool manual;
-        bool awaiting;
-        lock (_stateLock)
-        {
-            manual = _manualReconnectInFlight;
-            awaiting = _awaitingReconnect;
-            if (_shutdownRequested || (!manual && !awaiting))
+            if (acquired)
             {
-                return;
-            }
-        }
-
-        if (!manual && TimeoutExceeded())
-        {
-            await ShutdownAsync(ExitCode.Disconnected).ConfigureAwait(false);
-            return;
-        }
-
-        IReadOnlyList<PortDescriptor> ports;
-        try
-        {
-            ports = _discovery.GetPorts();
-        }
-        catch (ObjectDisposedException)
-        {
-            return;
-        }
-
-        var match = PortTargetResolver.FindReconnectMatch(_target, _initialResolved, ports);
-        if (match is null)
-        {
-            WriteStillWaiting();
-            return;
-        }
-
-        if (manual && _session.State == SessionState.Connected)
-        {
-            try
-            {
-                await _session.DisconnectAsync(ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception)
-            {
-                // The manual reconnect still probes; a failed graceful close is retried by ConnectAsync.
-            }
-        }
-
-        if (_settleDelay > TimeSpan.Zero)
-        {
-            await Task.Delay(_settleDelay, _timeProvider, ct).ConfigureAwait(false);
-        }
-
-        bool stillWanted;
-        lock (_stateLock)
-        {
-            stillWanted = !_shutdownRequested && (_awaitingReconnect || _manualReconnectInFlight);
-        }
-
-        if (!stillWanted || _session.State == SessionState.Connected)
-        {
-            if (!stillWanted)
-            {
-                return;
-            }
-
-            lock (_stateLock)
-            {
-                _awaitingReconnect = false;
-                _manualReconnectInFlight = false;
-            }
-
-            return;
-        }
-
-        var config = _merged.SerialConfig with
-        {
-            InitialDtr = _pinState.ActiveDtr,
-            InitialRts = _pinState.ActiveRts,
-        };
-
-        _notices.WriteThrottled(
-            "reconnecting",
-            CliMessages.Reconnecting(Interlocked.Increment(ref _attempt)),
-            _reconnectingThrottle);
-
-        try
-        {
-            await _session.ConnectAsync(match, config, ct).ConfigureAwait(false);
-        }
-        catch (SerialTransportException ex) when (ex.Kind == SerialErrorKind.InvalidConfig)
-        {
-            await ShutdownAsync(ExitCode.InvalidConfig).ConfigureAwait(false);
-            return;
-        }
-        catch (SerialTransportException)
-        {
-            lock (_stateLock)
-            {
-                if (_manualReconnectInFlight)
+                try
                 {
-                    _manualReconnectInFlight = false;
-                    _awaitingReconnect = true;
-                    _disconnectAtUtc ??= _timeProvider.GetUtcNow();
+                    _reconnectGate.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Disposed while this attempt was winding down.
                 }
             }
 
-            WriteStillWaiting();
-            return;
+            if (isManual)
+            {
+                Volatile.Write(ref _manualQueued, 0);
+            }
         }
+    }
 
-        string? previous;
+    private async Task AttemptCoreAsync(bool isManual, bool wasConnectedAtRequest, CancellationToken ct)
+    {
+        var now = _timeProvider.GetUtcNow();
+        try
+        {
+            lock (_stateLock)
+            {
+                if (_shutdownRequested)
+                {
+                    return;
+                }
+
+                if (isManual)
+                {
+                    if (!wasConnectedAtRequest && _session.State == SessionState.Connected)
+                    {
+                        // An in-flight background reconnect already restored Connected while we waited on the gate.
+                        return;
+                    }
+
+                    _manualReconnectInFlight = true;
+                    _previousPortName ??= _session.CurrentPort?.PortName;
+                    if (_session.State != SessionState.Connected && _options.ReconnectEnabled)
+                    {
+                        _awaitingReconnect = true;
+                        _disconnectAtUtc ??= now;
+                        _lastStillWaitingAtUtc ??= now;
+                    }
+                }
+                else if (!_awaitingReconnect)
+                {
+                    return;
+                }
+            }
+
+            if (!isManual && TimeoutExceeded())
+            {
+                bool wasPortNotFound;
+                lock (_stateLock)
+                {
+                    wasPortNotFound = _lastDisconnectWasPortNotFound;
+                }
+
+                var portName = GetActivePortName();
+                _notices.WriteError(wasPortNotFound
+                    ? CliMessages.Error($"{portName} disconnected.")
+                    : CliMessages.DeviceRemoved(portName));
+                await ShutdownAsync(ExitCode.Disconnected).ConfigureAwait(false);
+                return;
+            }
+
+            IReadOnlyList<PortDescriptor> ports;
+            try
+            {
+                ports = _discovery.GetPorts();
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            var match = PortTargetResolver.FindReconnectMatch(_target, _initialResolved, ports);
+            if (match is null)
+            {
+                if (isManual)
+                {
+                    if (_options.ReconnectEnabled && _session.State != SessionState.Connected)
+                    {
+                        WriteStillWaiting();
+                    }
+                    else if (_session.State != SessionState.Connected)
+                    {
+                        _notices.WriteNotice(CliMessages.NotConnected());
+                    }
+                    else
+                    {
+                        _notices.WriteNotice(CliMessages.Notice(
+                            $"{GetActivePortName()} is not in the port list; reconnect skipped"));
+                    }
+                }
+                else
+                {
+                    WriteStillWaiting();
+                }
+
+                return;
+            }
+
+            if (isManual && _session.State == SessionState.Connected)
+            {
+                try
+                {
+                    await _session.DisconnectAsync(ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // The manual reconnect still probes; a failed graceful close is retried by ConnectAsync.
+                }
+            }
+
+            if (_settleDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(_settleDelay, _timeProvider, ct).ConfigureAwait(false);
+            }
+
+            bool stillWanted;
+            lock (_stateLock)
+            {
+                stillWanted = !_shutdownRequested && (_awaitingReconnect || _manualReconnectInFlight);
+            }
+
+            if (!stillWanted || _session.State == SessionState.Connected)
+            {
+                if (stillWanted)
+                {
+                    lock (_stateLock)
+                    {
+                        _awaitingReconnect = false;
+                    }
+                }
+
+                return;
+            }
+
+            var config = _merged.SerialConfig with
+            {
+                InitialDtr = _pinState.ActiveDtr,
+                InitialRts = _pinState.ActiveRts,
+            };
+
+            _notices.WriteThrottled(
+                "reconnecting",
+                CliMessages.Reconnecting(Interlocked.Increment(ref _attempt)),
+                _reconnectingThrottle);
+
+            try
+            {
+                await _session.ConnectAsync(match, config, ct).ConfigureAwait(false);
+            }
+            catch (SerialTransportException ex) when (ex.Kind == SerialErrorKind.InvalidConfig)
+            {
+                _notices.WriteError(CliMessages.InvalidSerialConfig(ex.Message));
+                await ShutdownAsync(ExitCode.InvalidConfig).ConfigureAwait(false);
+                return;
+            }
+            catch (SerialTransportException)
+            {
+                if (isManual)
+                {
+                    if (_options.ReconnectEnabled)
+                    {
+                        var failedAt = _timeProvider.GetUtcNow();
+                        lock (_stateLock)
+                        {
+                            _awaitingReconnect = true;
+                            if (_disconnectAtUtc is null)
+                            {
+                                _disconnectAtUtc = failedAt;
+                                _lastDisconnectWasPortNotFound = true;
+                            }
+
+                            _lastStillWaitingAtUtc ??= failedAt;
+                        }
+
+                        WriteStillWaiting();
+                    }
+                    else
+                    {
+                        _notices.WriteNotice(CliMessages.NotConnected());
+                    }
+                }
+                else
+                {
+                    WriteStillWaiting();
+                }
+
+                return;
+            }
+
+            string? previous;
+            lock (_stateLock)
+            {
+                previous = _previousPortName;
+                _awaitingReconnect = false;
+                _disconnectAtUtc = null;
+                _lastStillWaitingAtUtc = null;
+                _lastDisconnectWasPortNotFound = false;
+                _previousPortName = null;
+                _attempt = 0;
+            }
+
+            Interlocked.Exchange(ref _deviceRemovedMarkerEmitted, 0);
+            Interlocked.Exchange(ref _removalNoticeEmitted, 0);
+            _notices.WriteNotice(CliMessages.Reconnected(match.PortName, previous));
+            _onConnected();
+        }
+        finally
+        {
+            if (isManual)
+            {
+                lock (_stateLock)
+                {
+                    _manualReconnectInFlight = false;
+                }
+            }
+        }
+    }
+
+    private string GetActivePortName()
+    {
         lock (_stateLock)
         {
-            previous = _previousPortName;
-            _awaitingReconnect = false;
-            _manualReconnectInFlight = false;
-            _disconnectAtUtc = null;
-            _previousPortName = null;
-            _attempt = 0;
+            return _previousPortName ?? _initialResolved.PortName;
         }
-
-        Interlocked.Exchange(ref _deviceRemovedMarkerEmitted, 0);
-        Interlocked.Exchange(ref _removalNoticeEmitted, 0);
-        _notices.WriteNotice(CliMessages.Reconnected(match.PortName, previous));
-        _onConnected();
     }
 
     private bool TimeoutExceeded()
@@ -466,11 +605,21 @@ internal sealed class ReconnectController : IDisposable
             && _timeProvider.GetUtcNow() - disconnectedAt >= TimeSpan.FromMilliseconds(_reconnectTimeoutMs);
     }
 
-    private void WriteStillWaiting() =>
-        _notices.WriteThrottled(
-            "still-waiting",
-            CliMessages.StillWaiting(_targetDisplay, _options.Escape),
-            _stillWaitingThrottle);
+    private void WriteStillWaiting()
+    {
+        var now = _timeProvider.GetUtcNow();
+        lock (_stateLock)
+        {
+            if (_lastStillWaitingAtUtc is { } last && now - last < _stillWaitingThrottle)
+            {
+                return;
+            }
+
+            _lastStillWaitingAtUtc = now;
+        }
+
+        _notices.WriteNotice(CliMessages.StillWaiting(_targetDisplay, _options.Escape));
+    }
 
     private Task ShutdownAsync(ExitCode code)
     {

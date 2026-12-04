@@ -254,7 +254,10 @@ internal sealed class OutputPump : IAsyncDisposable
             }
         }
 
-        _pumpCts.Dispose();
+        if (_pumpTask is null || _pumpTask.IsCompleted)
+        {
+            _pumpCts.Dispose();
+        }
     }
 
     private async Task RunAsync(CancellationToken ct)

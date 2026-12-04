@@ -173,7 +173,6 @@ internal sealed class FakeConsoleDriver : IConsoleDriver
         {
             if (_cancelPendingRead)
             {
-                _cancelPendingRead = false;
                 return 0;
             }
 

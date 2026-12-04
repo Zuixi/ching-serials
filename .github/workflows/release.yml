@@ -83,8 +83,8 @@ jobs:
           body: |
             ## Downloads (Windows 10/11 x64, Self-Contained)
 
-            - **Portable ZIP** (`ChingSerials-${{ steps.version.outputs.value }}-win-x64-portable.zip`): Extract and run `ChingSerials.App.exe` directly — no .NET runtime installation required. Create an empty `portable.txt` next to the `.exe` to store settings locally.
-            - **Per-User Installer** (`ChingSerials-${{ steps.version.outputs.value }}-win-x64-setup.exe`): Standard Windows installer with Start Menu shortcut and uninstaller (no administrator privileges required).
+            - **Portable ZIP** (`ChingSerials-${{ steps.version.outputs.value }}-win-x64-portable.zip`): Extract and run `ChingSerials.App.exe` (GUI), `ChingSerials.Mcp.exe` (MCP companion), or `cserial.exe` (command-line companion) directly — no .NET runtime installation required. Create an empty `portable.txt` next to the `.exe` to store settings locally.
+            - **Per-User Installer** (`ChingSerials-${{ steps.version.outputs.value }}-win-x64-setup.exe`): Standard Windows installer with Start Menu shortcut, optional unchecked **"Add cserial to PATH"** task (or `/SILENT /TASKS="addtopath"`), and uninstaller (no administrator privileges required).
 
             > **Windows SmartScreen Notice:** Release binaries are currently unsigned open-source builds. If Windows Defender SmartScreen displays a warning on first run, verify the SHA-256 checksum below, then choose **More info -> Run anyway**.
 

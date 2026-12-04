@@ -77,6 +77,12 @@ internal static class ConfigMerger
             return CliMessages.InvalidSerialConfig("unsupported encoding in the saved profile");
         }
 
+        if (config.InitialRts
+            && config.FlowControl is SerialFlowControl.RtsCts or SerialFlowControl.RtsCtsXonXoff)
+        {
+            return CliMessages.RtsFlowConflict(config.FlowControl);
+        }
+
         return null;
     }
 }

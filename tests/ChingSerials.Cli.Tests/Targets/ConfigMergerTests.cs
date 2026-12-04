@@ -186,6 +186,20 @@ public sealed class ConfigMergerTests
         Assert.Contains("encoding", result.ErrorMessage, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(SerialFlowControl.RtsCts)]
+    [InlineData(SerialFlowControl.RtsCtsXonXoff)]
+    public void Merge_ProfileHardwareFlowWithExplicitRts_IsInvalidConfig(SerialFlowControl flowControl)
+    {
+        var profile = CreateProfile(new SerialConfig(FlowControl: flowControl));
+
+        var result = ConfigMerger.Merge(new ConnectOptions { Rts = true }, profile);
+
+        Assert.False(result.IsValid);
+        Assert.Equal(ExitCode.InvalidConfig, result.ExitCode);
+        Assert.Contains("hardware flow control", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Merge_ExplicitOutOfRangeFlag_IsInvalidConfig()
     {

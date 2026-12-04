@@ -1,4 +1,5 @@
 using System.Globalization;
+using ChingSerials.Cli.Cli.Args;
 using ChingSerials.Core;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Transport;
@@ -29,8 +30,8 @@ internal readonly record struct ChordResult(bool ShouldExit)
 /// </summary>
 internal sealed class ChordHandler
 {
-    internal const string NotConnectedNotice = "[cserial] not connected";
-    internal const string HardwareRtsNotice = "[cserial] RTS is controlled by hardware flow control";
+    internal static string NotConnectedNotice => CliMessages.NotConnected();
+    internal static string HardwareRtsNotice => CliMessages.RtsHardwareControlled();
 
     private const int BreakDurationMs = 250;
 
@@ -130,9 +131,9 @@ internal sealed class ChordHandler
         {
             await _session.SendBreakAsync(BreakDurationMs, cancellationToken).ConfigureAwait(false);
         }
-        catch (SerialTransportException exception) when (exception.Kind == SerialErrorKind.PortNotFound)
+        catch (SerialTransportException exception) when (exception.Kind is SerialErrorKind.PortNotFound or SerialErrorKind.DeviceRemoved)
         {
-            // A send-break racing a disconnect is "not connected", never exit code 3.
+            // A send-break racing a disconnect or unplug is "not connected", never exit code 1 or 3.
             _notice(NotConnectedNotice);
         }
     }

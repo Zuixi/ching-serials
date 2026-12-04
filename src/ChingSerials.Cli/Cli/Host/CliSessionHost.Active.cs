@@ -78,7 +78,7 @@ internal sealed partial class CliSessionHost
                     Timeout.InfiniteTimeSpan);
             }
 
-            StartInteractiveReader(config, ct);
+            ActivateInteractiveInput(config, ct);
         }
         else
         {
@@ -90,15 +90,20 @@ internal sealed partial class CliSessionHost
         return await _completion!.Task.ConfigureAwait(false);
     }
 
-    private void StartInteractiveReader(MergedConfig config, CancellationToken ct)
+    /// <summary>
+    /// Starts the single interactive console reader thread once per session. Before the active
+    /// session attaches its router, only the escape key is honoured (cancelling <c>--wait</c> with
+    /// exit <c>3</c>) and all other input is discarded (C7). Keeping one reader avoids cancelling
+    /// <see cref="IConsoleDriver"/> mid-session, which permanently closes <c>Win32ConsoleDriver</c>.
+    /// </summary>
+    private void EnsureInteractiveReaderStarted(CancellationToken ct)
     {
-        _router = new InputRouter((char)_options.Escape.Value, _options.CommandKey is { } commandKey ? (char)commandKey.Value : null, _timeProvider);
-        _txEncoder = new TxEncoder(config.Encoding, _options.Enter, _options.Backspace);
-        _chordHandler = new ChordHandler(
-            _session!,
-            _pinState,
-            cancellationToken => _reconnectController!.TriggerManualReconnectAsync(cancellationToken),
-            message => _notices!.WriteNotice(message));
+        if (_readerThread is not null)
+        {
+            return;
+        }
+
+        _waitRouter = new InputRouter((char)_options.Escape.Value, commandKey: null, _timeProvider);
         _readerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         var buffer = new char[1_024];
@@ -121,9 +126,32 @@ internal sealed partial class CliSessionHost
                     return;
                 }
 
-                lock (_router.SyncRoot)
+                var activeRouter = Volatile.Read(ref _router);
+                if (activeRouter is null)
                 {
-                    DispatchInput(_router.ProcessChunk(buffer.AsSpan(0, read)));
+                    lock (_waitRouter.SyncRoot)
+                    {
+                        activeRouter = Volatile.Read(ref _router);
+                        if (activeRouter is null)
+                        {
+                            var actions = _waitRouter.ProcessChunk(buffer.AsSpan(0, read));
+                            foreach (var action in actions)
+                            {
+                                if (action.Kind == InputActionKind.Exit)
+                                {
+                                    RequestShutdown(ExitCode.PortNotFound);
+                                    return;
+                                }
+                            }
+
+                            continue;
+                        }
+                    }
+                }
+
+                lock (activeRouter.SyncRoot)
+                {
+                    DispatchInput(activeRouter.ProcessChunk(buffer.AsSpan(0, read)));
                 }
             }
         })
@@ -132,6 +160,36 @@ internal sealed partial class CliSessionHost
             Name = "cserial-reader",
         };
         _readerThread.Start();
+    }
+
+    private void ActivateInteractiveInput(MergedConfig config, CancellationToken ct)
+    {
+        _activeEncoding = config.Encoding;
+        _txEncoder = new TxEncoder(config.Encoding, _options.Enter, _options.Backspace);
+        _chordHandler = new ChordHandler(
+            _session!,
+            _pinState,
+            cancellationToken => _reconnectController!.TriggerManualReconnectAsync(cancellationToken),
+            message => _notices!.WriteNotice(message));
+
+        var router = new InputRouter(
+            (char)_options.Escape.Value,
+            _options.CommandKey is { } commandKey ? (char)commandKey.Value : null,
+            _timeProvider);
+
+        if (_waitRouter is { } waitRouter)
+        {
+            lock (waitRouter.SyncRoot)
+            {
+                Volatile.Write(ref _router, router);
+            }
+        }
+        else
+        {
+            Volatile.Write(ref _router, router);
+        }
+
+        EnsureInteractiveReaderStarted(ct);
 
         _flushTimer = _timeProvider.CreateTimer(
             OnFlushTimer,
@@ -142,7 +200,7 @@ internal sealed partial class CliSessionHost
 
     private void StartStreamReader(CancellationToken ct)
     {
-        var stdin = _stdinStream ?? _processStandardInput;
+        var stdin = _stdinStream ?? _processStandardInput.Value;
         _streamTask = Task.Run(() => ReadStreamAsync(stdin, ct), CancellationToken.None);
     }
 
@@ -258,14 +316,24 @@ internal sealed partial class CliSessionHost
 
     private void OnFlushTimer(object? state)
     {
-        var router = _router;
-        if (router is null || !router.HasPendingPrefix)
+        if (Volatile.Read(ref _shutdownRequested) != 0)
+        {
+            return;
+        }
+
+        var router = Volatile.Read(ref _router);
+        if (router is null)
         {
             return;
         }
 
         lock (router.SyncRoot)
         {
+            if (!router.HasPendingPrefix && !router.IsChordArmed)
+            {
+                return;
+            }
+
             DispatchInput(router.FlushPending());
         }
     }
@@ -318,13 +386,11 @@ internal sealed partial class CliSessionHost
         {
             _notices!.WriteThrottled(
                 "tx-unmappable",
-                CliMessages.UnmappableCharacters(unmappable, EncodingName(_options.Encoding ?? TextEncodingKind.Utf8)),
+                CliMessages.UnmappableCharacters(unmappable, EncodingName(_activeEncoding)),
                 _inputNoticeThrottle);
         }
 
-        _txPump!.TryEnqueue(writer.WrittenSpan.ToArray());
-
-        if (_options.Echo && !_options.Hex)
+        if (_txPump!.TryEnqueue(writer.WrittenSpan.ToArray()) && _options.Echo && !_options.Hex)
         {
             _outputPump!.EnqueueLocalEcho(text);
         }

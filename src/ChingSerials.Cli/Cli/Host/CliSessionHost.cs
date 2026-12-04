@@ -2,6 +2,7 @@ using ChingSerials.Cli.Cli.Args;
 using ChingSerials.Cli.Cli.Targets;
 using ChingSerials.Cli.Cli.Terminal;
 using ChingSerials.Cli.Cli.Text;
+using ChingSerials.Core;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
@@ -26,7 +27,8 @@ internal sealed partial class CliSessionHost : IDisposable
     private static readonly TimeSpan _inputNoticeThrottle = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _dtrHintDelay = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan _readerFlushInterval = TimeSpan.FromMilliseconds(30);
-    private static readonly Stream _processStandardInput = Console.OpenStandardInput();
+    private static readonly TimeSpan _driverSettleDelay = TimeSpan.FromMilliseconds(300);
+    private static readonly Lazy<Stream> _processStandardInput = new(Console.OpenStandardInput);
 
     private readonly ConnectOptions _options;
     private readonly IStoragePaths _storagePaths;
@@ -50,6 +52,7 @@ internal sealed partial class CliSessionHost : IDisposable
     private TxPump? _txPump;
     private ReconnectController? _reconnectController;
     private IFileRecorder? _recorder;
+    private InputRouter? _waitRouter;
     private InputRouter? _router;
     private TxEncoder? _txEncoder;
     private ChordHandler? _chordHandler;
@@ -65,8 +68,10 @@ internal sealed partial class CliSessionHost : IDisposable
     private string? _logPath;
     private bool _createdLogFile;
     private bool _recorderStarted;
+    private bool _consoleModeEntered;
     private bool _isInteractive;
     private bool _teardownStarted;
+    private TextEncodingKind _activeEncoding = TextEncodingKind.Utf8;
     private int _requestedExit = -1;
     private int _fatalErrorReported;
     private int _idleArmed;
@@ -152,7 +157,16 @@ internal sealed partial class CliSessionHost : IDisposable
         _ctrlRegistration = _console.RegisterCtrlHandler(OnCtrlSignal);
         EmitModeNotices();
 
-        var startup = await ResolveStartupAsync(ct).ConfigureAwait(false);
+        if (!ValidateLogPathPreconditions())
+        {
+            return ExitCode.Usage;
+        }
+
+        var waitDeadline = _options.WaitTimeoutMs is > 0
+            ? _timeProvider.GetUtcNow() + TimeSpan.FromMilliseconds(_options.WaitTimeoutMs.Value)
+            : (DateTimeOffset?)null;
+
+        var startup = await ResolveStartupAsync(waitDeadline, ct).ConfigureAwait(false);
         if (!startup.Success)
         {
             return startup.ExitCode;
@@ -169,16 +183,20 @@ internal sealed partial class CliSessionHost : IDisposable
 
         var config = merged.Merged!;
 
-        if (!CheckLogPath(ct))
+        if (!ReserveLogPath(out var logExitCode))
         {
-            return CurrentExitCode() == ExitCode.Success ? ExitCode.Usage : CurrentExitCode();
+            return logExitCode;
         }
 
-        if (!EnterConsoleMode())
+        if (!EnsureConsoleModeEntered())
         {
             CleanupCreatedLogFile();
-            _notices!.WriteError(CliMessages.UnsupportedConsole());
             return ExitCode.Error;
+        }
+
+        if (_isInteractive && (_options.Wait || _options.WaitTimeoutMs.HasValue))
+        {
+            EnsureInteractiveReaderStarted(ct);
         }
 
         CreateSession(config);
@@ -187,12 +205,12 @@ internal sealed partial class CliSessionHost : IDisposable
             return ExitCode.Error;
         }
 
-        var connectCode = await ConnectWithWaitAsync(resolvedPort, config.SerialConfig, ct).ConfigureAwait(false);
+        var connectCode = await ConnectWithWaitAsync(resolvedPort, config.SerialConfig, waitDeadline, ct).ConfigureAwait(false);
         if (connectCode != ExitCode.Success)
         {
             if (_recorderStarted)
             {
-                await StopRecorderBoundedAsync().ConfigureAwait(false);
+                await StopRecorderBoundedAsync(emitNotice: false).ConfigureAwait(false);
             }
 
             if (_createdLogFile)
@@ -299,6 +317,7 @@ internal sealed partial class CliSessionHost : IDisposable
         }
 
         _teardownStarted = true;
+        Volatile.Write(ref _shutdownRequested, 1);
         _reconnectController?.MarkShutdown();
 
         // 1. Bounded disconnect; unblocks the port-closed signal used by a console-close handler.
@@ -332,6 +351,15 @@ internal sealed partial class CliSessionHost : IDisposable
             {
                 // Best effort.
             }
+
+            try
+            {
+                await _outputPump.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Best effort.
+            }
         }
 
         if (_txPump is not null)
@@ -349,7 +377,7 @@ internal sealed partial class CliSessionHost : IDisposable
         // 3. Recorder flush strictly after DisconnectAsync.
         if (_recorderStarted)
         {
-            await StopRecorderBoundedAsync().ConfigureAwait(false);
+            await StopRecorderBoundedAsync(emitNotice: true).ConfigureAwait(false);
         }
 
         // 4. Reader cancel/join bounded to <= 200 ms.
@@ -406,11 +434,12 @@ internal sealed partial class CliSessionHost : IDisposable
         }
 
         _reconnectController?.Dispose();
+        _readerCts?.Dispose();
         _portClosedSignal.Dispose();
         _shutdownCts?.Dispose();
     }
 
-    private async Task StopRecorderBoundedAsync()
+    private async Task StopRecorderBoundedAsync(bool emitNotice)
     {
         if (_recorder is null)
         {
@@ -431,7 +460,7 @@ internal sealed partial class CliSessionHost : IDisposable
             // Best effort.
         }
 
-        if (!_options.Quiet && _logPath is not null)
+        if (emitNotice && !_options.Quiet && _logPath is not null)
         {
             _notices?.WriteNotice(CliMessages.Logging(_recorder.WrittenBytes, _logPath));
         }

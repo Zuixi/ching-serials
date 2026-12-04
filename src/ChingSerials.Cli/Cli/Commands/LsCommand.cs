@@ -73,16 +73,27 @@ internal static class LsCommand
             }
         });
 
+        var initialTablePrinted = false;
+        var watchLock = new Lock();
+
         void OnPortsChanged(object? sender, PortsChangedEventArgs e)
         {
-            foreach (var removed in e.Removed)
+            lock (watchLock)
             {
-                WriteLine(deps.Console, gate, $"-{removed.PortName}");
-            }
+                if (!initialTablePrinted)
+                {
+                    return;
+                }
 
-            foreach (var added in e.Added)
-            {
-                WriteLine(deps.Console, gate, $"+{added.PortName} {added.FriendlyName}");
+                foreach (var removed in e.Removed)
+                {
+                    WriteLine(deps.Console, gate, $"-{removed.PortName}");
+                }
+
+                foreach (var added in e.Added)
+                {
+                    WriteLine(deps.Console, gate, $"+{added.PortName} {added.FriendlyName}");
+                }
             }
         }
 
@@ -90,7 +101,11 @@ internal static class LsCommand
         try
         {
             deps.Discovery.StartWatching();
-            WriteLine(deps.Console, gate, FormatTable(deps.Discovery.GetPorts()));
+            lock (watchLock)
+            {
+                WriteLine(deps.Console, gate, FormatTable(deps.Discovery.GetPorts()));
+                initialTablePrinted = true;
+            }
 
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
             using var cancellation = linked.Token.Register(static state =>
