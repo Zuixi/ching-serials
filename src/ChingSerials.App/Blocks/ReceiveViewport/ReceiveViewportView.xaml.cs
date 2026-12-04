@@ -14,10 +14,10 @@ namespace ChingSerials.App.Blocks.ReceiveViewport;
 public sealed partial class ReceiveViewportView : UserControl
 {
     private const double StickyThresholdLineFactor = 2.5;
-    private const double JumpPillBottomInset = 42;
 
     private readonly IMessenger _messenger;
     private readonly AutoScrollController _autoScroll;
+    private readonly PointerEventHandler _zoomWheelHandler;
     private RenderedFrameItem? _hoveredItem;
 
     public ReceiveViewportView(ReceiveViewportViewModel viewModel, IMessenger messenger)
@@ -29,9 +29,10 @@ public sealed partial class ReceiveViewportView : UserControl
         _messenger = messenger;
         InitializeComponent();
 
-        // Lifetime is bound to this view: the controller only subscribes to FramesScrollViewer.
-        _autoScroll = new AutoScrollController(FramesScrollViewer);
+        // Lifetime is bound to this view: the controller only subscribes to FramesScrollView.
+        _autoScroll = new AutoScrollController(FramesScrollView);
         _autoScroll.StateChanged += OnScrollFollowStateChanged;
+        _zoomWheelHandler = OnScrollViewPointerWheelChanged;
         ApplyViewportMetrics(ViewModel.ViewportFontSize);
 
         Loaded += OnLoaded;
@@ -43,6 +44,7 @@ public sealed partial class ReceiveViewportView : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _autoScroll.Attach();
+        FramesScrollView.AddHandler(UIElement.PointerWheelChangedEvent, _zoomWheelHandler, handledEventsToo: true);
         ViewModel.ScrollToBottomRequested += OnScrollToBottomRequested;
         ViewModel.PinToBottomRequested += OnPinToBottomRequested;
         ViewModel.ScrollToIndexRequested += OnScrollToIndexRequested;
@@ -50,7 +52,7 @@ public sealed partial class ReceiveViewportView : UserControl
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
-        UpdateBottomInset();
+        ViewModel.IsAnchored = _autoScroll.State == ScrollFollowState.Anchored;
 
         if (DispatcherQueue is not null)
         {
@@ -60,6 +62,7 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        FramesScrollView.RemoveHandler(UIElement.PointerWheelChangedEvent, _zoomWheelHandler);
         ViewModel.ScrollToBottomRequested -= OnScrollToBottomRequested;
         ViewModel.PinToBottomRequested -= OnPinToBottomRequested;
         ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
@@ -79,26 +82,22 @@ public sealed partial class ReceiveViewportView : UserControl
         {
             _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
         }
-        else if (e.PropertyName == nameof(ReceiveViewportViewModel.ShowJumpToBottomPill))
-        {
-            UpdateBottomInset();
-        }
     }
 
-    private void OnScrollToBottomRequested(object? sender, EventArgs e)
+    private void OnScrollToBottomRequested(object? sender, ContentAppendedEventArgs e)
     {
-        _autoScroll.NotifyContentAppended();
+        _autoScroll.NotifyContentAppended(e.LayoutShiftExpected);
     }
 
     private void OnPinToBottomRequested(object? sender, EventArgs e)
     {
         // Never call FramesRepeater.GetOrCreateElement(lastIndex) before scrolling: without an
         // immediate StartBringIntoView(), ItemsRepeater pins the tail as RecommendedAnchorIndex
-        // while the ScrollViewer is still scrolled up, causing StackLayout to clear the visible
+        // while the ScrollView is still scrolled up, causing StackLayout to clear the visible
         // range and realize backward across the entire gap (stalling the UI and drifting layout
-        // bounds so scrolling back up shows blank space). Let ChangeView move the viewport first;
-        // EffectiveViewportChanged realizes the tail on demand and Content.SizeChanged re-pins if
-        // the measured extent adjusts.
+        // bounds so scrolling back up shows blank space). Let ScrollView.ScrollTo move the viewport
+        // first; EffectiveViewportChanged realizes the tail on demand and ScrollView.ExtentChanged
+        // re-pins if the measured extent adjusts.
         _autoScroll.RequestPin();
     }
 
@@ -109,6 +108,7 @@ public sealed partial class ReceiveViewportView : UserControl
             return;
         }
 
+        _autoScroll.Anchor();
         var element = FramesRepeater.GetOrCreateElement(index);
         element?.StartBringIntoView();
     }
@@ -124,16 +124,11 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void ApplyViewportMetrics(double fontSize)
     {
-        FramesScrollViewer.FontSize = fontSize;
+        FramesScrollView.FontSize = fontSize;
         _autoScroll.StickyThreshold = fontSize * StickyThresholdLineFactor;
     }
 
-    private void UpdateBottomInset() =>
-        FramesRepeater.Margin = ViewModel.ShowJumpToBottomPill
-            ? new Thickness(0, 0, 0, JumpPillBottomInset)
-            : new Thickness(0);
-
-    private void OnScrollViewerPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    private void OnScrollViewPointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
         var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
         if (!ctrlDown)
@@ -141,7 +136,7 @@ public sealed partial class ReceiveViewportView : UserControl
             return;
         }
 
-        var delta = e.GetCurrentPoint(FramesScrollViewer).Properties.MouseWheelDelta;
+        var delta = e.GetCurrentPoint(FramesScrollView).Properties.MouseWheelDelta;
         if (delta != 0)
         {
             e.Handled = true;
@@ -238,7 +233,7 @@ public sealed partial class ReceiveViewportView : UserControl
         }
     }
 
-    private void OnScrollViewerPointerExited(object sender, PointerRoutedEventArgs e) =>
+    private void OnScrollViewPointerExited(object sender, PointerRoutedEventArgs e) =>
         ClearHoveredItem();
 
     private void OnFramesRepeaterElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)

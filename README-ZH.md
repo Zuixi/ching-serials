@@ -5,7 +5,7 @@
 一款现代化的 **Windows 串口调试工具**：枚举串口、查看串口信息、配置串口参数、发送指令，
 并以文本 / 十六进制方式查看接收数据。技术栈：**C# + WinUI 3**。
 
-> **当前状态：v2.0 功能已就绪（`M0`–`M10` 全部落地）。** 标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5`）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器，以及免打包自包含 `win-x64` 便携分发、按用户安装包与可选 `winget` 发布流程均已验证通过，详见下方[路线图](#路线图)。
+> **当前状态：v2.1 功能已就绪（`M0`–`M11` 全部落地）。** 标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5`）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器，以及零副作用、双传输的 **MCP Server（AI 代理接入）**，连同免打包自包含 `win-x64` 便携分发、按用户安装包与可选 `winget` 发布流程均已验证通过，详见下方[路线图](#路线图)。
 
 ## 为什么再做一款串口工具？
 
@@ -27,6 +27,7 @@
 - **交互式指令序列运行器** —— 支持 `Send -> Expect RX -> 延时 / 重试 / 循环 / 单步` 自动化调试，
   采用 `O(1)` 后台通道匹配与先挂门后发送防竞态机制、实时 `PASS (ms)` / `WAIT` / `TIMEOUT` / `RX OVERFLOW`
   状态徽章、一键从快捷指令分组导入，以及与自动应答/周期发送/手动发送的完整双向互斥保护（默认关闭安全模型）。
+- **AI 代理接入（MCP，v2.1）** —— 常驻但按需启动的 `stdio` 中继（`ChingSerials.Mcp.exe`）向 Claude Code、Cursor、VS Code、WSL2 等 MCP 客户端提供 8 个工具（`serial_discover`、`serial_connection`、`serial_read`、`serial_send`、`serial_run_sequence`、`serial_waveform_summary`、`serial_control_pins`、`serial_log`）、2 个可订阅资源、2 个提示词与设备内容不可信指引。串口发现/清单类请求由共享目录本地应答，不会启动 GUI；需要 GUI 的调用通过仅限当前用户（`CurrentUserOnly`）的按会话命名管道与主/备选举完成。可选的仅回环 **Streamable HTTP** 端点（`127.0.0.1:11228/mcp`，DPAPI 保护 Bearer Token、`Origin`/`Host` 校验）供远程 SSH/容器代理使用；`--headless` 无需 GUI 即可运行同一套工具。安全模型：默认关闭、`mcp.json` 与 `settings.json` 隔离、串口发送冲突时用户永远优先、紧急暂停立即取消在途操作、写操作需显式授权，`release_for_flash` 可将端口交给外部烧录器并在 USB 重新枚举后按设备指纹重连。
 - **串口列表** —— 基于纯 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举（不依赖 WMI），实时显示 COM 口及友好名称、
   USB VID/PID、驱动信息；插拔自动刷新；设备换口号重新插入后仍能识别并自动重连。
 - **极简完整参数配置** —— 顶栏紧凑参数胶囊（`115200 · 8N1`），按需展开配置自定义波特率、数据位、校验位、
@@ -50,6 +51,7 @@
 | 串口引擎 | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) —— 以可靠性著称的 `SerialPort` 替代实现 |
 | MVVM / DI | CommunityToolkit.Mvvm、Microsoft.Extensions.DependencyInjection |
 | 波形绘制 | [ScottPlot 5](https://scottplot.net/)（`ScottPlot.WinUI` + SkiaSharp） |
+| AI 代理接入 | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0 —— `stdio` 中继 + 可选仅回环 Streamable HTTP |
 | 测试 | xUnit + [com0com](https://com0com.sourceforge.net/) 虚拟串口对 |
 
 架构：与 UI 无关的 `ChingSerials.Core` 类库（六大高内聚领域积木 + 可插拔 TX/RX 管线 `ISessionTap` / `IPacketFramer` / `IChecksumProvider`）+ 薄薄一层 WinUI 3 工作台（`IToolPanel` 插件槽）。详见 [docs/architecture.md](docs/architecture.md)。
@@ -75,10 +77,13 @@
 pwsh scripts/verify.ps1 -Full
 
 # 打包 win-x64 便携版 ZIP 与 SHA256SUMS.txt（输出到 dist/）
-pwsh scripts/verify.ps1 -Release -Version 2.0.0
+pwsh scripts/verify.ps1 -Release -Version 2.1.0
 
 # 以无硬件虚拟回环演示模式直接启动
 .\publish\win-x64\ChingSerials.App.exe --demo
+
+# 无需 GUI，直接以 stdio 向 AI 客户端提供同一套 8 个 MCP 工具
+.\publish\win-x64\ChingSerials.Mcp.exe --headless --port COM5
 ```
 
 ## 路线图
@@ -92,7 +97,8 @@ pwsh scripts/verify.ps1 -Release -Version 2.0.0
 - [x] 中英双语本地化、设置弹窗、主题与高 DPI 体验打磨、GitHub Actions 便携版发布流水线
 - [x] v1.1：自动应答插件（`AutoReplyTap` + `AutoReplyPanel`，默认关闭的安全模型）、扩展校验（CRC-32、CRC-8、LRC、Fletcher-16、Adler-32）、可选安装包与可选 `winget` 发布自动化
 - [x] v2.0（`M7`–`M10`）：标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5` + FireWater/键值正则/JustFloat）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列面板
-- [ ] v2.1+ 展望：沙盒脚本引擎、MCP/AI 辅助调试接入、更新检测
+- [x] v2.1（`M11`）：零副作用双传输 MCP Server —— 常驻按需 `stdio` 中继、命名管道主/备选举与故障转移、可选仅回环 Streamable HTTP、8 个工具 + 资源/提示词、`--headless`、隔离 `mcp.json`、紧急暂停与用户优先的工作区仲裁
+- [ ] v2.2+ 展望：沙盒脚本引擎、A-to-B 透明总线桥接、更新检测
 
 ## 参与贡献
 

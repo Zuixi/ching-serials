@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>ChingSerials.App.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Build the WinUI app first, but reference its assembly directly: importing the Windows App
+         SDK buildTransitive PRI/Msix targets into a plain test project requires Visual Studio Appx
+         MSBuild tasks that the dotnet CLI does not ship. -->
+    <ProjectReference Include="..\..\src\ChingSerials.App\ChingSerials.App.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false" />
+    <ProjectReference Include="..\..\src\ChingSerials.Core\ChingSerials.Core.csproj" />
+    <ProjectReference Include="..\..\src\ChingSerials.Mcp.Protocol\ChingSerials.Mcp.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="ChingSerials.App">
+      <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\ChingSerials.App.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The self-contained Windows App SDK adds a module initializer to ChingSerials.App that
+         loads the native runtime on the first type use; the test host needs those files too. -->
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.WindowsAppRuntime*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\WindowsAppRuntime*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Windows.ApplicationModel.WindowsAppRuntime*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Windows.Management.Deployment*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Windows.PushNotifications*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\WindowsAppSdk.*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\DWriteCore.dll;..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\MRM.dll;..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\WinUIEdit.dll;..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\WinRT.Runtime.dll;..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\PushNotificationsLongRunningTask.ProxyStub.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -313,16 +313,18 @@
 
         <!-- Virtualized Frame List + Overlays -->
         <Grid Grid.Row="3" Background="{ThemeResource WorkbenchSurfaceBrush}" PreviewKeyDown="OnViewportPreviewKeyDown">
-            <ScrollViewer
-                x:Name="FramesScrollViewer"
+            <ScrollView
+                x:Name="FramesScrollView"
+                ContentOrientation="{x:Bind ViewModel.ViewportContentOrientation, Mode=OneWay}"
                 HorizontalScrollBarVisibility="{x:Bind ViewModel.ViewportHorizontalScrollBar, Mode=OneWay}"
                 HorizontalScrollMode="{x:Bind ViewModel.ViewportHorizontalScrollMode, Mode=OneWay}"
-                Padding="8,4"
-                PointerExited="OnScrollViewerPointerExited"
-                PointerWheelChanged="OnScrollViewerPointerWheelChanged"
-                VerticalScrollBarVisibility="Auto">
+                PointerExited="OnScrollViewPointerExited"
+                VerticalScrollBarVisibility="Visible"
+                VerticalScrollMode="Auto"
+                ZoomMode="Disabled">
                 <ItemsRepeater
                     x:Name="FramesRepeater"
+                    Margin="8,4,8,42"
                     ElementClearing="OnFramesRepeaterElementClearing"
                     ItemsSource="{x:Bind ViewModel.Items}">
                     <ItemsRepeater.Layout>
@@ -395,7 +397,11 @@
                                         Text="{x:Bind TimestampText}"
                                         Visibility="{x:Bind ShowTimestamp, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                    <Grid Grid.Column="1" VerticalAlignment="Top">
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        VerticalAlignment="Top"
+                                        Orientation="Horizontal"
+                                        Spacing="4">
                                         <TextBlock
                                             FontFamily="{StaticResource MonospaceFontFamily}"
                                             FontSize="{StaticResource FontCaption}"
@@ -433,7 +439,14 @@
                                             Text="{x:Bind DirectionBadge}"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind IsChannelB, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    </Grid>
+                                        <TextBlock
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="{StaticResource FontCaption}"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource MarkerBadgeBrush}"
+                                            Text="[MCP]"
+                                            Visibility="{x:Bind ShowMcpBadge, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
 
                                     <TextBlock
                                         Grid.Column="2"
@@ -461,7 +474,7 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-            </ScrollViewer>
+            </ScrollView>
 
             <!-- Empty State -->
             <StackPanel

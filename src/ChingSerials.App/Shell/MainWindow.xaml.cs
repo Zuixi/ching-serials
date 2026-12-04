@@ -32,6 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly IForwardRuleStore _forwardRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
     private readonly ISequenceDefinitionStore _sequenceDefinitionStore;
+    private readonly ChingSerials.App.Mcp.McpHostManager _mcpHostManager;
     private readonly Dictionary<Guid, TabBinding> _tabBindings = [];
 
     private bool _postActivationStarted;
@@ -58,7 +59,8 @@ public sealed partial class MainWindow : Window
         IAutoReplyRuleStore autoReplyRuleStore,
         IForwardRuleStore forwardRuleStore,
         ISendHistoryStore sendHistoryStore,
-        ISequenceDefinitionStore sequenceDefinitionStore)
+        ISequenceDefinitionStore sequenceDefinitionStore,
+        ChingSerials.App.Mcp.McpHostManager mcpHostManager)
     {
         _dispatcher = dispatcher;
         _localization = localization;
@@ -74,6 +76,7 @@ public sealed partial class MainWindow : Window
         _forwardRuleStore = forwardRuleStore;
         _sendHistoryStore = sendHistoryStore;
         _sequenceDefinitionStore = sequenceDefinitionStore;
+        _mcpHostManager = mcpHostManager;
 
         InitializeComponent();
 
@@ -96,6 +99,21 @@ public sealed partial class MainWindow : Window
     }
 
     public Task<bool> ConfirmWindowCloseAsync() => _tabCoordinator.ConfirmCloseAllTabsAsync();
+
+    /// <summary>
+    /// Starts post-activation initialization explicitly. Used by <c>--minimized</c>, where the
+    /// window is shown without activation so <see cref="OnWindowActivated"/> may never fire.
+    /// </summary>
+    public void StartInitialization()
+    {
+        if (_postActivationStarted)
+        {
+            return;
+        }
+
+        _postActivationStarted = true;
+        InitializeWorkspaceAsync().Forget();
+    }
 
     public async Task ShutdownGracefullyAsync()
     {
@@ -156,6 +174,15 @@ public sealed partial class MainWindow : Window
         }
 
         DetachAllTabBindings();
+
+        try
+        {
+            await _mcpHostManager.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed stopping the MCP host: {ex.Message}");
+        }
 
         try
         {
@@ -531,6 +558,14 @@ public sealed partial class MainWindow : Window
             if (!_isClosing)
             {
                 _discovery.StartWatching();
+                try
+                {
+                    await _mcpHostManager.StartAsync();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError($"[ChingSerials.App] Failed starting the MCP host: {ex}");
+                }
             }
         }
         catch (Exception ex)

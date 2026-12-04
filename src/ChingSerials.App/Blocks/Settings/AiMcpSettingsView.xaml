@@ -1,0 +1,679 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Blocks.Settings.AiMcpSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChingSerials.App.Blocks.Settings"
+    xmlns:res="using:ChingSerials.App.Services">
+
+    <StackPanel Spacing="4">
+
+        <!-- Master switch -->
+        <Grid Padding="0,18" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    res:Res.Key="McpSettings_MasterTitle"
+                    FontSize="{StaticResource FontTitle}"
+                    FontWeight="SemiBold" />
+                <TextBlock
+                    res:Res.Key="McpSettings_MasterDesc"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch
+                Grid.Column="1"
+                MinWidth="0"
+                VerticalAlignment="Center"
+                IsOn="{x:Bind ViewModel.IsEnabled, Mode=TwoWay}"
+                OffContent=""
+                OnContent="" />
+        </Grid>
+
+        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Privacy notice -->
+        <Border
+            Margin="0,12,0,4"
+            Padding="14,10"
+            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+            BorderBrush="{ThemeResource ReconnectingStatusBrush}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource RadiusCard}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <FontIcon
+                    VerticalAlignment="Top"
+                    FontSize="{StaticResource IconSizeToolbar}"
+                    Foreground="{ThemeResource ReconnectingStatusBrush}"
+                    Glyph="&#xE7BA;" />
+                <TextBlock
+                    res:Res.Key="McpSettings_PrivacyNotice"
+                    VerticalAlignment="Center"
+                    FontSize="{StaticResource FontBody}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <InfoBar
+            Margin="0,4,0,0"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasTokenDecryptWarning, Mode=OneWay}"
+            Severity="Warning"
+            res:Res.Key="McpSettings_TokenDecryptWarning" />
+
+        <!-- Capabilities -->
+        <TextBlock
+            res:Res.Key="McpSettings_CapabilitiesTitle"
+            Margin="0,14,0,4"
+            FontSize="{StaticResource FontTitle}"
+            FontWeight="SemiBold" />
+
+        <CheckBox IsChecked="{x:Bind ViewModel.AllowRead, Mode=TwoWay}" res:Res.Key="McpSettings_AllowRead" />
+        <TextBlock
+            Margin="28,0,0,10"
+            res:Res.Key="McpSettings_AllowReadDesc"
+            FontSize="{StaticResource FontBody}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+
+        <CheckBox IsChecked="{x:Bind ViewModel.AllowWrite, Mode=TwoWay}" res:Res.Key="McpSettings_AllowWrite" />
+        <TextBlock
+            Margin="28,0,0,10"
+            res:Res.Key="McpSettings_AllowWriteDesc"
+            FontSize="{StaticResource FontBody}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+
+        <CheckBox IsChecked="{x:Bind ViewModel.AllowHardwareControl, Mode=TwoWay}" res:Res.Key="McpSettings_AllowHardware" />
+        <TextBlock
+            Margin="28,0,0,10"
+            res:Res.Key="McpSettings_AllowHardwareDesc"
+            FontSize="{StaticResource FontBody}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+
+        <CheckBox IsChecked="{x:Bind ViewModel.AllowCapture, Mode=TwoWay}" res:Res.Key="McpSettings_AllowCapture" />
+        <TextBlock
+            Margin="28,0,0,12"
+            res:Res.Key="McpSettings_AllowCaptureDesc"
+            FontSize="{StaticResource FontBody}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+
+        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Scope -->
+        <Grid Padding="0,18" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    res:Res.Key="McpSettings_ScopeTitle"
+                    FontSize="{StaticResource FontTitle}"
+                    FontWeight="SemiBold" />
+                <TextBlock
+                    res:Res.Key="McpSettings_ScopeDesc"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <Border
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Padding="3"
+                Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <ToggleButton
+                        res:Res.Key="McpSettings_ScopePerTab"
+                        Command="{x:Bind ViewModel.SelectPerTabScopeCommand}"
+                        IsChecked="{x:Bind ViewModel.IsPerTabScope, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="McpSettings_ScopeAllPorts"
+                        Command="{x:Bind ViewModel.SelectAllPortsScopeCommand}"
+                        IsChecked="{x:Bind ViewModel.IsAllPortsScope, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Launch behaviour -->
+        <Grid Padding="0,18" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    res:Res.Key="McpSettings_AutoLaunchTitle"
+                    FontSize="{StaticResource FontTitle}"
+                    FontWeight="SemiBold" />
+                <TextBlock
+                    res:Res.Key="McpSettings_AutoLaunchDesc"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <CheckBox
+                    Margin="0,6,0,0"
+                    IsChecked="{x:Bind ViewModel.AutoLaunchGuiMinimized, Mode=TwoWay}"
+                    res:Res.Key="McpSettings_AutoLaunchMinimized" />
+            </StackPanel>
+            <ToggleSwitch
+                Grid.Column="1"
+                MinWidth="0"
+                VerticalAlignment="Center"
+                IsOn="{x:Bind ViewModel.AutoLaunchGui, Mode=TwoWay}"
+                OffContent=""
+                OnContent="" />
+        </Grid>
+
+        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Output mode -->
+        <Grid Padding="0,18" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    res:Res.Key="McpSettings_OutputTitle"
+                    FontSize="{StaticResource FontTitle}"
+                    FontWeight="SemiBold" />
+                <TextBlock
+                    res:Res.Key="McpSettings_OutputDesc"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <Border
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Padding="3"
+                Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <ToggleButton
+                        res:Res.Key="McpSettings_OutputFull"
+                        Command="{x:Bind ViewModel.SelectFullOutputCommand}"
+                        IsChecked="{x:Bind ViewModel.IsFullOutputMode, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="McpSettings_OutputConcise"
+                        Command="{x:Bind ViewModel.SelectConciseOutputCommand}"
+                        IsChecked="{x:Bind ViewModel.IsConciseOutputMode, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Streamable HTTP -->
+        <Grid Padding="0,18" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    res:Res.Key="McpSettings_HttpTitle"
+                    FontSize="{StaticResource FontTitle}"
+                    FontWeight="SemiBold" />
+                <TextBlock
+                    res:Res.Key="McpSettings_HttpDesc"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch
+                Grid.Column="1"
+                MinWidth="0"
+                VerticalAlignment="Center"
+                IsOn="{x:Bind ViewModel.EnableHttpTransport, Mode=TwoWay}"
+                OffContent=""
+                OnContent="" />
+        </Grid>
+
+        <StackPanel
+            Margin="0,0,0,8"
+            Spacing="8"
+            Visibility="{x:Bind ViewModel.EnableHttpTransport, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_HttpPort"
+                    FontSize="{StaticResource FontBody}" />
+                <NumberBox
+                    Width="140"
+                    Maximum="65535"
+                    Minimum="1024"
+                    SmallChange="1"
+                    SpinButtonPlacementMode="Compact"
+                    Value="{x:Bind ViewModel.HttpPort, Mode=TwoWay}" />
+            </StackPanel>
+            <TextBlock
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource ErrorStatusBrush}"
+                Text="{x:Bind ViewModel.HttpPortError, Mode=OneWay}"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.HasHttpPortError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <TextBlock
+                res:Res.Key="McpSettings_TokenLabel"
+                FontSize="{StaticResource FontBody}"
+                FontWeight="SemiBold" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    Grid.Column="0"
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    IsReadOnly="True"
+                    IsSpellCheckEnabled="False"
+                    Text="{x:Bind ViewModel.TokenDisplayText, Mode=OneWay}" />
+                <ToggleButton
+                    Grid.Column="1"
+                    Content="{x:Bind ViewModel.TokenRevealButtonText, Mode=OneWay}"
+                    IsChecked="{x:Bind ViewModel.IsTokenRevealed, Mode=TwoWay}"
+                    IsEnabled="{x:Bind ViewModel.HasBearerToken, Mode=OneWay}"
+                    Style="{StaticResource SegmentedToggleStyle}" />
+                <Button
+                    Grid.Column="2"
+                    Click="OnCopyTokenClicked"
+                    IsEnabled="{x:Bind ViewModel.HasBearerToken, Mode=OneWay}"
+                    res:Res.Key="McpSettings_Copy" />
+                <Button
+                    Grid.Column="3"
+                    Command="{x:Bind ViewModel.RegenerateBearerTokenCommand}"
+                    res:Res.Key="McpSettings_TokenRegenerate" />
+            </Grid>
+            <TextBlock
+                res:Res.Key="McpSettings_TokenNote"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Client configuration templates -->
+        <TextBlock
+            res:Res.Key="McpSettings_TemplatesTitle"
+            Margin="0,18,0,3"
+            FontSize="{StaticResource FontTitle}"
+            FontWeight="SemiBold" />
+        <TextBlock
+            res:Res.Key="McpSettings_TemplatesDesc"
+            Margin="0,0,0,10"
+            FontSize="{StaticResource FontBody}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateClaudeCode"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyTemplateClicked"
+                    res:Res.Key="McpSettings_Copy"
+                    Tag="{x:Bind ViewModel.ClaudeCodeTemplate, Mode=OneWay}" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.ClaudeCodeTemplate, Mode=OneWay}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateCursor"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyTemplateClicked"
+                    res:Res.Key="McpSettings_Copy"
+                    Tag="{x:Bind ViewModel.CursorTemplate, Mode=OneWay}" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.CursorTemplate, Mode=OneWay}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateVsCode"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyTemplateClicked"
+                    res:Res.Key="McpSettings_Copy"
+                    Tag="{x:Bind ViewModel.VsCodeTemplate, Mode=OneWay}" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.VsCodeTemplate, Mode=OneWay}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateStdio"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyTemplateClicked"
+                    res:Res.Key="McpSettings_Copy"
+                    Tag="{x:Bind ViewModel.GenericStdioTemplate, Mode=OneWay}" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.GenericStdioTemplate, Mode=OneWay}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateWsl2"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyTemplateClicked"
+                    res:Res.Key="McpSettings_Copy"
+                    Tag="{x:Bind ViewModel.Wsl2Template, Mode=OneWay}" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.Wsl2Template, Mode=OneWay}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateHttp"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyHttpTemplateClicked"
+                    res:Res.Key="McpSettings_Copy" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.HttpTemplate, Mode=OneWay}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    res:Res.Key="McpSettings_TemplateSsh"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <Button
+                    Grid.Column="1"
+                    Click="OnCopyTemplateClicked"
+                    res:Res.Key="McpSettings_Copy"
+                    Tag="{x:Bind ViewModel.SshTunnelCommand, Mode=OneWay}" />
+            </Grid>
+            <TextBox
+                AcceptsReturn="True"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                IsReadOnly="True"
+                IsSpellCheckEnabled="False"
+                Text="{x:Bind ViewModel.SshTunnelCommand, Mode=OneWay}"
+                TextWrapping="Wrap" />
+            <TextBlock
+                res:Res.Key="McpSettings_TemplateSshNote"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Margin="0,18,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Live status -->
+        <TextBlock
+            res:Res.Key="McpSettings_StatusTitle"
+            Margin="0,18,0,8"
+            FontSize="{StaticResource FontTitle}"
+            FontWeight="SemiBold" />
+
+        <Grid ColumnSpacing="12" RowSpacing="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock
+                Grid.Row="0"
+                Grid.Column="0"
+                res:Res.Key="McpSettings_StatusHostRoleLabel"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.HostRoleText, Mode=OneWay}" />
+
+            <TextBlock
+                Grid.Row="1"
+                Grid.Column="0"
+                res:Res.Key="McpSettings_StatusPipeLabel"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.PipeStatusText, Mode=OneWay}" />
+
+            <TextBlock
+                Grid.Row="2"
+                Grid.Column="0"
+                res:Res.Key="McpSettings_StatusHttpLabel"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.HttpStatusText, Mode=OneWay}" />
+
+            <TextBlock
+                Grid.Row="3"
+                Grid.Column="0"
+                res:Res.Key="McpSettings_StatusErrorLabel"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Visibility="{x:Bind ViewModel.HasStatusError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <TextBlock
+                Grid.Row="3"
+                Grid.Column="1"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource ErrorStatusBrush}"
+                Text="{x:Bind ViewModel.StatusErrorText, Mode=OneWay}"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind ViewModel.HasStatusError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+        </Grid>
+
+        <InfoBar
+            Margin="0,8,0,0"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.ShowSquatWarning, Mode=OneWay}"
+            Severity="Warning"
+            res:Res.Key="McpSettings_SquatWarning" />
+
+        <InfoBar
+            Margin="0,8,0,0"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.IsEmergencyPaused, Mode=OneWay}"
+            Severity="Informational"
+            res:Res.Key="McpSettings_PausedWarning" />
+
+        <StackPanel Margin="0,10,0,0" Orientation="Horizontal" Spacing="12">
+            <Button
+                Command="{x:Bind ViewModel.TestLocalEndpointCommand}"
+                IsEnabled="{x:Bind ViewModel.IsTestEndpointRunning, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
+                res:Res.Key="McpSettings_TestButton" />
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <FontIcon
+                    FontSize="{StaticResource IconSizeChip}"
+                    Foreground="{ThemeResource ErrorStatusBrush}"
+                    Glyph="&#xE783;"
+                    Visibility="{x:Bind ViewModel.IsTestEndpointResultError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.TestEndpointResultText, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+
+        <Border Height="1" Margin="0,18,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Audit entries -->
+        <Grid Margin="0,18,0,3" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                res:Res.Key="McpSettings_AuditTitle"
+                FontSize="{StaticResource FontTitle}"
+                FontWeight="SemiBold" />
+            <Button
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.RefreshAuditEntriesCommand}"
+                res:Res.Key="McpSettings_AuditRefresh" />
+        </Grid>
+        <TextBlock
+            res:Res.Key="McpSettings_AuditDesc"
+            Margin="0,0,0,8"
+            FontSize="{StaticResource FontBody}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+        <TextBlock
+            res:Res.Key="McpSettings_AuditEmpty"
+            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+            Visibility="{x:Bind ViewModel.HasAuditEntries, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+        <ItemsRepeater x:Name="AuditEntriesRepeater" ItemsSource="{x:Bind ViewModel.AuditEntries, Mode=OneWay}">
+            <ItemsRepeater.Layout>
+                <StackLayout Orientation="Vertical" Spacing="2" />
+            </ItemsRepeater.Layout>
+            <ItemsRepeater.ItemTemplate>
+                <DataTemplate x:DataType="local:McpAuditEntryItem">
+                    <Grid ColumnSpacing="12" Padding="0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontSize="{StaticResource FontCaption}"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Text="{x:Bind TimestampText}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontSize="{StaticResource FontCaption}"
+                            Text="{x:Bind Summary}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsRepeater.ItemTemplate>
+        </ItemsRepeater>
+    </StackPanel>
+</UserControl>

@@ -144,6 +144,22 @@ internal sealed class ForwardingFakeSession : IPortSession
 
     public Task SendAsync(SendRequest request, CancellationToken ct = default) => Task.CompletedTask;
 
+    public Task<SendOutcome> SendWithResultAsync(SendRequest request, CancellationToken ct = default) =>
+        Task.FromResult(new SendOutcome(0, request.RawInput?.Length ?? 0));
+
+    public async Task<SendOutcome> SendRawWithResultAsync(
+        ReadOnlyMemory<byte> payload,
+        FrameOrigin origin = FrameOrigin.User,
+        CancellationToken ct = default)
+    {
+        await SendRawAsync(payload, ct).ConfigureAwait(false);
+        return new SendOutcome(0, payload.Length);
+    }
+
+    public void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown)
+    {
+    }
+
     public async Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default)
     {
         lock (_gate)

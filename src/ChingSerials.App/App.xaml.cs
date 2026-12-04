@@ -6,6 +6,7 @@ using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
+using ChingSerials.App.Mcp;
 using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
 using ChingSerials.App.Panels.NetworkForward;
@@ -15,9 +16,11 @@ using ChingSerials.App.Panels.SequenceRunner;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
+using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
 using ChingSerials.Core.Waveform;
+using ChingSerials.Mcp.Protocol;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Windowing;
@@ -28,13 +31,23 @@ namespace ChingSerials.App;
 
 public sealed partial class App : Application
 {
-    private readonly ServiceProvider _services;
+    private const int MaxUnobservedTaskLogsPerSession = 16;
+
+    private readonly int _uiThreadId;
+    private readonly ServiceProvider? _services;
     private MainWindow? _mainWindow;
+    private int _unobservedTaskLogCount;
     private bool _isShuttingDown;
-    private bool _shutdownCompleted;
+    private volatile bool _shutdownCompleted;
 
     public App()
     {
+        _uiThreadId = Environment.CurrentManagedThreadId;
+
+        // Hook process-wide handlers before XAML/DI initialization so startup failures are logged.
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
         InitializeComponent();
         UnhandledException += OnUnhandledException;
 
@@ -51,19 +64,33 @@ public sealed partial class App : Application
 
     public static App CurrentApp => (App)Current;
 
-    public IServiceProvider Services => _services;
+    public IServiceProvider Services => _services ?? throw new InvalidOperationException("Application services are not initialized.");
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var cmdArgs = Environment.GetCommandLineArgs();
         if (cmdArgs.Any(static a => a.Equals("--demo", StringComparison.OrdinalIgnoreCase)))
         {
-            _services.GetRequiredService<TabShellCoordinator>().InitialDemoMode = true;
+            Services.GetRequiredService<TabShellCoordinator>().InitialDemoMode = true;
         }
 
-        _mainWindow = _services.GetRequiredService<MainWindow>();
+        _mainWindow = Services.GetRequiredService<MainWindow>();
         _mainWindow.AppWindow.Closing += OnMainWindowClosing;
-        _mainWindow.Activate();
+
+        if (cmdArgs.Any(static a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase)))
+        {
+            _mainWindow.AppWindow.Show(activateWindow: false);
+            if (_mainWindow.AppWindow.Presenter is OverlappedPresenter presenter)
+            {
+                presenter.Minimize();
+            }
+
+            _mainWindow.StartInitialization();
+        }
+        else
+        {
+            _mainWindow.Activate();
+        }
     }
 
     private static void ConfigureServices(IServiceCollection services)
@@ -81,7 +108,18 @@ public sealed partial class App : Application
         services.AddSingleton<ISettingsWindowService, SettingsWindowService>();
         services.AddSingleton<TabShellCoordinator>();
         services.AddSingleton<ITabShellCoordinator>(static sp => sp.GetRequiredService<TabShellCoordinator>());
+
+        // v2.1 MCP host: zero side effects until mcp.json enables the master switch.
+        services.AddSingleton<McpHostRoleProvider>();
+        services.AddSingleton<IMcpHostRoleProvider>(static sp => sp.GetRequiredService<McpHostRoleProvider>());
+        services.AddSingleton<McpResourceSubscriptionHub>();
+        services.AddSingleton<GuiSerialAgentService>();
+        services.AddSingleton<ISerialAgentService>(static sp => sp.GetRequiredService<GuiSerialAgentService>());
+        services.AddSingleton<McpHostManager>();
+
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<AiMcpSettingsViewModel>();
+        services.AddSingleton<IMcpSettingsNavigator, McpSettingsNavigator>();
         services.AddTransient<SettingsView>();
         services.AddTransient<SettingsWindow>();
         services.AddTransient<MainWindow>();
@@ -146,57 +184,211 @@ public sealed partial class App : Application
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         var ex = e.Exception;
-        var loc = _services.GetService<ILocalizationService>();
-        var activeMessenger = _services.GetService<ITabShellCoordinator>()?.ActiveTabMessenger;
+        ILocalizationService? loc = null;
+        IMessenger? activeMessenger = null;
 
-        if (ex is SerialTransportException serialEx && loc is not null)
+        if (!_shutdownCompleted && _services is { } services)
         {
-            e.Handled = true;
-            var message = ErrorMessageMapper.FormatSerialError(loc, serialEx.Kind, detail: serialEx.Message);
-            activeMessenger?.Send(new ShowBannerMessage(
-                loc.GetString("Banner_ErrorTitle"),
-                message,
-                InfoBarSeverity.Error));
-            return;
+            try
+            {
+                loc = services.GetService<ILocalizationService>();
+                activeMessenger = services.GetService<ITabShellCoordinator>()?.ActiveTabMessenger;
+            }
+            catch (Exception)
+            {
+                // ServiceProvider may be disposing during shutdown; fall through to crash logging.
+            }
         }
 
-        if (ex is StorageException storageEx && loc is not null)
+        if (loc is not null)
         {
-            e.Handled = true;
-            var message = ErrorMessageMapper.FormatStorageError(loc, storageEx.Kind, storageEx.Message, storageEx.FilePath);
-            activeMessenger?.Send(new ShowBannerMessage(
-                loc.GetString("Banner_ErrorTitle"),
-                message,
-                InfoBarSeverity.Error));
-            return;
-        }
+            try
+            {
+                if (ex is SerialTransportException serialEx)
+                {
+                    var message = ErrorMessageMapper.FormatSerialError(loc, serialEx.Kind, detail: serialEx.Message);
+                    activeMessenger?.Send(new ShowBannerMessage(
+                        loc.GetString("Banner_ErrorTitle"),
+                        message,
+                        InfoBarSeverity.Error));
+                    e.Handled = true;
+                    return;
+                }
 
-        if (ex is IOException or UnauthorizedAccessException && loc is not null)
-        {
-            e.Handled = true;
-            var message = ErrorMessageMapper.FormatStorageError(loc, StorageErrorKind.IoFailure, ex.Message);
-            activeMessenger?.Send(new ShowBannerMessage(
-                loc.GetString("Banner_ErrorTitle"),
-                message,
-                InfoBarSeverity.Error));
-            return;
+                if (ex is StorageException storageEx)
+                {
+                    var message = ErrorMessageMapper.FormatStorageError(loc, storageEx.Kind, storageEx.Message, storageEx.FilePath);
+                    activeMessenger?.Send(new ShowBannerMessage(
+                        loc.GetString("Banner_ErrorTitle"),
+                        message,
+                        InfoBarSeverity.Error));
+                    e.Handled = true;
+                    return;
+                }
+
+                if (ex is IOException or UnauthorizedAccessException)
+                {
+                    var message = ErrorMessageMapper.FormatStorageError(loc, StorageErrorKind.IoFailure, ex.Message);
+                    activeMessenger?.Send(new ShowBannerMessage(
+                        loc.GetString("Banner_ErrorTitle"),
+                        message,
+                        InfoBarSeverity.Error));
+                    e.Handled = true;
+                    return;
+                }
+            }
+            catch (Exception)
+            {
+                // If surfacing a recoverable banner fails during teardown, fall through to crash logging.
+                e.Handled = false;
+            }
         }
 
         Trace.TraceError($"[ChingSerials.App] Unhandled exception: {ex}");
-        TryWriteCrashLog(ex);
+        TryWriteCrashLog("Xaml.UnhandledException", ex, isTerminating: null);
     }
 
-    private static void TryWriteCrashLog(Exception ex)
+    private void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+    {
+        var ex = e.ExceptionObject as Exception;
+        var raw = ex is null ? e.ExceptionObject?.ToString() : null;
+        Trace.TraceError($"[ChingSerials.App] AppDomain unhandled exception (IsTerminating={e.IsTerminating}): {ex?.ToString() ?? raw}");
+        TryWriteCrashLog("AppDomain.UnhandledException", ex, e.IsTerminating, raw);
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        var ex = e.Exception;
+        e.SetObserved();
+        Trace.TraceError($"[ChingSerials.App] Unobserved task exception: {ex}");
+
+        if (Interlocked.Increment(ref _unobservedTaskLogCount) <= MaxUnobservedTaskLogsPerSession)
+        {
+            // Offload disk I/O off the GC finalizer thread and isolate unobserved-task noise into
+            // its own bounded file so it can never rotate away fatal crash.log entries.
+            _ = ThreadPool.UnsafeQueueUserWorkItem(
+                state => TryWriteCrashLog(
+                    "TaskScheduler.UnobservedTaskException",
+                    state,
+                    isTerminating: null,
+                    isUnobservedTask: true),
+                ex,
+                preferLocal: false);
+        }
+    }
+
+    private void TryWriteCrashLog(
+        string source,
+        Exception? ex,
+        bool? isTerminating,
+        string? rawExceptionText = null,
+        bool isUnobservedTask = false)
     {
         try
         {
-            var path = Path.Combine(Path.GetTempPath(), "ChingSerials-crash.log");
-            File.WriteAllText(path, $"[{DateTimeOffset.Now:O}] {ex}{Environment.NewLine}");
+            string? primaryPath = null;
+            if (!_shutdownCompleted && _services is { } services)
+            {
+                try
+                {
+                    var storagePaths = services.GetService<IStoragePaths>();
+                    if (!string.IsNullOrWhiteSpace(storagePaths?.DataDirectory))
+                    {
+                        primaryPath = isUnobservedTask
+                            ? CrashLogWriter.GetUnobservedTaskLogPath(storagePaths.DataDirectory)
+                            : CrashLogWriter.GetPrimaryLogPath(storagePaths.DataDirectory);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Fall back to %TEMP% crash log if primary storage paths cannot be resolved.
+                }
+            }
+
+            var fallbackPath = isUnobservedTask
+                ? CrashLogWriter.GetUnobservedTaskFallbackLogPath()
+                : CrashLogWriter.GetFallbackLogPath();
+            var maxFileBytes = isUnobservedTask
+                ? CrashLogWriter.UnobservedTaskMaxFileBytes
+                : CrashLogWriter.DefaultMaxFileBytes;
+            var maxEntryCharacters = isUnobservedTask
+                ? CrashLogWriter.MaxUnobservedTaskEntryCharacters
+                : CrashLogWriter.MaxEntryCharacters;
+
+            var context = CaptureCrashContext(source, isTerminating);
+            CrashLogWriter.TryAppend(
+                primaryPath,
+                fallbackPath,
+                ex,
+                context,
+                rawExceptionText,
+                maxFileBytes,
+                maxEntryCharacters);
         }
         catch (Exception)
         {
             // Never throw from crash handler.
         }
+    }
+
+    private CrashDiagnosticContext CaptureCrashContext(string source, bool? isTerminating)
+    {
+        var appVersion = typeof(App).Assembly.GetName().Version?.ToString() ?? "unknown";
+        string? windowSize = null;
+        double? dpiScale = null;
+        int? openTabCount = null;
+        string? activeTabSummary = null;
+
+        // Only touch the WinUI Window and workspace state on the UI thread; never touch
+        // non-agile WinRT objects or session locks from background or finalizer threads.
+        var isUiThread = Environment.CurrentManagedThreadId == _uiThreadId;
+        var hasUiThreadDiagnostics = false;
+        if (isUiThread)
+        {
+            try
+            {
+                hasUiThreadDiagnostics = _mainWindow?.TryGetDiagnostics(out windowSize, out dpiScale) == true;
+            }
+            catch (Exception)
+            {
+                // Ignore window diagnostic failures during teardown.
+            }
+        }
+
+        if (hasUiThreadDiagnostics && !_shutdownCompleted && _services is { } services)
+        {
+            try
+            {
+                var coordinator = services.GetService<ITabShellCoordinator>();
+                if (coordinator is not null)
+                {
+                    openTabCount = coordinator.OpenTabs.Count;
+                    if (coordinator.ActiveTab is { } activeTab)
+                    {
+                        var state = activeTab switch
+                        {
+                            ISessionWorkspace serial => serial.Session.State.ToString(),
+                            IBusMonitorWorkspace bus => bus.MonitorSession.State.ToString(),
+                            _ => "Unknown",
+                        };
+                        activeTabSummary = $"{activeTab.Kind} (View={activeTab.DisplayOptions.ViewMode}, Layout={activeTab.CenterLayout}, State={state}, Frames={activeTab.Frames.Count})";
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Ignore coordinator diagnostic failures during shutdown or crash.
+            }
+        }
+
+        return new CrashDiagnosticContext(
+            Source: source,
+            IsTerminating: isTerminating,
+            AppVersion: appVersion,
+            WindowSize: windowSize,
+            DpiScale: dpiScale,
+            OpenTabCount: openTabCount,
+            ActiveTabSummary: activeTabSummary);
     }
 
     private void OnMainWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -259,7 +451,10 @@ public sealed partial class App : Application
                 await windowToClose.ShutdownGracefullyAsync();
             }
 
-            await _services.DisposeAsync();
+            if (_services is not null)
+            {
+                await _services.DisposeAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -269,6 +464,8 @@ public sealed partial class App : Application
         {
             _shutdownCompleted = true;
             _mainWindow = null;
+            AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
+            TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
 
             void FinishClose()
             {

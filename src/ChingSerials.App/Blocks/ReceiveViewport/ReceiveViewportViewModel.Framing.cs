@@ -171,6 +171,7 @@ public sealed partial class ReceiveViewportViewModel
         OnPropertyChanged(nameof(IsTextMode));
         OnPropertyChanged(nameof(IsHexMode));
         OnPropertyChanged(nameof(IsHexAsciiMode));
+        OnPropertyChanged(nameof(ViewportContentOrientation));
         OnPropertyChanged(nameof(ViewportHorizontalScrollBar));
         OnPropertyChanged(nameof(ViewportHorizontalScrollMode));
 

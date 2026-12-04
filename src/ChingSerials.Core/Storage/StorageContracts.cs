@@ -48,7 +48,13 @@ public interface IStoragePaths
 
     string SequencesFilePath { get; }
 
-    string ForwardRulesFilePath { get; }
+    string ForwardRulesFilePath { get; }       // v2.1 (M12): "forward-rules.json"
+
+    /// <summary><c>&lt;DataDirectory&gt;/mcp.json</c>; owned exclusively by <c>IMcpSettingsStore</c>.</summary>
+    string McpSettingsFilePath { get; }
+
+    /// <summary><c>&lt;DataDirectory&gt;/captures</c>; sandbox for MCP agent captures (created lazily).</summary>
+    string CapturesDirectory { get; }
 }
 
 public interface IAtomicJsonStore

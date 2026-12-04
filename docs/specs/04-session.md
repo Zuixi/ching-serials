@@ -43,6 +43,8 @@ public interface IRawFrameStore
 
     void Append(in DataFrame frame);
     int CopySince(long afterSequenceId, List<DataFrame> destination, int maxCount = 2000);
+    int CopyLatest(List<DataFrame> destination, int maxCount); // v2.1 (M11): newest maxCount frames in ascending SequenceId order, O(maxCount); 0 for NullFrameStore
+    long ClearedThroughSequenceId { get; } // v2.1 (M11): LatestSequenceId captured at the most recent Clear(); 0 if never cleared (NullFrameStore: 0)
     IReadOnlyList<DataFrame> SnapshotAll();
     void SetCapacity(int maxFrames, long? maxTotalBytes = null);
     void Clear();
@@ -65,6 +67,9 @@ public sealed class SessionErrorEventArgs(SerialErrorKind kind, string? detail) 
     public SerialErrorKind Kind { get; } = kind;
     public string? Detail { get; } = detail;
 }
+
+// v2.1 (M11): result of a completed tracked write (also consumed by MCP serial_send/serial_run_sequence).
+public readonly record struct SendOutcome(long SequenceId, int BytesSent);
 
 public interface IPortSession : IAsyncDisposable
 {
@@ -90,6 +95,20 @@ public interface IPortSession : IAsyncDisposable
 
     Task ConnectAsync(PortDescriptor port, SerialConfig config, CancellationToken ct = default);
     Task DisconnectAsync(CancellationToken ct = default);
+
+    // v2.1 (M11, ADR-0010): tracked TX returns the emitted TX SequenceId and exact wire byte count.
+    // SendAsync / SendRawAsync remain convenience wrappers that delegate to these methods
+    // (origin = request.Origin / FrameOrigin.User). See "Commit/Drain Emit & Write Lock" below.
+    Task<SendOutcome> SendWithResultAsync(SendRequest request, CancellationToken ct = default);
+    Task<SendOutcome> SendRawWithResultAsync(
+        ReadOnlyMemory<byte> payload,
+        FrameOrigin origin = FrameOrigin.User,
+        CancellationToken ct = default);   // CancellationToken last (CA1068)
+
+    // v2.1 (M11): commits a Marker frame (e.g. MCP agent note "marker:agent_note:<text>") through the same
+    // commit/drain path; never touches the transport. Valid in any state (frames are kept while disconnected).
+    void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown);
+
     Task SendAsync(SendRequest request, CancellationToken ct = default);
     Task SendRawAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default);
 
@@ -152,7 +171,16 @@ public interface IPortLeaseRegistry
 2. Append `LineEndingKind` bytes (for Text, or if explicitly configured).
 3. If `ChecksumProviderId` is set, compute checksum bytes via `IChecksumRegistry` and append.
 4. Write final payload via `await _transport.WriteAsync(finalBytes, ct)`.
-5. Emit a `DataFrame(seq, now, FrameDirection.Tx, finalBytes)` through the same tap fan-out (`RawFrameStore`, `TrafficCounterTap`, `FileRecorderTap`).
+5. Emit a `DataFrame(seq, now, FrameDirection.Tx, finalBytes, Origin: request.Origin)` through the same tap fan-out (`RawFrameStore`, `TrafficCounterTap`, `FileRecorderTap`).
+
+### Commit/Drain Emit & Write Lock (v2.1 `M11`, ADR-0010)
+- `EmitFrame` is split into two phases:
+  1. **`CommitFrame(direction, payload, timestamp, origin)`** — under `_emitLock`: assign `++_sequenceId`, `RawFrameStore.Append`, `TrafficCounterTap.OnFrame`, enqueue into `_tapDeliveryQueue`, and claim the drainer role if free. Returns whether the caller must drain.
+  2. **`DrainTaps()`** — the existing single-drainer trampoline, executed **outside every lock**.
+- RX and Marker paths call `CommitFrame` + `DrainTaps` back-to-back (identical behavior to v2.0).
+- Tracked TX (`SendRawWithResultAsync`): `ct.ThrowIfCancellationRequested()` -> `await _writeLock.WaitAsync(ct)` -> `ct.ThrowIfCancellationRequested()` -> `await transport.WriteAsync(payload, ct)` -> `CommitFrame(Tx, ..., origin)` -> **release `_writeLock`** -> `DrainTaps()` if claimed. `_writeLock` is a **new per-session field** (v2.0 has no session-level write lock; transport locks alone do not order TX `SequenceId`s). Concurrent writers can never interleave bytes on the wire or invert TX `SequenceId`s, and tap fan-out latency never extends `_writeLock` (a tap that synchronously sends from `OnFrame` cannot deadlock).
+- If an `Origin == FrameOrigin.Mcp` write throws (cancellation/timeout/transport) **after** `WriteAsync` was invoked, `CommitFrame(Marker, "marker:tx_aborted:<payloadLength>", Mcp)` is committed before rethrowing. Non-MCP failure behavior is unchanged.
+- `AppendMarker(text, origin)` = `CommitFrame(Marker, UTF-8(text), now, origin)` + `DrainTaps()`.
 
 ### Auto-Reconnect Flow (`ReconnectCoordinator`)
 1. Triggered only when an **unexpected** disconnect (`DeviceRemoved`) happens and `AutoReconnectEnabled == true`. (User-initiated `DisconnectAsync()` NEVER triggers auto-reconnect!)
@@ -200,7 +228,9 @@ public interface IPortLeaseRegistry
 
 ## 6. Acceptance Criteria & Unit Tests (`Core.Tests/Session/`)
 
-- `RawFrameStoreTests`: bounded by `MaxFrames`, bounded by `MaxTotalBytes`, `CopySince` returns exact deltas, `Clear()` preserves monotonic `LatestSequenceId`, concurrent writer + reader stress test.
+- `RawFrameStoreTests`: bounded by `MaxFrames`, bounded by `MaxTotalBytes`, `CopySince` returns exact deltas, `CopyLatest` returns the newest tail in ascending order, `Clear()` preserves monotonic `LatestSequenceId` and sets `ClearedThroughSequenceId`, concurrent writer + reader stress test.
+- `DataFrameLayoutTests` (v2.1): `Unsafe.SizeOf<DataFrame>() == 48` exactly on x64; `new DataFrame(seq, ts, dir, payload)` yields `Origin == Unknown`; a source guard rejects positional `Deconstruct`.
+- `PortSessionCommitDrainTests` (v2.1): a tap blocking `50 ms` in `OnFrame` does not delay a concurrent `SendRawWithResultAsync` beyond its own write; a tap that synchronously calls `SendRawAsync` from `OnFrame` completes without deadlock; two concurrent tracked writers produce contiguous, non-interleaved payloads with monotonic TX `SequenceId`s; an MCP-origin write cancelled after `WriteAsync` started commits `marker:tx_aborted:<n>`; `AppendMarker` commits a Marker with the requested origin.
 - `PortSessionTests` (using `LoopbackSerialTransport` + fake `IPortDiscoveryService`):
   - Full lifecycle transitions: `Disconnected -> Connecting -> Connected -> Disconnected`.
   - TX pipeline appends line ending + CRC16-Modbus and records TX frame in `RawFrameStore`.

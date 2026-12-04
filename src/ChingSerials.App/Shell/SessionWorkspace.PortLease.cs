@@ -107,6 +107,19 @@ public sealed partial class SessionWorkspace
                 break;
 
             case SessionState.Disconnected:
+                if (IsReleasedForFlash)
+                {
+                    // ADR-0011 §6.3: a tab released to an external flasher keeps its port lease so no
+                    // other tab grabs the device while the flasher owns it. The lease is released on
+                    // reconnect, manual user connect, or tab close.
+                    lock (_stateLock)
+                    {
+                        _pendingReconnectLeasePort = null;
+                    }
+
+                    break;
+                }
+
                 lock (_stateLock)
                 {
                     _leasedPort = null;

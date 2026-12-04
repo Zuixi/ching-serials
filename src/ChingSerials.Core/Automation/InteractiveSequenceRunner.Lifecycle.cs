@@ -74,7 +74,7 @@ public sealed partial class InteractiveSequenceRunner
             }
 
             session.StateChanged += handler;
-            runTask = Task.Run(() => RunSequenceAsync(session, sequence, generation, runCts));
+            runTask = Task.Run(() => RunSequenceAsync(session, sequence, generation, runCts, FrameOrigin.Automation));
 
             lock (_stateLock)
             {
@@ -90,6 +90,103 @@ public sealed partial class InteractiveSequenceRunner
         }
 
         StatusChanged?.Invoke(this, initialStatus);
+    }
+
+    public async Task<SequenceRunHandle> StartTrackedAsync(
+        IPortSession session,
+        SequenceDefinition sequence,
+        FrameOrigin origin,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(sequence);
+        ThrowIfDisposed();
+
+        InteractiveSequenceStatus initialStatus;
+        CancellationTokenSource runCts;
+        EventHandler<SessionStateChangedEventArgs> handler;
+        TaskCompletionSource<SequenceRunCompletion> completion;
+        long generation;
+        Task runTask;
+
+        await _controlLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+
+            var prior = DetachCurrentRunLocked();
+            Interlocked.Exchange(ref _activeGate, null);
+            CancelSafely(prior.Cts);
+
+            if (prior.Session is not null && prior.Handler is not null)
+            {
+                prior.Session.StateChanged -= prior.Handler;
+            }
+
+            if (prior.Task is not null && prior.Task.Id != Task.CurrentId)
+            {
+                try
+                {
+                    await prior.Task.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected: the superseded run observed cancellation.
+                }
+            }
+
+            lock (_stateLock)
+            {
+                generation = _runGeneration;
+                runCts = new CancellationTokenSource();
+                handler = (sender, e) => OnSessionStateChanged(sender, e, generation);
+
+                _runCts = runCts;
+                _session = session;
+                _sessionHandler = handler;
+                _resultMap.Clear();
+
+                completion = new TaskCompletionSource<SequenceRunCompletion>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                _trackedGeneration = generation;
+                _trackedCompletion = completion;
+                _trackedStopped = false;
+                _trackedDisconnected = false;
+
+                initialStatus = new InteractiveSequenceStatus(
+                    Mode: SequenceRunMode.RunningAll,
+                    IsStepInFlight: false,
+                    ActiveSequenceId: sequence.Id,
+                    CurrentStepIndex: -1,
+                    TotalSteps: sequence.Steps.Count,
+                    CurrentLoopIteration: 0,
+                    TargetLoopCount: sequence.LoopCount,
+                    PassedCount: 0,
+                    FailedCount: 0,
+                    StepResults: []);
+                _status = initialStatus;
+            }
+
+            session.StateChanged += handler;
+            runTask = Task.Run(
+                () => RunSequenceAsync(session, sequence, generation, runCts, origin),
+                CancellationToken.None);
+
+            lock (_stateLock)
+            {
+                if (_runGeneration == generation)
+                {
+                    _runTask = runTask;
+                }
+            }
+        }
+        finally
+        {
+            _controlLock.Release();
+        }
+
+        StatusChanged?.Invoke(this, initialStatus);
+        return new SequenceRunHandle(generation, completion.Task);
     }
 
     public async Task StepNextAsync(IPortSession session, SequenceDefinition sequence, CancellationToken ct = default)
@@ -227,7 +324,7 @@ public sealed partial class InteractiveSequenceRunner
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, runCts.Token);
             try
             {
-                await ExecuteStepAsync(session, sequence.Steps[index], index, linked.Token).ConfigureAwait(false);
+                await ExecuteStepAsync(session, sequence.Steps[index], index, FrameOrigin.Automation, linked.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -244,6 +341,102 @@ public sealed partial class InteractiveSequenceRunner
             {
                 runCts.Dispose();
                 stepCompletion.TrySetResult();
+            }
+        }
+    }
+
+    public async Task<SequenceStepResult> ExecuteStepAsync(
+        IPortSession session,
+        SequenceStep sequenceStep,
+        FrameOrigin origin,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(sequenceStep);
+        ThrowIfDisposed();
+
+        long generation;
+        CancellationTokenSource runCts;
+        TaskCompletionSource stepCompletion;
+        EventHandler<SessionStateChangedEventArgs> handler;
+        InteractiveSequenceStatus running;
+
+        await _controlLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+
+            lock (_stateLock)
+            {
+                if (_status.Mode != SequenceRunMode.Idle || _status.IsStepInFlight)
+                {
+                    throw new InvalidOperationException(
+                        "Cannot execute a single step while the sequence runner is busy.");
+                }
+
+                generation = _runGeneration;
+                runCts = new CancellationTokenSource();
+                stepCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                handler = (sender, e) => OnSessionStateChanged(sender, e, generation);
+
+                _runCts = runCts;
+                _runTask = stepCompletion.Task;
+                _session = session;
+                _sessionHandler = handler;
+
+                running = _status with { Mode = SequenceRunMode.RunningAll, IsStepInFlight = true };
+                _status = running;
+            }
+
+            session.StateChanged += handler;
+        }
+        finally
+        {
+            _controlLock.Release();
+        }
+
+        StatusChanged?.Invoke(this, running);
+
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, runCts.Token);
+            return await ExecuteStepAsync(session, sequenceStep, 0, origin, linked.Token, publishResults: false)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            InteractiveSequenceStatus? idle = null;
+            IPortSession? detachedSession = null;
+            EventHandler<SessionStateChangedEventArgs>? detachedHandler = null;
+
+            lock (_stateLock)
+            {
+                if (_runGeneration == generation)
+                {
+                    detachedSession = _session;
+                    detachedHandler = _sessionHandler;
+                    _runCts = null;
+                    _runTask = null;
+                    _session = null;
+                    _sessionHandler = null;
+                    _runGeneration++;
+
+                    idle = _status with { Mode = SequenceRunMode.Idle, IsStepInFlight = false };
+                    _status = idle;
+                }
+            }
+
+            if (detachedSession is not null && detachedHandler is not null)
+            {
+                detachedSession.StateChanged -= detachedHandler;
+            }
+
+            runCts.Dispose();
+            stepCompletion.TrySetResult();
+
+            if (idle is not null)
+            {
+                StatusChanged?.Invoke(this, idle);
             }
         }
     }
@@ -325,7 +518,8 @@ public sealed partial class InteractiveSequenceRunner
         IPortSession session,
         SequenceDefinition sequence,
         long generation,
-        CancellationTokenSource runCts)
+        CancellationTokenSource runCts,
+        FrameOrigin origin)
     {
         var ct = runCts.Token;
         var steps = sequence.Steps;
@@ -374,7 +568,7 @@ public sealed partial class InteractiveSequenceRunner
                     }
 
                     UpdateStatus(status => status with { CurrentStepIndex = i, IsStepInFlight = true });
-                    var result = await ExecuteStepAsync(session, step, i, ct).ConfigureAwait(false);
+                    var result = await ExecuteStepAsync(session, step, i, origin, ct).ConfigureAwait(false);
                     UpdateStatus(status => status with { IsStepInFlight = false });
 
                     if (IsFailedState(result.State) && step.OnFailure != SequenceFailurePolicy.Continue)
@@ -484,6 +678,12 @@ public sealed partial class InteractiveSequenceRunner
                 };
                 _status = next;
             }
+
+            // The tracked handle is bound to this generation, so it completes exactly once even when
+            // StopAsync already detached (and advanced) the runner generation.
+            CompleteTrackedRunLocked(
+                generation,
+                next ?? _status with { Mode = SequenceRunMode.Idle, IsStepInFlight = false });
         }
 
         if (session is not null && handler is not null)
@@ -502,12 +702,19 @@ public sealed partial class InteractiveSequenceRunner
     {
         lock (_stateLock)
         {
+            var generation = _runGeneration;
             var detached = (_runCts, _runTask, _session, _sessionHandler);
             _runCts = null;
             _runTask = null;
             _session = null;
             _sessionHandler = null;
             _runGeneration++;
+
+            if (_trackedCompletion is not null && _trackedGeneration == generation)
+            {
+                _trackedStopped = true;
+            }
+
             return detached;
         }
     }

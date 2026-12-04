@@ -362,12 +362,14 @@ public sealed partial class BusMonitorSession
             var sequenceId = ++_mergedSequenceId;
 
             // Timestamp is preserved verbatim: OS scheduling jitter must never be rewritten.
+            // Origin is copied so an MCP agent note keeps its provenance through the merge.
             var merged = new DataFrame(
                 sequenceId,
                 source.Timestamp,
                 source.Direction,
                 source.Payload,
-                channelId);
+                channelId,
+                source.Origin);
 
             _frames.Append(in merged);
 
@@ -415,22 +417,30 @@ public sealed partial class BusMonitorSession
                 for (var i = 0; i < taps.Length; i++)
                 {
                     var tap = taps[i];
-                    if (!tap.IsEnabled)
-                    {
-                        continue;
-                    }
-
                     try
                     {
+                        if (!tap.IsEnabled)
+                        {
+                            continue;
+                        }
+
                         tap.OnFrame(in next);
                     }
                     catch (Exception ex)
                     {
-                        ErrorOccurred?.Invoke(
-                            this,
-                            new SessionErrorEventArgs(
-                                SerialErrorKind.Unknown,
-                                $"Tap '{tap.Id}' failed: {ex.Message}"));
+                        try
+                        {
+                            ErrorOccurred?.Invoke(
+                                this,
+                                new SessionErrorEventArgs(
+                                    SerialErrorKind.Unknown,
+                                    $"Tap '{tap.Id}' failed: {ex.Message}"));
+                        }
+                        catch (Exception handlerEx)
+                        {
+                            System.Diagnostics.Trace.TraceError(
+                                $"[ChingSerials.Core.Session] ErrorOccurred handler threw for tap '{tap.Id}': {handlerEx.Message}");
+                        }
                     }
                 }
             }

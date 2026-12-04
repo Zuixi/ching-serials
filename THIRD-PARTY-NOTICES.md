@@ -12,6 +12,9 @@ This file records third-party NuGet dependencies and open-source reference proje
 | `Microsoft.WindowsAppSDK` | MIT | https://github.com/microsoft/WindowsAppSDK |
 | `Microsoft.Windows.SDK.BuildTools` | MIT | https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools |
 | `Microsoft.Extensions.DependencyInjection` | MIT | https://github.com/dotnet/runtime |
+| `Microsoft.Extensions.Hosting` | MIT | https://github.com/dotnet/runtime |
+| `ModelContextProtocol` | Apache-2.0 | https://github.com/modelcontextprotocol/csharp-sdk |
+| `ModelContextProtocol.AspNetCore` | Apache-2.0 | https://github.com/modelcontextprotocol/csharp-sdk |
 | `CommunityToolkit.Mvvm` | MIT | https://github.com/CommunityToolkit/dotnet |
 | `CommunityToolkit.WinUI.Controls.SettingsControls` | MIT | https://github.com/CommunityToolkit/Windows |
 | `CommunityToolkit.WinUI.Controls.Sizers` | MIT | https://github.com/CommunityToolkit/Windows |

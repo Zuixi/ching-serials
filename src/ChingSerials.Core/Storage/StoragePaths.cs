@@ -39,6 +39,8 @@ public sealed class StoragePaths : IStoragePaths
         SendHistoryFilePath = Path.Combine(DataDirectory, "send-history.json");
         SequencesFilePath = Path.Combine(DataDirectory, "sequences.json");
         ForwardRulesFilePath = Path.Combine(DataDirectory, "forward-rules.json");
+        McpSettingsFilePath = Path.Combine(DataDirectory, "mcp.json");
+        CapturesDirectory = Path.Combine(DataDirectory, "captures");
     }
 
     public bool IsPortableMode { get; }
@@ -58,4 +60,8 @@ public sealed class StoragePaths : IStoragePaths
     public string SequencesFilePath { get; }
 
     public string ForwardRulesFilePath { get; }
+
+    public string McpSettingsFilePath { get; }
+
+    public string CapturesDirectory { get; }
 }

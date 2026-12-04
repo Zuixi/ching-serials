@@ -42,7 +42,16 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
     public bool ShowTimestamp { get; init; } = true;
 
+    /// <summary>Agent-written note markers surface as <c>note: &lt;text&gt;</c> beside the [MCP] badge.</summary>
+    public const string AgentNoteMarkerPrefix = "marker:agent_note:";
+
     public string DirectionBadge { get; init; } = string.Empty;
+
+    /// <summary>
+    /// True only for agent-originated TX frames and markers. RX never carries the badge, and no other
+    /// <see cref="FrameOrigin"/> is badged in v2.1 (Spec 12 §8).
+    /// </summary>
+    public bool ShowMcpBadge { get; init; }
 
     public string PlainText { get; init; } = string.Empty;
 
@@ -263,6 +272,12 @@ public static class FrameViewProjector
         if (frame.Direction == FrameDirection.Marker)
         {
             plainText = FormatMarkerPayload(span);
+            if (frame.Origin == FrameOrigin.Mcp
+                && plainText.StartsWith(RenderedFrameItem.AgentNoteMarkerPrefix, StringComparison.Ordinal))
+            {
+                var note = plainText[RenderedFrameItem.AgentNoteMarkerPrefix.Length..].TrimStart();
+                plainText = $"note: {note}";
+            }
         }
         else if (display.ViewMode == ReceiveViewMode.Hex)
         {
@@ -328,6 +343,8 @@ public static class FrameViewProjector
             ShowTimestamp = display.ShowTimestamps,
             DirectionBadge = badge,
             PlainText = plainText,
+            ShowMcpBadge = frame.Origin == FrameOrigin.Mcp
+                && frame.Direction is FrameDirection.Tx or FrameDirection.Marker,
             AnsiRuns = ansiRuns,
             IsSearchMatch = isMatch,
             WrapsPayload = display.ViewMode == ReceiveViewMode.Text,

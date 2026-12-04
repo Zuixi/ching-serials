@@ -20,7 +20,7 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M12')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12')]
     [string]$Milestone = '',
     [string]$Version = '0.0.3'
 )
@@ -28,12 +28,21 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Process hygiene: never leave lingering MSBuild server/node processes behind. A stalled node can
+# keep file handles open and cause subsequent gates (or CI shutdown) to hang indefinitely.
+$env:MSBUILDDISABLENODEREUSE = '1'
+$env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = '1'
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $SlnPath = Join-Path $RepoRoot 'ChingSerials.sln'
 $AppProj = Join-Path $RepoRoot 'src\ChingSerials.App\ChingSerials.App.csproj'
+$McpProj = Join-Path $RepoRoot 'src\ChingSerials.Mcp\ChingSerials.Mcp.csproj'
 $CoreTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Core.Tests\ChingSerials.Core.Tests.csproj'
 $IntegrationTestProj = Join-Path $RepoRoot 'tests\ChingSerials.IntegrationTests\ChingSerials.IntegrationTests.csproj'
+$McpTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Mcp.Tests\ChingSerials.Mcp.Tests.csproj'
+$AppTestProj = Join-Path $RepoRoot 'tests\ChingSerials.App.Tests\ChingSerials.App.Tests.csproj'
 $PackagesProps = Join-Path $RepoRoot 'Directory.Packages.props'
+$BlameHangTimeout = '30s'
 
 # Default to -Fast if no mode switch was supplied
 if (-not ($Doctor -or $Docs -or $Format -or $Fast -or $Full -or $Release -or $Milestone)) {
@@ -74,6 +83,131 @@ function Invoke-GateStep {
         }
         $Results.Add([pscustomobject]@{ Step = $Name; Status = 'FAIL'; Seconds = $sw.Elapsed.TotalSeconds.ToString('F2'); Hint = $Remediation })
     }
+}
+
+function New-DotNetTestArguments {
+    param(
+        [Parameter(Mandatory)][string]$Project,
+        [string]$Filter = '',
+        [switch]$NoBuild
+    )
+
+    $arguments = [System.Collections.Generic.List[string]]::new()
+    foreach ($argument in @('test', $Project, '-c', 'Release')) {
+        $arguments.Add($argument)
+    }
+    if ($NoBuild) {
+        $arguments.Add('--no-build')
+    }
+    if ($Filter) {
+        $arguments.Add('--filter')
+        $arguments.Add($Filter)
+    }
+    $arguments.Add('--blame-hang-timeout')
+    $arguments.Add($BlameHangTimeout)
+    $arguments.Add('--nologo')
+    return $arguments.ToArray()
+}
+
+# Runs a dotnet command (for example `dotnet format`) with a hard wall-clock guard. A stalled
+# Roslyn workspace load must fail the gate cleanly instead of hanging forever; on timeout the whole
+# process tree is killed.
+function Invoke-DotNetWithTimeout {
+    param(
+        [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [int]$TimeoutMs = 300000
+    )
+
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
+    foreach ($arg in $Arguments) {
+        $startInfo.ArgumentList.Add($arg)
+    }
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    if ($null -eq $process) {
+        throw "Failed to launch dotnet for $Label."
+    }
+
+    try {
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+
+        if (-not $process.WaitForExit($TimeoutMs)) {
+            & taskkill /PID $process.Id /T /F 2>$null | Out-Null
+            throw "$Label timed out after $([int]($TimeoutMs / 1000))s; the process tree was killed."
+        }
+
+        $stdoutText = if ($stdoutTask.Wait(5000)) { $stdoutTask.Result } else { '' }
+        $stderrText = if ($stderrTask.Wait(5000)) { $stderrTask.Result } else { '' }
+        if ($stdoutText) { Write-Host $stdoutText.TrimEnd() }
+        if ($stderrText) { Write-Host $stderrText.TrimEnd() }
+
+        if ($process.ExitCode -ne 0) {
+            throw "$Label exited with code $($process.ExitCode)."
+        }
+    }
+    finally {
+        if (-not $process.HasExited) {
+            $process.Kill($true)
+            $process.WaitForExit(5000) | Out-Null
+        }
+        $process.Dispose()
+    }
+}
+
+function Get-McpAppProcessCount {
+    @(Get-Process -Name 'ChingSerials.App' -ErrorAction SilentlyContinue).Count
+}
+
+function Read-McpJsonLine {
+    param(
+        [Parameter(Mandatory)][System.IO.StreamReader]$Reader,
+        [int]$TimeoutMs = 15000
+    )
+
+    $task = $Reader.ReadLineAsync()
+    if (-not $task.Wait($TimeoutMs)) {
+        throw "Timed out after $TimeoutMs ms waiting for MCP JSON-RPC output."
+    }
+    $line = $task.Result
+    if ($null -eq $line) {
+        throw 'The MCP process closed stdout unexpectedly.'
+    }
+    return ($line | ConvertFrom-Json)
+}
+
+function Read-McpJsonResponse {
+    param(
+        [Parameter(Mandatory)][System.IO.StreamReader]$Reader,
+        [Parameter(Mandatory)][long]$Id,
+        [int]$TimeoutMs = 15000
+    )
+
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    while ((Get-Date) -lt $deadline) {
+        $remaining = [int][Math]::Max(1, ($deadline - (Get-Date)).TotalMilliseconds)
+        $message = Read-McpJsonLine -Reader $Reader -TimeoutMs $remaining
+        $idProperty = $message.PSObject.Properties['id']
+        if ($null -ne $idProperty -and $null -ne $idProperty.Value -and [long]$idProperty.Value -eq $Id) {
+            return $message
+        }
+    }
+    throw "Timed out waiting for JSON-RPC response id=$Id."
+}
+
+function Send-McpJsonMessage {
+    param(
+        [Parameter(Mandatory)][System.IO.StreamWriter]$Writer,
+        [Parameter(Mandatory)][hashtable]$Message
+    )
+
+    $Writer.WriteLine(($Message | ConvertTo-Json -Depth 12 -Compress))
+    $Writer.Flush()
 }
 
 function Test-DotNet11Sdk {
@@ -186,8 +320,7 @@ function Invoke-CodeFormatFix {
             Write-Host 'ChingSerials.sln not scaffolded yet (pre-M0).'
             return 'SKIP'
         }
-        & dotnet format $SlnPath --verbosity minimal
-        if ($LASTEXITCODE -ne 0) { throw "dotnet format exited with code $LASTEXITCODE" }
+        Invoke-DotNetWithTimeout -Label 'dotnet format' -Arguments @('format', $SlnPath, '--verbosity', 'minimal')
     }
 }
 
@@ -199,8 +332,8 @@ function Invoke-BuildAndUnitGate {
             Write-Host 'ChingSerials.sln not scaffolded yet (pre-M0).'
             return 'SKIP'
         }
-        & dotnet format $SlnPath --verify-no-changes --verbosity minimal
-        if ($LASTEXITCODE -ne 0) { throw "Formatting drift detected (exit $LASTEXITCODE)." }
+        Invoke-DotNetWithTimeout -Label 'dotnet format --verify-no-changes' `
+            -Arguments @('format', $SlnPath, '--verify-no-changes', '--verbosity', 'minimal')
     }
 
     Invoke-GateStep -Name 'Build: Release x64 (WarningsAsErrors)' -Remediation 'Fix compiler/analyzer/style warnings reported by dotnet build' -Action {
@@ -217,12 +350,20 @@ function Invoke-BuildAndUnitGate {
             Write-Host 'ChingSerials.Core.Tests not scaffolded yet (pre-M0).'
             return 'SKIP'
         }
-        $testArgs = @('test', $CoreTestProj, '-c', 'Release', '--no-build', '--nologo')
-        if ($TestFilter) {
-            $testArgs += @('--filter', $TestFilter)
-        }
+        $testArgs = New-DotNetTestArguments -Project $CoreTestProj -Filter $TestFilter -NoBuild
         & dotnet @testArgs
         if ($LASTEXITCODE -ne 0) { throw "Core.Tests failed (exit $LASTEXITCODE)." }
+    }
+
+    # v2.1 (M11) Z2: prove the MCP SDK / ASP.NET Core assemblies are never loaded when MCP is
+    # disabled. App.Tests is intentionally outside the solution, so this step builds it (no --no-build).
+    Invoke-GateStep -Name 'Tests: MCP Zero-Side-Effect (Z2)' -Remediation 'Ensure no MCP SDK/ASP.NET type loads while MCP is disabled (Spec 12 Z2)' -Action {
+        if (-not (Test-Path $AppTestProj)) {
+            Write-Host 'ChingSerials.App.Tests not scaffolded yet (pre-M11).'
+            return 'SKIP'
+        }
+        & dotnet test $AppTestProj -c Release -p:Platform=x64 --filter 'FullyQualifiedName~McpZeroSideEffect' --blame-hang-timeout $BlameHangTimeout --nologo
+        if ($LASTEXITCODE -ne 0) { throw "MCP zero-side-effect tests failed (exit $LASTEXITCODE)." }
     }
 }
 
@@ -232,8 +373,32 @@ function Invoke-FullExtraGates {
             Write-Host 'ChingSerials.IntegrationTests not scaffolded yet (pre-M0).'
             return 'SKIP'
         }
-        & dotnet test $IntegrationTestProj -c Release --no-build --nologo
+        $testArgs = New-DotNetTestArguments -Project $IntegrationTestProj -NoBuild
+        & dotnet @testArgs
         if ($LASTEXITCODE -ne 0) { throw "IntegrationTests failed (exit $LASTEXITCODE)." }
+    }
+
+    # v2.1 (M11): MCP protocol/relay/pipe/headless tests live outside Core.Tests to keep it SDK-free.
+    # Conditional so pre-M11 checkouts and M11.0 (spike only, no production projects) stay green.
+    Invoke-GateStep -Name 'Tests: ChingSerials.Mcp.Tests' -Remediation 'Fix MCP protocol, relay, pipe election, or headless tests' -Action {
+        if (-not (Test-Path $McpTestProj)) {
+            Write-Host 'ChingSerials.Mcp.Tests not scaffolded yet (pre-M11).'
+            return 'SKIP'
+        }
+        $testArgs = New-DotNetTestArguments -Project $McpTestProj -NoBuild
+        & dotnet @testArgs
+        if ($LASTEXITCODE -ne 0) { throw "Mcp.Tests failed (exit $LASTEXITCODE)." }
+    }
+
+    # v2.1 (M11): the app-layer arbitration/HTTP tests exercise WinUI-typed code, so they live in a
+    # dedicated project. Conditional to keep pre-M11 checkouts green.
+    Invoke-GateStep -Name 'Tests: ChingSerials.App.Tests' -Remediation 'Fix App-layer MCP host, arbitration, or binding tests' -Action {
+        if (-not (Test-Path $AppTestProj)) {
+            Write-Host 'ChingSerials.App.Tests not scaffolded yet (pre-M11).'
+            return 'SKIP'
+        }
+        & dotnet test $AppTestProj -c Release -p:Platform=x64 --blame-hang-timeout $BlameHangTimeout --nologo
+        if ($LASTEXITCODE -ne 0) { throw "App.Tests failed (exit $LASTEXITCODE)." }
     }
 
     Invoke-GateStep -Name 'Publish: WinUI 3 Unpackaged Self-Contained Smoke Check' -Remediation 'Verify WindowsPackageType=None, WindowsAppSDKSelfContained=true, EnableMsixTooling=true in App.csproj' -Action {
@@ -269,6 +434,213 @@ function Invoke-FullExtraGates {
         }
         else {
             Write-Host "Publish verified: exe present, resources.pri present (App.xbf & MainWindow.xbf embedded in resources.pri)."
+        }
+
+        # --- v2.1 (M11): stage the companion ChingSerials.Mcp.exe beside the GUI ---
+        if ($McpProj -and (Test-Path $McpProj)) {
+            $stageDir = Join-Path $env:TEMP ("ching-mcp-stage-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+            try {
+                & dotnet publish $McpProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $stageDir --nologo
+                if ($LASTEXITCODE -ne 0) { throw "dotnet publish ChingSerials.Mcp failed (exit $LASTEXITCODE)." }
+
+                $mcpArtifacts = @(
+                    'ChingSerials.Mcp.exe',
+                    'ChingSerials.Mcp.dll',
+                    'ChingSerials.Mcp.deps.json',
+                    'ChingSerials.Mcp.runtimeconfig.json',
+                    'ChingSerials.Mcp.Protocol.dll'
+                )
+                foreach ($artifact in $mcpArtifacts) {
+                    $source = Join-Path $stageDir $artifact
+                    if (-not (Test-Path $source)) { throw "MCP publish output is missing '$artifact'." }
+                    Copy-Item -Path $source -Destination (Join-Path $publishDir $artifact) -Force
+                }
+
+                # Stage MCP-only dependencies without overwriting the WinUI/App runtime files that
+                # were already published (the two executables share the self-contained runtime).
+                Get-ChildItem -Path $stageDir -Filter '*.dll' -File | ForEach-Object {
+                    $destination = Join-Path $publishDir $_.Name
+                    if (-not (Test-Path $destination)) {
+                        Copy-Item -Path $_.FullName -Destination $destination -Force
+                    }
+                }
+
+                foreach ($artifact in $mcpArtifacts) {
+                    if (-not (Test-Path (Join-Path $publishDir $artifact))) {
+                        throw "Staged MCP artifact '$artifact' is missing from publish\win-x64."
+                    }
+                }
+                Write-Host 'Staged ChingSerials.Mcp.exe and its companion artifacts into publish\win-x64.'
+            }
+            finally {
+                Remove-Item -Path $stageDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+
+            $publishedMcpExe = Join-Path $publishDir 'ChingSerials.Mcp.exe'
+
+            # Smoke 1: local discovery must answer without launching the GUI.
+            $appProcessCountBefore = Get-McpAppProcessCount
+            $startInfo = [System.Diagnostics.ProcessStartInfo]::new($publishedMcpExe)
+            $startInfo.RedirectStandardInput = $true
+            $startInfo.RedirectStandardOutput = $true
+            $startInfo.RedirectStandardError = $true
+            $startInfo.UseShellExecute = $false
+            $startInfo.CreateNoWindow = $true
+            $mcpProcess = [System.Diagnostics.Process]::Start($startInfo)
+            if ($null -eq $mcpProcess) { throw 'Unable to start the published ChingSerials.Mcp.exe relay.' }
+            $mcpStderrTask = $mcpProcess.StandardError.ReadToEndAsync()
+            try {
+                Send-McpJsonMessage -Writer $mcpProcess.StandardInput -Message @{
+                    jsonrpc = '2.0'
+                    id = 1
+                    method = 'initialize'
+                    params = @{
+                        protocolVersion = '2025-11-25'
+                        capabilities = @{}
+                        clientInfo = @{ name = 'verify-ps1'; version = '1.0' }
+                    }
+                }
+                $initialize = Read-McpJsonResponse -Reader $mcpProcess.StandardOutput -Id 1
+                if ($null -eq $initialize.result.PSObject.Properties['serverInfo']) {
+                    throw 'Published relay did not return serverInfo for initialize.'
+                }
+
+                Send-McpJsonMessage -Writer $mcpProcess.StandardInput -Message @{
+                    jsonrpc = '2.0'
+                    id = 2
+                    method = 'tools/list'
+                    params = @{}
+                }
+                $toolsResponse = Read-McpJsonResponse -Reader $mcpProcess.StandardOutput -Id 2
+                $toolNames = @($toolsResponse.result.tools | ForEach-Object { $_.name })
+                $expectedTools = @(
+                    'serial_discover', 'serial_connection', 'serial_read', 'serial_send',
+                    'serial_run_sequence', 'serial_waveform_summary', 'serial_control_pins', 'serial_log'
+                )
+                if ($toolNames.Count -ne 8) { throw "Published relay advertised $($toolNames.Count) tools; expected 8." }
+                foreach ($expected in $expectedTools) {
+                    if ($toolNames -notcontains $expected) { throw "Published relay is missing tool '$expected'." }
+                }
+
+                $exitStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                $mcpProcess.StandardInput.Close()
+                if (-not $mcpProcess.WaitForExit(10000)) {
+                    throw 'Published relay did not exit after stdin EOF.'
+                }
+                $exitStopwatch.Stop()
+                if ($mcpProcess.ExitCode -ne 0) { throw "Published relay exited with code $($mcpProcess.ExitCode)." }
+                # Spec 12 §2.3 targets 250 ms; allow 1000 ms for loaded CI schedulers.
+                if ($exitStopwatch.ElapsedMilliseconds -gt 1000) {
+                    throw "Published relay took $($exitStopwatch.ElapsedMilliseconds) ms to exit after stdin EOF (budget 1000 ms)."
+                }
+
+                $appProcessCountAfter = Get-McpAppProcessCount
+                if ($appProcessCountAfter -gt $appProcessCountBefore) {
+                    throw 'The published relay spawned a ChingSerials.App process for a local tools/list call.'
+                }
+                Write-Host "Published relay smoke 1 passed: local initialize + tools/list (8 tools), clean exit in $($exitStopwatch.ElapsedMilliseconds) ms, no GUI spawned."
+            }
+            catch {
+                $stderrDiag = if ($mcpStderrTask.Wait(1000)) { $mcpStderrTask.Result.Trim() } else { '' }
+                if ($stderrDiag) { Write-Host "Relay stderr:`n$stderrDiag" -ForegroundColor Yellow }
+                throw
+            }
+            finally {
+                if (-not $mcpProcess.HasExited) {
+                    $mcpProcess.Kill($true)
+                    $mcpProcess.WaitForExit(5000) | Out-Null
+                }
+                $null = $mcpStderrTask.Wait(1000)
+                $mcpProcess.Dispose()
+            }
+
+            # Smoke 2: explicit --headless must answer serial_discover over stdio.
+            $headlessInfo = [System.Diagnostics.ProcessStartInfo]::new($publishedMcpExe)
+            $headlessInfo.ArgumentList.Add('--headless')
+            $headlessInfo.RedirectStandardInput = $true
+            $headlessInfo.RedirectStandardOutput = $true
+            $headlessInfo.RedirectStandardError = $true
+            $headlessInfo.UseShellExecute = $false
+            $headlessInfo.CreateNoWindow = $true
+            $headlessProcess = [System.Diagnostics.Process]::Start($headlessInfo)
+            if ($null -eq $headlessProcess) { throw 'Unable to start the published ChingSerials.Mcp.exe --headless.' }
+            $headlessStderrTask = $headlessProcess.StandardError.ReadToEndAsync()
+            try {
+                Send-McpJsonMessage -Writer $headlessProcess.StandardInput -Message @{
+                    jsonrpc = '2.0'
+                    id = 1
+                    method = 'initialize'
+                    params = @{
+                        protocolVersion = '2025-11-25'
+                        capabilities = @{}
+                        clientInfo = @{ name = 'verify-ps1'; version = '1.0' }
+                    }
+                }
+                $null = Read-McpJsonResponse -Reader $headlessProcess.StandardOutput -Id 1
+                Send-McpJsonMessage -Writer $headlessProcess.StandardInput -Message @{
+                    jsonrpc = '2.0'
+                    method = 'notifications/initialized'
+                }
+                Send-McpJsonMessage -Writer $headlessProcess.StandardInput -Message @{
+                    jsonrpc = '2.0'
+                    id = 3
+                    method = 'tools/call'
+                    params = @{
+                        name = 'serial_discover'
+                        arguments = @{}
+                    }
+                }
+                $discover = Read-McpJsonResponse -Reader $headlessProcess.StandardOutput -Id 3
+                $errorProperty = $discover.PSObject.Properties['error']
+                if ($null -ne $errorProperty -and $null -ne $errorProperty.Value) {
+                    throw "Headless serial_discover returned a JSON-RPC error: $($errorProperty.Value | ConvertTo-Json -Compress)"
+                }
+                $isErrorProperty = $discover.result.PSObject.Properties['isError']
+                if ($null -ne $isErrorProperty -and $isErrorProperty.Value -eq $true) {
+                    throw 'Headless serial_discover returned isError=true.'
+                }
+                $structuredProperty = $discover.result.PSObject.Properties['structuredContent']
+                if ($null -eq $structuredProperty -or $null -eq $structuredProperty.Value) {
+                    throw 'Headless serial_discover returned no structuredContent.'
+                }
+                $hostRoleProperty = $structuredProperty.Value.PSObject.Properties['host_role']
+                if ($null -eq $hostRoleProperty -or $hostRoleProperty.Value -ne 'headless') {
+                    $reported = if ($null -ne $hostRoleProperty) { $hostRoleProperty.Value } else { '<missing>' }
+                    throw "Headless serial_discover reported host_role '$reported'; expected 'headless'."
+                }
+
+                $headlessProcess.StandardInput.Close()
+                if (-not $headlessProcess.WaitForExit(15000)) {
+                    throw 'Published --headless server did not exit after stdin EOF.'
+                }
+                if ($headlessProcess.ExitCode -ne 0) { throw "Published --headless server exited with code $($headlessProcess.ExitCode)." }
+                Write-Host 'Published relay smoke 2 passed: --headless serial_discover round-trip and clean exit.'
+            }
+            catch {
+                $stderrDiag = if ($headlessStderrTask.Wait(1000)) { $headlessStderrTask.Result.Trim() } else { '' }
+                if ($stderrDiag) { Write-Host "Headless stderr:`n$stderrDiag" -ForegroundColor Yellow }
+                throw
+            }
+            finally {
+                if (-not $headlessProcess.HasExited) {
+                    $headlessProcess.Kill($true)
+                    $headlessProcess.WaitForExit(5000) | Out-Null
+                }
+                $null = $headlessStderrTask.Wait(1000)
+                $headlessProcess.Dispose()
+            }
+        }
+        else {
+            Write-Host 'ChingSerials.Mcp project not present; skipping companion relay staging and smoke tests.'
+        }
+
+        # --- v2.1 (M11): bundle footprint budget ---
+        $totalBytes = (Get-ChildItem -Path $publishDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+        $totalMegabytes = [math]::Round(($totalBytes / 1MB), 1)
+        Write-Host "Published bundle footprint: $totalMegabytes MB uncompressed (budget: <= 280 MB)."
+        if ($totalMegabytes -gt 280) {
+            throw "Published bundle footprint $totalMegabytes MB exceeds the v2.1 budget of 280 MB."
         }
     }
 }
@@ -316,11 +688,12 @@ if ($Milestone) {
         'M8'  = 'FullyQualifiedName~Waveform|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M9'  = 'FullyQualifiedName~BusMonitor|FullyQualifiedName~NullFrameStore|FullyQualifiedName~ReadOnlySerialTransport|FullyQualifiedName~Exporter|FullyQualifiedName~Recorder|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M10' = 'FullyQualifiedName~InteractiveSequence|FullyQualifiedName~SequenceDefinition|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
+        'M11' = 'FullyQualifiedName~Mcp|FullyQualifiedName~FrameOrigin|FullyQualifiedName~CommitDrain|FullyQualifiedName~DataFrameLayout|FullyQualifiedName~FrameQuery|FullyQualifiedName~TabArbiter|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M12' = 'FullyQualifiedName~Forwarding|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization|FullyQualifiedName~UiStyleGuard'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]
-    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10')) {
+    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11')) {
         Invoke-FullExtraGates
     }
 }

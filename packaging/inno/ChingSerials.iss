@@ -5,6 +5,12 @@
 ;   /DSourceDirPath=..\..\publish\win-x64   /DOutputDir=..\..\dist
 ; The portable ZIP remains the primary artifact; this installer simply wraps the
 ; same self-contained publish output and registers an uninstaller.
+;
+; v2.1 MCP: `scripts/verify.ps1 -Release` stages the AI MCP companion
+; `ChingSerials.Mcp.exe` (plus ChingSerials.Mcp.dll, the .deps.json/.runtimeconfig.json, and
+; ChingSerials.Mcp.Protocol.dll) beside `ChingSerials.App.exe` in `publish\win-x64`. The recursive
+; [Files] entry below packages that staged bundle unchanged, so AI clients that launch
+; `ChingSerials.Mcp.exe` over stdio (or `--headless`) find it next to the GUI executable.
 
 #ifndef AppVersion
   #define AppVersion "0.0.3"

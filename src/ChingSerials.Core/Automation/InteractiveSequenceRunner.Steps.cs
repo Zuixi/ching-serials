@@ -9,7 +9,9 @@ public sealed partial class InteractiveSequenceRunner
         IPortSession session,
         SequenceStep step,
         int index,
-        CancellationToken ct)
+        FrameOrigin origin,
+        CancellationToken ct,
+        bool publishResults = true)
     {
         var maxAttempts = step.Expectation is null
             ? 1
@@ -26,12 +28,15 @@ public sealed partial class InteractiveSequenceRunner
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 attemptsUsed = attempt;
-                PublishResult(
-                    index,
-                    new SequenceStepResult(step.Id, SequenceStepState.Sending, attempt, ElapsedMs(startTimestamp), null),
-                    isFinal: false);
+                if (publishResults)
+                {
+                    PublishResult(
+                        index,
+                        new SequenceStepResult(step.Id, SequenceStepState.Sending, attempt, ElapsedMs(startTimestamp), null),
+                        isFinal: false);
+                }
 
-                result = await ExecuteAttemptAsync(session, step, index, attempt, startTimestamp, ct).ConfigureAwait(false);
+                result = await ExecuteAttemptAsync(session, step, index, attempt, startTimestamp, origin, publishResults, ct).ConfigureAwait(false);
                 if (result.State == SequenceStepState.Passed || attempt >= maxAttempts)
                 {
                     break;
@@ -40,10 +45,14 @@ public sealed partial class InteractiveSequenceRunner
                 var retryDelay = Math.Clamp(step.RetryDelayMs, 0, MaxStepDelayMs);
                 if (retryDelay > 0)
                 {
-                    PublishResult(
-                        index,
-                        result with { State = SequenceStepState.Delaying, ElapsedMs = ElapsedMs(startTimestamp) },
-                        isFinal: false);
+                    if (publishResults)
+                    {
+                        PublishResult(
+                            index,
+                            result with { State = SequenceStepState.Delaying, ElapsedMs = ElapsedMs(startTimestamp) },
+                            isFinal: false);
+                    }
+
                     await Task.Delay(TimeSpan.FromMilliseconds(retryDelay), _timeProvider, ct).ConfigureAwait(false);
                 }
             }
@@ -53,10 +62,14 @@ public sealed partial class InteractiveSequenceRunner
                 var delayMs = Math.Clamp(step.DelayAfterMs, 0, MaxStepDelayMs);
                 if (delayMs > 0)
                 {
-                    PublishResult(
-                        index,
-                        result with { State = SequenceStepState.Delaying, ElapsedMs = ElapsedMs(startTimestamp) },
-                        isFinal: false);
+                    if (publishResults)
+                    {
+                        PublishResult(
+                            index,
+                            result with { State = SequenceStepState.Delaying, ElapsedMs = ElapsedMs(startTimestamp) },
+                            isFinal: false);
+                    }
+
                     await Task.Delay(TimeSpan.FromMilliseconds(delayMs), _timeProvider, ct).ConfigureAwait(false);
                 }
             }
@@ -64,14 +77,22 @@ public sealed partial class InteractiveSequenceRunner
         catch (OperationCanceledException)
         {
             // A cancellation during the post-step delay must report Cancelled, not a stale Delaying.
-            PublishResult(
-                index,
-                new SequenceStepResult(step.Id, SequenceStepState.Cancelled, attemptsUsed, ElapsedMs(startTimestamp), null),
-                isFinal: true);
+            if (publishResults)
+            {
+                PublishResult(
+                    index,
+                    new SequenceStepResult(step.Id, SequenceStepState.Cancelled, attemptsUsed, ElapsedMs(startTimestamp), null),
+                    isFinal: true);
+            }
+
             throw;
         }
 
-        PublishResult(index, result, isFinal: true);
+        if (publishResults)
+        {
+            PublishResult(index, result, isFinal: true);
+        }
+
         return result;
     }
 
@@ -81,23 +102,42 @@ public sealed partial class InteractiveSequenceRunner
         int index,
         int attempt,
         long startTimestamp,
+        FrameOrigin origin,
+        bool publishResults,
         CancellationToken ct)
     {
         try
         {
             if (step.Expectation is null)
             {
-                await session.SendAsync(step.ToSendRequest(), ct).ConfigureAwait(false);
-                return new SequenceStepResult(step.Id, SequenceStepState.Passed, attempt, ElapsedMs(startTimestamp), null);
+                var tx = await session.SendWithResultAsync(step.ToSendRequest(origin), ct).ConfigureAwait(false);
+                return new SequenceStepResult(
+                    step.Id,
+                    SequenceStepState.Passed,
+                    attempt,
+                    ElapsedMs(startTimestamp),
+                    null,
+                    TxSequenceIdOrNull(tx),
+                    tx.BytesSent);
             }
 
-            var outcome = await SendAndWaitAsync(session, step, index, attempt, startTimestamp, ct).ConfigureAwait(false);
+            var (outcome, txOutcome) = await SendAndWaitAsync(
+                session,
+                step,
+                index,
+                attempt,
+                startTimestamp,
+                origin,
+                publishResults,
+                ct).ConfigureAwait(false);
             return new SequenceStepResult(
                 step.Id,
                 MapState(outcome.Kind),
                 attempt,
                 (long)Math.Round(outcome.ElapsedMs),
-                outcome.MatchedPreview);
+                outcome.MatchedPreview,
+                TxSequenceIdOrNull(txOutcome),
+                txOutcome.BytesSent);
         }
         catch (OperationCanceledException)
         {
@@ -117,12 +157,17 @@ public sealed partial class InteractiveSequenceRunner
         }
     }
 
-    private async Task<GateOutcome> SendAndWaitAsync(
+    private static long? TxSequenceIdOrNull(SendOutcome outcome) =>
+        outcome.SequenceId > 0 ? outcome.SequenceId : null;
+
+    private async Task<(GateOutcome Outcome, SendOutcome Tx)> SendAndWaitAsync(
         IPortSession session,
         SequenceStep step,
         int index,
         int attempt,
         long startTimestamp,
+        FrameOrigin origin,
+        bool publishResults,
         CancellationToken ct)
     {
         var expectation = step.Expectation!;
@@ -146,12 +191,15 @@ public sealed partial class InteractiveSequenceRunner
 
         try
         {
-            await session.SendAsync(step.ToSendRequest(), ct).ConfigureAwait(false);
+            var tx = await session.SendWithResultAsync(step.ToSendRequest(origin), ct).ConfigureAwait(false);
 
-            PublishResult(
-                index,
-                new SequenceStepResult(step.Id, SequenceStepState.WaitingExpect, attempt, ElapsedMs(startTimestamp), null),
-                isFinal: false);
+            if (publishResults)
+            {
+                PublishResult(
+                    index,
+                    new SequenceStepResult(step.Id, SequenceStepState.WaitingExpect, attempt, ElapsedMs(startTimestamp), null),
+                    isFinal: false);
+            }
 
             using var timerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var timeoutTask = RunTimeoutAsync(gate, expectation.TimeoutMs, timerCts.Token);
@@ -165,7 +213,7 @@ public sealed partial class InteractiveSequenceRunner
                 await timeoutTask.ConfigureAwait(false);
             }
 
-            return await gate.Tcs.Task.ConfigureAwait(false);
+            return (await gate.Tcs.Task.ConfigureAwait(false), tx);
         }
         catch (OperationCanceledException)
         {

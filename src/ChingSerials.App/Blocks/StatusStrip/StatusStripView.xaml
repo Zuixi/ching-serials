@@ -82,6 +82,33 @@
                 </Button>
 
                 <Button
+                    AutomationProperties.Name="{x:Bind ViewModel.McpStatusTooltip, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.OpenMcpSettingsCommand}"
+                    Padding="6,3"
+                    Style="{StaticResource ToolbarPillButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.McpStatusTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsMcpVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                        <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE99A;" />
+                        <TextBlock
+                            MaxWidth="104"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontCaption}"
+                            Text="{x:Bind ViewModel.McpStatusText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    AutomationProperties.Name="{x:Bind ViewModel.McpPauseTooltip, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ToggleEmergencyPauseCommand}"
+                    Content="{x:Bind ViewModel.McpPauseButtonText, Mode=OneWay}"
+                    Padding="6,3"
+                    Style="{StaticResource ToolbarPillButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.McpPauseTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsMcpVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <Button
                     AutomationProperties.Name="{x:Bind ViewModel.RecordButtonText, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleRecordingCommand}"
                     Style="{StaticResource ToolbarPillButtonStyle}">

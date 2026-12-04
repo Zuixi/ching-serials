@@ -8,7 +8,7 @@
 ## 1. Scope & Non-Goals
 
 - **Owns**:
-  - **Portable Mode & Path Resolution** (`IStoragePaths`): detects `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`.
+  - **Portable Mode & Path Resolution** (`IStoragePaths`): detects `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`. App-layer crash diagnostics (`ChingSerials.App/Services/CrashLogWriter.cs`, consuming `IStoragePaths.DataDirectory`) also write exclusive append-only logs under `<DataDirectory>/logs/crash.log` (rotates around 512 KiB with a single `.1` backup and per-PID fallback under multi-instance contention; `%TEMP%\ChingSerials-crash.log` fallback), while unobserved task faults are isolated to `<DataDirectory>/logs/unobserved-tasks.log`.
   - **Multi-Instance Safe JSON Persistence** (`IAtomicJsonStore`): atomic write-to-temp + replace with bounded retry so multiple open Ching Serials windows never corrupt settings.
   - **App Settings & Per-Device Profiles** (`IAppSettingsStore`, `IDeviceProfileStore`): remembers `SerialConfig`, `ReceiveViewMode`, `TextEncodingKind`, and `FramingOptions` per `DeviceIdentity.Fingerprint`.
   - **Frame Exporters** (`IFrameExporter`): exports buffered `DataFrame` snapshots to `.txt`, `.csv`, and raw `.bin`.
@@ -50,6 +50,8 @@ public interface IStoragePaths
     string SendHistoryFilePath { get; }
     string SequencesFilePath { get; }          // v2.0 (M10): "sequences.json"
     string ForwardRulesFilePath { get; }       // v2.1 (M12): "forward-rules.json"
+    string McpSettingsFilePath { get; }        // v2.1 (M11): "mcp.json" (owned exclusively by IMcpSettingsStore; lock file "mcp.json.lock")
+    string CapturesDirectory { get; }          // v2.1 (M11): "<DataDirectory>/captures" (sandbox for MCP serial_log captures; created lazily)
 }
 
 public interface IAtomicJsonStore
@@ -83,6 +85,8 @@ public sealed record AppSettings(
     string DefaultCenterLayout = "LogOnly",  // v2.0 (M8): seed for newly opened tabs ONLY ("LogOnly" on fresh install, "Split", "PlotOnly") — never overwrites already-open tabs via Changed
     double DefaultWaveformSplitRatio = 0.45,// v2.0 (M8): seed split ratio for newly opened tabs ONLY
     double ToolShelfWidth = 320.0);          // clamped to 240–560 DIP
+                                             // v2.1 (M11, ADR-0010): NO MCP property here. MCP settings + DPAPI token live in
+                                             // mcp.json (IMcpSettingsStore, Spec 12 §2.1) so no AppSettings save can roll them back.
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,
@@ -190,6 +194,8 @@ public interface IFileRecorder : ISessionTap, IAsyncDisposable
   - A dedicated background writer task drains the channel into a buffered `FileStream` (64 KB buffer) and flushes periodically (every 1 second or on `StopAsync()`).
   - `RawBinary` mode writes `frame.Payload` bytes verbatim (optionally RX-only by default so binary captures match the wire!).
   - `TimestampedTextLog` / `TimestampedHexLog` writes ISO-8601 millisecond timestamp + `[RX]`/`[TX]` + formatted payload.
+- v2.1 (M11): `public FileRecorderTap(string tapId)` constructor; the default constructor keeps `TapId = "file-recorder"`. The MCP capture recorder uses `"mcp-capture"` so it never replaces the user's recorder (`AttachTap` replaces taps with equal Ids). Output formats are unchanged in v2.1 (`FrameOrigin` is not written).
+- v2.1 (M11, ADR-0011 §2.4): `mcp.json`, `mcp.json.lock`, and `captures/` are created with a current-user-only DACL; a UNC/remote `DataDirectory` is rejected for MCP. `McpSettingsStore.UpdateAsync` uses field-level callbacks and a monotonic `Revision`; a stale whole-record write is rejected. Emergency Pause cancels the in-process server token before persisting, and a failed persist leaves the process paused.
 
 ---
 
@@ -214,8 +220,9 @@ public interface IFileRecorder : ISessionTap, IAsyncDisposable
 
 ## 6. Acceptance Criteria & Unit Tests (`Core.Tests/Storage/`)
 
-- `StoragePathsTests`: detects `portable.txt` vs non-portable path resolution.
+- `StoragePathsTests`: detects `portable.txt` vs non-portable path resolution; v2.1: `McpSettingsFilePath` / `CapturesDirectory` resolve under `DataDirectory` in both modes.
+- `McpSettingsStoreTests` (v2.1, Spec 12 §2.1): missing `mcp.json` -> defaults without creating the file; two store instances interleaving `UpdateAsync` never lose an update; a stale in-memory snapshot can never overwrite a newer token or `IsEnabled = false`; `Revision` increments and rejects a stale whole-record write; DPAPI round-trip; undecryptable blob -> `GetBearerToken() == null`; file/lock/capture ACLs are current-user-only; pause cancels before a failed persist; `AppSettingsStore.SaveAsync` never touches `mcp.json`.
 - `AtomicJsonStoreTests`: round-trip read/write, corrupt JSON backup + fallback, **4-task concurrent stress test (4 x 50 writes) producing 0 corrupt files and 0 unhandled exceptions**.
 - `DeviceProfileStoreTests`: multi-device merge preserves distinct fingerprints without clobbering.
 - `FrameExporterTests`: verifies `.txt`, `.log`, `.csv` (including commas/quotes/newlines), and exact `.bin` byte fidelity.
-- `FileRecorderTapTests`: streams 10,000 frames at high speed, `StopAsync()` flushes 100% of bytes with zero loss.
+- `FileRecorderTapTests`: streams 10,000 frames at high speed, `StopAsync()` flushes 100% of bytes with zero loss; v2.1: golden-file output is byte-identical for frames with any `FrameOrigin`.

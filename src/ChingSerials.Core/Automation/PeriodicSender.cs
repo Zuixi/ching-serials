@@ -292,7 +292,7 @@ public sealed class PeriodicSender : IPeriodicSender
                     break;
                 }
 
-                await session.SendAsync(options.Request, ct);
+                await session.SendAsync(options.Request with { Origin = FrameOrigin.Automation }, ct);
 
                 PeriodicSendStatus updated;
                 var reachedLimit = false;

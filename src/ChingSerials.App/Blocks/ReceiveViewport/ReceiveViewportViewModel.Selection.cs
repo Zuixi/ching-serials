@@ -9,6 +9,23 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport;
 
+public sealed class ContentAppendedEventArgs : EventArgs
+{
+    public static readonly ContentAppendedEventArgs TailOnly = new(layoutShiftExpected: false);
+
+    public static readonly ContentAppendedEventArgs WithLayoutShift = new(layoutShiftExpected: true);
+
+    private ContentAppendedEventArgs(bool layoutShiftExpected)
+    {
+        LayoutShiftExpected = layoutShiftExpected;
+    }
+
+    public bool LayoutShiftExpected { get; }
+
+    public static ContentAppendedEventArgs For(bool layoutShiftExpected) =>
+        layoutShiftExpected ? WithLayoutShift : TailOnly;
+}
+
 public sealed partial class ReceiveViewportViewModel
 {
     [ObservableProperty]
@@ -25,7 +42,7 @@ public sealed partial class ReceiveViewportViewModel
 
     public bool ShowJumpToBottomPill => (IsScrollPaused || IsAnchored) && Items.Count > 0;
 
-    public event EventHandler? ScrollToBottomRequested;
+    public event EventHandler<ContentAppendedEventArgs>? ScrollToBottomRequested;
 
     public event EventHandler? PinToBottomRequested;
 

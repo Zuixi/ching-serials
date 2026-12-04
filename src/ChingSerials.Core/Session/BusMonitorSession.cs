@@ -1,3 +1,4 @@
+using System.Text;
 using System.Threading.Channels;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Processing;
@@ -439,6 +440,19 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     {
         _sessionA.ResetCounters();
         _sessionB.ResetCounters();
+    }
+
+    public void AppendMarker(string markerText, FrameOrigin origin = FrameOrigin.Unknown)
+    {
+        var payload = Encoding.UTF8.GetBytes(markerText ?? string.Empty);
+        var marker = new DataFrame(
+            0,
+            DateTimeOffset.Now,
+            FrameDirection.Marker,
+            payload,
+            BusChannelIds.Default,
+            origin);
+        EmitMergedFrame(BusChannelIds.Default, in marker);
     }
 
     public void AttachTap(ISessionTap tap)
