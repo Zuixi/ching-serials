@@ -44,6 +44,12 @@ Include an automated test in `ChingSerials.Core.Tests/ArchitectureGuardTests.cs`
 
 ---
 
+## 3a. M13 CLI Suites (Planned)
+
+`tests/ChingSerials.Cli.Tests/**` (AnyCPU-only: args, key routing, VT filter, transcoders, resolver, read-only store, fake-console session host) runs in `verify.ps1 -Fast`. `tests/ChingSerials.IntegrationTests/Cli/**` stages `cserial.exe` with `portable.txt` and drives it in redirected-stdin stream mode over com0com (skips cleanly without `CHINGSERIALS_TEST_PORT_A/B`). Raw-mode console behavior and Inno installer PATH tests are covered by the manual matrix in [Spec 13 §11.4](../specs/13-cli.md#114-manual-matrix); a ConPTY harness is a documented follow-up, not a v2.2 gate.
+
+---
+
 ## 4. Running Tests
 
 ```powershell
@@ -60,6 +66,9 @@ dotnet test tests/ChingSerials.IntegrationTests
 
 # MCP protocol/relay/headless tests (no hardware)
 dotnet test tests/ChingSerials.Mcp.Tests
+
+# CLI unit tests (M13)
+dotnet test tests/ChingSerials.Cli.Tests
 
 # App-layer MCP tests (WinUI dispatch/arbitration wiring)
 dotnet test tests/ChingSerials.App.Tests -p:Platform=x64
