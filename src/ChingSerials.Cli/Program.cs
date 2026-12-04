@@ -34,12 +34,11 @@ internal sealed class Program
 {
     public static int Main(string[] args)
     {
-        IConsoleDriver? console = null;
-        CliDependencies? dependencies = null;
+        using var console = CreateDefaultConsoleDriver();
+        using var discovery = new Win32PortDiscoveryService();
         try
         {
-            console = CreateDefaultConsoleDriver();
-            dependencies = CreateDefaultDependencies(console);
+            var dependencies = CreateDefaultDependencies(console, discovery);
             return (int)CliApp.RunAsync(args, dependencies).GetAwaiter().GetResult();
         }
         catch (Exception ex)
@@ -50,30 +49,27 @@ internal sealed class Program
         }
     }
 
-    /// <summary>
-    /// The sibling M13.2 terminal-driver slice supplies <c>Win32ConsoleDriver</c>; the coordinator
-    /// points this factory at it after merging. Unit tests never call it (they pass fakes).
-    /// </summary>
-    private static IConsoleDriver CreateDefaultConsoleDriver() =>
-        throw new NotImplementedException(
-            "Win32ConsoleDriver is supplied by the M13.2 terminal-driver slice.");
+    private static Win32ConsoleDriver CreateDefaultConsoleDriver() => new();
 
-    private static CliDependencies CreateDefaultDependencies(IConsoleDriver console) => new()
-    {
-        Console = console,
-        StoragePaths = new StoragePaths(),
-        Discovery = new Win32PortDiscoveryService(),
-        TransportFactory = new SerialPortStreamTransportFactory(),
-        RecorderFactory = static () => new FileRecorderTap(),
-        TimeProvider = TimeProvider.System,
-        StdinStream = null,
-    };
+    private static CliDependencies CreateDefaultDependencies(
+        Win32ConsoleDriver console,
+        Win32PortDiscoveryService discovery) =>
+        new()
+        {
+            Console = console,
+            StoragePaths = new StoragePaths(),
+            Discovery = discovery,
+            TransportFactory = new SerialPortStreamTransportFactory(),
+            RecorderFactory = static () => new FileRecorderTap(),
+            TimeProvider = TimeProvider.System,
+            StdinStream = null,
+        };
 
-    private static void TryRestore(IConsoleDriver? console)
+    private static void TryRestore(Win32ConsoleDriver console)
     {
         try
         {
-            console?.Restore();
+            console.Restore();
         }
         catch (Exception)
         {
@@ -81,20 +77,13 @@ internal sealed class Program
         }
     }
 
-    private static void WriteCrashMessage(IConsoleDriver? console, Exception ex)
+    private static void WriteCrashMessage(Win32ConsoleDriver console, Exception ex)
     {
         var message = CliMessages.Error(ex.Message) + "\r\n";
         try
         {
-            if (console is not null)
-            {
-                console.WriteStderrText(message);
-                console.FlushStderr();
-            }
-            else
-            {
-                Console.Error.Write(message);
-            }
+            console.WriteStderrText(message);
+            console.FlushStderr();
         }
         catch (Exception)
         {
@@ -158,7 +147,9 @@ internal static class CliApp
     {
         if (console.StdoutKind == ConsoleHandleKind.Console)
         {
-            console.WriteText(text.Replace("\n", "\r\n", StringComparison.Ordinal));
+            var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace("\n", "\r\n", StringComparison.Ordinal);
+            console.WriteText(normalized);
         }
         else
         {
