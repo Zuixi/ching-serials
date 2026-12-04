@@ -1,6 +1,12 @@
 # Packaging & Distribution
 
-Ching Serials ships three artifacts from the same verified `publish/win-x64` output:
+Ching Serials ships three artifacts from the same verified `publish/win-x64` output. That folder
+contains the GUI (`ChingSerials.App.exe`), the MCP companion (`ChingSerials.Mcp.exe`), and the
+command-line companion (`cserial.exe`, with `cserial.dll`, `cserial.deps.json`, and
+`cserial.runtimeconfig.json`), so both the portable ZIP and the installer EXE include all three
+executables.
+
+The three artifacts are:
 
 | Artifact | Produced by | Notes |
 |---|---|---|
@@ -24,6 +30,41 @@ Output: `dist/ChingSerials-<ver>-win-x64-setup.exe`. The installer is per-user b
 instance cleanly during upgrades (`CloseApplications=yes`). Only the built-in English wizard
 language (`compiler:Default.isl`) is declared so stock Inno Setup 6 installations compile without
 requiring unofficial `.isl` language packs.
+
+## Command-line companion (`cserial.exe`) and PATH
+
+`cserial.exe` is staged beside the GUI and MCP executables, so both the portable ZIP and the
+installer contain it. Portable ZIP users run it by full path (for example
+`.\ChingSerials-0.0.4-win-x64\cserial.exe ls`) or add the extracted folder to `PATH` manually.
+
+The installer exposes an **unchecked** task, "Add cserial to PATH" (task name `addtopath`), under
+the "Command-line companion (cserial):" group. It is off by default and changes nothing unless the
+user selects it. When selected:
+
+- **Per-user install** (`PrivilegesRequired=lowest`, the default) appends `{app}` to
+  `HKCU\Environment\Path`.
+- **All-users install** (chosen through `PrivilegesRequiredOverridesAllowed=dialog`) appends `{app}`
+  to `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment\Path`, so an over-the-shoulder
+  elevation never writes into an administrator account's `HKCU`.
+- The current value is read and rewritten with `RegWriteExpandStringValue`. Existing entries retain
+  their order, casing, and quoting; a missing or empty `Path` is handled without introducing a
+  leading `;`; matching is case-insensitive, quote-aware, and tolerant of trailing `\` and `;`.
+- `WM_SETTINGCHANGE` is broadcast with `SendMessageTimeoutW` **only when the PATH value actually
+  changed** (already present = no write and no broadcast; a PATH would exceed 30,000 characters =
+  non-fatal skip with a notice). The header `[Setup]` section deliberately does **not** use
+  `ChangesEnvironment=yes`, so installing with the task unticked has zero environment side effects.
+- Uninstall removes only the `{app}` entry (again broadcasting only when something was removed),
+  preserving every other `Path` entry.
+
+For unattended installs, opt in explicitly; omitting the task leaves PATH untouched:
+
+```powershell
+# Fresh silent install with PATH opt-in
+ChingSerials-0.0.4-win-x64-setup.exe /SILENT /TASKS="addtopath"
+
+# Upgrade or modify an existing install, merging the task with the user's earlier choices
+ChingSerials-0.0.4-win-x64-setup.exe /SILENT /MERGETASKS="addtopath"
+```
 
 ## winget automation
 

@@ -20,7 +20,7 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13')]
     [string]$Milestone = '',
     [string]$Version = '0.0.4'
 )
@@ -37,10 +37,12 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $SlnPath = Join-Path $RepoRoot 'ChingSerials.sln'
 $AppProj = Join-Path $RepoRoot 'src\ChingSerials.App\ChingSerials.App.csproj'
 $McpProj = Join-Path $RepoRoot 'src\ChingSerials.Mcp\ChingSerials.Mcp.csproj'
+$CliProj = Join-Path $RepoRoot 'src\ChingSerials.Cli\ChingSerials.Cli.csproj'
 $CoreTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Core.Tests\ChingSerials.Core.Tests.csproj'
 $IntegrationTestProj = Join-Path $RepoRoot 'tests\ChingSerials.IntegrationTests\ChingSerials.IntegrationTests.csproj'
 $McpTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Mcp.Tests\ChingSerials.Mcp.Tests.csproj'
 $AppTestProj = Join-Path $RepoRoot 'tests\ChingSerials.App.Tests\ChingSerials.App.Tests.csproj'
+$CliTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Cli.Tests\ChingSerials.Cli.Tests.csproj'
 $PackagesProps = Join-Path $RepoRoot 'Directory.Packages.props'
 $BlameHangTimeout = '30s'
 
@@ -162,6 +164,57 @@ function Invoke-DotNetWithTimeout {
 
 function Get-McpAppProcessCount {
     @(Get-Process -Name 'ChingSerials.App' -ErrorAction SilentlyContinue).Count
+}
+
+# Runs the published cserial.exe non-interactively (stdin is a closed pipe, so Spec 13 §8 stream
+# mode is selected) with redirected stdout/stderr and a hard wall-clock guard.
+function Invoke-CliSmokeProcess {
+    param(
+        [Parameter(Mandatory)][string]$ExePath,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [int]$TimeoutMs = 15000
+    )
+
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new($ExePath)
+    foreach ($argument in $Arguments) {
+        $startInfo.ArgumentList.Add($argument)
+    }
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    if ($null -eq $process) {
+        throw "Failed to launch cserial.exe for: $($Arguments -join ' ')"
+    }
+
+    try {
+        $process.StandardInput.Close()
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+
+        if (-not $process.WaitForExit($TimeoutMs)) {
+            & taskkill /PID $process.Id /T /F 2>$null | Out-Null
+            throw "cserial $($Arguments -join ' ') timed out after $TimeoutMs ms."
+        }
+
+        $stdoutText = if ($stdoutTask.Wait(5000)) { $stdoutTask.Result } else { '' }
+        $stderrText = if ($stderrTask.Wait(5000)) { $stderrTask.Result } else { '' }
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Stdout   = $stdoutText
+            Stderr   = $stderrText
+        }
+    }
+    finally {
+        if (-not $process.HasExited) {
+            $process.Kill($true)
+            $process.WaitForExit(5000) | Out-Null
+        }
+        $process.Dispose()
+    }
 }
 
 function Read-McpJsonLine {
@@ -353,6 +406,17 @@ function Invoke-BuildAndUnitGate {
         $testArgs = New-DotNetTestArguments -Project $CoreTestProj -Filter $TestFilter -NoBuild
         & dotnet @testArgs
         if ($LASTEXITCODE -ne 0) { throw "Core.Tests failed (exit $LASTEXITCODE)." }
+    }
+
+    # v2.2 (M13): pure CLI logic, fake-console session host, and CLI architecture guard tests.
+    Invoke-GateStep -Name 'Tests: ChingSerials.Cli.Tests' -Remediation 'Fix failing CLI unit or architecture guard tests' -Action {
+        if (-not (Test-Path $CliTestProj)) {
+            Write-Host 'ChingSerials.Cli.Tests not scaffolded yet (pre-M13).'
+            return 'SKIP'
+        }
+        $testArgs = New-DotNetTestArguments -Project $CliTestProj -NoBuild
+        & dotnet @testArgs
+        if ($LASTEXITCODE -ne 0) { throw "Cli.Tests failed (exit $LASTEXITCODE)." }
     }
 
     # v2.1 (M11) Z2: prove the MCP SDK / ASP.NET Core assemblies are never loaded when MCP is
@@ -635,6 +699,125 @@ function Invoke-FullExtraGates {
             Write-Host 'ChingSerials.Mcp project not present; skipping companion relay staging and smoke tests.'
         }
 
+        # --- v2.2 (M13): stage cserial.exe beside App + MCP, assert Core parity, run §11.3 smoke ---
+        if ($CliProj -and (Test-Path $CliProj)) {
+            $cliStageDir = Join-Path $env:TEMP ("ching-cli-stage-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path $cliStageDir | Out-Null
+            try {
+                # PublishReadyToRun must stay OFF (M13.0 Q6/Q7/Q14): enabling R2R for the CLI alone
+                # changes the staged ChingSerials.Core.dll SHA-256 and breaks parity with the App build.
+                & dotnet publish $CliProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $cliStageDir --nologo
+                if ($LASTEXITCODE -ne 0) { throw "dotnet publish ChingSerials.Cli failed (exit $LASTEXITCODE)." }
+
+                $cliArtifacts = @(
+                    'cserial.exe',
+                    'cserial.dll',
+                    'cserial.deps.json',
+                    'cserial.runtimeconfig.json'
+                )
+                foreach ($artifact in $cliArtifacts) {
+                    $source = Join-Path $cliStageDir $artifact
+                    if (-not (Test-Path $source)) { throw "CLI publish output is missing '$artifact'." }
+                    Copy-Item -Path $source -Destination (Join-Path $publishDir $artifact) -Force
+                }
+
+                # Stage CLI-only dependencies without overwriting the shared WinUI/MCP runtime files.
+                Get-ChildItem -Path $cliStageDir -Filter '*.dll' -File | ForEach-Object {
+                    $destination = Join-Path $publishDir $_.Name
+                    if (-not (Test-Path $destination)) {
+                        Copy-Item -Path $_.FullName -Destination $destination -Force
+                    }
+                }
+
+                # Spec 13 §12: version & SHA-256 parity between the CLI-staged and published Core dll.
+                $publishedCore = Join-Path $publishDir 'ChingSerials.Core.dll'
+                $stagedCore = Join-Path $cliStageDir 'ChingSerials.Core.dll'
+                if (-not (Test-Path $publishedCore)) { throw "Published ChingSerials.Core.dll is missing from publish\win-x64." }
+                if (-not (Test-Path $stagedCore)) { throw "CLI publish output is missing 'ChingSerials.Core.dll'." }
+
+                $publishedCoreHash = (Get-FileHash -Path $publishedCore -Algorithm SHA256).Hash
+                $stagedCoreHash = (Get-FileHash -Path $stagedCore -Algorithm SHA256).Hash
+                if ($publishedCoreHash -ne $stagedCoreHash) {
+                    throw "ChingSerials.Core.dll SHA-256 mismatch between publish\win-x64 ($publishedCoreHash) and the CLI stage ($stagedCoreHash); is PublishReadyToRun accidentally enabled for the CLI?"
+                }
+
+                $publishedCoreVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($publishedCore).FileVersion
+                $stagedCoreVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($stagedCore).FileVersion
+                if ($publishedCoreVersion -ne $stagedCoreVersion) {
+                    throw "ChingSerials.Core.dll FileVersion mismatch between publish\win-x64 ($publishedCoreVersion) and the CLI stage ($stagedCoreVersion)."
+                }
+
+                $cliDeps = Get-Content -Path (Join-Path $publishDir 'cserial.deps.json') -Raw | ConvertFrom-Json
+                $librariesProperty = $cliDeps.PSObject.Properties['libraries']
+                if ($null -eq $librariesProperty -or $null -eq $librariesProperty.Value) {
+                    throw 'cserial.deps.json has no libraries section.'
+                }
+                $coreLibraryEntries = @($librariesProperty.Value.PSObject.Properties.Name | Where-Object { $_ -like 'ChingSerials.Core/*' })
+                if ($coreLibraryEntries.Count -ne 1) {
+                    throw "cserial.deps.json must contain exactly one ChingSerials.Core library entry; found $($coreLibraryEntries.Count)."
+                }
+                $coreLibraryVersion = $coreLibraryEntries[0] -replace '^ChingSerials\.Core/', ''
+                if (-not $coreLibraryVersion.StartsWith($numericVersion, [System.StringComparison]::Ordinal)) {
+                    throw "cserial.deps.json references ChingSerials.Core/$coreLibraryVersion, which does not match version '$numericVersion'."
+                }
+
+                Write-Host "Staged cserial.exe into publish\win-x64 (Core SHA-256 $publishedCoreHash, FileVersion $publishedCoreVersion, deps ChingSerials.Core/$coreLibraryVersion)."
+            }
+            finally {
+                Remove-Item -Path $cliStageDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+
+            # Spec 13 §11.3: smoke the published cserial.exe exactly as shipped.
+            $publishedCliExe = Join-Path $publishDir 'cserial.exe'
+            if (-not (Test-Path $publishedCliExe)) { throw "Staged executable '$publishedCliExe' is missing." }
+
+            $appProcessCountBefore = Get-McpAppProcessCount
+
+            $versionSmoke = Invoke-CliSmokeProcess -ExePath $publishedCliExe -Arguments @('--version')
+            if ($versionSmoke.ExitCode -ne 0) {
+                throw "cserial --version exited with code $($versionSmoke.ExitCode) (expected 0). stderr: $($versionSmoke.Stderr.Trim())"
+            }
+            if ($versionSmoke.Stdout.Trim() -notmatch '^cserial ') {
+                throw "cserial --version did not print a 'cserial <version>' banner: '$($versionSmoke.Stdout.Trim())'"
+            }
+
+            $lsSmoke = Invoke-CliSmokeProcess -ExePath $publishedCliExe -Arguments @('ls', '--json')
+            if ($lsSmoke.ExitCode -ne 0) {
+                throw "cserial ls --json exited with code $($lsSmoke.ExitCode) (expected 0). stderr: $($lsSmoke.Stderr.Trim())"
+            }
+            $lsJsonText = $lsSmoke.Stdout.Trim()
+            # ConvertFrom-Json unwraps arrays into pipeline items, so validate the raw array shape first.
+            if (-not ($lsJsonText.StartsWith('[') -and $lsJsonText.EndsWith(']'))) {
+                throw "cserial ls --json did not emit a JSON array: '$lsJsonText'"
+            }
+            try {
+                $null = $lsJsonText | ConvertFrom-Json
+            }
+            catch {
+                throw "cserial ls --json emitted invalid JSON: $($_.Exception.Message). Output: '$lsJsonText'"
+            }
+
+            $missingPortSmoke = Invoke-CliSmokeProcess -ExePath $publishedCliExe -Arguments @('connect', 'COM999')
+            if ($missingPortSmoke.ExitCode -ne 3) {
+                throw "cserial connect COM999 exited with code $($missingPortSmoke.ExitCode) (expected 3). stderr: $($missingPortSmoke.Stderr.Trim())"
+            }
+
+            $badBaudSmoke = Invoke-CliSmokeProcess -ExePath $publishedCliExe -Arguments @('connect', 'COM999', '--baud', '10')
+            if ($badBaudSmoke.ExitCode -ne 6) {
+                throw "cserial connect COM999 --baud 10 exited with code $($badBaudSmoke.ExitCode) (expected 6). stderr: $($badBaudSmoke.Stderr.Trim())"
+            }
+
+            $appProcessCountAfter = Get-McpAppProcessCount
+            if ($appProcessCountAfter -gt $appProcessCountBefore) {
+                throw 'The published cserial.exe smoke spawned a ChingSerials.App process.'
+            }
+
+            Write-Host 'Published CLI smoke passed: --version 0, ls --json 0 (valid array), connect COM999 3, connect COM999 --baud 10 6, no GUI spawned.'
+        }
+        else {
+            Write-Host 'ChingSerials.Cli project not present; skipping CLI staging and smoke tests.'
+        }
+
         # --- v2.1 (M11): bundle footprint budget ---
         $totalBytes = (Get-ChildItem -Path $publishDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
         $totalMegabytes = [math]::Round(($totalBytes / 1MB), 1)
@@ -690,10 +873,11 @@ if ($Milestone) {
         'M10' = 'FullyQualifiedName~InteractiveSequence|FullyQualifiedName~SequenceDefinition|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M11' = 'FullyQualifiedName~Mcp|FullyQualifiedName~FrameOrigin|FullyQualifiedName~CommitDrain|FullyQualifiedName~DataFrameLayout|FullyQualifiedName~FrameQuery|FullyQualifiedName~TabArbiter|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M12' = 'FullyQualifiedName~Forwarding|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization|FullyQualifiedName~UiStyleGuard'
+        'M13' = 'FullyQualifiedName~ArchitectureGuard'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]
-    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11')) {
+    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13')) {
         Invoke-FullExtraGates
     }
 }

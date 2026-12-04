@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify-fast:
-    name: Verify (Docs + CPM + Format + Build + Core.Tests)
+    name: Verify (Docs + CPM + Format + Build + Core/Cli/Z2 Tests)
     runs-on: windows-latest
     steps:
       - name: Checkout

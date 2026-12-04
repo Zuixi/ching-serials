@@ -16,3 +16,4 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0010](0010-mcp-isolation-and-zero-side-effect-amendments.md) | MCP Zero-Side-Effect Amendments (Isolated MCP Runner, `mcp.json` + DPAPI, Commit/Drain Emit, SDK-Free Core, Pipe-Based Election, Persistent Lazy Relay) | Accepted (amended by ADR-0011) |
 | [ADR-0011](0011-mcp-protocol-sdk-authorization-and-testability-corrections.md) | MCP Protocol/SDK Corrections, Device-Bound Tab Grants & App-Testable Arbitration | Accepted |
 | [ADR-0012](0012-off-thread-scottplot5-waveform-host.md) | Off-Thread ScottPlot 5 Waveform Host & Explicit `ScottPlot`/`SkiaSharp` Dependencies | Accepted |
+| [ADR-0013](0013-cli-companion-exe-and-terminal-passthrough.md) | `cserial.exe` CLI Companion: Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes | Accepted |

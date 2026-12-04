@@ -1,11 +1,11 @@
 # Ching Serials
 
-[中文文档](README-ZH.md)
+[Chinese documentation](README-ZH.md)
 
 A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
 port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
 
-> **Status: v2.1 release-ready (`M0`–`M12` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, Interactive `Send + Expect` Sequence Runner, zero-side-effect dual-transport **MCP Server for AI agents**, and **Serial-to-Network Forwarding (TCP / UDP)** are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer, and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
+> **Status: v2.2 release-ready (`M0`–`M13` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, Interactive `Send + Expect` Sequence Runner, zero-side-effect dual-transport **MCP Server for AI agents**, **Serial-to-Network Forwarding (TCP / UDP)**, and the **`cserial.exe` command-line companion** are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer (with an opt-in `cserial` PATH task), and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
 
 ## Why another serial tool?
 
@@ -16,8 +16,14 @@ modular engine, with the practical tools embedded developers actually reach for 
 lossless Text/HEX/HEX+ASCII views, smart packet framing, quick commands, search/filter, CRC append,
 timed send, streaming recording, and per-device memory of your settings.
 
-## Features (v2.0 / v2.1)
+## Features (v2.0 / v2.1 / v2.2)
 
+- **Command-line companion (`cserial.exe`, v2.2, `M13`)** — a standalone console terminal passthrough
+  for embedded shells: `Ctrl+C`, `Tab`, and arrow keys go straight to the device, `Ctrl+]` exits
+  unconditionally, `Ctrl+^` chords cover Break/DTR/RTS/reconnect/status, and a single-flight
+  reconnect controller follows the device across USB re-enumeration. Includes `ls` discovery
+  (`--json`, `--watch`), `--vt safe` device-output sanitizing by default, read-only reuse of saved
+  device profiles, `--log` recording, and a backpressured redirected-stdin stream mode.
 - **Multi-Port Tabs (`TabView`)** — open multiple independent serial sessions in title-bar tabs with
   isolated per-tab DI scopes, atomic cross-tab port-lease conflict indicators & jump-to-owner actions,
   live Settings synchronization across tabs, and active-work close protection.
@@ -118,6 +124,96 @@ pwsh scripts/verify.ps1 -Release -Version 0.0.4
 .\publish\win-x64\ChingSerials.Mcp.exe --headless --port COM5
 ```
 
+## Command-Line Companion (`cserial.exe`)
+
+`cserial.exe` is a standalone, console-subsystem companion staged next to the GUI and MCP
+executables. It attaches to a serial port as a transparent terminal for embedded shells: keystrokes
+are sent byte-for-byte, device output is rendered cleanly, and reconnects survive USB
+re-enumeration. It references only `ChingSerials.Core`, never launches the GUI or MCP, and creates
+no settings or profile stores.
+
+### Quick start
+
+```powershell
+cserial ls                         # list ports
+cserial ls --json                  # machine-readable listing
+cserial ls --watch                 # stream hot-plug arrivals/removals until Ctrl+C
+cserial connect COM5 -b 115200     # interactive passthrough
+cserial connect                    # the only present port
+cserial connect last               # last device recorded in settings.json
+cserial connect 303a:1001          # the single USB device with this VID:PID
+
+# Stream mode (stdin is a pipe): send a file, then exit after RX idles
+type cmds.txt | cserial connect COM5
+
+# Binary-safe capture to a disk file
+cserial connect COM5 > rx.bin
+
+# Record the session while using it interactively
+cserial connect COM5 --log session.txt --log-format text
+```
+
+### Interactive keys
+
+- `Ctrl+C`, `Tab`, arrow keys, and all other keystrokes are forwarded to the device (`Ctrl+C` never
+  exits or interrupts the CLI).
+- `Ctrl+]` exits unconditionally (outside a bracketed paste).
+- `Ctrl+^` opens a 2 s chord window; the next key selects an action:
+  - `b` send a 250 ms break; `d` toggle DTR; `r` toggle RTS;
+  - `c` reconnect; `s` print status; `x` exit; `?` show key help;
+  - `Ctrl+^` `Ctrl+^` forwards a literal `0x1E`.
+- `--command-key none` disables chords (the `Ctrl+^` byte is then forwarded to the device).
+
+### Output sanitizing (`--vt`)
+
+- Defaults to `--vt safe` when stdout is a console or a pipe: SGR colors, cursor movement, and
+  line-editing sequences pass through, while clipboard/title writes (OSC 52), the alternate screen,
+  terminal reset (RIS), DA/XTWINOPS, mouse/focus reporting, and C1 controls are blocked.
+- Defaults to `--vt raw` when stdout is redirected to a disk file, preserving byte-exact capture.
+- Pass `--vt raw` explicitly for full-screen TUIs such as `htop` or `vi` on a console.
+- `--hex` emits a diagnostic hex dump of RX and bypasses decoding and VT filtering.
+
+### Stream mode, Git Bash, and PowerShell
+
+When stdin is not a Windows console (a pipe, a file, or Git Bash/mintty), `cserial` runs in
+non-interactive stream mode: stdin bytes are sent with backpressure and never silently dropped, and
+RX goes to stdout. `--idle-exit <ms>` (default `1000`) exits after RX has been idle, and
+`--duration <ms>` bounds the capture. If stdin bytes remain unsent when the reconnect timeout
+expires or the device is removed, it prints `error: <n> bytes could not be sent.` and exits `5`.
+
+Git Bash/mintty gives `cserial` a pipe for stdin, so it always runs in stream mode there. Use
+Windows Terminal, `conhost`, VS Code's integrated terminal, or `winpty` for interactive mode.
+
+When piping non-ASCII text from Windows PowerShell 5.1, set UTF-8 output first (PowerShell 7+
+already defaults to UTF-8):
+
+```powershell
+[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+"version`r`n" | cserial connect COM5
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Normal end (exit key, stream finished, `--duration` elapsed, `ls`, `--help`/`--version`) |
+| `1` | Unexpected failure |
+| `2` | Usage / syntax error or conflicting flags |
+| `3` | No such / ambiguous / empty target, or `--wait-timeout` expired |
+| `4` | Port busy or access denied |
+| `5` | Device removed, reconnect timeout, or unsent stdin bytes |
+| `6` | Invalid serial configuration |
+| `130` | Interrupted (`Ctrl+Break`, console close, stream-mode `Ctrl+C`) |
+
+### Installing `cserial` on PATH
+
+Portable ZIP users run `cserial.exe` by path or add the folder manually. The Inno installer includes
+an unchecked **"Add cserial to PATH"** task; silent installs can opt in with
+`/SILENT /TASKS="addtopath"` (or `/MERGETASKS="addtopath"` for an upgrade). The task writes a
+per-user or all-users environment `Path` (depending on install mode) and broadcasts
+`WM_SETTINGCHANGE` only when the value actually changed; uninstall removes only the installation
+folder.
+
 ## Roadmap
 
 - [x] Solution scaffold (Core / App / Tests) with self-contained WinUI 3 deployment
@@ -131,7 +227,8 @@ pwsh scripts/verify.ps1 -Release -Version 0.0.4
 - [x] v2.0 (`M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
 - [x] v2.1 (`M11`): zero-side-effect dual-transport MCP Server — persistent lazy `stdio` relay, Named Pipe election/failover, opt-in loopback Streamable HTTP, 8 tools + resources/prompts, `--headless`, isolated `mcp.json`, Emergency Pause, and user-always-wins workspace arbitration
 - [x] v2.1 (`M12`): Serial-to-Network Forwarding (`TCP` server/client + `UDP`) for Linux/WSL2/CI observers with copyable `socat`/`ssh -R`/`pyserial` commands, LAN-exposure confirmation, hot-plug/flash survival, and sequence write lockout
-- [ ] v2.2+ ideas: sandboxed scripting engine, transparent A-to-B bus bridging, auto-update
+- [x] v2.2 (`M13`): `cserial.exe` command-line companion — terminal passthrough with `Ctrl+C`/`Tab`/arrows forwarded to the device, unconditional `Ctrl+]` exit, `Ctrl+^` chords, target-aware single-flight reconnect, `--vt safe` output sanitizing, `ls` discovery, read-only profile reuse, stream mode, and an opt-in installer PATH task
+- [ ] v2.3+ ideas: sandboxed scripting engine, transparent A-to-B bus bridging, auto-update
 
 ## Contributing
 

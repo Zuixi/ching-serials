@@ -20,5 +20,8 @@
     <ProjectReference Include="..\..\src\ChingSerials.Core\ChingSerials.Core.csproj" />
     <ProjectReference Include="..\..\src\ChingSerials.Mcp.Protocol\ChingSerials.Mcp.Protocol.csproj" />
     <ProjectReference Include="..\..\src\ChingSerials.Mcp\ChingSerials.Mcp.csproj" />
+    <!-- Spec 13 §11.2: IntegrationTests runs before publish\win-x64 in verify.ps1 -Full, so it
+         references the CLI project directly and stages the built cserial.exe over com0com. -->
+    <ProjectReference Include="..\..\src\ChingSerials.Cli\ChingSerials.Cli.csproj" />
   </ItemGroup>
 </Project>
