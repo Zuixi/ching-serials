@@ -143,6 +143,22 @@ public sealed class ForwardRuleStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task WrongShapeJson_LoadsEmptyAndBacksUpCorruptFile()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_paths.ForwardRulesFilePath)!);
+        await File.WriteAllTextAsync(_paths.ForwardRulesFilePath, "[1, 2, 3]");
+
+        using var store = new ForwardRuleStore(_paths, _jsonStore);
+        await store.LoadAsync();
+
+        Assert.Empty(store.GetAll());
+        Assert.True(File.Exists($"{_paths.ForwardRulesFilePath}.corrupt"));
+        Assert.Contains(
+            "[1, 2, 3]",
+            await File.ReadAllTextAsync($"{_paths.ForwardRulesFilePath}.corrupt"));
+    }
+
+    [Fact]
     public async Task Upsert_BlankIdGeneratesIdAndNormalizesName()
     {
         using var store = new ForwardRuleStore(_paths, _jsonStore);

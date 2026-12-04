@@ -159,6 +159,10 @@ public sealed class ForwardRuleValidatorTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("bad host")]
+    [InlineData("fe80::1%$(id)")]
+    [InlineData("fe80::1%1;id")]
+    [InlineData("[::1]")]
+    [InlineData("-badhost")]
     public void TcpClient_MissingOrInvalidRemoteHost_IsRejected(string? remoteHost)
     {
         var result = ForwardRuleValidator.Validate(
@@ -166,6 +170,17 @@ public sealed class ForwardRuleValidatorTests
 
         Assert.False(result.IsValid);
         Assert.Equal(ForwardRuleValidator.ErrorInvalidHost, result.ErrorKey);
+    }
+
+    [Theory]
+    [InlineData("fe80::1%12")]
+    [InlineData("fe80::1%eth0")]
+    public void TcpClient_SafeScopedIpv6RemoteHost_IsAccepted(string remoteHost)
+    {
+        var result = ForwardRuleValidator.Validate(
+            Rule(mode: ForwardMode.TcpClient, remoteHost: remoteHost, remotePort: 7000));
+
+        Assert.True(result.IsValid);
     }
 
     [Theory]
@@ -320,8 +335,10 @@ public sealed class ForwardRuleValidatorTests
 
     [Theory]
     [InlineData(ForwardMode.TcpServer, "127.0.0.1", false)]
+    [InlineData(ForwardMode.TcpServer, " 127.0.0.1 ", false)]
     [InlineData(ForwardMode.TcpServer, "127.0.0.2", false)]
     [InlineData(ForwardMode.TcpServer, "::1", false)]
+    [InlineData(ForwardMode.TcpServer, " ::1 ", false)]
     [InlineData(ForwardMode.TcpServer, "0.0.0.0", true)]
     [InlineData(ForwardMode.TcpServer, "::", true)]
     [InlineData(ForwardMode.TcpServer, "192.168.1.20", true)]

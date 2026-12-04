@@ -221,17 +221,36 @@ public sealed class LinuxInteropCommandBuilderTests
             () => LinuxInteropCommandBuilder.BuildSshReverse(Rule(), 7000, sshTarget));
     }
 
-    [Fact]
-    public void InvalidAdvertisedHost_ThrowsArgumentException()
+    [Theory]
+    [InlineData("192.168.1.20;reboot")]
+    [InlineData("host with space")]
+    [InlineData("'quoted'")]
+    [InlineData("fe80::1%$(id)")]
+    [InlineData("fe80::1%1;id")]
+    [InlineData("fe80::1%1|cat")]
+    [InlineData("[::1]")]
+    public void InvalidAdvertisedHost_ThrowsArgumentException(string advertisedHost)
     {
         var rule = Rule(bindHost: "0.0.0.0");
 
         Assert.Throws<ArgumentException>(
-            () => LinuxInteropCommandBuilder.BuildSocat(rule, 7000, "192.168.1.20;reboot"));
+            () => LinuxInteropCommandBuilder.BuildSocat(rule, 7000, advertisedHost));
         Assert.Throws<ArgumentException>(
-            () => LinuxInteropCommandBuilder.BuildPySerial(rule, 7000, "host with space"));
+            () => LinuxInteropCommandBuilder.BuildPySerial(rule, 7000, advertisedHost));
         Assert.Throws<ArgumentException>(
-            () => LinuxInteropCommandBuilder.Build(rule, 7000, advertisedHost: "'quoted'"));
+            () => LinuxInteropCommandBuilder.Build(rule, 7000, advertisedHost: advertisedHost));
+    }
+
+    [Theory]
+    [InlineData("fe80::1%12")]
+    [InlineData("fe80::1%eth0")]
+    public void SafeScopedIpv6_IsFormattedWithoutShellPayload(string scopedIpv6)
+    {
+        var rule = Rule(mode: ForwardMode.TcpClient, remoteHost: scopedIpv6, remotePort: 7000);
+
+        Assert.Equal(
+            $"socat pty,link=/tmp/vcom0,raw,echo=0 tcp6:[{scopedIpv6}]:7000",
+            LinuxInteropCommandBuilder.BuildSocat(rule, boundPort: 0));
     }
 
     [Fact]
@@ -283,6 +302,21 @@ public sealed class LinuxInteropCommandBuilderTests
         Assert.Equal(
             PyserialPrefix + "collector.example.com:9000'); print(s.read(64))\"",
             LinuxInteropCommandBuilder.BuildPySerial(rule, boundPort: 0));
+        Assert.Throws<NotSupportedException>(
+            () => LinuxInteropCommandBuilder.Build(rule, boundPort: 0));
+        Assert.Throws<NotSupportedException>(
+            () => LinuxInteropCommandBuilder.BuildSshReverse(rule, boundPort: 0));
+    }
+
+    [Fact]
+    public void UdpRule_ThrowsNotSupportedException()
+    {
+        var udpRule = Rule(mode: ForwardMode.Udp, listenPort: 7000);
+
+        Assert.Throws<NotSupportedException>(() => LinuxInteropCommandBuilder.Build(udpRule, 7000));
+        Assert.Throws<NotSupportedException>(() => LinuxInteropCommandBuilder.BuildSocat(udpRule, 7000));
+        Assert.Throws<NotSupportedException>(() => LinuxInteropCommandBuilder.BuildSshReverse(udpRule, 7000));
+        Assert.Throws<NotSupportedException>(() => LinuxInteropCommandBuilder.BuildPySerial(udpRule, 7000));
     }
 
     [Fact]

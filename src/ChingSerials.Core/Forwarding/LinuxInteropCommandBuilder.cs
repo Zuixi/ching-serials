@@ -5,9 +5,9 @@ namespace ChingSerials.Core.Forwarding;
 
 /// <summary>
 /// Builds deterministic, copyable <c>socat</c>, <c>ssh -R</c>, and <c>pyserial</c> commands that
-/// attach a Linux host to a running forwarding rule. The commands are intended for
-/// <see cref="ForwardMode.TcpServer"/> and <see cref="ForwardMode.Udp"/> rules where the Windows
-/// side is the listener; <c>ssh -R</c> assumes the listener is reachable at loopback.
+/// attach a Linux host to a running TCP forwarding rule. Scenario A commands are generated for
+/// <see cref="ForwardMode.TcpServer"/> rules where the Windows side is the listener; <c>ssh -R</c>
+/// assumes the listener is reachable at loopback and requires <see cref="ForwardMode.TcpServer"/>.
 /// </summary>
 public static class LinuxInteropCommandBuilder
 {
@@ -27,6 +27,7 @@ public static class LinuxInteropCommandBuilder
         string? advertisedHost = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        EnsureTcpServerForSsh(rule);
         ValidateAdvertisedHost(advertisedHost);
 
         var (publishHost, publishPort) = ResolveEndpoint(rule, boundPort, advertisedHost);
@@ -46,6 +47,7 @@ public static class LinuxInteropCommandBuilder
     public static string BuildSocat(ForwardRule rule, int boundPort, string? advertisedHost = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        EnsureTcpSupported(rule);
         ValidateAdvertisedHost(advertisedHost);
 
         var (host, port) = ResolveEndpoint(rule, boundPort, advertisedHost);
@@ -56,6 +58,7 @@ public static class LinuxInteropCommandBuilder
     public static string BuildSshReverse(ForwardRule rule, int boundPort, string? sshTarget = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        EnsureTcpServerForSsh(rule);
 
         var (host, port) = ResolveEndpoint(rule, boundPort, advertisedHost: null);
         return BuildSshReverseCore(host, port, NormalizeSshTarget(sshTarget));
@@ -65,6 +68,7 @@ public static class LinuxInteropCommandBuilder
     public static string BuildPySerial(ForwardRule rule, int boundPort, string? advertisedHost = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        EnsureTcpSupported(rule);
         ValidateAdvertisedHost(advertisedHost);
 
         var (host, port) = ResolveEndpoint(rule, boundPort, advertisedHost);
@@ -109,6 +113,11 @@ public static class LinuxInteropCommandBuilder
                     nameof(rule));
             }
 
+            if (IPAddress.TryParse(remoteHost, out var remoteIp) && !remoteHost.Contains('%'))
+            {
+                return remoteIp.ToString();
+            }
+
             return remoteHost;
         }
 
@@ -124,7 +133,13 @@ public static class LinuxInteropCommandBuilder
         {
             if (!string.IsNullOrWhiteSpace(advertisedHost))
             {
-                return advertisedHost.Trim();
+                var trimmed = advertisedHost.Trim();
+                if (IPAddress.TryParse(trimmed, out var advertisedIp) && !trimmed.Contains('%'))
+                {
+                    return advertisedIp.ToString();
+                }
+
+                return trimmed;
             }
 
             return bindAddress.AddressFamily == AddressFamily.InterNetworkV6 ? "::1" : "127.0.0.1";
@@ -215,26 +230,65 @@ public static class LinuxInteropCommandBuilder
         return IsSafeHostToken(user) && IsSafeHostToken(host);
     }
 
-    private static bool IsSafeHostToken(string value)
+    internal static bool IsSafeHostToken(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             return false;
         }
 
-        if (IPAddress.TryParse(value, out _))
-        {
-            return true;
-        }
+        var trimmed = value.Trim();
 
-        if (value.Length > 253 || value[0] == '-')
+        // Reject bracketed literals and check for safe IP addresses; IPAddress.TryParse accepts
+        // arbitrary non-numeric "%scope" suffixes (e.g. fe80::1%$(id)), so validate zone IDs strictly.
+        if (trimmed.Contains('[') || trimmed.Contains(']'))
         {
             return false;
         }
 
-        foreach (var character in value)
+        if (IPAddress.TryParse(trimmed, out var parsedIp))
+        {
+            return HasSafeScopeSuffix(trimmed, parsedIp);
+        }
+
+        if (trimmed.Length > 253 || trimmed[0] == '-')
+        {
+            return false;
+        }
+
+        foreach (var character in trimmed)
         {
             if (!char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasSafeScopeSuffix(string value, IPAddress parsedIp)
+    {
+        var percentIndex = value.IndexOf('%');
+        if (percentIndex < 0)
+        {
+            return true;
+        }
+
+        if (parsedIp.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return false;
+        }
+
+        var scope = value[(percentIndex + 1)..];
+        if (scope.Length == 0 || scope.Contains('%'))
+        {
+            return false;
+        }
+
+        foreach (var ch in scope)
+        {
+            if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('_' or '-'))
             {
                 return false;
             }
@@ -248,6 +302,25 @@ public static class LinuxInteropCommandBuilder
 
     private static string FormatHostPort(string host, int port) =>
         IsIPv6Literal(host) ? $"[{host}]:{port}" : $"{host}:{port}";
+
+    private static void EnsureTcpSupported(ForwardRule rule)
+    {
+        if (rule.Mode == ForwardMode.Udp)
+        {
+            throw new NotSupportedException(
+                "Linux interop commands (socat, ssh -R, pyserial) support TCP forwarding rules only.");
+        }
+    }
+
+    private static void EnsureTcpServerForSsh(ForwardRule rule)
+    {
+        EnsureTcpSupported(rule);
+        if (rule.Mode != ForwardMode.TcpServer)
+        {
+            throw new NotSupportedException(
+                "Reverse SSH forwarding commands (ssh -R) apply only to TCP server rules.");
+        }
+    }
 
     private static bool IsWildcard(IPAddress address) =>
         address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any);

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ChingSerials.App.Services;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,6 +29,7 @@ public sealed partial class MainWindow : Window
     private readonly IDeviceProfileStore _profileStore;
     private readonly IQuickCommandStore _quickCommandStore;
     private readonly IAutoReplyRuleStore _autoReplyRuleStore;
+    private readonly IForwardRuleStore _forwardRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
     private readonly ISequenceDefinitionStore _sequenceDefinitionStore;
     private readonly Dictionary<Guid, TabBinding> _tabBindings = [];
@@ -54,6 +56,7 @@ public sealed partial class MainWindow : Window
         IDeviceProfileStore profileStore,
         IQuickCommandStore quickCommandStore,
         IAutoReplyRuleStore autoReplyRuleStore,
+        IForwardRuleStore forwardRuleStore,
         ISendHistoryStore sendHistoryStore,
         ISequenceDefinitionStore sequenceDefinitionStore)
     {
@@ -68,6 +71,7 @@ public sealed partial class MainWindow : Window
         _profileStore = profileStore;
         _quickCommandStore = quickCommandStore;
         _autoReplyRuleStore = autoReplyRuleStore;
+        _forwardRuleStore = forwardRuleStore;
         _sendHistoryStore = sendHistoryStore;
         _sequenceDefinitionStore = sequenceDefinitionStore;
 
@@ -503,6 +507,7 @@ public sealed partial class MainWindow : Window
                 _profileStore.LoadAsync(),
                 _quickCommandStore.LoadAsync(),
                 _autoReplyRuleStore.LoadAsync(),
+                _forwardRuleStore.LoadAsync(),
                 _sendHistoryStore.LoadAsync(),
                 _sequenceDefinitionStore.LoadAsync());
 

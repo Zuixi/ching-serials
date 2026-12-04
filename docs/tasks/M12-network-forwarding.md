@@ -1,6 +1,6 @@
 # Milestone M12: Serial-to-Network Forwarding (v2.1 P1)
 
-- **Status**: `[ ] Planned`
+- **Status**: `[x] Completed`
 - **Dependencies**:
   - `M12.1` (Forwarding Core) requires only the shipped v2.0 Core seams (`IPortSession.SendRawAsync`, `ISessionTap`); it has **no** `ISessionWorkspace`/App dependency (those belong to `M12.2`) and is **100% file-isolated** so it can run **in parallel with the `M11` (MCP / AI assistant) lane** with zero overlapping files.
   - `M12.2` (App Integration) requires **`M12.1` complete** and MUST run **after `M11`'s App integration commits**, because both touch `CoreServiceCollectionExtensions.cs`, `App.xaml.cs`, `Shell/SessionWorkspace*.cs`, and `Strings/**`.
@@ -24,7 +24,7 @@ Expose a physical serial port attached to Windows to Linux servers, WSL2, CI run
 
 ## Tasks
 
-### [ ] M12.1 Core `ChingSerials.Core.Forwarding` (Engine, Endpoint Actors, Store, Interop Builder)
+### [x] M12.1 Core `ChingSerials.Core.Forwarding` (Engine, Endpoint Actors, Store, Interop Builder)
 
 - **Owned Paths**:
   - `src/ChingSerials.Core/Forwarding/**`
@@ -50,7 +50,7 @@ Expose a physical serial port attached to Windows to Linux servers, WSL2, CI run
   - **`ForwardingServiceCollectionExtensions.AddForwardingCore()`**: registers `IPortForwarderEngine` (Transient, per-tab) and `IForwardRuleStore` (Singleton). Not called from `CoreServiceCollectionExtensions.cs` in this task.
   - **Tests** (`Core.Tests/Forwarding/`, hardware-free): `ForwardRuleValidatorTests`, `PortForwarderEngineTests` (attach/detach semantics, per-endpoint TX mirror filter, ingress `itemDropped`, lifecycle race with `DisposeAsync`), `TcpServerForwardEndpointTests`, `TcpClientForwardEndpointTests`, `UdpForwardEndpointTests` (10054/10040, loopback binding), `ForwardRuleStoreTests`, `LinuxInteropCommandBuilderTests` (optional sshTarget, IPv6), `ForwardingLeakTests` (**500 rapid connect/disconnect churn cycles** leave active clients == 0 and teardown tasks == 0; 100 start/stop cycles; port rebind; zero unobserved task exceptions; no status callback after dispose). Uses loopback ephemeral ports, a fake `IPortSession`, and `FakeTimeProvider`.
 
-### [ ] M12.2 `NetworkForwardPanel`, Workspace Wiring, StatusStrip & Storage Path
+### [x] M12.2 `NetworkForwardPanel`, Workspace Wiring, StatusStrip & Storage Path
 
 - **Owned Paths**:
   - `src/ChingSerials.Core/CoreServiceCollectionExtensions.cs`
@@ -103,4 +103,7 @@ pwsh scripts/verify.ps1 -Milestone M12   # available after M12.2 extends the Val
 
 ## Handoff Notes
 
-- *(Filled in when each task is completed.)*
+- `M12.1` core landed in `src/ChingSerials.Core/Forwarding/**` (`PortForwarderEngine` + partials, `TcpServerForwardEndpoint` + `.Client.cs`, `TcpClientForwardEndpoint`, `UdpForwardEndpoint`, `UdpPeerRegistry`, `ForwardRuleValidator`, `ForwardRuleStore`, `ForwardEndpointFactory`, `LinuxInteropCommandBuilder`) with zero edits to `PortSession.cs` or `SerialPortStreamTransport.cs`; hardware-free tests in `tests/ChingSerials.Core.Tests/Forwarding/**` (including 500-cycle TCP churn and 100-cycle UDP rebind leak tests) pass.
+- `M12.2` landed `Panels/NetworkForward/**` (`Order = 60`, in-place observable card updates with 1 s rate decay, LAN confirmation gate on Add/Edit/Duplicate/Import, `MaxRulesPerSession` import/duplicate enforcement, and XAML `LinuxInteropDialog`), `Shell/SessionWorkspace.Forwarding.cs` (`ISessionWorkspace.Forwarder` single-engine ownership + `IsManualTxBlocked` arbitration + teardown inbound block), `Blocks/StatusStrip/**` forwarding indicator, `IStoragePaths.ForwardRulesFilePath`, and full `en-US`/`zh-CN` localization parity.
+- Hardening pass addressed multi-agent review findings across IPv6 `%scope` zone sanitization, `localhost` multi-address fallback + pre-connect stale egress flush in `TcpClientForwardEndpoint`, canonical + wildcard endpoint conflict checks in `StartRuleAsync`/`StartAllAsync`, `DualMode = false` enforcement, UI transition/store error handling, and disabled interop tooltip hit-testing (`pwsh scripts/verify.ps1 -Milestone M12` and `-Full` exit `0`).
+- Interactive GUI / WSL2 `socat` / hardware unplug manual smoke checks (matrix items 1–6 above) remain operator-side verification; temporary dev/review worktrees are removed.

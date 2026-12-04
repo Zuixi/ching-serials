@@ -3,6 +3,7 @@ using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -42,6 +43,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         IQuickCommandSequenceRunner sequenceRunner,
         IAutoReplyEngine autoReply,
         IInteractiveSequenceRunner interactiveSequenceRunner,
+        IPortForwarderEngine forwarder,
         IWaveformEngine waveform,
         SwitchableSerialTransportFactory transportFactory,
         IPortLeaseRegistry leaseRegistry,
@@ -56,6 +58,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         ArgumentNullException.ThrowIfNull(sequenceRunner);
         ArgumentNullException.ThrowIfNull(autoReply);
         ArgumentNullException.ThrowIfNull(interactiveSequenceRunner);
+        ArgumentNullException.ThrowIfNull(forwarder);
         ArgumentNullException.ThrowIfNull(waveform);
         ArgumentNullException.ThrowIfNull(transportFactory);
         ArgumentNullException.ThrowIfNull(leaseRegistry);
@@ -70,6 +73,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         SequenceRunner = sequenceRunner;
         AutoReply = autoReply;
         InteractiveSequenceRunner = interactiveSequenceRunner;
+        Forwarder = forwarder;
         Waveform = waveform;
         _transportFactory = transportFactory;
         _leaseRegistry = leaseRegistry;
@@ -96,13 +100,16 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         Session.AttachTap(AutoReply);
         Session.AttachTap(InteractiveSequenceRunner);
         Session.AttachTap(Waveform);
+        Session.AttachTap(Forwarder);
         AutoReply.Attach(session);
+        Forwarder.Attach(Session);
 
         Session.StateChanged += OnSessionStateChanged;
         Recorder.StateChanged += OnRecorderStateChanged;
         _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         InitializeSequenceArbitration();
+        InitializeForwardingArbitration();
     }
 
     public Guid TabId { get; } = Guid.NewGuid();
@@ -140,12 +147,15 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
     public IInteractiveSequenceRunner InteractiveSequenceRunner { get; }
 
+    public IPortForwarderEngine Forwarder { get; }
+
     public bool HasActiveWorkForCloseConfirmation =>
         Recorder.IsRecording
         || PeriodicSender.Status.IsRunning
         || SequenceRunner.Status.IsRunning
         || AutoReply.Status.IsEnabled
-        || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle;
+        || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle
+        || Forwarder.IsRunning;
 
     public DisplayOptions DisplayOptions
     {
@@ -486,6 +496,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
         try
         {
+            Forwarder.IsInboundWriteBlocked = true;
             await StopLoopbackFloodAsync();
             await InteractiveSequenceRunner.StopAsync();
             await DisposeSequenceArbitrationAsync();
@@ -500,6 +511,9 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             await Recorder.DisposeAsync();
             Session.DetachTap(Waveform.Id);
             await Waveform.DisposeAsync();
+            DisposeForwardingArbitration();
+            Session.DetachTap(Forwarder.Id);
+            await Forwarder.DisposeAsync();
             await Session.DisposeAsync();
         }
         finally

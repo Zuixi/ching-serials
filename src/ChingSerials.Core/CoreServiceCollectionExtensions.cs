@@ -1,5 +1,6 @@
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
@@ -57,6 +58,9 @@ public static class CoreServiceCollectionExtensions
 
         // v2.0 Interactive Send + Expect sequence runner and its atomic-JSON definition store.
         services.AddInteractiveSequenceCore();
+
+        // v2.1 Serial-to-network forwarding rule store and interop helpers.
+        services.AddForwardingCore();
 
         return services;
     }

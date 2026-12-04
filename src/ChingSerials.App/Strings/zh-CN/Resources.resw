@@ -1810,5 +1810,353 @@ F1	显示此列表</value>
   <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
     <value>添加规则并启用总开关后，工具会自动回复设备的查询报文。</value>
   </data>
+  <data name="Panel_NetworkForward" xml:space="preserve">
+    <value>网络转发</value>
+  </data>
+  <data name="Forward_HeaderTitle.Text" xml:space="preserve">
+    <value>网络转发</value>
+  </data>
+  <data name="Forward_OffBadge" xml:space="preserve">
+    <value>已关闭</value>
+  </data>
+  <data name="Forward_SummaryFormat" xml:space="preserve">
+    <value>{0} 条运行中 · {1} 个客户端 · {2}</value>
+  </data>
+  <data name="Forward_MasterStart" xml:space="preserve">
+    <value>全部启动</value>
+  </data>
+  <data name="Forward_MasterStop" xml:space="preserve">
+    <value>全部停止</value>
+  </data>
+  <data name="Forward_AddRule.Content" xml:space="preserve">
+    <value>添加规则</value>
+  </data>
+  <data name="Forward_PanelMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>更多操作</value>
+  </data>
+  <data name="Forward_CopyInterop.AutomationProperties.Name" xml:space="preserve">
+    <value>复制 Linux 命令</value>
+  </data>
+  <data name="Forward_CopyInteropDisabledHint" xml:space="preserve">
+    <value>请先启动此规则以获取监听端口，再复制 Linux 命令。</value>
+  </data>
+  <data name="Forward_CopyInteropTcpOnlyHint" xml:space="preserve">
+    <value>Linux 互操作命令（socat、ssh -R、pyserial）仅支持 TCP 服务端规则。</value>
+  </data>
+  <data name="Forward_Edit.ToolTipService.ToolTip" xml:space="preserve">
+    <value>编辑规则</value>
+  </data>
+  <data name="Forward_More.ToolTipService.ToolTip" xml:space="preserve">
+    <value>更多操作</value>
+  </data>
+  <data name="Forward_ActionDuplicate" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Forward_ActionMoveUp" xml:space="preserve">
+    <value>上移</value>
+  </data>
+  <data name="Forward_ActionMoveDown" xml:space="preserve">
+    <value>下移</value>
+  </data>
+  <data name="Forward_ActionDelete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Forward_ActionImport" xml:space="preserve">
+    <value>导入</value>
+  </data>
+  <data name="Forward_ActionExport" xml:space="preserve">
+    <value>导出</value>
+  </data>
+  <data name="Forward_RuleStart" xml:space="preserve">
+    <value>启动</value>
+  </data>
+  <data name="Forward_RuleStop" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="Forward_EmptyStateTitle.Text" xml:space="preserve">
+    <value>暂无转发规则</value>
+  </data>
+  <data name="Forward_EmptyStateHint.Text" xml:space="preserve">
+    <value>通过 TCP 或 UDP 将此串口提供给 Linux、WSL2、CI 或本地脚本使用。</value>
+  </data>
+  <data name="Forward_EmptyNewRule.Content" xml:space="preserve">
+    <value>新建规则</value>
+  </data>
+  <data name="Forward_FooterNote.Text" xml:space="preserve">
+    <value>启动全部规则即可开放此串口。Linux 客户端在拔插/刷写期间保持连接；串口离线或 Send + Expect 序列占用线路时，入站写入会被抑制。</value>
+  </data>
+  <data name="Forward_CopySuffix" xml:space="preserve">
+    <value>副本</value>
+  </data>
+  <data name="Forward_NewRuleName" xml:space="preserve">
+    <value>新建转发规则</value>
+  </data>
+  <data name="Forward_ExportFileTypeLabel" xml:space="preserve">
+    <value>转发规则</value>
+  </data>
+  <data name="Forward_ImportSuccessFormat" xml:space="preserve">
+    <value>已导入 {0} 条转发规则。</value>
+  </data>
+  <data name="Forward_ImportNoValidRules" xml:space="preserve">
+    <value>所选文件中没有有效的转发规则。</value>
+  </data>
+  <data name="Forward_ImportInvalidSkippedFormat" xml:space="preserve">
+    <value>已导入 {0} 条转发规则；已跳过 {1} 条无效条目。</value>
+  </data>
+  <data name="Forward_ImportTruncatedFormat" xml:space="preserve">
+    <value>已导入 {0} 条转发规则；因每个会话最多允许 {2} 条规则，已跳过 {1} 条。</value>
+  </data>
+  <data name="Forward_ImportInvalidAndTruncatedFormat" xml:space="preserve">
+    <value>已导入 {0} 条转发规则；已跳过 {1} 条无效条目以及超出 {3} 条会话上限的 {2} 条规则。</value>
+  </data>
+  <data name="Forward_ExportSuccessFormat" xml:space="preserve">
+    <value>已导出 {0} 条转发规则。</value>
+  </data>
+  <data name="Forward_LanExposedBadge.Text" xml:space="preserve">
+    <value>局域网暴露</value>
+  </data>
+  <data name="Forward_LanExposedTooltip" xml:space="preserve">
+    <value>此监听端口为明文且无身份验证，局域网内均可访问。建议使用 127.0.0.1 并通过 ssh -R 隧道访问。</value>
+  </data>
+  <data name="Forward_InboundSuppressedSequence" xml:space="preserve">
+    <value>序列运行中，入站已抑制</value>
+  </data>
+  <data name="Forward_InboundSuppressedDisconnected" xml:space="preserve">
+    <value>串口离线，入站已抑制</value>
+  </data>
+  <data name="Forward_CountersFormat" xml:space="preserve">
+    <value>发出 {0} · 收到 {1}</value>
+  </data>
+  <data name="Forward_DropFormat" xml:space="preserve">
+    <value>丢弃 {0}</value>
+  </data>
+  <data name="Forward_DropTooltip" xml:space="preserve">
+    <value>因远端读取过慢或断开导致出站发送队列溢出丢弃的帧数。</value>
+  </data>
+  <data name="Forward_SuppressedFormat" xml:space="preserve">
+    <value>抑制 {0}</value>
+  </data>
+  <data name="Forward_SuppressedTooltip" xml:space="preserve">
+    <value>因规则为只读、序列占用或串口离线而丢弃的网络入站字节数。</value>
+  </data>
+  <data name="Forward_State_Stopped" xml:space="preserve">
+    <value>已停止</value>
+  </data>
+  <data name="Forward_State_Listening" xml:space="preserve">
+    <value>监听中</value>
+  </data>
+  <data name="Forward_State_Connecting" xml:space="preserve">
+    <value>连接中</value>
+  </data>
+  <data name="Forward_State_Reconnecting" xml:space="preserve">
+    <value>重连中</value>
+  </data>
+  <data name="Forward_State_Connected" xml:space="preserve">
+    <value>已连接</value>
+  </data>
+  <data name="Forward_State_ConnectedFormat" xml:space="preserve">
+    <value>已连接 {0}/{1}</value>
+  </data>
+  <data name="Forward_State_Faulted" xml:space="preserve">
+    <value>故障</value>
+  </data>
+  <data name="Forward_Mode_TcpServerFormat" xml:space="preserve">
+    <value>TCP :{0}</value>
+  </data>
+  <data name="Forward_Mode_TcpClientFormat" xml:space="preserve">
+    <value>TCP → {0}:{1}</value>
+  </data>
+  <data name="Forward_Mode_UdpFormat" xml:space="preserve">
+    <value>UDP :{0}</value>
+  </data>
+  <data name="Forward_Mode_UdpClientFormat" xml:space="preserve">
+    <value>UDP → {0}:{1}</value>
+  </data>
+  <data name="Forward_DirectionRxOnly" xml:space="preserve">
+    <value>仅接收 RX →</value>
+  </data>
+  <data name="Forward_DirectionBidirectional" xml:space="preserve">
+    <value>⇄</value>
+  </data>
+  <data name="Forward_ModeLabel" xml:space="preserve">
+    <value>模式</value>
+  </data>
+  <data name="Forward_Mode_Server" xml:space="preserve">
+    <value>TCP 服务端（监听）</value>
+  </data>
+  <data name="Forward_Mode_Client" xml:space="preserve">
+    <value>TCP 客户端（主动连接）</value>
+  </data>
+  <data name="Forward_Mode_UdpOption" xml:space="preserve">
+    <value>UDP</value>
+  </data>
+  <data name="Forward_DialogAddTitle" xml:space="preserve">
+    <value>添加转发规则</value>
+  </data>
+  <data name="Forward_DialogEditTitle" xml:space="preserve">
+    <value>编辑转发规则</value>
+  </data>
+  <data name="Forward_NameLabel" xml:space="preserve">
+    <value>规则名称</value>
+  </data>
+  <data name="Forward_NamePlaceholder" xml:space="preserve">
+    <value>例如：Linux 观察端</value>
+  </data>
+  <data name="Forward_BindHostLabel" xml:space="preserve">
+    <value>绑定地址</value>
+  </data>
+  <data name="Forward_ListenPortLabel" xml:space="preserve">
+    <value>监听端口</value>
+  </data>
+  <data name="Forward_RemoteHostLabel" xml:space="preserve">
+    <value>远端主机</value>
+  </data>
+  <data name="Forward_RemotePortLabel" xml:space="preserve">
+    <value>远端端口</value>
+  </data>
+  <data name="Forward_DirectionLabel" xml:space="preserve">
+    <value>方向</value>
+  </data>
+  <data name="Forward_DirectionRxOnlyOption" xml:space="preserve">
+    <value>仅串口到网络（只读）</value>
+  </data>
+  <data name="Forward_DirectionBidirectionalOption" xml:space="preserve">
+    <value>双向（远端可写串口）</value>
+  </data>
+  <data name="Forward_MaxClientsLabel" xml:space="preserve">
+    <value>最大客户端数（{0}-{1}）</value>
+  </data>
+  <data name="Forward_MirrorTxLabel" xml:space="preserve">
+    <value>将本地发送镜像给观察端</value>
+  </data>
+  <data name="Forward_MirrorTxBidirectionalHint" xml:space="preserve">
+    <value>双向规则已禁用本地发送镜像，以防回环。</value>
+  </data>
+  <data name="Forward_UdpTtlLabel" xml:space="preserve">
+    <value>UDP 对端空闲 TTL（秒）</value>
+  </data>
+  <data name="Forward_EphemeralPortHint" xml:space="preserve">
+    <value>填 0 表示由操作系统分配临时端口。</value>
+  </data>
+  <data name="Forward_LanConfirmTitle" xml:space="preserve">
+    <value>暴露到局域网？</value>
+  </data>
+  <data name="Forward_LanConfirmBody" xml:space="preserve">
+    <value>绑定到非回环地址会把明文、无身份验证的串口数据流暴露给网络。建议使用 127.0.0.1 并通过 ssh -R 隧道访问。请勾选确认。</value>
+  </data>
+  <data name="Forward_LanConfirmCheck" xml:space="preserve">
+    <value>我明白此监听端口可从局域网访问。</value>
+  </data>
+  <data name="Forward_SaveAnyway" xml:space="preserve">
+    <value>仍然保存</value>
+  </data>
+  <data name="Forward_LanDuplicateConfirmMessage" xml:space="preserve">
+    <value>复制的规则绑定了非回环地址，会把明文、无身份验证的串口数据流暴露到局域网。是否仍要保存此副本？</value>
+  </data>
+  <data name="Forward_LanImportConfirmFormat" xml:space="preserve">
+    <value>导入内容中有 {0} 条规则绑定了非回环地址，会把明文、无身份验证的串口数据流暴露到局域网。是否仍要导入？</value>
+  </data>
+  <data name="Forward_EditSavedPendingRestart" xml:space="preserve">
+    <value>另一项状态切换正在进行，规则修改已保存。请停止并重启此规则以应用新设置。</value>
+  </data>
+  <data name="Forward_Error_BusyTransitioning" xml:space="preserve">
+    <value>请等待当前转发状态切换完成。</value>
+  </data>
+  <data name="Forward_ErrorGeneric" xml:space="preserve">
+    <value>转发规则无效。</value>
+  </data>
+  <data name="Forward_Error_RuleLimit" xml:space="preserve">
+    <value>每个会话最多运行 {0} 条转发规则。</value>
+  </data>
+  <data name="Forward_Error_InvalidId" xml:space="preserve">
+    <value>规则 ID 不能为空。</value>
+  </data>
+  <data name="Forward_Error_InvalidName" xml:space="preserve">
+    <value>请输入规则名称。</value>
+  </data>
+  <data name="Forward_Error_MirrorTxBidirectional" xml:space="preserve">
+    <value>双向规则不允许启用本地发送镜像。</value>
+  </data>
+  <data name="Forward_Error_InvalidHost" xml:space="preserve">
+    <value>请输入有效的 IP 地址（远端目标也可填写主机名）。</value>
+  </data>
+  <data name="Forward_Error_InvalidPort" xml:space="preserve">
+    <value>请输入 1 到 65535 之间的端口（0 表示临时监听端口）。</value>
+  </data>
+  <data name="Forward_Error_InvalidMaxClients" xml:space="preserve">
+    <value>最大客户端数必须在 {0} 到 {1} 之间。</value>
+  </data>
+  <data name="Forward_Error_InvalidTtl" xml:space="preserve">
+    <value>UDP 对端空闲 TTL 必须在 {0} 到 {1} 秒之间。</value>
+  </data>
+  <data name="Forward_Error_UdpTargetRequired" xml:space="preserve">
+    <value>UDP 规则需要监听端口或完整的远端目标。</value>
+  </data>
+  <data name="Forward_Error_BindFailed" xml:space="preserve">
+    <value>监听端口绑定失败，端口可能已被占用或访问被拒绝。</value>
+  </data>
+  <data name="Forward_Error_EndpointConflict" xml:space="preserve">
+    <value>已有另一条规则使用相同的端点。</value>
+  </data>
+  <data name="Forward_Error_ConnectFailed" xml:space="preserve">
+    <value>无法连接到远端端点。</value>
+  </data>
+  <data name="Forward_InteropTitle" xml:space="preserve">
+    <value>Linux 互操作命令</value>
+  </data>
+  <data name="Forward_InteropHint" xml:space="preserve">
+    <value>在 Linux 或 WSL 侧粘贴其中一条命令。命令使用当前实际绑定的端口。</value>
+  </data>
+  <data name="Forward_InteropWildcardFallbackNote" xml:space="preserve">
+    <value>通配符绑定地址（{0}）：若不在下方填写此 Windows 主机的局域网 IP，socat 和 pyserial 将默认使用回环地址（{1}）。</value>
+  </data>
+  <data name="Forward_InteropSshTargetLabel" xml:space="preserve">
+    <value>SSH 目标（可选）</value>
+  </data>
+  <data name="Forward_InteropSshTargetPlaceholder" xml:space="preserve">
+    <value>user@linux-host</value>
+  </data>
+  <data name="Forward_InteropAdvertisedHostLabel" xml:space="preserve">
+    <value>通告地址（局域网 IP，可选）</value>
+  </data>
+  <data name="Forward_InteropAdvertisedHostPlaceholder" xml:space="preserve">
+    <value>192.168.1.20</value>
+  </data>
+  <data name="Forward_InteropSocatLabel" xml:space="preserve">
+    <value>socat</value>
+  </data>
+  <data name="Forward_InteropSshLabel" xml:space="preserve">
+    <value>ssh -R</value>
+  </data>
+  <data name="Forward_InteropPySerialLabel" xml:space="preserve">
+    <value>pyserial</value>
+  </data>
+  <data name="Forward_InteropCopySocat.Content" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Forward_InteropCopySocat.AutomationProperties.Name" xml:space="preserve">
+    <value>复制 socat 命令</value>
+  </data>
+  <data name="Forward_InteropCopySsh.Content" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Forward_InteropCopySsh.AutomationProperties.Name" xml:space="preserve">
+    <value>复制 ssh -R 命令</value>
+  </data>
+  <data name="Forward_InteropCopyPySerial.Content" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="Forward_InteropCopyPySerial.AutomationProperties.Name" xml:space="preserve">
+    <value>复制 pyserial 命令</value>
+  </data>
+  <data name="Forward_InteropInvalidInput" xml:space="preserve">
+    <value>SSH 目标或通告地址包含不支持的字符。</value>
+  </data>
+  <data name="StatusStrip_ForwardingFormat" xml:space="preserve">
+    <value>⇄ {0}</value>
+  </data>
+  <data name="StatusStrip_ForwardingTooltip" xml:space="preserve">
+    <value>网络转发正在运行，点击打开网络转发面板。</value>
+  </data>
 </root>
 

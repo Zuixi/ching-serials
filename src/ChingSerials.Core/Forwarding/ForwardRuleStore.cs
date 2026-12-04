@@ -24,6 +24,7 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
     private readonly SemaphoreSlim _ioLock = new(1, 1);
 
     private ForwardRule[] _rules = [];
+    private int _disposed;
 
     public ForwardRuleStore(IStoragePaths paths, IAtomicJsonStore jsonStore)
     {
@@ -40,37 +41,27 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             // Copy the corrupt file to the stable ".corrupt" path before AtomicJsonStore moves it
             // to its own timestamped backup, so the documented backup name is always available.
             await BackupCorruptFileIfNeededAsync(_paths.ForwardRulesFilePath, ct).ConfigureAwait(false);
 
-            List<ForwardRule> loaded;
-            try
-            {
-                loaded = await _jsonStore.ReadOrDefaultAsync(
-                    _paths.ForwardRulesFilePath,
-                    static () => new List<ForwardRule>(),
-                    ct).ConfigureAwait(false);
-            }
-            catch (JsonException)
-            {
-                BackupCorruptFile(_paths.ForwardRulesFilePath);
-                loaded = [];
-            }
-            catch (StorageException ex) when (ex.Kind == StorageErrorKind.InvalidFormat)
-            {
-                BackupCorruptFile(_paths.ForwardRulesFilePath);
-                loaded = [];
-            }
+            var loaded = await _jsonStore.ReadOrDefaultAsync(
+                _paths.ForwardRulesFilePath,
+                static () => new List<ForwardRule>(),
+                ct).ConfigureAwait(false);
 
             Volatile.Write(ref _rules, NormalizeList(loaded));
         }
         finally
         {
-            _ioLock.Release();
+            TryReleaseIoLock();
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -79,12 +70,15 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
     public async Task UpsertAsync(ForwardRule rule, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         var normalized = Normalize(rule);
 
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             var working = CopyCurrent();
             var index = working.FindIndex(item =>
                 item.Id.Equals(normalized.Id, StringComparison.OrdinalIgnoreCase));
@@ -102,7 +96,7 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            TryReleaseIoLock();
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -115,10 +109,14 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
             return;
         }
 
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
         var changed = false;
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             var working = CopyCurrent();
             if (working.RemoveAll(item =>
                 item.Id.Equals(ruleId.Trim(), StringComparison.OrdinalIgnoreCase)) > 0)
@@ -129,7 +127,7 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            TryReleaseIoLock();
         }
 
         if (changed)
@@ -141,10 +139,13 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
     public async Task ReorderAsync(IReadOnlyList<string> orderedIds, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(orderedIds);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             var working = CopyCurrent();
             var byId = working.ToDictionary(static item => item.Id, StringComparer.OrdinalIgnoreCase);
             var reordered = new List<ForwardRule>(working.Count);
@@ -181,7 +182,7 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            TryReleaseIoLock();
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -190,6 +191,7 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
     public async Task<int> ImportAsync(string filePath, bool merge = true, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (!File.Exists(filePath))
         {
@@ -235,6 +237,8 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
         await _ioLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             List<ForwardRule> next;
             if (merge)
             {
@@ -265,7 +269,7 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
         }
         finally
         {
-            _ioLock.Release();
+            TryReleaseIoLock();
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -275,12 +279,31 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
     public async Task ExportAsync(string filePath, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         var snapshot = CopyCurrent();
         await _jsonStore.WriteAsync(filePath, snapshot, ct).ConfigureAwait(false);
     }
 
-    public void Dispose() => _ioLock.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _ioLock.Dispose();
+        }
+    }
+
+    private void TryReleaseIoLock()
+    {
+        try
+        {
+            _ioLock.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Dispose raced an active operation; lock cleanup has already completed.
+        }
+    }
 
     private static List<ForwardRule>? ParseImportJson(string json)
     {
@@ -321,7 +344,26 @@ public sealed class ForwardRuleStore : IForwardRuleStore, IDisposable
 
             try
             {
-                using var _ = JsonDocument.Parse(json);
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                List<ForwardRule>? parsed = null;
+
+                if (root.ValueKind == JsonValueKind.Array)
+                {
+                    parsed = root.Deserialize<List<ForwardRule>>(_importJsonOptions);
+                }
+                else if (root.ValueKind == JsonValueKind.Object
+                    && root.TryGetProperty("schemaVersion", out _)
+                    && root.TryGetProperty("data", out var dataElement)
+                    && dataElement.ValueKind == JsonValueKind.Array)
+                {
+                    parsed = dataElement.Deserialize<List<ForwardRule>>(_importJsonOptions);
+                }
+
+                if (parsed is null)
+                {
+                    BackupCorruptFile(filePath);
+                }
             }
             catch (JsonException)
             {

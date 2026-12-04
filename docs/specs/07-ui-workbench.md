@@ -12,7 +12,7 @@
     1. **Serial Session Tab (`WorkbenchHost`)**: 4 primary regions (`ConnectionBar`, center `ReceiveViewport` + optional split `WaveformViewport` in `M8`, `SendComposer`, `StatusStrip`) + collapsible right-hand `ToolShelf` (`IToolPanel` plugins).
     2. **Passive Bus Monitor Tab (`BusMonitorHost`, `v2.0 M9`)**: 3 read-only regions (`BusMonitorBar`, center `ReceiveViewport` + optional split `WaveformViewport`, `StatusStrip`) — strictly omits `SendComposer` and `ToolShelf`.
   - **Per-Tab Workspace Facades (`ISessionWorkspace` & `IBusMonitorWorkspace`)**: Scoped coordinators exposing session engines, port-lease lifecycle, TX arbitration, `DisplayOptions`, per-tab `CenterLayoutMode`, and `HasActiveWorkForCloseConfirmation` so UI blocks never reference each other directly.
-  - **`IToolPanel` Plugin Registry** (scoped per Serial Session tab, lazy-created views): `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`, `AutoReplyPanel` (`v1.1`), and `SequenceRunnerPanel` (`v2.0 M10`).
+  - **`IToolPanel` Plugin Registry** (scoped per Serial Session tab, lazy-created views): `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`, `AutoReplyPanel` (`v1.1`), `SequenceRunnerPanel` (`v2.0 M10`), and `NetworkForwardPanel` (`v2.1 M12.2`, `Order = 60`).
   - `ConnectionBar`, `BusMonitorBar` (`v2.0`), `SendComposer`, `StatusStrip`, and process-wide `SettingsWindow` (`SettingsViewModel` bound via `ITabShellCoordinator`).
   - Window-wide tab shortcuts (`Ctrl+T`, `Ctrl+Shift+T`, `Ctrl+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`) and active-tab shortcuts (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`, `Ctrl+1..9`, `Alt+W`), `Ctrl+,` (Settings toggle), and `F1` (keyboard shortcuts dialog).
 - **Does NOT own**: Serial I/O, framing, codecs, `ReceiveViewport` internals ([Spec 08](08-ui-receive-viewport.md)), or `Waveform` internals ([Spec 09](09-waveform.md)).
@@ -23,6 +23,8 @@
 
 ### 2.1 v2.0 End-State Shell & Workspace Contracts (`M10` Complete)
 > **Important Staging Note**: The C# listing below shows the **v2.0 end-state after `M7`–`M10` all land**. Because `M7.1`, `M8.2`, `M9.1`, and `M10.1` run in parallel, each milestone adds only its own members according to **§2.2 Milestone Contract Staging** so `M7` compiles cleanly before `IWaveformEngine`, `IBusMonitorSession`, or `IInteractiveSequenceRunner` exist.
+>
+> **M12.2 staging note**: Serial-to-network forwarding adds `NetworkForwardPanel` (`IToolPanel`, `Order = 60`) to the Serial Session `ToolShelf` only, plus `ISessionWorkspace.Forwarder` (`IPortForwarderEngine`) and the workspace forwarding start/stop methods. See [Spec 12](12-network-forwarding.md).
 
 ```csharp
 namespace ChingSerials.App.Shell;
@@ -42,7 +44,7 @@ public enum CenterLayoutMode : byte // Added in M8.3
 
 public interface IToolPanel
 {
-    string Id { get; }                // "quick-commands", "periodic-send", "line-signals", "auto-reply", "sequence-runner"
+    string Id { get; }                // "quick-commands", "periodic-send", "line-signals", "auto-reply", "sequence-runner", "network-forward"
     string TitleResourceKey { get; }  // e.g. "Panel_QuickCommands"
     string Glyph { get; }             // Segoe Fluent Icons glyph
     int Order { get; }
@@ -106,6 +108,12 @@ public interface ISessionWorkspace : ITabWorkspaceBase
     Task ToggleLoopbackFloodAsync();
     Task StopLoopbackFloodAsync();
     Task PersistActiveProfileAsync(CancellationToken ct = default);
+
+    // --- Added in M12.2 (Serial-to-Network Forwarding) ---
+    IPortForwarderEngine Forwarder { get; }
+    Task StartForwardingAsync(ForwardRule rule, CancellationToken ct = default);
+    Task StartAllForwardingAsync(IReadOnlyList<ForwardRule> rules, CancellationToken ct = default);
+    Task StopForwardingAsync(string? ruleId = null, CancellationToken ct = default);
 }
 
 // Added in M9.2 (Dual-Port Bus Monitor)
@@ -152,6 +160,7 @@ public interface ITabShellCoordinator
 | **`M8.3`** (+ Live Waveform) | Adds `Waveform` (`IWaveformEngine`), per-tab `CenterLayout`, `WaveformSplitRatio`, `SetCenterLayout(...)` | Unchanged from `M7` |
 | **`M9.2`** (+ Bus Monitor) | Adds `IBusMonitorWorkspace`, `DisplayOptions.BusChannelFilter`, `CreateBusMonitorTab` | Serial Tab: unchanged; `BusMonitorWorkspace`: `Recorder.IsRecording` |
 | **`M10.2`** (+ Interactive Sequence) | Adds `InteractiveSequenceRunner` (`IInteractiveSequenceRunner`), `IsManualTxBlocked`, `ManualTxBlockedChanged` | Adds `\|\| InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle` |
+| **`M12.2`** (+ Network Forwarding) | Adds `Forwarder` (`IPortForwarderEngine`) plus `StartForwardingAsync`, `StartAllForwardingAsync`, `StopForwardingAsync`; the engine is owned by the workspace and passed to `NetworkForwardViewModel` only through this facade | Adds `\|\| Forwarder.IsRunning` |
 
 ### 2.3 Port Lease Lifecycle Rules (`SessionWorkspace` & `BusMonitorWorkspace`)
 Every workspace MUST keep `IPortLeaseRegistry` ([Spec 04](04-session.md)) 100% synchronized across open, failure, hot-plug COM migration, and close:
@@ -188,7 +197,7 @@ Every workspace MUST keep `IPortLeaseRegistry` ([Spec 04](04-session.md)) 100% s
 | `DefaultCenterLayout`, `DefaultWaveformSplitRatio`, `IsToolShelfOpen`, `ActiveToolPanelId` | **Seed-on-Tab-Creation ONLY (`AppSettings`)** | Changing layout or ToolShelf in Tab A updates Tab A's live state and saves `AppSettings` as the **default seed for future tabs / next launch** — `IAppSettingsStore.Changed` handlers **MUST NOT** overwrite `CenterLayout` or `IsToolShelfOpen` on other already-open tabs! |
 | Open / Close `SettingsWindow` (`Ctrl+,`) | **`ISettingsWindowService` (Root Singleton)** | Direct method call (`Toggle()` / `CloseIfOpen()`) |
 | Developer Demo / 921600 Flood in `SettingsWindow` | **`ITabShellCoordinator.ActiveSerialWorkspace`** | Re-syncs on `ActiveTabChanged`; disabled when active tab is Bus Monitor |
-| Shared Stores (`QuickCommands`, `AutoReplyRules`, `SendHistory`, `Sequences`, `DeviceProfiles`) | **Root Singleton Store `.Changed` Events** | Edits in Tab 1 refresh Tab 2 immediately |
+| Shared Stores (`QuickCommands`, `AutoReplyRules`, `SendHistory`, `Sequences`, `DeviceProfiles`, `ForwardRules`) | **Root Singleton Store `.Changed` Events** | Edits in Tab 1 refresh Tab 2 immediately |
 | Unhandled Exception Banner (`App.xaml.cs`) | **`ITabShellCoordinator.ActiveTabMessenger`** | Routes error banner to currently visible tab |
 
 ### 2.5 Mandatory Pre-Feature File-Size Refactor Rule (700-Line Ceiling)

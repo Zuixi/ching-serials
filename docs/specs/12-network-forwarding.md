@@ -17,7 +17,7 @@
   - **Persisted rule store (`IForwardRuleStore`, `ForwardRuleStore`)** writing `forward-rules.json` through `IAtomicJsonStore`. It persists configuration only, never runtime state.
   - **Linux interop helper (`LinuxInteropCommandBuilder`)** producing copyable `socat`, `ssh -R`, and `pyserial` commands.
 - **Owns (`ChingSerials.App/Panels/NetworkForward`)**:
-  - Lazy-loaded `NetworkForwardPanel` (`IToolPanel`, `Id = "network-forward"`, `Order = 60`), `NetworkForwardView`, `NetworkForwardViewModel`, and `ForwardRuleEditDialog`.
+  - Lazy-loaded `NetworkForwardPanel` (`IToolPanel`, `Id = "network-forward"`, `Order = 60`), `NetworkForwardView`, `NetworkForwardViewModel`, `ForwardRuleEditDialog`, and `LinuxInteropDialog`.
 - **Does NOT own (explicit non-goals for v2.1)**:
   - Any change to `src/ChingSerials.Core/Session/PortSession.cs` RX/TX plumbing or `src/ChingSerials.Core/Transport/SerialPortStreamTransport.cs`. Forwarding is a consumer/producer over existing seams.
   - Scenario B (using a remote serial server such as `ser2net` as Ching Serials' own serial transport), transparent A-to-B bus bridging, authentication, TLS, or scripting. The listener is a plaintext, unauthenticated byte pipe; remote exposure MUST be presented as such in the UI.
@@ -116,6 +116,11 @@ public readonly record struct ForwardValidationResult(
 {
     public static ForwardValidationResult Ok { get; }
     public static ForwardValidationResult Fail(string errorKey, string? errorDetail = null);
+}
+
+public sealed class ForwardRuleValidationException(string errorKey, string message) : ArgumentException(message)
+{
+    public string ErrorKey { get; }
 }
 
 public readonly record struct ForwardEngineStatus(
@@ -327,7 +332,7 @@ Every endpoint owns a rule-scoped linked `CancellationTokenSource` (`engineCts +
 
 #### 3.4.1 `TcpServerForwardEndpoint`
 
-- Binds a single `Socket`/`TcpListener` to the exact configured `IPAddress`. The requested address family is used verbatim; there is no implicit dual-stack listener. `ListenPort == 0` binds an ephemeral port and exposes it as `Snapshot.BoundPort`.
+- Binds a single `Socket` to the exact configured `IPAddress`. The requested address family is used verbatim with `DualMode = false` on IPv6 sockets; there is no implicit dual-stack listener. `ListenPort == 0` binds an ephemeral port and exposes it as `Snapshot.BoundPort` (cleared to `null` on `Stopped`/`Faulted`).
 - Accept loop: on each accepted socket, configure the mandatory options (see §5.2), then enforce `MaxClients`. When the cap is reached the accepted socket is disposed immediately and `ClientsRejected++`; the accept loop continues serving.
 - Each accepted socket becomes an isolated `TcpClientConnection` actor with its own `CancellationTokenSource`, bounded egress `Channel<ReadOnlyMemory<byte>>` (capacity 128, `DropOldest`, `SingleReader = true`), dedicated write loop, dedicated read loop, and `_closed` interlocked idempotence flag.
 - Clients live in a bounded `Dictionary<long, TcpClientConnection>` (capacity at most `HardMaxClients = 32`); each entry is added before its loops start and removed by the connection's single memoized teardown task. The pump sees at most `MaxClients` writers.
@@ -336,7 +341,8 @@ Every endpoint owns a rule-scoped linked `CancellationTokenSource` (`engineCts +
 
 #### 3.4.2 `TcpClientForwardEndpoint`
 
-- Dials `RemoteHost:RemotePort` with a single bounded egress channel and one write loop.
+- Dials `RemoteHost:RemotePort` with a single bounded egress channel and one write loop, trying every resolved IPv4/IPv6 address in order per dial attempt (so e.g. `localhost` resolving `::1` then `127.0.0.1` succeeds against an IPv4 listener).
+- Discards any stale outbound frames accumulated in `_egress` while disconnected (counting them in `DroppedOutbound`) right before transitioning to `Connected`, so reconnected peers receive live serial traffic cleanly.
 - On dial failure, EOF, reset, or keep-alive failure it transitions to `Connecting` and retries with a fixed exponential backoff (`250 -> 500 -> 1000 -> 2000 -> 4000 -> 8000 -> 10_000 ms`, capped) until `StopRuleAsync`. The backoff resets to `MinConnectBackoffMs` after a successful dial. All delays use the injected `TimeProvider` so `FakeTimeProvider` tests are deterministic.
 - The host is re-resolved on every dial attempt, so DNS changes and failover are picked up. A successful dial applies the mandatory socket options (see §5.2).
 - Only non-retryable conditions (invalid configuration) produce `Faulted`; transient network failures stay `Connecting`.
@@ -461,7 +467,9 @@ All lifecycle mutations — `Attach`, `AttachReadOnly`, `Detach`, `StartRuleAsyn
 
 `_disposed` is checked **inside** `_lifecycleLock` before any socket is bound. A start that observes disposal throws `ObjectDisposedException` and never inserts an endpoint. Without this lock, a concurrent `StartRuleAsync` could bind a listener after `DisposeAsync` finished `StopAllAsync`, leaking an OS listening socket permanently.
 
-Semaphore disposal safety: `_inboundGate` is disposed only after `StopAllCoreAsync` has awaited every read loop, so no waiter can remain. `_lifecycleLock` is deliberately **not** disposed: a concurrent late caller may already be queued on it, and disposing it would throw into that waiter. Late callers take a `Volatile.Read(_disposed)` fast path and return before `WaitAsync`, and `SemaphoreSlim` holds no OS handle unless `.AvailableWaitHandle` is accessed (the engine never does), so leaving the lock to GC is safe.
+Semaphore disposal safety: `_inboundGate` is disposed only after `StopAllCoreAsync` has awaited every read loop, so no waiter can remain. `_lifecycleLock` is deliberately **not** disposed: a concurrent late caller may already be queued on it, and disposing it would throw into that waiter. `Detach`, `StopRuleAsync`, and `StopAllAsync` take a `Volatile.Read(_disposed)` fast path and return before `Wait`/`WaitAsync`, and `SemaphoreSlim` holds no OS handle unless `.AvailableWaitHandle` is accessed (the engine never does), so leaving the lock to GC is safe.
+
+Endpoint conflict detection is enforced uniformly across both `StartRuleAsync` and `StartAllAsync`: candidate endpoints are compared against currently active rules using canonicalized IP addresses and single-stack wildcard overlap (`0.0.0.0` vs IPv4 binds and `::` vs IPv6 binds on the same protocol and listen port), while a rule that failed to bind never triggers false conflicts against subsequent rules.
 
 **`StopAllAsync()`**: stops all rules concurrently (`Task.WhenAll`); each stop self-bounds, so the total wait is bounded by one grace period, not `N` grace periods.
 
@@ -482,7 +490,7 @@ Listener sockets are closed in step 2 of `StopRuleAsync`, before any await on lo
 | Subscriber | Subscribes To | Unsubscribes In |
 |---|---|---|
 | `PortForwarderEngine` | `IPortSession.StateChanged` (in `Attach`/`AttachReadOnly`) | `Detach()` and `DisposeAsync()` (guarded by an attached flag); a session switch unsubscribes the prior session first |
-| `NetworkForwardViewModel` | `IPortForwarderEngine.StatusChanged`, `IForwardRuleStore.Changed`, `ISessionWorkspace.ManualTxBlockedChanged` | `Dispose()` (the panel/view is scoped to the tab and disposed with the tab scope) |
+| `NetworkForwardViewModel` | `IPortForwarderEngine.StatusChanged`, `IForwardRuleStore.Changed`, `ISessionWorkspace.ManualTxBlockedChanged`, `IPortSession.StateChanged`, `ILocalizationService.LanguageChanged` | `Dispose()` (the panel/view is scoped to the tab and disposed with the tab scope; any active 1 s rate-decay timer stops on stop and unsubscribes on dispose) |
 | `SessionWorkspace` | `InteractiveSequenceRunner`-driven `ManualTxBlockedChanged` (already owned) | Existing tab disposal path |
 
 **Single engine instance per tab**: `SessionWorkspace` constructs/owns the tab's one `IPortForwarderEngine` and attaches it exactly once in its constructor with `Session.AttachTap(Forwarder); Forwarder.Attach(Session);` (mirroring the existing `Session.AttachTap(AutoReply); AutoReply.Attach(session);` pattern). `NetworkForwardViewModel` receives the engine exclusively through `ISessionWorkspace.Forwarder`; resolving `IPortForwarderEngine` from DI inside the ViewModel would create a second Transient instance with its own sockets, counters, and event handlers.
@@ -540,8 +548,8 @@ Options are applied both to accepted client sockets and to the outbound dial soc
 - **`sshTarget` is optional**: `null`/whitespace defaults to `"user@linux-host"`, so copying `socat` or `pyserial` commands never requires filling in the SSH target first.
 - Host selection: a loopback `BindHost` becomes `127.0.0.1` (or `::1` for an IPv6 loopback); a specific non-loopback IP is used as-is; `0.0.0.0` requires `advertisedHost` from the UI (the user's LAN address) and otherwise falls back to `127.0.0.1` with a note.
 - **IPv6 formatting**: IPv6 literals are always bracketed when joined with a port (`[::1]:7000`, `[2001:db8::5]:7000`) for `socat`, `ssh -R`, and `pyserial`. `socat` uses `tcp6:[<ipv6>]:<port>` for an IPv6 literal and `tcp:<host>:<port>` for IPv4/hostnames, because `socat` requires brackets around IPv6 literals and resolves `tcp:` as IPv4 in common builds.
-- `sshTarget` and `advertisedHost` are validated before interpolation: hostnames match `[A-Za-z0-9._-]` plus an optional `user@` prefix, and IPv6 values must parse via `IPAddress.TryParse`; anything else is rejected rather than interpolated into a shell command.
-- The builder returns `LinuxInteropCommands(Socat, SshReverse, PySerial)`; the UI disables it until the rule is running and `BoundPort` is known.
+- `sshTarget` and `advertisedHost` (as well as configured `RemoteHost` values) are validated before interpolation or accept: hostnames match `[A-Za-z0-9._-]` (never leading `-`), bracketed literals `[...]` are rejected, and IPv6 addresses must parse via `IPAddress.TryParse` with any `%scope` zone restricted strictly to `[A-Za-z0-9_-]`; anything else is rejected cleanly.
+- The builder returns `LinuxInteropCommands(Socat, SshReverse, PySerial)` for `TcpServer` rules; `ForwardMode.Udp` throws `NotSupportedException` (since `ssh -R` and `pyserial socket://` require TCP streams) and `Build`/`BuildSshReverse` require `ForwardMode.TcpServer`. The UI enables the Copy-Linux-command action only when a `TcpServer` rule is running and `BoundPort > 0`, and disables it with an explanatory tooltip even while disabled.
 
 ### 5.4 Hot-Plug & Firmware-Flash Survival
 
@@ -555,7 +563,7 @@ Options are applied both to accepted client sockets and to the outbound dial soc
 ## 6. Safety, Anti-Loop & Workspace Arbitration
 
 1. **OFF by default**: no rule starts on app launch, window open, or new tab creation. `ForwardRuleStore` persists rule configuration only (never `ForwardRuleState`, counters, peers, or `BoundPort`). The engine always starts with an empty active set.
-2. **Loopback default**: `ForwardRule.BindHost` defaults to `127.0.0.1`. A non-loopback bind (`0.0.0.0`, a LAN IP, or a hostname resolving off-loopback) is allowed but the panel shows a persistent LAN-exposure warning badge, and saving such a rule requires an explicit confirmation. The connection is plaintext and unauthenticated; the badge tooltip recommends SSH tunneling for untrusted networks.
+2. **Loopback default**: `ForwardRule.BindHost` defaults to `127.0.0.1`. A non-loopback bind IP (`0.0.0.0` or any LAN/non-loopback IP literal) is allowed, but the panel shows a persistent LAN-exposure warning badge and saving such a rule requires an explicit confirmation. The connection is plaintext and unauthenticated; the badge tooltip recommends SSH tunneling for untrusted networks.
 3. **Read-only default**: `ForwardDirection.SerialToNetworkOnly` is the default. Switching to `Bidirectional` is an explicit, per-rule choice.
 4. **Anti-loop validation (per rule and per endpoint)**: `MirrorLocalTx == true` is rejected when `Direction == Bidirectional` (`Forward_Error_MirrorTxBidirectional`). In bidirectional mode only `FrameDirection.Rx` is forwarded. The fan-out pump additionally filters **per endpoint** (`if (packet.Direction == Tx && !endpoint.MirrorLocalTx) continue;`), so a concurrent `SerialToNetworkOnly` rule with `MirrorLocalTx = true` can never cause TX packets to be echoed by a `Bidirectional` endpoint. Because inbound writes themselves emit `FrameDirection.Tx` frames through `SendRawAsync`, these two layers together guarantee that remote writes are never echoed back to remote clients — no cross-client echo storm and no self-amplifying loop. `Marker` frames are never forwarded in any mode.
 5. **Mutual exclusion with automated TX**: `SessionWorkspace` binds `Forwarder.IsInboundWriteBlocked = IsManualTxBlocked`. While an `InteractiveSequenceRunner` (`Send + Expect`) is active, inbound remote bytes are suppressed (never written) while TCP/UDP sessions stay open and counted. This prevents a remote script from corrupting an expected response. The flag is also held during tab teardown.
@@ -569,16 +577,16 @@ Options are applied both to accepted client sockets and to the outbound dial soc
 
 The panel lives in the Serial Session tab's `ToolShelf` and follows the shared `Controls/ToolPanelChrome` slots (`Header` / `Filter` / `Body` / `EmptyState` / `Footer`). `NetworkForwardViewModel` drives the engine obtained from `ISessionWorkspace.Forwarder` only; it never injects `IPortForwarderEngine` directly.
 
-- **Header**: title, master **Start All** / **Stop All** toggle (disabled while a rule transition is in flight), and a live summary pill (`2 running · 4 clients · 12.4 KB/s`). A subtle `OFF` badge is shown when nothing is running.
+- **Header**: title, master **Start All** / **Stop All** toggle (disabled while a rule transition is in flight), and a live summary pill (`2 running · 4 clients · 12.4 KB/s`, decaying cleanly back to `0 B/s` when idle). A subtle `OFF` badge is shown when nothing is running.
 - **Rule cards** (`Body`, virtualized when needed):
   - Mode pill: `TCP :7000` (server), `TCP -> host:7000` (client), `UDP :7000` / `UDP -> host:7000`.
-  - Direction pill: `RX ->` (read-only) or bidirectional arrows (`⇄`) with an explicit color change.
+  - Direction pill: `RX ->` (`RxBadgeBrush`) or `⇄` (`TxBadgeBrush`).
   - State badge: `LISTENING`, `CONNECTED 3/8`, `RECONNECTING`, `FAULTED` (with `LastErrorKey` tooltip), or `STOPPED`.
   - Counters: `OUT 12.4 KB · IN 0 B`, plus `drop N` / `suppressed N` qualifiers when non-zero (tooltips explain each counter).
   - `LAN EXPOSED` warning badge for non-loopback binds.
-  - Row actions: Start/Stop switch, **Copy Linux command** (opens the interop flyout), Edit, Delete, Duplicate, Move Up/Down.
-- **Interop flyout**: three copyable tabs — `socat`, `ssh -R`, `pyserial` — generated by `LinuxInteropCommandBuilder` from the live `BoundPort`; disabled with a hint until the rule is listening/connected.
-- **`ForwardRuleEditDialog`**: mode selector, bind host/port (with an "ephemeral port" hint for `0`), remote host/port, direction, max clients (`1–32`), `MirrorLocalTx` (disabled and explained when bidirectional), UDP peer TTL (`10–86,400 s`), and live validation through `ForwardRuleValidator` with localized, position-free error keys.
+  - Row actions: Start/Stop switch, **Copy Linux command** (opens `LinuxInteropDialog` for running `TcpServer` rules; disabled with a hit-testable wrapper tooltip otherwise), Edit (stops/restarts live rules cleanly when saved while running, or preserves edits with a restart notice if saved mid-transition), Duplicate & JSON Import (both enforce `MaxRulesPerSession` and explicit LAN-exposure confirmation), Move Up/Down, Delete (deletes from store before stopping running or faulted snapshots under the transition gate).
+- **Interop dialog (`LinuxInteropDialog`)**: XAML `ContentDialog` using design/theme tokens with copyable `socat`, `ssh -R`, and `pyserial` sections generated by `LinuxInteropCommandBuilder` from the live `BoundPort`, wildcard `0.0.0.0`/`::` loopback-fallback guidance when `AdvertisedHost` is empty, and live `LanguageChanged` updates.
+- **`ForwardRuleEditDialog`**: mode selector, bind host/port (with an "ephemeral port" hint for `0`), remote host/port, direction, max clients (`1–32`), `MirrorLocalTx` (disabled and explained when bidirectional while preserving prior check state), UDP peer TTL (`10–86,400 s`), live validation through `ForwardRuleValidator`, and explicit LAN confirmation that invalidates when host/port/mode changes (and is shown only once configuration is otherwise valid).
 - **`EmptyState`**: icon, short explanation of Scenario A, and a `New Rule` action.
 - **`Footer`**: `Start all` hint plus a `Linux clients stay connected during unplug/flash` note.
 - **`StatusStrip`**: a compact forwarding indicator (`⇄ 2`) appears while `Forwarder.IsRunning`; clicking it posts `OpenToolPanelMessage("network-forward")` on the tab-scoped `IMessenger`.
@@ -592,7 +600,7 @@ All strings are new localized keys in `en-US` and `zh-CN` (`Panel_NetworkForward
 | Edge Case | Required Handling |
 |---|---|
 | **Configured port already in use / bind denied** | Rule transitions to `Faulted` with `Forward_Error_BindFailed`; other rules in the same `StartAllAsync` batch continue unaffected. |
-| **Two rules in one tab target the same `host:port`** | `StartAllAsync` pre-checks duplicates; the duplicate is marked `Faulted` with `Forward_Error_EndpointConflict` before any socket is opened. |
+| **Two rules in one tab target overlapping endpoints** | Both `StartRuleAsync` and `StartAllAsync` check canonical IP/hostname targets and same-family wildcard binds (`0.0.0.0`/`::`) against active rules; duplicates are marked `Faulted` with `Forward_Error_EndpointConflict` before opening sockets (and `StartRuleAsync` raises `ForwardRuleValidationException`). |
 | **Remote client stops reading (slow consumer) during a 921600 RX flood** | Only that client's 128-slot egress channel drops packets (`DroppedOutbound++`); other clients, `PortSession`, `FileRecorderTap`, and `WaveformTap` are unaffected. |
 | **Pathological remote writes a flood at 921600** | Read loops cap each chunk at 4096 bytes and share one inbound gate; its waiter count is bounded by the sum of active rules' readers (worst case `8 * 32 = 256`). When the gate is blocked (sequence active / disconnected) bytes are discarded and counted. |
 | **Linux process killed with `kill -9` / dropped link** | TCP keep-alive (15 s / 3 s / 3 retries) tears the socket down; the client slot is freed and `MaxClients` is not leaked. |

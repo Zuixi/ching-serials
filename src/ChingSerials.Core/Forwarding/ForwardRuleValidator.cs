@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 
 namespace ChingSerials.Core.Forwarding;
 
@@ -71,12 +72,13 @@ public static class ForwardRuleValidator
         ArgumentNullException.ThrowIfNull(rule);
 
         return rule.Mode is ForwardMode.TcpServer or ForwardMode.Udp
-            && (!IPAddress.TryParse(rule.BindHost, out var address) || !IPAddress.IsLoopback(address));
+            && (!IPAddress.TryParse(rule.BindHost?.Trim(), out var address) || !IPAddress.IsLoopback(address));
     }
 
     private static ForwardValidationResult ValidateTcpServer(ForwardRule rule)
     {
-        if (!IPAddress.TryParse(rule.BindHost, out _))
+        var bindHost = rule.BindHost?.Trim();
+        if (string.IsNullOrWhiteSpace(bindHost) || !IPAddress.TryParse(bindHost, out _))
         {
             return ForwardValidationResult.Fail(
                 ErrorInvalidHost,
@@ -121,7 +123,8 @@ public static class ForwardRuleValidator
 
     private static ForwardValidationResult ValidateUdp(ForwardRule rule)
     {
-        if (!IPAddress.TryParse(rule.BindHost, out _))
+        var bindHost = rule.BindHost?.Trim();
+        if (string.IsNullOrWhiteSpace(bindHost) || !IPAddress.TryParse(bindHost, out _))
         {
             return ForwardValidationResult.Fail(
                 ErrorInvalidHost,
@@ -209,17 +212,48 @@ public static class ForwardRuleValidator
             return false;
         }
 
-        if (IPAddress.TryParse(host, out _))
-        {
-            return true;
-        }
-
-        if (host.Length > 253)
+        var trimmed = host.Trim();
+        if (trimmed.Contains('[') || trimmed.Contains(']'))
         {
             return false;
         }
 
-        foreach (var character in host)
+        if (IPAddress.TryParse(trimmed, out var parsedIp))
+        {
+            var percentIndex = trimmed.IndexOf('%');
+            if (percentIndex < 0)
+            {
+                return true;
+            }
+
+            if (parsedIp.AddressFamily != AddressFamily.InterNetworkV6)
+            {
+                return false;
+            }
+
+            var scope = trimmed[(percentIndex + 1)..];
+            if (scope.Length == 0 || scope.Contains('%'))
+            {
+                return false;
+            }
+
+            foreach (var ch in scope)
+            {
+                if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('_' or '-'))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if (trimmed.Length > 253 || trimmed[0] == '-')
+        {
+            return false;
+        }
+
+        foreach (var character in trimmed)
         {
             if (!char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-'))
             {

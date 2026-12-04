@@ -55,7 +55,7 @@ flowchart LR
 | **M9** | [M9-bus-monitor.md](M9-bus-monitor.md) | `[x] Completed` | v2.0 P1: Strictly-passive Dual-Port Bus Monitor (`ReadOnlySerialTransportDecorator`, `NullFrameStore`, `BusMonitorSession` arrival-order merger, Bus Monitor Tab) |
 | **M10** | [M10-sequence-runner.md](M10-sequence-runner.md) | `[x] Completed` | v2.0 P1: Interactive `Send + Expect` `SequenceRunnerPanel` (`IInteractiveSequenceRunner` async matcher, AutoReply/TX mutual exclusion, single-step) & v2.0 release gate |
 | **M11** | — (reserved) | `[ ] Planned` | v2.1: MCP / AI assistant integration (reserved lane; no task card exists on this branch yet) |
-| **M12** | [M12-network-forwarding.md](M12-network-forwarding.md) | `[ ] Planned` | v2.1 P1: Serial-to-Network Forwarding (`ChingSerials.Core.Forwarding` TCP server/client + UDP, `NetworkForwardPanel`) for Linux/WSL2/CI observers with hot-plug survival |
+| **M12** | [M12-network-forwarding.md](M12-network-forwarding.md) | `[x] Completed` | v2.1 P1: Serial-to-Network Forwarding (`ChingSerials.Core.Forwarding` TCP server/client + UDP, `NetworkForwardPanel`) for Linux/WSL2/CI observers with hot-plug survival |
 
 ---
 

@@ -160,6 +160,15 @@ public readonly record struct ForwardValidationResult(
 }
 
 /// <summary>
+/// Exception carrying a localized <see cref="ForwardRuleValidator"/> error key.
+/// </summary>
+public sealed class ForwardRuleValidationException(string errorKey, string message)
+    : ArgumentException(message)
+{
+    public string ErrorKey { get; } = errorKey;
+}
+
+/// <summary>
 /// Aggregated engine status raised through <see cref="IPortForwarderEngine.StatusChanged"/>.
 /// </summary>
 public readonly record struct ForwardEngineStatus(

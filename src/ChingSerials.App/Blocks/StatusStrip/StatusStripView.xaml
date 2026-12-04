@@ -69,6 +69,19 @@
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Space3}" VerticalAlignment="Center">
                 <Button
+                    AutomationProperties.Name="{x:Bind ViewModel.ForwardingTooltip, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.OpenNetworkForwardCommand}"
+                    Style="{StaticResource ToolbarPillButtonStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.ForwardingTooltip, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsForwardingActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock
+                        FontFamily="{StaticResource MonospaceFontFamily}"
+                        FontSize="{StaticResource FontBody}"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.ForwardingBadgeText, Mode=OneWay}" />
+                </Button>
+
+                <Button
                     AutomationProperties.Name="{x:Bind ViewModel.RecordButtonText, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleRecordingCommand}"
                     Style="{StaticResource ToolbarPillButtonStyle}">

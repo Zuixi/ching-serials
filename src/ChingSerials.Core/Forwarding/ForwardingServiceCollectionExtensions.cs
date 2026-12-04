@@ -12,7 +12,12 @@ public static class ForwardingServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<IForwardRuleStore, ForwardRuleStore>();
-        // PortForwarderEngine and IForwardEndpointFactory are registered once the endpoint actors merge.
+        services.AddSingleton<IForwardEndpointFactory, ForwardEndpointFactory>();
+        services.AddTransient<IPortForwarderEngine>(static sp =>
+            new PortForwarderEngine(
+                sp.GetRequiredService<IForwardEndpointFactory>(),
+                sp.GetService<TimeProvider>()));
+
         return services;
     }
 }
