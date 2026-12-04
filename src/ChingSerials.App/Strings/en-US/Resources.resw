@@ -1185,6 +1185,9 @@
   <data name="Waveform_RegexErrorFormat" xml:space="preserve">
     <value>Parser error: {0}</value>
   </data>
+  <data name="Waveform_RenderFaultedFormat" xml:space="preserve">
+    <value>Waveform renderer stopped: {0}</value>
+  </data>
   <data name="Waveform_CrosshairFormat" xml:space="preserve">
     <value>X = {0:0.###}</value>
   </data>
@@ -1319,6 +1322,12 @@
   </data>
   <data name="Waveform_LegendVisibilityButton.AutomationProperties.Name" xml:space="preserve">
     <value>Show or hide this channel</value>
+  </data>
+  <data name="Waveform_ResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag to resize log and waveform split</value>
+  </data>
+  <data name="Waveform_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>Resize log and waveform split</value>
   </data>
   <data name="MainWindow_NewTabMenuButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>New tab</value>

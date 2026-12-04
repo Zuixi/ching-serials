@@ -57,8 +57,9 @@
             HorizontalAlignment="Stretch"
             VerticalAlignment="Stretch"
             AddTabButtonClick="OnAddTabButtonClick"
-            CanDragTabs="True"
-            CanReorderTabs="True"
+            AllowDropTabs="True"
+            CanDragTabs="False"
+            CanReorderTabs="False"
             CloseButtonOverlayMode="Auto"
             IsAddTabButtonVisible="True"
             Loaded="OnTabViewLoaded"
@@ -82,10 +83,15 @@
                 </Grid>
             </TabView.TabStripHeader>
             <TabView.TabStripFooter>
-                <StackPanel
-                    Orientation="Horizontal"
+                <Grid
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <Button
+                        Grid.Column="0"
                         res:Res.Key="MainWindow_NewTabMenuButton"
                         Padding="8"
                         Background="Transparent"
@@ -109,12 +115,13 @@
                     </Button>
                     <Grid
                         x:Name="CustomDragRegion"
-                        MinWidth="160"
+                        Grid.Column="1"
+                        MinWidth="48"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"
                         Background="Transparent"
                         SizeChanged="OnDragRegionSizeChanged" />
-                </StackPanel>
+                </Grid>
             </TabView.TabStripFooter>
         </TabView>
     </Grid>

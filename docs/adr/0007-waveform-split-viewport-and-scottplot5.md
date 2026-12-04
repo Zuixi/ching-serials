@@ -1,6 +1,6 @@
 # ADR-0007: Center Split-Pane Waveform Viewport & ScottPlot 5 Rendering Engine
 
-- **Status**: Accepted
+- **Status**: Accepted (§2 amended by [ADR-0012](0012-off-thread-scottplot5-waveform-host.md))
 - **Date**: 2026-12-01
 
 ## Context
@@ -22,7 +22,7 @@ Early architecture notes ([architecture.md](../architecture.md)) tentatively lis
      - **`PlotOnly`**: 100% center height `WaveformViewport`.
    - **Layout Persistence (Seed-for-New-Tabs Only)**: `AppSettings.DefaultCenterLayout` and `DefaultWaveformSplitRatio` default to `"LogOnly"` (`0.45`) on fresh install (`90% Rule`) and seed newly created tabs (including Tab 1 on next launch) without overwriting active layout modes of other already-open tabs.
 
-2. **Rendering Engine: `ScottPlot.WinUI` 5.x (`SignalXY` Over Contiguous Time-Ordered Arrays + Per-Channel `IYAxis`)**:
+2. **Rendering Engine: `ScottPlot.WinUI` 5.x (`SignalXY` Over Contiguous Time-Ordered Arrays + Per-Channel `IYAxis`)** *(Host amended by [ADR-0012](0012-off-thread-scottplot5-waveform-host.md): `AsyncWaveformPlotControl` now hosts `ScottPlot` + `SkiaSharp` off-thread instead of synchronous `ScottPlot.WinUI` / `WinUIPlot`.)*:
    - Adopt `ScottPlot.WinUI` (MIT license, registered centrally in `Directory.Packages.props` and attributed in `THIRD-PARTY-NOTICES.md`) inside `ChingSerials.App` only (`ChingSerials.Core` keeps zero UI/Skia references).
    - **Mandatory Early Publish & API Probe (`M8.1`)**: Run `pwsh scripts/verify.ps1 -Full` immediately after adding `ScottPlot.WinUI` to verify unpackaged self-contained `win-x64` `.pri`/`.xbf` generation, native SkiaSharp DLL resolution, and exact `ScottPlot 5` `SignalXY` API surface (`Microsoft.Graphics.Win2D` is the pre-approved fallback if native asset resolution regresses).
    - **Plottable & Axis Model**:

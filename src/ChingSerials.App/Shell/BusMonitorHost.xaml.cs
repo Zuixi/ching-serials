@@ -24,6 +24,7 @@ public sealed partial class BusMonitorHost : UserControl
     private readonly IMessenger _messenger;
     private readonly IBusMonitorWorkspace _workspace;
     private readonly BusMonitorBarView _busMonitorBar;
+    private readonly WaveformViewportView _waveformViewport;
 
     public BusMonitorHost(IServiceProvider tabServices)
     {
@@ -34,17 +35,21 @@ public sealed partial class BusMonitorHost : UserControl
         ViewModel = tabServices.GetRequiredService<BusMonitorHostViewModel>();
         _busMonitorBar = tabServices.GetRequiredService<BusMonitorBarView>();
         var receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
-        var waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
+        _waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
         var statusStrip = tabServices.GetRequiredService<StatusStripView>();
 
         InitializeComponent();
 
         BusMonitorBarSlot.Content = _busMonitorBar;
         ReceiveViewportSlot.Content = receiveViewport;
-        WaveformSlot.Content = waveformViewport;
+        WaveformSlot.Content = _waveformViewport;
         StatusStripSlot.Content = statusStrip;
 
-        WaveformSplitter.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnWaveformSplitterPointerReleased), true);
+        WaveformSplitter.AddHandler(ManipulationStartedEvent, new ManipulationStartedEventHandler(OnWaveformSplitterManipulationStarted), true);
+        WaveformSplitter.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnWaveformSplitterPointerEnded), true);
+        WaveformSplitter.AddHandler(PointerCanceledEvent, new PointerEventHandler(OnWaveformSplitterPointerEnded), true);
+        WaveformSplitter.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnWaveformSplitterPointerEnded), true);
+        WaveformSplitter.AddHandler(ManipulationCompletedEvent, new ManipulationCompletedEventHandler(OnWaveformSplitterManipulationCompleted), true);
         WaveformSplitter.AddHandler(KeyUpEvent, new KeyEventHandler(OnWaveformSplitterKeyUp), true);
         _workspace.CenterLayoutChanged += OnCenterLayoutChanged;
         ApplyCenterLayout(_workspace.CenterLayout, _workspace.WaveformSplitRatio);
@@ -165,8 +170,20 @@ public sealed partial class BusMonitorHost : UserControl
         }
     }
 
-    private void OnWaveformSplitterPointerReleased(object sender, PointerRoutedEventArgs e) =>
+    private void OnWaveformSplitterManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e) =>
+        _waveformViewport.SetInteractiveResizeActive(true);
+
+    private void OnWaveformSplitterPointerEnded(object sender, PointerRoutedEventArgs e) =>
+        EndWaveformSplitterResize();
+
+    private void OnWaveformSplitterManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e) =>
+        EndWaveformSplitterResize();
+
+    private void EndWaveformSplitterResize()
+    {
+        _waveformViewport.SetInteractiveResizeActive(false);
         CommitSplitRatio();
+    }
 
     private void OnWaveformSplitterKeyUp(object sender, KeyRoutedEventArgs e) =>
         CommitSplitRatio();

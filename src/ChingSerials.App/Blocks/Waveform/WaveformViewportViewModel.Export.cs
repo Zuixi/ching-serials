@@ -40,8 +40,7 @@ public sealed partial class WaveformViewportViewModel
     private async Task ExportPngAsync()
     {
         var plotControl = _plotControl;
-        var plot = _plot;
-        if (plotControl is null || plot is null)
+        if (plotControl is null)
         {
             return;
         }
@@ -63,7 +62,11 @@ public sealed partial class WaveformViewportViewModel
             var scale = plotControl.DisplayScale <= 0 ? 1.0 : plotControl.DisplayScale;
             var width = (int)Math.Clamp(plotControl.ActualWidth * scale, 640, 4096);
             var height = (int)Math.Clamp(plotControl.ActualHeight * scale, 360, 2160);
-            plot.SavePng(path, width, height);
+            await plotControl.SavePngAsync(path, width, height);
+        }
+        catch (OperationCanceledException)
+        {
+            // Tab closed before background PNG export completed.
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

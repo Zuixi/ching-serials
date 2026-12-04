@@ -3,6 +3,7 @@
     x:Class="ChingSerials.App.Shell.BusMonitorHost"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:ChingSerials.App.Services"
     xmlns:sizers="using:CommunityToolkit.WinUI.Controls">
 
     <Grid x:Name="RootLayout" KeyboardAcceleratorPlacementMode="Hidden">
@@ -60,10 +61,11 @@
 
             <sizers:GridSplitter
                 x:Name="WaveformSplitter"
+                res:Res.Key="Waveform_ResizeHandle"
                 Grid.Row="1"
-                Height="6"
                 ResizeBehavior="PreviousAndNext"
                 ResizeDirection="Rows"
+                Style="{StaticResource WaveformSplitterStyle}"
                 Visibility="Collapsed" />
 
             <Border
