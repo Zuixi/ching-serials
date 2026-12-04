@@ -3,6 +3,7 @@ using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
@@ -74,6 +75,7 @@ public sealed class TestEnvironment : IAsyncDisposable
             new QuickCommandSequenceRunner(),
             new AutoReplyTap(),
             userRunner ?? new FakeInteractiveSequenceRunner(),
+            new FakeForwarderEngine(),
             new WaveformTap(),
             TransportFactory,
             leases ?? Leases,
@@ -452,4 +454,54 @@ public sealed class FakeSerialAgentService : ISerialAgentService
 
     private static Task<AgentResult<T>> Disabled<T>() =>
         Task.FromResult(AgentResult<T>.Fail(McpErrorCodes.McpDisabled, "MCP is disabled."));
+}
+
+/// <summary>Zero-thread stub for <see cref="IPortForwarderEngine"/> in App-layer MCP tests.</summary>
+public sealed class FakeForwarderEngine : IPortForwarderEngine
+{
+    public string Id => "network-forward";
+
+    public bool IsEnabled { get; set; }
+
+    public bool IsRunning => false;
+
+    public bool IsAttached { get; private set; }
+
+    public bool IsReadOnly { get; private set; }
+
+    public bool IsInboundWriteBlocked { get; set; }
+
+    public IReadOnlyList<ForwardRuleSnapshot> Snapshots => [];
+
+    public event EventHandler<ForwardEngineStatus>? StatusChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public ForwardValidationResult Validate(ForwardRule rule) => ForwardRuleValidator.Validate(rule);
+
+    public void Attach(IPortSession session) => IsAttached = true;
+
+    public void AttachReadOnly(IPortSession session)
+    {
+        IsAttached = true;
+        IsReadOnly = true;
+    }
+
+    public void Detach() => IsAttached = false;
+
+    public void OnFrame(in DataFrame frame)
+    {
+    }
+
+    public Task StartRuleAsync(ForwardRule rule, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task StartAllAsync(IReadOnlyList<ForwardRule> rules, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task StopRuleAsync(string ruleId, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task StopAllAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

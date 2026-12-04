@@ -516,6 +516,7 @@ public sealed class McpProtocolHardeningTests
         public string AutoReplyRulesFilePath => @"\\unc-server\share\ching\auto-reply-rules.json";
         public string SendHistoryFilePath => @"\\unc-server\share\ching\send-history.json";
         public string SequencesFilePath => @"\\unc-server\share\ching\sequences.json";
+        public string ForwardRulesFilePath => @"\\unc-server\share\ching\forward-rules.json";
         public string McpSettingsFilePath => @"\\unc-server\share\ching\mcp.json";
         public string CapturesDirectory => @"\\unc-server\share\ching\captures";
     }

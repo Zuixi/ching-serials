@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ChingSerials.App.Panels.NetworkForward.LinuxInteropDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:ChingSerials.App.Services"
+    DefaultButton="Close">
+
+    <ScrollViewer MaxHeight="620" MinWidth="520" Padding="{StaticResource PaddingInlineTrailing}">
+        <StackPanel Spacing="{StaticResource Space4}">
+            <TextBlock
+                x:Name="HintText"
+                FontSize="{StaticResource FontBody}"
+                TextWrapping="Wrap" />
+
+            <TextBlock
+                x:Name="WildcardFallbackNoteText"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <TextBox
+                x:Name="SshTargetBox"
+                TextChanged="OnInputTextChanged" />
+
+            <TextBox
+                x:Name="AdvertisedHostBox"
+                TextChanged="OnInputTextChanged"
+                Visibility="Collapsed" />
+
+            <TextBlock
+                x:Name="SocatLabel"
+                FontSize="{StaticResource FontBody}"
+                FontWeight="SemiBold" />
+            <Grid ColumnSpacing="{StaticResource Space3}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    x:Name="SocatBox"
+                    Grid.Column="0"
+                    MinHeight="{StaticResource HeightInputMax}"
+                    AcceptsReturn="True"
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    FontSize="{StaticResource FontCaption}"
+                    IsReadOnly="True"
+                    TextWrapping="Wrap" />
+                <Button
+                    x:Name="CopySocatButton"
+                    res:Res.Key="Forward_InteropCopySocat"
+                    Grid.Column="1"
+                    VerticalAlignment="Bottom"
+                    Click="OnCopySocatClicked"
+                    Style="{StaticResource ToolbarPillButtonStyle}" />
+            </Grid>
+
+            <TextBlock
+                x:Name="SshLabel"
+                FontSize="{StaticResource FontBody}"
+                FontWeight="SemiBold" />
+            <Grid ColumnSpacing="{StaticResource Space3}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    x:Name="SshBox"
+                    Grid.Column="0"
+                    MinHeight="{StaticResource HeightInputMax}"
+                    AcceptsReturn="True"
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    FontSize="{StaticResource FontCaption}"
+                    IsReadOnly="True"
+                    TextWrapping="Wrap" />
+                <Button
+                    x:Name="CopySshButton"
+                    res:Res.Key="Forward_InteropCopySsh"
+                    Grid.Column="1"
+                    VerticalAlignment="Bottom"
+                    Click="OnCopySshClicked"
+                    Style="{StaticResource ToolbarPillButtonStyle}" />
+            </Grid>
+
+            <TextBlock
+                x:Name="PySerialLabel"
+                FontSize="{StaticResource FontBody}"
+                FontWeight="SemiBold" />
+            <Grid ColumnSpacing="{StaticResource Space3}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    x:Name="PySerialBox"
+                    Grid.Column="0"
+                    MinHeight="{StaticResource HeightInputMax}"
+                    AcceptsReturn="True"
+                    FontFamily="{StaticResource MonospaceFontFamily}"
+                    FontSize="{StaticResource FontCaption}"
+                    IsReadOnly="True"
+                    TextWrapping="Wrap" />
+                <Button
+                    x:Name="CopyPySerialButton"
+                    res:Res.Key="Forward_InteropCopyPySerial"
+                    Grid.Column="1"
+                    VerticalAlignment="Bottom"
+                    Click="OnCopyPySerialClicked"
+                    Style="{StaticResource ToolbarPillButtonStyle}" />
+            </Grid>
+
+            <TextBlock
+                x:Name="ErrorText"
+                FontSize="{StaticResource FontBody}"
+                Foreground="{ThemeResource ErrorStatusBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

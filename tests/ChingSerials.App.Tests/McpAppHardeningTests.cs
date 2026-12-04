@@ -117,6 +117,7 @@ public sealed class McpAppHardeningTests
             new QuickCommandSequenceRunner(),
             new AutoReplyTap(),
             new FakeInteractiveSequenceRunner(),
+            new FakeForwarderEngine(),
             new WaveformTap(),
             env.TransportFactory,
             leases,
@@ -804,6 +805,8 @@ public sealed class McpAppHardeningTests
         public string SendHistoryFilePath => inner.SendHistoryFilePath;
 
         public string SequencesFilePath => inner.SequencesFilePath;
+
+        public string ForwardRulesFilePath => inner.ForwardRulesFilePath;
 
         public string McpSettingsFilePath => inner.McpSettingsFilePath;
 

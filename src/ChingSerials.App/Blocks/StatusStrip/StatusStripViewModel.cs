@@ -3,6 +3,7 @@ using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
@@ -74,6 +75,16 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string RecordButtonText { get; set; }
 
+    /// <summary>True while the tab's forwarding engine has at least one running rule.</summary>
+    [ObservableProperty]
+    public partial bool IsForwardingActive { get; set; }
+
+    [ObservableProperty]
+    public partial string ForwardingBadgeText { get; set; }
+
+    [ObservableProperty]
+    public partial string ForwardingTooltip { get; set; }
+
     [ObservableProperty]
     public partial bool IsMcpVisible { get; set; }
 
@@ -121,6 +132,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         TrafficText = FormatTraffic(0, 0, 0);
         TrafficTotalsText = FormatTrafficTotals(0, 0);
         RecordButtonText = string.Empty;
+        ForwardingBadgeText = string.Empty;
+        ForwardingTooltip = string.Empty;
         McpStatusText = string.Empty;
         McpStatusTooltip = string.Empty;
         McpPauseButtonText = string.Empty;
@@ -129,6 +142,8 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         if (_workspace is ISessionWorkspace serial)
         {
             serial.Session.StateChanged += OnSessionStateChanged;
+            serial.Forwarder.StatusChanged += OnForwarderStatusChanged;
+            UpdateForwardingBadge(serial.Forwarder.IsRunning, serial.Forwarder.Snapshots);
         }
         else if (_workspace is IBusMonitorWorkspace bus)
         {
@@ -173,6 +188,10 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         _lastTxBytes = 0;
         UpdateTrafficDisplay();
     }
+
+    /// <summary>Opens the forwarding panel in this tab (the badge is the only cross-block cue).</summary>
+    [RelayCommand]
+    public void OpenNetworkForward() => _messenger.Send(new OpenToolPanelMessage("network-forward"));
 
     [RelayCommand]
     public async Task ToggleRecordingAsync()
@@ -483,6 +502,33 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
             UpdateStateLabels();
         });
 
+    private void OnForwarderStatusChanged(object? sender, ForwardEngineStatus status) =>
+        _dispatcher.Enqueue(() => UpdateForwardingBadge(status.IsRunning, status.Rules));
+
+    private void UpdateForwardingBadge(bool isRunning, IReadOnlyList<ForwardRuleSnapshot> rules)
+    {
+        var runningCount = 0;
+        foreach (var rule in rules)
+        {
+            if (rule.State is ForwardRuleState.Listening or ForwardRuleState.Connecting or ForwardRuleState.Connected)
+            {
+                runningCount++;
+            }
+        }
+
+        IsForwardingActive = isRunning && runningCount > 0;
+        ForwardingBadgeText = _localization.Format("StatusStrip_ForwardingFormat", runningCount);
+        ForwardingTooltip = _localization.GetString("StatusStrip_ForwardingTooltip");
+    }
+
+    private void RefreshForwardingBadge()
+    {
+        if (_workspace is ISessionWorkspace serial)
+        {
+            UpdateForwardingBadge(serial.Forwarder.IsRunning, serial.Forwarder.Snapshots);
+        }
+    }
+
     private void OnBusMonitorStateChanged(object? sender, BusMonitorStateChangedEventArgs e) =>
         _dispatcher.Enqueue(() =>
         {
@@ -499,6 +545,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         {
             UpdateStateLabels();
             UpdateRecordLabel();
+            RefreshForwardingBadge();
             RefreshMcpStatus();
         });
 
@@ -600,6 +647,7 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         if (_workspace is ISessionWorkspace serial)
         {
             serial.Session.StateChanged -= OnSessionStateChanged;
+            serial.Forwarder.StatusChanged -= OnForwarderStatusChanged;
         }
         else if (_workspace is IBusMonitorWorkspace bus)
         {

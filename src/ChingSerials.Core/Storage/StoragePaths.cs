@@ -38,6 +38,7 @@ public sealed class StoragePaths : IStoragePaths
         AutoReplyRulesFilePath = Path.Combine(DataDirectory, "auto-reply-rules.json");
         SendHistoryFilePath = Path.Combine(DataDirectory, "send-history.json");
         SequencesFilePath = Path.Combine(DataDirectory, "sequences.json");
+        ForwardRulesFilePath = Path.Combine(DataDirectory, "forward-rules.json");
         McpSettingsFilePath = Path.Combine(DataDirectory, "mcp.json");
         CapturesDirectory = Path.Combine(DataDirectory, "captures");
     }
@@ -57,6 +58,8 @@ public sealed class StoragePaths : IStoragePaths
     public string SendHistoryFilePath { get; }
 
     public string SequencesFilePath { get; }
+
+    public string ForwardRulesFilePath { get; }
 
     public string McpSettingsFilePath { get; }
 

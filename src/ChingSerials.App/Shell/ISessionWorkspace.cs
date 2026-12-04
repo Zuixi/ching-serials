@@ -1,6 +1,7 @@
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Session;
 
@@ -18,6 +19,19 @@ public interface ISessionWorkspace : ITabWorkspaceBase
 
     // --- Added in M10.2 (Interactive Sequence Runner) ---
     IInteractiveSequenceRunner InteractiveSequenceRunner { get; }
+
+    // --- Added in M12.2 (Serial-to-Network Forwarding) ---
+    /// <summary>The tab's single forwarding engine; never resolve another instance from DI.</summary>
+    IPortForwarderEngine Forwarder { get; }
+
+    /// <summary>Starts one forwarding rule against the attached tab session.</summary>
+    Task StartForwardingAsync(ForwardRule rule, CancellationToken ct = default);
+
+    /// <summary>Starts every supplied forwarding rule; one bind failure faults only that rule.</summary>
+    Task StartAllForwardingAsync(IReadOnlyList<ForwardRule> rules, CancellationToken ct = default);
+
+    /// <summary>Stops one rule, or every rule when <paramref name="ruleId"/> is null.</summary>
+    Task StopForwardingAsync(string? ruleId = null, CancellationToken ct = default);
 
     /// <summary>True while <see cref="InteractiveSequenceRunner"/> is not idle; locks manual TX.</summary>
     bool IsManualTxBlocked { get; }

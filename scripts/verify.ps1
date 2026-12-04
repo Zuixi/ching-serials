@@ -20,7 +20,7 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12')]
     [string]$Milestone = '',
     [string]$Version = '0.0.3'
 )
@@ -689,6 +689,7 @@ if ($Milestone) {
         'M9'  = 'FullyQualifiedName~BusMonitor|FullyQualifiedName~NullFrameStore|FullyQualifiedName~ReadOnlySerialTransport|FullyQualifiedName~Exporter|FullyQualifiedName~Recorder|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M10' = 'FullyQualifiedName~InteractiveSequence|FullyQualifiedName~SequenceDefinition|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M11' = 'FullyQualifiedName~Mcp|FullyQualifiedName~FrameOrigin|FullyQualifiedName~CommitDrain|FullyQualifiedName~DataFrameLayout|FullyQualifiedName~FrameQuery|FullyQualifiedName~TabArbiter|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
+        'M12' = 'FullyQualifiedName~Forwarding|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization|FullyQualifiedName~UiStyleGuard'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]

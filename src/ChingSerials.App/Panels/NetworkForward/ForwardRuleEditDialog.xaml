@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ChingSerials.App.Panels.NetworkForward.ForwardRuleEditDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <ScrollViewer MaxHeight="620" MinWidth="440" Padding="{StaticResource PaddingInlineTrailing}">
+        <StackPanel Spacing="{StaticResource Space5}">
+            <TextBox x:Name="NameBox" TextChanged="OnTextInputChanged" />
+
+            <ComboBox
+                x:Name="ModeCombo"
+                HorizontalAlignment="Stretch"
+                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                DisplayMemberPath="Value"
+                SelectedValuePath="Key"
+                SelectionChanged="OnSelectionChanged" />
+
+            <Grid ColumnSpacing="{StaticResource Space4}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBox
+                    x:Name="BindHostBox"
+                    Grid.Column="0"
+                    TextChanged="OnTextInputChanged" />
+
+                <NumberBox
+                    x:Name="ListenPortBox"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="65535"
+                    SmallChange="1"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+            </Grid>
+
+            <TextBlock
+                x:Name="EphemeralHintText"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <Grid ColumnSpacing="{StaticResource Space4}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBox
+                    x:Name="RemoteHostBox"
+                    Grid.Column="0"
+                    TextChanged="OnTextInputChanged" />
+
+                <NumberBox
+                    x:Name="RemotePortBox"
+                    Grid.Column="1"
+                    Minimum="0"
+                    Maximum="65535"
+                    SmallChange="1"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+            </Grid>
+
+            <ComboBox
+                x:Name="DirectionCombo"
+                HorizontalAlignment="Stretch"
+                controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                DisplayMemberPath="Value"
+                SelectedValuePath="Key"
+                SelectionChanged="OnSelectionChanged" />
+
+            <Grid ColumnSpacing="{StaticResource Space4}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <NumberBox
+                    x:Name="MaxClientsBox"
+                    Grid.Column="0"
+                    Minimum="1"
+                    Maximum="32"
+                    SmallChange="1"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+
+                <NumberBox
+                    x:Name="UdpTtlBox"
+                    Grid.Column="1"
+                    Minimum="10"
+                    Maximum="86400"
+                    SmallChange="10"
+                    SpinButtonPlacementMode="Compact"
+                    ValueChanged="OnNumberInputChanged" />
+            </Grid>
+
+            <CheckBox x:Name="MirrorTxCheck" Click="OnInputChanged" />
+
+            <TextBlock
+                x:Name="MirrorHintText"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+
+            <Border
+                x:Name="LanWarningPanel"
+                Padding="{StaticResource PaddingCardBlock}"
+                Background="{ThemeResource ErrorChipBackgroundBrush}"
+                BorderBrush="{ThemeResource ErrorStatusBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}"
+                Visibility="Collapsed">
+                <StackPanel Spacing="{StaticResource Space2}">
+                    <TextBlock
+                        x:Name="LanWarningTitle"
+                        FontSize="{StaticResource FontBody}"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource ErrorChipForegroundBrush}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="LanWarningBody"
+                        FontSize="{StaticResource FontCaption}"
+                        Foreground="{ThemeResource ErrorChipForegroundBrush}"
+                        TextWrapping="Wrap" />
+                    <CheckBox x:Name="LanConfirmCheck" Click="OnInputChanged" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock
+                x:Name="ErrorText"
+                FontSize="{StaticResource FontBody}"
+                Foreground="{ThemeResource ErrorStatusBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

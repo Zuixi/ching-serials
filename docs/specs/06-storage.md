@@ -49,6 +49,7 @@ public interface IStoragePaths
     string AutoReplyRulesFilePath { get; }
     string SendHistoryFilePath { get; }
     string SequencesFilePath { get; }          // v2.0 (M10): "sequences.json"
+    string ForwardRulesFilePath { get; }       // v2.1 (M12): "forward-rules.json"
     string McpSettingsFilePath { get; }        // v2.1 (M11): "mcp.json" (owned exclusively by IMcpSettingsStore; lock file "mcp.json.lock")
     string CapturesDirectory { get; }          // v2.1 (M11): "<DataDirectory>/captures" (sandbox for MCP serial_log captures; created lazily)
 }

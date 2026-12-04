@@ -359,6 +359,7 @@ public sealed class McpHardeningTests
         public string AutoReplyRulesFilePath => Path.Combine(dir, "auto-reply-rules.json");
         public string SendHistoryFilePath => Path.Combine(dir, "send-history.json");
         public string SequencesFilePath => Path.Combine(dir, "sequences.json");
+        public string ForwardRulesFilePath => Path.Combine(dir, "forward-rules.json");
         public string McpSettingsFilePath => Path.Combine(dir, "mcp.json");
         public string CapturesDirectory => Path.Combine(dir, "captures");
     }

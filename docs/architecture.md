@@ -3,7 +3,7 @@
 > **North Star**: A world-class, effortless Windows serial debugging tool built on **high-cohesion, low-coupling, composable building blocks** — clean and simple on the surface, rock-solid at 921600 baud underneath, and extensible from v1.0 to v2 without modifying core plumbing.
 
 ### Related Documentation
-- **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md) · [09-waveform](specs/09-waveform.md) · [10-bus-monitor](specs/10-bus-monitor.md) · [11-sequence-runner](specs/11-sequence-runner.md) · [12-mcp](specs/12-mcp.md)
+- **Specs (per block)**: [00-shared-contracts](specs/00-shared-contracts.md) · [01-discovery](specs/01-discovery.md) · [02-transport](specs/02-transport.md) · [03-processing](specs/03-processing.md) · [04-session](specs/04-session.md) · [05-automation](specs/05-automation.md) · [06-storage](specs/06-storage.md) · [07-ui-workbench](specs/07-ui-workbench.md) · [08-ui-receive-viewport](specs/08-ui-receive-viewport.md) · [09-waveform](specs/09-waveform.md) · [10-bus-monitor](specs/10-bus-monitor.md) · [11-sequence-runner](specs/11-sequence-runner.md) · [12-mcp](specs/12-mcp.md) · [12-network-forwarding](specs/12-network-forwarding.md)
 - **Standards**: [Coding & MVVM](standards/coding-and-mvvm.md) · [Acceptance Gates](standards/acceptance-gates.md) · [WinUI 3 & UX](standards/winui3-and-ux.md) · [Localization](standards/localization.md) · [Serial Quirks](standards/serial-quirks.md)
 - **Decisions & Tasks**: [ADRs](adr/README.md) · [Milestone Task Board](tasks/README.md) · [Test Strategy](testing/test-strategy.md)
 - **Research & References**: [Competitive Survey](competitive/competitive-survey.md) · [MCP Protocol Reference](references/mcp-protocol-reference.md)
@@ -14,7 +14,7 @@
 
 Rather than fracturing the codebase into dozens of `.csproj` assemblies, Ching Serials keeps **2 production assemblies** (`ChingSerials.Core` + `ChingSerials.App`), **thin v2.1 MCP companions** (`ChingSerials.Mcp.Protocol` class library + `ChingSerials.Mcp` `stdio` relay / `--headless` exe; Core stays MCP-SDK-free), and **test assemblies** (`ChingSerials.Core.Tests` + `ChingSerials.IntegrationTests`, plus `ChingSerials.Mcp.Tests` in v2.1), organizing internals along three orthogonal composable axes:
 
-1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`, and v2.0 `Waveform`).
+1. **Core Domain Blocks (`ChingSerials.Core`)**: UI-free, high-cohesion modules with narrow interfaces (`Discovery`, `Transport`, `Processing`, `Session`, `Automation`, `Storage`, v2.0 `Waveform`, and v2.1 `Mcp` / `Forwarding`).
 2. **Data Pipeline & Tap Blocks**: Pluggable TX/RX processors and side-channel consumers (`IPacketFramer`, `IByteCodec`, `IChecksumProvider`, `ISessionTap`, `IWaveformParser`) attached to `PortSession` (or `BusMonitorSession`).
 3. **Workbench UI Blocks (`ChingSerials.App`)**: A title-bar `TabView` `MainWindow` (v2.0 `ADR-0008`) hosting per-tab DI-scoped `WorkbenchHost` / `BusMonitorHost` instances with independent UI blocks (`ConnectionBar`, `BusMonitorBar`, `ReceiveViewport`, center split `WaveformViewport`, `SendComposer`, `StatusStrip`) plus a lazy-loaded `ToolShelf` (`IToolPanel`).
 
@@ -34,6 +34,7 @@ flowchart TB
         P_Pins["LineSignals Panel (v1.0)"]
         P_Auto["AutoReply Panel (v1.1)"]
         P_Seq["SequenceRunner Panel (v2.0)"]
+        P_Fwd["NetworkForward Panel (v2.1 M12)"]
 
         Tabs --> Shell
         Shell --> UI_Conn
@@ -47,6 +48,7 @@ flowchart TB
         UI_Shelf -.-> P_Pins
         UI_Shelf -.-> P_Auto
         UI_Shelf -.-> P_Seq
+        UI_Shelf -.-> P_Fwd
     end
 
     subgraph Core["ChingSerials.Core (Zero UI Dependencies)"]
@@ -56,6 +58,7 @@ flowchart TB
         Processing["Processing Block (Framer/Codec/CRC/ANSI)"]
         Automation["Automation Block (QuickCmd/Periodic/AutoReply/Sequence)"]
         Waveform["Waveform Block (v2.0 Parsers + Ring Buffer)"]
+        Forwarding["Forwarding Block (v2.1 M12 TCP/UDP)"]
         Storage["Storage Block (Profiles/Export/Recorder)"]
 
         Session --> Transport
@@ -63,6 +66,7 @@ flowchart TB
         Session --> Discovery
         Automation -.->|"ISessionTap / IPortSession"| Session
         Waveform -.->|"ISessionTap"| Session
+        Forwarding -.->|"ISessionTap / SendRawAsync"| Session
         Storage -.->|"ISessionTap / IRawFrameStore"| Session
     end
 
@@ -89,6 +93,8 @@ flowchart TB
 | **5. `Automation`** | Periodic sending, quick command snippets, (v1.1) auto-reply, (v2.0) interactive `Send + Expect` sequences | `IPeriodicSender`, `IQuickCommandStore`, `IQuickCommandSequenceRunner`, `IAutoReplyEngine`, (v2.0) `IInteractiveSequenceRunner`, `ISequenceDefinitionStore` | High-precision timer, snippet groups, loop-safe auto-reply tap, Arm-Before-Send interactive sequence runner |
 | **6. `Storage`** | Per-device settings memory, Portable mode, log export, direct-to-file recording | `IAppSettingsStore`, `IDeviceProfileStore`, `IFrameExporter`, `IFileRecorder` | Atomic JSON file writes (multi-instance safe), Portable folder detection (`portable.txt`), `.txt`/`.csv`/`.bin` export, async streaming `FileRecorderTap` |
 | **7. `Waveform` (v2.0)** | Streaming telemetry protocol parsing & bounded multi-channel sample buffering | `IWaveformEngine`, `IWaveformParser`, `WaveformParserOptions`, `WaveformSamplePoint` | `CsvFireWater`, `KeyValueRegex`, and stateful `JustFloat` binary sync + `NaN`/`Infinity` guard (`MaxChannels = 16`) |
+| **8. `Forwarding` (v2.1, `M12`)** | Serial-to-network bridge for Linux/WSL2/CI observers (TCP server/client + UDP) without touching the RX/TX pipeline | `IPortForwarderEngine`, `IForwardRuleStore`, `ForwardRule`, `ForwardRuleSnapshot`, `LinuxInteropCommandBuilder` | Bounded ingress/egress channels, isolated per-client actors, bounded UDP peer registry, socket keep-alive, deterministic socket/task/event teardown DAG |
+| **9. `Mcp` (v2.1, `M11`)** | MCP-SDK-free domain seam: isolated settings store, authorization/arbitration contracts, audit ring, and bounded frame query engine | `IMcpSettingsStore`, `McpSettings`, `McpOperationCoordinator`, `FrameReadQueryEngine`, `McpTabArbiter` | DPAPI + current-user ACL persistence (`mcp.json` / `mcp.json.lock`), rate/wait budgets, scan-budget frame reader, zero-allocation state evaluation |
 
 ---
 
@@ -116,6 +122,7 @@ flowchart LR
     R4 --> Recorder["Tap 3: FileRecorderTap (Optional Disk Stream)"]
     R4 --> AutoReply["Tap 4: AutoReplyTap (v1.1 Loop-Safe)"]
     R4 -.-> FutureV2["v2.0 Taps: WaveformTap / InteractiveSequenceRunner"]
+    R4 -.-> ForwardV21["v2.1 Tap: PortForwarderEngine (Serial -> TCP/UDP observers)"]
 ```
 
 ### Key Pipeline Decisions
@@ -213,6 +220,7 @@ public interface IPortSession : IAsyncDisposable
   - v1.0: `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`
   - v1.1: `AutoReplyPanel`
   - v2.0: `SequenceRunnerPanel` (interactive `Send + Expect` sequences; waveform lives in the wide center split pane per `ADR-0007`)
+  - v2.1: `NetworkForwardPanel` (`M12`: TCP server/client + UDP observer forwarding & Linux interop commands)
 - **Footer — `StatusStripBlock`**: Connection state, RX/TX byte counts & live throughput, buffer usage, active file-recording indicator, portable-mode badge.
 
 ### UI Tool Panel Contract
@@ -310,6 +318,7 @@ ching-serials/
       Automation/      # PeriodicSender, QuickCommandStore, AutoReplyTap (v1.1), InteractiveSequenceRunner (v2.0)
       Mcp/             # (v2.1) MCP-SDK-free domain: mcp.json store, policy gate, operation coordinator, audit ring, frame query engine
       Waveform/        # (v2.0) IWaveformParser (CsvFireWater/KeyValueRegex/JustFloat), WaveformTap, RingBuffer
+      Forwarding/      # (v2.1) IPortForwarderEngine, TCP/UDP endpoint actors, ForwardRuleStore, LinuxInteropCommandBuilder
       Storage/         # AtomicJsonStore, DeviceProfileStore, PortableResolver, Exporters, FileRecorderTap
     ChingSerials.Mcp.Protocol/ # (v2.1) [McpServerTool] wrappers, static McpCatalog, result projection, Named Pipe host + election, relay router
     ChingSerials.Mcp/  # (v2.1) persistent lazy stdio relay + Job-Object-detached GUI launcher + --headless host
@@ -329,6 +338,7 @@ ching-serials/
         LineSignals/
         AutoReply/
         SequenceRunner/# (v2.0) Interactive Send + Expect sequence runner
+        NetworkForward/ # (v2.1) Serial-to-network forwarding panel (TCP/UDP observers)
       Services/        # Dispatcher, Theme, Localization, Dialogs
       Strings/
         zh-CN/Resources.resw
@@ -349,5 +359,6 @@ ching-serials/
 | **v1.0 (Done)** | Rock-solid single-port debugging: Port Discovery (`CfgMgr32`), Smart Framing, Text/HEX/HEX+ASCII, UTF-8/GBK, basic ANSI SGR, Search/Filter, Quick Commands, Periodic Send, CRC16, Streaming Recording & Export, Per-Device Profiles, Multi-instance & Portable mode, zh-CN/en-US | Establishes 6 Core blocks & Workbench Shell |
 | **v1.1 (Done)** | Auto-Reply (`AutoReplyTap` + `AutoReplyPanel`), 10 checksums, persisted Send History, Inno installer + `winget` release automation | Plug-in only — zero changes to `PortSession` |
 | **v2.0 (Done: `M7`–`M10`)** | Title-bar Multi-Port Tabs (`ADR-0008`), Center Split Live Waveform (`WaveformTap` + `ScottPlot.WinUI`, `ADR-0007`), Strictly-Passive Dual-Port Bus Monitor (`BusMonitorSession`), Interactive `Send + Expect` Sequence Runner (`SequenceRunnerPanel`) | Keeps `PortSession`'s RX/TX pipeline untouched (adds only optional `ReconnectPortClaimer` + `internal IRawFrameStore` seam / `NullFrameStore`); adds `Waveform` block, `BusMonitorSession` arrival-order merger, `InteractiveSequenceRunner`, and `DataFrame.ChannelId` |
-| **v2.1 (Done: `M11`)** | Dual-transport MCP Server (`M11`): persistent lazy `stdio` relay over a session-scoped Named Pipe + opt-in loopback Streamable HTTP `:11228`, 8 agent tools, isolated `mcp.json`, per-tab MCP-owned runner, workspace TX/hardware arbitration (user always wins), `FrameOrigin` provenance, `ReleasedForFlash`, Emergency Pause, zero side effects when disabled | Adds `ChingSerials.Core/Mcp` (SDK-free), `ChingSerials.Mcp.Protocol` library, `ChingSerials.Mcp` companion EXE, `ChingSerials.App/Mcp` host; extends `DataFrame`/`SendRequest`/`IPortSession`/`IRawFrameStore`/`IBusMonitorSession`/`IInteractiveSequenceRunner`/`IStoragePaths`/`FileRecorderTap` additively (see [Spec 12](specs/12-mcp.md), [ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md)) |
+| **v2.1 (Done: `M11`)** | Dual-transport MCP Server (`M11`): persistent lazy `stdio` relay over a session-scoped Named Pipe + opt-in loopback Streamable HTTP `:11228`, 8 agent tools, isolated `mcp.json`, per-tab MCP-owned runner, workspace TX/hardware arbitration (user always wins), `FrameOrigin` provenance, `ReleasedForFlash`, Emergency Pause, zero side effects when disabled | Adds `ChingSerials.Core/Mcp` (SDK-free), `ChingSerials.Mcp.Protocol` library, `ChingSerials.Mcp` companion EXE, `ChingSerials.App/Mcp` host; extends `DataFrame`/`SendRequest`/`IPortSession`/`IRawFrameStore`/`IBusMonitorSession`/`IInteractiveSequenceRunner`/`IStoragePaths`/`FileRecorderTap` additively (see [Spec 12 (MCP)](specs/12-mcp.md), [ADR-0009](adr/0009-mcp-dual-transport-and-safety-model.md), [ADR-0010](adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md)) |
+| **v2.1 (Done: `M12`)** | Serial-to-Network Forwarding for Linux/WSL2/CI observers (`PortForwarderEngine` + `NetworkForwardPanel`): TCP server/client and UDP, copyable `socat` / `ssh -R` / `pyserial` commands, hot-plug & firmware-flash survival | Adds the standalone `Forwarding` block + `IStoragePaths.ForwardRulesFilePath`; `PortSession` RX/TX pipeline untouched (serial -> network via `ISessionTap`, network -> serial via `SendRawAsync`) (see [Spec 12 (Network Forwarding)](specs/12-network-forwarding.md)) |
 | **v2.1+ (Deferred)** | Sandboxed scripting engine, intra-tab split panes, transparent bus bridge, auto-update | Future opt-in extension slots |

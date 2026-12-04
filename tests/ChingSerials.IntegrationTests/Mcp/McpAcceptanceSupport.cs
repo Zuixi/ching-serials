@@ -39,6 +39,8 @@ internal sealed class TempStoragePaths : IStoragePaths, IDisposable
 
     public string SequencesFilePath => Path.Combine(Root, "sequences.json");
 
+    public string ForwardRulesFilePath => Path.Combine(Root, "forward-rules.json");
+
     public string McpSettingsFilePath => Path.Combine(Root, "mcp.json");
 
     public string CapturesDirectory => Path.Combine(Root, "captures");

@@ -359,6 +359,8 @@ public sealed class McpHttpHostTests
 
         public string SequencesFilePath => inner.SequencesFilePath;
 
+        public string ForwardRulesFilePath => inner.ForwardRulesFilePath;
+
         public string McpSettingsFilePath => inner.McpSettingsFilePath;
 
         public string CapturesDirectory => @"\\server\share\ching-serials\captures";

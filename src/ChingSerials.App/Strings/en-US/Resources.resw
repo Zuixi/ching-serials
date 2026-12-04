@@ -1810,6 +1810,354 @@ F1	Show this list</value>
   <data name="AutoReply_EmptyStateHint.Text" xml:space="preserve">
     <value>Add a rule and arm the switch to answer device queries automatically.</value>
   </data>
+  <data name="Panel_NetworkForward" xml:space="preserve">
+    <value>Network Forwarding</value>
+  </data>
+  <data name="Forward_HeaderTitle.Text" xml:space="preserve">
+    <value>Network Forwarding</value>
+  </data>
+  <data name="Forward_OffBadge" xml:space="preserve">
+    <value>OFF</value>
+  </data>
+  <data name="Forward_SummaryFormat" xml:space="preserve">
+    <value>{0} running · {1} clients · {2}</value>
+  </data>
+  <data name="Forward_MasterStart" xml:space="preserve">
+    <value>Start All</value>
+  </data>
+  <data name="Forward_MasterStop" xml:space="preserve">
+    <value>Stop All</value>
+  </data>
+  <data name="Forward_AddRule.Content" xml:space="preserve">
+    <value>Add Rule</value>
+  </data>
+  <data name="Forward_PanelMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>More actions</value>
+  </data>
+  <data name="Forward_CopyInterop.AutomationProperties.Name" xml:space="preserve">
+    <value>Copy Linux command</value>
+  </data>
+  <data name="Forward_CopyInteropDisabledHint" xml:space="preserve">
+    <value>Start this rule to obtain a listening port before copying Linux commands.</value>
+  </data>
+  <data name="Forward_CopyInteropTcpOnlyHint" xml:space="preserve">
+    <value>Linux interop commands (socat, ssh -R, pyserial) support TCP server rules only.</value>
+  </data>
+  <data name="Forward_Edit.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Edit rule</value>
+  </data>
+  <data name="Forward_More.ToolTipService.ToolTip" xml:space="preserve">
+    <value>More actions</value>
+  </data>
+  <data name="Forward_ActionDuplicate" xml:space="preserve">
+    <value>Duplicate</value>
+  </data>
+  <data name="Forward_ActionMoveUp" xml:space="preserve">
+    <value>Move Up</value>
+  </data>
+  <data name="Forward_ActionMoveDown" xml:space="preserve">
+    <value>Move Down</value>
+  </data>
+  <data name="Forward_ActionDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Forward_ActionImport" xml:space="preserve">
+    <value>Import</value>
+  </data>
+  <data name="Forward_ActionExport" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="Forward_RuleStart" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Forward_RuleStop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Forward_EmptyStateTitle.Text" xml:space="preserve">
+    <value>No forwarding rules</value>
+  </data>
+  <data name="Forward_EmptyStateHint.Text" xml:space="preserve">
+    <value>Expose this serial port to Linux, WSL2, CI runners, or local scripts over TCP or UDP.</value>
+  </data>
+  <data name="Forward_EmptyNewRule.Content" xml:space="preserve">
+    <value>New Rule</value>
+  </data>
+  <data name="Forward_FooterNote.Text" xml:space="preserve">
+    <value>Start all rules to expose this port. Linux clients stay connected during unplug/flash; inbound writes are suppressed while the serial port is offline or a Send + Expect sequence owns the wire.</value>
+  </data>
+  <data name="Forward_CopySuffix" xml:space="preserve">
+    <value>copy</value>
+  </data>
+  <data name="Forward_NewRuleName" xml:space="preserve">
+    <value>New Forwarding Rule</value>
+  </data>
+  <data name="Forward_ExportFileTypeLabel" xml:space="preserve">
+    <value>Forwarding rules</value>
+  </data>
+  <data name="Forward_ImportSuccessFormat" xml:space="preserve">
+    <value>Imported {0} forwarding rule(s).</value>
+  </data>
+  <data name="Forward_ImportNoValidRules" xml:space="preserve">
+    <value>No valid forwarding rules were found in the selected file.</value>
+  </data>
+  <data name="Forward_ImportInvalidSkippedFormat" xml:space="preserve">
+    <value>Imported {0} forwarding rule(s); skipped {1} invalid entry/entries.</value>
+  </data>
+  <data name="Forward_ImportTruncatedFormat" xml:space="preserve">
+    <value>Imported {0} forwarding rule(s); {1} skipped because each session allows at most {2} rules.</value>
+  </data>
+  <data name="Forward_ImportInvalidAndTruncatedFormat" xml:space="preserve">
+    <value>Imported {0} forwarding rule(s); skipped {1} invalid entry/entries and {2} over the {3}-rule session limit.</value>
+  </data>
+  <data name="Forward_ExportSuccessFormat" xml:space="preserve">
+    <value>Exported {0} forwarding rule(s).</value>
+  </data>
+  <data name="Forward_LanExposedBadge.Text" xml:space="preserve">
+    <value>LAN EXPOSED</value>
+  </data>
+  <data name="Forward_LanExposedTooltip" xml:space="preserve">
+    <value>This listener is plaintext and unauthenticated and can be reached from the LAN. Prefer 127.0.0.1 with an ssh -R tunnel.</value>
+  </data>
+  <data name="Forward_InboundSuppressedSequence" xml:space="preserve">
+    <value>inbound suppressed by sequence</value>
+  </data>
+  <data name="Forward_InboundSuppressedDisconnected" xml:space="preserve">
+    <value>inbound suppressed (serial offline)</value>
+  </data>
+  <data name="Forward_CountersFormat" xml:space="preserve">
+    <value>OUT {0} · IN {1}</value>
+  </data>
+  <data name="Forward_DropFormat" xml:space="preserve">
+    <value>drop {0}</value>
+  </data>
+  <data name="Forward_DropTooltip" xml:space="preserve">
+    <value>Outbound frames dropped because a remote client was slow or disconnected.</value>
+  </data>
+  <data name="Forward_SuppressedFormat" xml:space="preserve">
+    <value>suppressed {0}</value>
+  </data>
+  <data name="Forward_SuppressedTooltip" xml:space="preserve">
+    <value>Inbound remote bytes discarded because the rule is read-only, a sequence is active, or the serial port is offline.</value>
+  </data>
+  <data name="Forward_State_Stopped" xml:space="preserve">
+    <value>STOPPED</value>
+  </data>
+  <data name="Forward_State_Listening" xml:space="preserve">
+    <value>LISTENING</value>
+  </data>
+  <data name="Forward_State_Connecting" xml:space="preserve">
+    <value>CONNECTING</value>
+  </data>
+  <data name="Forward_State_Reconnecting" xml:space="preserve">
+    <value>RECONNECTING</value>
+  </data>
+  <data name="Forward_State_Connected" xml:space="preserve">
+    <value>CONNECTED</value>
+  </data>
+  <data name="Forward_State_ConnectedFormat" xml:space="preserve">
+    <value>CONNECTED {0}/{1}</value>
+  </data>
+  <data name="Forward_State_Faulted" xml:space="preserve">
+    <value>FAULTED</value>
+  </data>
+  <data name="Forward_Mode_TcpServerFormat" xml:space="preserve">
+    <value>TCP :{0}</value>
+  </data>
+  <data name="Forward_Mode_TcpClientFormat" xml:space="preserve">
+    <value>TCP → {0}:{1}</value>
+  </data>
+  <data name="Forward_Mode_UdpFormat" xml:space="preserve">
+    <value>UDP :{0}</value>
+  </data>
+  <data name="Forward_Mode_UdpClientFormat" xml:space="preserve">
+    <value>UDP → {0}:{1}</value>
+  </data>
+  <data name="Forward_DirectionRxOnly" xml:space="preserve">
+    <value>RX →</value>
+  </data>
+  <data name="Forward_DirectionBidirectional" xml:space="preserve">
+    <value>⇄</value>
+  </data>
+  <data name="Forward_ModeLabel" xml:space="preserve">
+    <value>Mode</value>
+  </data>
+  <data name="Forward_Mode_Server" xml:space="preserve">
+    <value>TCP server (listen)</value>
+  </data>
+  <data name="Forward_Mode_Client" xml:space="preserve">
+    <value>TCP client (dial out)</value>
+  </data>
+  <data name="Forward_Mode_UdpOption" xml:space="preserve">
+    <value>UDP</value>
+  </data>
+  <data name="Forward_DialogAddTitle" xml:space="preserve">
+    <value>Add forwarding rule</value>
+  </data>
+  <data name="Forward_DialogEditTitle" xml:space="preserve">
+    <value>Edit forwarding rule</value>
+  </data>
+  <data name="Forward_NameLabel" xml:space="preserve">
+    <value>Rule name</value>
+  </data>
+  <data name="Forward_NamePlaceholder" xml:space="preserve">
+    <value>e.g. Linux observer</value>
+  </data>
+  <data name="Forward_BindHostLabel" xml:space="preserve">
+    <value>Bind host</value>
+  </data>
+  <data name="Forward_ListenPortLabel" xml:space="preserve">
+    <value>Listen port</value>
+  </data>
+  <data name="Forward_RemoteHostLabel" xml:space="preserve">
+    <value>Remote host</value>
+  </data>
+  <data name="Forward_RemotePortLabel" xml:space="preserve">
+    <value>Remote port</value>
+  </data>
+  <data name="Forward_DirectionLabel" xml:space="preserve">
+    <value>Direction</value>
+  </data>
+  <data name="Forward_DirectionRxOnlyOption" xml:space="preserve">
+    <value>Serial to network only (read-only)</value>
+  </data>
+  <data name="Forward_DirectionBidirectionalOption" xml:space="preserve">
+    <value>Bidirectional (remote can write serial)</value>
+  </data>
+  <data name="Forward_MaxClientsLabel" xml:space="preserve">
+    <value>Max clients ({0}-{1})</value>
+  </data>
+  <data name="Forward_MirrorTxLabel" xml:space="preserve">
+    <value>Mirror local TX to observers</value>
+  </data>
+  <data name="Forward_MirrorTxBidirectionalHint" xml:space="preserve">
+    <value>Mirroring local TX is disabled for bidirectional rules to prevent echo loops.</value>
+  </data>
+  <data name="Forward_UdpTtlLabel" xml:space="preserve">
+    <value>UDP peer idle TTL (seconds)</value>
+  </data>
+  <data name="Forward_EphemeralPortHint" xml:space="preserve">
+    <value>0 lets the OS pick an ephemeral port.</value>
+  </data>
+  <data name="Forward_LanConfirmTitle" xml:space="preserve">
+    <value>Expose to the LAN?</value>
+  </data>
+  <data name="Forward_LanConfirmBody" xml:space="preserve">
+    <value>Binding to a non-loopback address exposes a plaintext, unauthenticated serial stream to your network. Prefer 127.0.0.1 with an ssh -R tunnel. Check the box to confirm.</value>
+  </data>
+  <data name="Forward_LanConfirmCheck" xml:space="preserve">
+    <value>I understand this listener is reachable from my LAN.</value>
+  </data>
+  <data name="Forward_SaveAnyway" xml:space="preserve">
+    <value>Save anyway</value>
+  </data>
+  <data name="Forward_LanDuplicateConfirmMessage" xml:space="preserve">
+    <value>The duplicated rule binds a non-loopback address, exposing a plaintext, unauthenticated serial stream to your LAN. Save the copy anyway?</value>
+  </data>
+  <data name="Forward_LanImportConfirmFormat" xml:space="preserve">
+    <value>{0} imported rule(s) bind a non-loopback address, exposing a plaintext, unauthenticated serial stream to your LAN. Import anyway?</value>
+  </data>
+  <data name="Forward_EditSavedPendingRestart" xml:space="preserve">
+    <value>Rule changes were saved while another transition was in progress. Stop and restart this rule to apply the new settings.</value>
+  </data>
+  <data name="Forward_Error_BusyTransitioning" xml:space="preserve">
+    <value>Please wait for the current forwarding transition to finish.</value>
+  </data>
+  <data name="Forward_ErrorGeneric" xml:space="preserve">
+    <value>The forwarding rule is not valid.</value>
+  </data>
+  <data name="Forward_Error_RuleLimit" xml:space="preserve">
+    <value>A session may run at most {0} forwarding rules.</value>
+  </data>
+  <data name="Forward_Error_InvalidId" xml:space="preserve">
+    <value>The rule id must not be empty.</value>
+  </data>
+  <data name="Forward_Error_InvalidName" xml:space="preserve">
+    <value>Enter a rule name.</value>
+  </data>
+  <data name="Forward_Error_MirrorTxBidirectional" xml:space="preserve">
+    <value>Mirroring local TX is not allowed for bidirectional rules.</value>
+  </data>
+  <data name="Forward_Error_InvalidHost" xml:space="preserve">
+    <value>Enter a valid IP address (or hostname for remote targets).</value>
+  </data>
+  <data name="Forward_Error_InvalidPort" xml:space="preserve">
+    <value>Enter a port between 1 and 65535 (0 means an ephemeral listen port).</value>
+  </data>
+  <data name="Forward_Error_InvalidMaxClients" xml:space="preserve">
+    <value>Max clients must be between {0} and {1}.</value>
+  </data>
+  <data name="Forward_Error_InvalidTtl" xml:space="preserve">
+    <value>The UDP peer idle TTL must be between {0} and {1} seconds.</value>
+  </data>
+  <data name="Forward_Error_UdpTargetRequired" xml:space="preserve">
+    <value>A UDP rule needs a listen port or a complete remote target.</value>
+  </data>
+  <data name="Forward_Error_BindFailed" xml:space="preserve">
+    <value>The listener could not bind. The port may be in use or access was denied.</value>
+  </data>
+  <data name="Forward_Error_EndpointConflict" xml:space="preserve">
+    <value>Another rule already targets the same endpoint.</value>
+  </data>
+  <data name="Forward_Error_ConnectFailed" xml:space="preserve">
+    <value>The remote endpoint could not be reached.</value>
+  </data>
+  <data name="Forward_InteropTitle" xml:space="preserve">
+    <value>Linux interop commands</value>
+  </data>
+  <data name="Forward_InteropHint" xml:space="preserve">
+    <value>Paste one of these on the Linux or WSL side. Commands use the live bound port.</value>
+  </data>
+  <data name="Forward_InteropWildcardFallbackNote" xml:space="preserve">
+    <value>Wildcard bind address ({0}): socat and pyserial fall back to loopback ({1}) unless you enter this Windows host's LAN IP below.</value>
+  </data>
+  <data name="Forward_InteropSshTargetLabel" xml:space="preserve">
+    <value>SSH target (optional)</value>
+  </data>
+  <data name="Forward_InteropSshTargetPlaceholder" xml:space="preserve">
+    <value>user@linux-host</value>
+  </data>
+  <data name="Forward_InteropAdvertisedHostLabel" xml:space="preserve">
+    <value>Advertised host (optional)</value>
+  </data>
+  <data name="Forward_InteropAdvertisedHostPlaceholder" xml:space="preserve">
+    <value>192.168.1.20</value>
+  </data>
+  <data name="Forward_InteropSocatLabel" xml:space="preserve">
+    <value>socat</value>
+  </data>
+  <data name="Forward_InteropSshLabel" xml:space="preserve">
+    <value>ssh -R</value>
+  </data>
+  <data name="Forward_InteropPySerialLabel" xml:space="preserve">
+    <value>pyserial</value>
+  </data>
+  <data name="Forward_InteropCopySocat.Content" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Forward_InteropCopySocat.AutomationProperties.Name" xml:space="preserve">
+    <value>Copy socat command</value>
+  </data>
+  <data name="Forward_InteropCopySsh.Content" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Forward_InteropCopySsh.AutomationProperties.Name" xml:space="preserve">
+    <value>Copy ssh -R command</value>
+  </data>
+  <data name="Forward_InteropCopyPySerial.Content" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Forward_InteropCopyPySerial.AutomationProperties.Name" xml:space="preserve">
+    <value>Copy pyserial command</value>
+  </data>
+  <data name="Forward_InteropInvalidInput" xml:space="preserve">
+    <value>The SSH target or advertised host contains unsupported characters.</value>
+  </data>
+  <data name="StatusStrip_ForwardingFormat" xml:space="preserve">
+    <value>⇄ {0}</value>
+  </data>
+  <data name="StatusStrip_ForwardingTooltip" xml:space="preserve">
+    <value>Network forwarding is running. Click to open the panel.</value>
+  </data>
   <data name="Settings_NavAiMcp" xml:space="preserve">
     <value>AI &amp; MCP</value>
   </data>
