@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="using:ChingSerials.App.Shell">
 
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>
             <DataTemplate x:Key="ShellTabHeaderTemplate" x:DataType="shell:ShellTabHeader">
                 <StackPanel

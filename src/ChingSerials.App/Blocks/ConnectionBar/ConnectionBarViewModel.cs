@@ -356,6 +356,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         _workspace.SelectedPort = value?.Descriptor;
         UpdateSelectedPortDisplay(value);
         OnPropertyChanged(nameof(CanToggleConnection));
+        RefreshMcpBadge();
 
         if (value is null || SessionState != SessionState.Disconnected)
         {
@@ -472,6 +473,7 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
             OnPropertyChanged(nameof(CanToggleConnection));
             OnPropertyChanged(nameof(IsSessionActive));
             OnPropertyChanged(nameof(SessionStatusText));
+            RefreshMcpBadge();
 
             if (e.Port is not null)
             {

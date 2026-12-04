@@ -44,18 +44,25 @@
             BorderBrush="{ThemeResource ReconnectingStatusBrush}"
             BorderThickness="1"
             CornerRadius="{StaticResource RadiusCard}">
-            <StackPanel Orientation="Horizontal" Spacing="10">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <FontIcon
+                    Grid.Column="0"
+                    Margin="0,2,0,0"
                     VerticalAlignment="Top"
                     FontSize="{StaticResource IconSizeToolbar}"
                     Foreground="{ThemeResource ReconnectingStatusBrush}"
                     Glyph="&#xE7BA;" />
                 <TextBlock
+                    Grid.Column="1"
                     res:Res.Key="McpSettings_PrivacyNotice"
                     VerticalAlignment="Center"
                     FontSize="{StaticResource FontBody}"
                     TextWrapping="Wrap" />
-            </StackPanel>
+            </Grid>
         </Border>
 
         <InfoBar
@@ -258,11 +265,11 @@
                     res:Res.Key="McpSettings_HttpPort"
                     FontSize="{StaticResource FontBody}" />
                 <NumberBox
-                    Width="140"
+                    Width="180"
                     Maximum="65535"
                     Minimum="1024"
                     SmallChange="1"
-                    SpinButtonPlacementMode="Compact"
+                    SpinButtonPlacementMode="Inline"
                     Value="{x:Bind ViewModel.HttpPort, Mode=TwoWay}" />
             </StackPanel>
             <TextBlock
@@ -289,12 +296,11 @@
                     IsReadOnly="True"
                     IsSpellCheckEnabled="False"
                     Text="{x:Bind ViewModel.TokenDisplayText, Mode=OneWay}" />
-                <ToggleButton
+                <Button
                     Grid.Column="1"
+                    Command="{x:Bind ViewModel.ToggleTokenRevealCommand}"
                     Content="{x:Bind ViewModel.TokenRevealButtonText, Mode=OneWay}"
-                    IsChecked="{x:Bind ViewModel.IsTokenRevealed, Mode=TwoWay}"
-                    IsEnabled="{x:Bind ViewModel.HasBearerToken, Mode=OneWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
+                    IsEnabled="{x:Bind ViewModel.HasBearerToken, Mode=OneWay}" />
                 <Button
                     Grid.Column="2"
                     Click="OnCopyTokenClicked"
@@ -599,25 +605,38 @@
             Severity="Informational"
             res:Res.Key="McpSettings_PausedWarning" />
 
-        <StackPanel Margin="0,10,0,0" Orientation="Horizontal" Spacing="12">
+        <Grid Margin="0,10,0,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <Button
+                Grid.Column="0"
+                VerticalAlignment="Center"
                 Command="{x:Bind ViewModel.TestLocalEndpointCommand}"
                 IsEnabled="{x:Bind ViewModel.IsTestEndpointRunning, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
                 res:Res.Key="McpSettings_TestButton" />
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Grid Grid.Column="1" ColumnSpacing="6" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <FontIcon
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
                     FontSize="{StaticResource IconSizeChip}"
                     Foreground="{ThemeResource ErrorStatusBrush}"
                     Glyph="&#xE783;"
                     Visibility="{x:Bind ViewModel.IsTestEndpointResultError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                 <TextBlock
+                    Grid.Column="1"
                     VerticalAlignment="Center"
                     FontSize="{StaticResource FontBody}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.TestEndpointResultText, Mode=OneWay}"
                     TextWrapping="Wrap" />
-            </StackPanel>
-        </StackPanel>
+            </Grid>
+        </Grid>
 
         <Border Height="1" Margin="0,18,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 

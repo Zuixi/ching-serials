@@ -9,7 +9,7 @@
     xmlns:sizers="using:CommunityToolkit.WinUI.Controls"
     SizeChanged="OnHostSizeChanged">
 
-    <Grid x:Name="RootLayout">
+    <Grid x:Name="RootLayout" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="F5" Invoked="OnToggleConnectAccelerator" />
             <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnFocusPortPickerAccelerator" />

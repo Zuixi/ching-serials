@@ -494,6 +494,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
 
         OnPropertyChanged(nameof(CanStartMonitoring));
         OnPropertyChanged(nameof(CanToggleMonitoring));
+        RefreshMcpBadge();
     }
 
     private void ApplyPortsList(IReadOnlyList<PortDescriptor> rawPorts)
