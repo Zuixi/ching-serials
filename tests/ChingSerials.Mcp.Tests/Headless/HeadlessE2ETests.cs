@@ -13,6 +13,7 @@ namespace ChingSerials.Mcp.Tests.Headless;
 /// Read-only end-to-end slices: relay → real <see cref="McpPipeHost"/> → headless agent, and the
 /// shipped executable in <c>--headless</c> mode over real stdio (Spec 12 §7.5/§7.6).
 /// </summary>
+[Collection("McpProcessLaunch")]
 public sealed class HeadlessE2ETests
 {
     [Fact]

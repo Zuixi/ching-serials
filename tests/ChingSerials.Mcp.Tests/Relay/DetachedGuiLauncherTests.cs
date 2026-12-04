@@ -12,6 +12,7 @@ namespace ChingSerials.Mcp.Tests.Relay;
 /// host's handles (Spec 12 §7.4, ADR-0011 §2.6), proven with an inheritable file handle that would
 /// otherwise keep the file locked after the parent releases it.
 /// </summary>
+[Collection("McpProcessLaunch")]
 public sealed class DetachedGuiLauncherTests
 {
     private const uint GenericRead = 0x8000_0000;

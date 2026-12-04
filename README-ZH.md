@@ -5,7 +5,7 @@
 一款现代化的 **Windows 串口调试工具**：枚举串口、查看串口信息、配置串口参数、发送指令，
 并以文本 / 十六进制方式查看接收数据。技术栈：**C# + WinUI 3**。
 
-> **当前状态：v2.1 功能已就绪（`M0`–`M11` 全部落地）。** 标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5`）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器，以及零副作用、双传输的 **MCP Server（AI 代理接入）**，连同免打包自包含 `win-x64` 便携分发、按用户安装包与可选 `winget` 发布流程均已验证通过，详见下方[路线图](#路线图)。
+> **当前状态：v2.1 功能已就绪（`M0`–`M12` 全部落地）。** 标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5`）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器、零副作用双传输的 **MCP Server（AI 代理接入）**，以及 **串口网络转发（TCP / UDP）**，连同免打包自包含 `win-x64` 便携分发、按用户安装包与可选 `winget` 发布流程均已验证通过，详见下方[路线图](#路线图)。
 
 ## 为什么再做一款串口工具？
 
@@ -14,7 +14,7 @@
 底层是模块化、高可靠、支持热插拔的串口引擎，并内置嵌入式开发者每天真正常用的功能——Text/HEX/HEX+ASCII
 无损切换、智能分包、快捷指令集、搜索过滤、CRC 校验追加、定时发送、流式录制，以及按设备记忆串口配置。
 
-## v2.0 核心功能
+## v2.0 / v2.1 核心功能
 
 - **标题栏多串口标签页（`TabView`）** —— 单窗口并行打开多个独立串口会话，每标签页拥有隔离的 DI 作用域，
   内置跨标签页原子端口租约冲突提示与一键跳转、设置变更跨标签页实时同步，以及活跃任务关闭保护。
@@ -28,6 +28,7 @@
   采用 `O(1)` 后台通道匹配与先挂门后发送防竞态机制、实时 `PASS (ms)` / `WAIT` / `TIMEOUT` / `RX OVERFLOW`
   状态徽章、一键从快捷指令分组导入，以及与自动应答/周期发送/手动发送的完整双向互斥保护（默认关闭安全模型）。
 - **AI 代理接入（MCP，v2.1）** —— 常驻但按需启动的 `stdio` 中继（`ChingSerials.Mcp.exe`）向 Claude Code、Cursor、VS Code、WSL2 等 MCP 客户端提供 8 个工具（`serial_discover`、`serial_connection`、`serial_read`、`serial_send`、`serial_run_sequence`、`serial_waveform_summary`、`serial_control_pins`、`serial_log`）、2 个可订阅资源、2 个提示词与设备内容不可信指引。串口发现/清单类请求由共享目录本地应答，不会启动 GUI；需要 GUI 的调用通过仅限当前用户（`CurrentUserOnly`）的按会话命名管道与主/备选举完成。可选的仅回环 **Streamable HTTP** 端点（`127.0.0.1:11228/mcp`，DPAPI 保护 Bearer Token、`Origin`/`Host` 校验）供远程 SSH/容器代理使用；`--headless` 无需 GUI 即可运行同一套工具。安全模型：默认关闭、`mcp.json` 与 `settings.json` 隔离、串口发送冲突时用户永远优先、紧急暂停立即取消在途操作、写操作需显式授权，`release_for_flash` 可将端口交给外部烧录器并在 USB 重新枚举后按设备指纹重连。
+- **串口网络转发（v2.1，`M12`）** —— 将当前会话串口以 **TCP 服务端**、**TCP 客户端** 或 **UDP** 规则暴露给 Linux、WSL2、CI 或本地脚本，内置有界收发队列、一键复制 `socat` / `ssh -R` / `pyserial` 互操作命令、非回环局域网绑定显式确认、底栏实时状态徽章、设备拔插/烧录期间远端保活，并在用户或 MCP 交互式序列运行期间自动抑制远端写入。
 - **串口列表** —— 基于纯 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举（不依赖 WMI），实时显示 COM 口及友好名称、
   USB VID/PID、驱动信息；插拔自动刷新；设备换口号重新插入后仍能识别并自动重连。
 - **极简完整参数配置** —— 顶栏紧凑参数胶囊（`115200 · 8N1`），按需展开配置自定义波特率、数据位、校验位、
@@ -54,7 +55,7 @@
 | AI 代理接入 | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0 —— `stdio` 中继 + 可选仅回环 Streamable HTTP |
 | 测试 | xUnit + [com0com](https://com0com.sourceforge.net/) 虚拟串口对 |
 
-架构：与 UI 无关的 `ChingSerials.Core` 类库（六大高内聚领域积木 + 可插拔 TX/RX 管线 `ISessionTap` / `IPacketFramer` / `IChecksumProvider`）+ 薄薄一层 WinUI 3 工作台（`IToolPanel` 插件槽）。详见 [docs/architecture.md](docs/architecture.md)。
+架构：与 UI 无关的 `ChingSerials.Core` 类库（高内聚领域积木 + 可插拔 TX/RX 管线 `ISessionTap` / `IPacketFramer` / `IChecksumProvider`）+ 薄薄一层 WinUI 3 工作台（`IToolPanel` 插件槽）。详见 [docs/architecture.md](docs/architecture.md)。
 
 ## 站在巨人的肩膀上
 
@@ -77,7 +78,7 @@
 pwsh scripts/verify.ps1 -Full
 
 # 打包 win-x64 便携版 ZIP 与 SHA256SUMS.txt（输出到 dist/）
-pwsh scripts/verify.ps1 -Release -Version 2.1.0
+pwsh scripts/verify.ps1 -Release -Version 0.0.4
 
 # 以无硬件虚拟回环演示模式直接启动
 .\publish\win-x64\ChingSerials.App.exe --demo
@@ -98,6 +99,7 @@ pwsh scripts/verify.ps1 -Release -Version 2.1.0
 - [x] v1.1：自动应答插件（`AutoReplyTap` + `AutoReplyPanel`，默认关闭的安全模型）、扩展校验（CRC-32、CRC-8、LRC、Fletcher-16、Adler-32）、可选安装包与可选 `winget` 发布自动化
 - [x] v2.0（`M7`–`M10`）：标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5` + FireWater/键值正则/JustFloat）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列面板
 - [x] v2.1（`M11`）：零副作用双传输 MCP Server —— 常驻按需 `stdio` 中继、命名管道主/备选举与故障转移、可选仅回环 Streamable HTTP、8 个工具 + 资源/提示词、`--headless`、隔离 `mcp.json`、紧急暂停与用户优先的工作区仲裁
+- [x] v2.1（`M12`）：串口网络转发（`TCP` 服务端/客户端 + `UDP`）—— 面向 Linux/WSL2/CI 的远端互操作（`socat` / `ssh -R` / `pyserial`）、局域网暴露安全确认、插拔/烧录保活与序列运行期入站抑制
 - [ ] v2.2+ 展望：沙盒脚本引擎、A-to-B 透明总线桥接、更新检测
 
 ## 参与贡献

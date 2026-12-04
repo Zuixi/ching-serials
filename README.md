@@ -5,7 +5,7 @@
 A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
 port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
 
-> **Status: v2.1 release-ready (`M0`–`M11` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, Interactive `Send + Expect` Sequence Runner, and the zero-side-effect dual-transport **MCP Server for AI agents** are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer, and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
+> **Status: v2.1 release-ready (`M0`–`M12` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, Interactive `Send + Expect` Sequence Runner, zero-side-effect dual-transport **MCP Server for AI agents**, and **Serial-to-Network Forwarding (TCP / UDP)** are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer, and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
 
 ## Why another serial tool?
 
@@ -16,7 +16,7 @@ modular engine, with the practical tools embedded developers actually reach for 
 lossless Text/HEX/HEX+ASCII views, smart packet framing, quick commands, search/filter, CRC append,
 timed send, streaming recording, and per-device memory of your settings.
 
-## Features (v2.0)
+## Features (v2.0 / v2.1)
 
 - **Multi-Port Tabs (`TabView`)** — open multiple independent serial sessions in title-bar tabs with
   isolated per-tab DI scopes, atomic cross-tab port-lease conflict indicators & jump-to-owner actions,
@@ -45,6 +45,11 @@ timed send, streaming recording, and per-device memory of your settings.
   is isolated from `settings.json`, the GUI always wins on TX conflicts, Emergency Pause cancels
   in-flight work, writes require explicit consent, and `release_for_flash` hands a port to an
   external flasher and reconnects by device fingerprint after USB re-enumeration.
+- **Serial-to-Network Forwarding (v2.1, `M12`)** — expose any open serial session to Linux, WSL2, CI
+  runners, or local scripts as a **TCP server**, **TCP client**, or **UDP** endpoint with bounded
+  egress channels, copyable `socat` / `ssh -R` / `pyserial` interop commands, explicit LAN-exposure
+  confirmation, live throughput badges, hot-plug/flash client survival, and automatic inbound-write
+  suppression while an interactive or MCP sequence owns the wire.
 - **Port explorer** — instant COM port enumeration via Win32 `CfgMgr32`/`SetupAPI` (no slow WMI)
   with friendly names, USB VID/PID and driver info; live hot-plug refresh; reconnects to a device
   even if it comes back under a new COM number.
@@ -79,7 +84,7 @@ timed send, streaming recording, and per-device memory of your settings.
 | Agent integration | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0 — stdio relay + opt-in loopback Streamable HTTP |
 | Tests | xUnit + [com0com](https://com0com.sourceforge.net/) virtual port pairs |
 
-Architecture: a UI-free `ChingSerials.Core` library built from six composable domain blocks and
+Architecture: a UI-free `ChingSerials.Core` library built from composable domain blocks and
 pluggable TX/RX pipelines (`ISessionTap`, `IPacketFramer`, `IChecksumProvider`), with a thin
 WinUI 3 workbench (`IToolPanel`) on top. See [docs/architecture.md](docs/architecture.md) for details.
 
@@ -104,7 +109,7 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for attribution details.
 pwsh scripts/verify.ps1 -Full
 
 # Build portable win-x64 release ZIP + SHA256SUMS.txt (output: dist/)
-pwsh scripts/verify.ps1 -Release -Version 2.1.0
+pwsh scripts/verify.ps1 -Release -Version 0.0.4
 
 # Launch directly in hardware-free Demo / Loopback mode
 .\publish\win-x64\ChingSerials.App.exe --demo
@@ -125,6 +130,7 @@ pwsh scripts/verify.ps1 -Release -Version 2.1.0
 - [x] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`, safe OFF-by-default), extra checksums (CRC-32, CRC-8, LRC, Fletcher-16, Adler-32), optional installer + opt-in `winget` release automation
 - [x] v2.0 (`M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
 - [x] v2.1 (`M11`): zero-side-effect dual-transport MCP Server — persistent lazy `stdio` relay, Named Pipe election/failover, opt-in loopback Streamable HTTP, 8 tools + resources/prompts, `--headless`, isolated `mcp.json`, Emergency Pause, and user-always-wins workspace arbitration
+- [x] v2.1 (`M12`): Serial-to-Network Forwarding (`TCP` server/client + `UDP`) for Linux/WSL2/CI observers with copyable `socat`/`ssh -R`/`pyserial` commands, LAN-exposure confirmation, hot-plug/flash survival, and sequence write lockout
 - [ ] v2.2+ ideas: sandboxed scripting engine, transparent A-to-B bus bridging, auto-update
 
 ## Contributing
