@@ -9,22 +9,25 @@
 | Layer | Project | Hardware Needed? | Runs in CI? | Scope |
 |---|---|---|---|---|
 | **Unit Tests** | `tests/ChingSerials.Core.Tests` | No | Yes (every PR) | Framing, Hex/UTF-8/GBK codecs, CRC16, ANSI SGR parser, `RawFrameStore`, `DeviceIdentity`, `AtomicJsonStore`, `PeriodicSender`, `PortSession` (via `LoopbackSerialTransport`), Architecture dependency guard, plus the SDK-free MCP domain (`src/ChingSerials.Core/Mcp`) |
+| **CLI Unit Tests** | `tests/ChingSerials.Cli.Tests` | No | Yes (every PR, `verify.ps1 -Fast`) | CLI args/key routing, `ReadOnlyJsonStore`, target resolution/config merge, `VtStreamFilter`/transcoders, and the fake-console `CliSessionHost`/reconnect/stream-mode behavior (`M13`) |
 | **MCP Protocol / Relay Tests** | `tests/ChingSerials.Mcp.Tests` | No | Yes (every PR) | `McpCatalog`/hash parity, tool schemas & result projection, per-connection `McpPipeHost`, election, relay local answers/replay/disconnect, `--headless` agent service & stdio E2E |
 | **App-layer MCP Tests** | `tests/ChingSerials.App.Tests` | No | Yes (every PR) | WinUI dispatch, lockout recompute, user-wins cancellation wiring, `ReleasedForFlash` lease/banner behavior |
-| **Integration Tests** | `tests/ChingSerials.IntegrationTests` | `com0com` virtual pair (Trait-filtered) | Optional / self-hosted | Real `SerialPortStream` open/close/read/write across `COMx <-> COMy`, baud/parity config, DTR/RTS signaling, COM>9, port-busy detection, 921600 baud soak, plus the mandatory M11 MCP acceptance suite (`Mcp/**`) |
+| **Integration Tests** | `tests/ChingSerials.IntegrationTests` | `com0com` virtual pair (Trait-filtered) | Optional / self-hosted | Real `SerialPortStream` open/close/read/write across `COMx <-> COMy`, baud/parity config, DTR/RTS signaling, COM>9, port-busy detection, 921600 baud soak, the mandatory M11 MCP acceptance suite (`Mcp/**`), and the v2.2 CLI E2E slice (`Cli/**`) |
 | **UI Performance Prototype / Manual Matrix** | `src/ChingSerials.App` | Optional (can use built-in mock/loopback or real USB-UART) | Pre-release gate | 921600 flood UI FPS & memory bound, USB unplug mid-read, DPI/Theme switching, unpackaged clean-VM launch, M11 MCP manual matrix |
 
 ---
 
 ## 2. Mandatory Architecture Guard Tests
 
-Include an automated test in `ChingSerials.Core.Tests/ArchitectureGuardTests.cs`:
+Architecture guards are split across two projects because `ChingSerials.Core.Tests` references only `ChingSerials.Core`: checks 1-6 and the project-file half of 7 live in `ChingSerials.Core.Tests/ArchitectureGuardTests.cs`, while check 8 (and the runtime half of the CLI guard) lives in `ChingSerials.Cli.Tests`:
 1. `ChingSerials.Core` assembly MUST NOT reference `Microsoft.WindowsAppSDK`, `Microsoft.UI.*`, `WinRT.Runtime`, or `System.Management` (bans WMI re-introduction!).
 2. `ChingSerials.Core` MUST NOT reference `System.IO.Ports` (enforces `SerialPortStream`).
 3. `ChingSerials.Core` / `ChingSerials.Core.Tests` MUST NOT reference `ModelContextProtocol*` or `Microsoft.AspNetCore*`, and the Core test runtime MUST NOT load those assemblies (`Z2`).
 4. `ChingSerials.Mcp.Protocol` / `ChingSerials.Mcp` MUST NOT declare `Microsoft.AspNetCore*`, `Microsoft.WindowsAppSDK*`, `Microsoft.UI*`, or `WinRT.Runtime`.
 5. In `ChingSerials.App`, `Microsoft.AspNetCore` references/usings are confined to `src/ChingSerials.App/Mcp/Http/**`.
 6. `AppSettings` MUST expose no MCP properties (`Z1`); MCP settings live only in `mcp.json`.
+7. `ChingSerials.Cli.csproj` `PackageReference`, `Reference`, and `ProjectReference` items allow only `ChingSerials.Core` and build-time `Microsoft.Windows.CsWin32` (rejecting `ChingSerials.App`, `ChingSerials.Mcp*`, WinUI/WindowsAppSDK, `ModelContextProtocol*`, and `Microsoft.AspNetCore*`), and `ChingSerials.Core.csproj` MUST NOT declare `<InternalsVisibleTo>` for `cserial` or `ChingSerials.Cli` (Spec 13 §11.1).
+8. Runtime guards in `ChingSerials.Cli.Tests`: `typeof(Program).Assembly.GetReferencedAssemblies()` on `cserial` and the `ChingSerials.Cli.Tests.deps.json` transitive closure contain none of the forbidden packages above.
 
 ---
 
@@ -44,9 +47,15 @@ Include an automated test in `ChingSerials.Core.Tests/ArchitectureGuardTests.cs`
 
 ---
 
-## 3a. M13 CLI Suites (Planned)
+## 3a. M13 CLI Suites
 
-`tests/ChingSerials.Cli.Tests/**` (AnyCPU-only: args, key routing, VT filter, transcoders, resolver, read-only store, fake-console session host) runs in `verify.ps1 -Fast`. `tests/ChingSerials.IntegrationTests/Cli/**` stages `cserial.exe` with `portable.txt` and drives it in redirected-stdin stream mode over com0com (skips cleanly without `CHINGSERIALS_TEST_PORT_A/B`). Raw-mode console behavior and Inno installer PATH tests are covered by the manual matrix in [Spec 13 §11.4](../specs/13-cli.md#114-manual-matrix); a ConPTY harness is a documented follow-up, not a v2.2 gate.
+The shipped v2.2 CLI slice is covered at three levels:
+
+1. **Unit** — `tests/ChingSerials.Cli.Tests/**` (AnyCPU-only: args, key routing, VT filter, transcoders, resolver, read-only store, fake-console session host) runs in `verify.ps1 -Fast`/`-Full` and must complete in under 5 seconds.
+2. **E2E** — `tests/ChingSerials.IntegrationTests/Cli/**` stages `cserial.exe` with a `portable.txt` marker so it targets an isolated temp data directory, then drives it in redirected-stdin stream mode over com0com (skips cleanly without `CHINGSERIALS_TEST_PORT_A/B`). It asserts byte round-trips, `--hex`/`--encoding`/`--log`, `ls --json`, the `2`/`3`/`4`/`6` exit codes, pipe-vs-disk `--vt` defaults, and that no `ChingSerials.App` process is spawned.
+3. **Publish staging & smoke** — `verify.ps1 -Full` (after the App publish and MCP staging) publishes `ChingSerials.Cli`, copies `cserial.exe`/`cserial.dll`/`cserial.deps.json`/`cserial.runtimeconfig.json` into `publish/win-x64` without overwriting App/MCP files, asserts `ChingSerials.Core.dll` version and SHA-256 parity, then runs the Spec 13 §11.3 smoke (`--version`, `ls --json`, `connect COM999` -> `3`, `connect COM999 --baud 10` -> `6`, zero `ChingSerials.App` processes). PR CI runs `-Fast` only, so this smoke is local/release-only.
+
+Raw-mode console behavior and Inno installer PATH tests are covered by the manual matrix in [Spec 13 §11.4](../specs/13-cli.md#114-manual-matrix); a ConPTY harness is a documented follow-up, not a v2.2 gate.
 
 ---
 
@@ -118,3 +127,18 @@ Execute before tagging a v2.1 release (Spec 12 §9):
 - [ ] **HTTP port conflict**: Occupy `11228` -> HTTP fails closed while the Named Pipe remains operational.
 - [ ] **Elevated GUI vs non-elevated relay**: Relay reports `GUI_UNAVAILABLE` with an integrity diagnostic instead of silently launching.
 - [ ] **IDE start without GUI launch**: Opening the workspace in an MCP-aware IDE answers `initialize`/`tools/list` locally and spawns zero `ChingSerials.App` processes.
+
+### v2.2 CLI Manual Matrix
+
+Execute before tagging a v2.2 release (the full normative checklist is [Spec 13 §11.4](../specs/13-cli.md#114-manual-matrix)):
+
+- [ ] **1. Interactive keys**: Tab completion, Up/Down history, Left/Right/Home/End/Delete/Insert/Backspace (both `--backspace` modes), bare `Esc` (clean within ~30 ms), `F5`-`F12`, `Ctrl+Left`/`Right`, `Shift+Home`/`End`, and `Ctrl+A/E/U/K` behave as a terminal on Windows Terminal and conhost.
+- [ ] **2. `Ctrl+C` and clean exit**: `Ctrl+C` interrupts a device command while the CLI keeps running; `Ctrl+]` exits even after `F5`, `Ctrl+Left`, or an `ESC[6n` redraw, with no lost/duplicated parent-shell keystrokes, bracketed paste disabled again (`CSI ?2004l`), QuickEdit restored, and unchanged code pages.
+- [ ] **3. Output rendering and reset**: SGR colors, `clear`, bare `LF` (no staircasing), `CSI 6n` probes answered; exiting after `?25l`, `CSI 1;3 r`, and color output restores a clean prompt under both `--vt safe` and `--vt raw`; `htop`/`vi` work only under `--vt raw` while `--vt safe` blocks OSC, scrollback clear, mouse, and alternate-screen sequences.
+- [ ] **4. Reconnect across re-enumeration**: Unplug/replug (including rapid `< 150 ms` and ESP32-S3 USB COM renumbering) reconnects through the single-flight controller with zero double-open in `--log`; `s` confirms DTR/RTS start low and explicit pin state survives reconnect.
+- [ ] **5. Port busy**: Opening a port held by the GUI exits `4` with the contract message; closing the GUI tab and rerunning succeeds.
+- [ ] **6. Interrupt and close**: `Ctrl+Break` and closing the terminal restore the parent console and release the port without hanging; click-dragging in conhost during a 921600 flood causes no stall or drop notice.
+- [ ] **7. Paste and flood**: Bracketed paste containing `0x1D` does not exit on Windows Terminal/VS Code and the documented conhost raw-paste limitation is visible; large pastes neither corrupt output nor arm chords; a 921600 baud flood keeps the process responsive with a drop notice and filter recovery.
+- [ ] **8. Non-ASCII and IME**: UTF-8 (including 4-byte emoji/CJK), a GBK device with `--encoding gbk`, and an active Microsoft Pinyin IME do not break `Ctrl+]`/`Ctrl+^`/`Ctrl+C`/plain typing.
+- [ ] **9. Host terminals**: PowerShell, `cmd.exe`, Windows Terminal, VS Code, `| tee`, `> rx.bin`, `--hex > boot.hex`, and `type cmds.txt | cserial connect COM5` (stream mode with console stdout) render cleanly; Git Bash/mintty shows the stream-mode fallback notice; legacy conhost stderr notices contain no raw `^[2m`.
+- [ ] **10. Inno installer PATH**: With `addtopath` ticked, a new shell resolves `cserial` and `WM_SETTINGCHANGE` was broadcast; all-users mode updates `HKLM` (not an admin's `HKCU`); unticked installs leave `Path` byte-identical with no broadcast; upgrades preserve state; `/SILENT /TASKS="addtopath"` applies it; uninstall removes only `{app}` and preserves all other entries.

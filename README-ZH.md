@@ -5,7 +5,7 @@
 一款现代化的 **Windows 串口调试工具**：枚举串口、查看串口信息、配置串口参数、发送指令，
 并以文本 / 十六进制方式查看接收数据。技术栈：**C# + WinUI 3**。
 
-> **当前状态：v2.1 功能已就绪（`M0`–`M12` 全部落地）。** 标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5`）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器、零副作用双传输的 **MCP Server（AI 代理接入）**，以及 **串口网络转发（TCP / UDP）**，连同免打包自包含 `win-x64` 便携分发、按用户安装包与可选 `winget` 发布流程均已验证通过，详见下方[路线图](#路线图)。
+> **当前状态：v2.2 功能已就绪（`M0`–`M13` 全部落地）。** 标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5`）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器、零副作用双传输的 **MCP Server（AI 代理接入）**、**串口网络转发（TCP / UDP）**，以及 **`cserial.exe` 命令行伴侣**，连同免打包自包含 `win-x64` 便携分发、按用户安装包（含可选的 `cserial` PATH 任务）与可选 `winget` 发布流程均已验证通过，详见下方[路线图](#路线图)。
 
 ## 为什么再做一款串口工具？
 
@@ -14,8 +14,12 @@
 底层是模块化、高可靠、支持热插拔的串口引擎，并内置嵌入式开发者每天真正常用的功能——Text/HEX/HEX+ASCII
 无损切换、智能分包、快捷指令集、搜索过滤、CRC 校验追加、定时发送、流式录制，以及按设备记忆串口配置。
 
-## v2.0 / v2.1 核心功能
+## v2.0 / v2.1 / v2.2 核心功能
 
+- **命令行伴侣（`cserial.exe`，v2.2，`M13`）** —— 独立控制台终端透传工具，面向嵌入式设备 shell：
+  `Ctrl+C`、`Tab` 与方向键直接发送给设备，`Ctrl+]` 无条件退出，`Ctrl+^` 组合键覆盖 Break/DTR/RTS/重连/状态，
+  单航班重连控制器在 USB 重新枚举后自动找回设备。内置 `ls` 串口列表（`--json`、`--watch`）、默认 `--vt safe`
+  设备输出净化、只读复用已保存的设备配置、`--log` 录制，以及带背压的重定向标准输入流模式。
 - **标题栏多串口标签页（`TabView`）** —— 单窗口并行打开多个独立串口会话，每标签页拥有隔离的 DI 作用域，
   内置跨标签页原子端口租约冲突提示与一键跳转、设置变更跨标签页实时同步，以及活跃任务关闭保护。
 - **主区分栏实时波形绘制** —— 支持 **仅文本 / 上下分栏 / 仅波形** 三种视图，基于 `ScottPlot 5`（`SignalXY`）
@@ -87,6 +91,88 @@ pwsh scripts/verify.ps1 -Release -Version 0.0.4
 .\publish\win-x64\ChingSerials.Mcp.exe --headless --port COM5
 ```
 
+## 命令行伴侣（`cserial.exe`）
+
+`cserial.exe` 是与 GUI、MCP 可执行文件并列分发的独立控制台程序，用于把串口变成透明终端：键入的字节
+原样发送给设备，设备输出干净呈现，USB 重新枚举后自动重连。它仅引用 `ChingSerials.Core`，不会启动
+GUI/MCP，也不会创建任何设置或设备配置文件。
+
+### 快速开始
+
+```powershell
+cserial ls                         # 列出串口
+cserial ls --json                  # 机器可读列表
+cserial ls --watch                 # 持续输出热插拔事件，Ctrl+C 结束
+cserial connect COM5 -b 115200     # 交互式透传
+cserial connect                    # 自动选择唯一存在的串口
+cserial connect last               # settings.json 中记录的上一台设备
+cserial connect 303a:1001          # 按 VID:PID 匹配唯一 USB 设备
+
+# 流模式（stdin 为管道）：发送文件内容，接收空闲后退出
+type cmds.txt | cserial connect COM5
+
+# 二进制安全捕获到磁盘文件
+cserial connect COM5 > rx.bin
+
+# 交互使用的同时录制会话
+cserial connect COM5 --log session.txt --log-format text
+```
+
+### 交互按键
+
+- `Ctrl+C`、`Tab`、方向键以及其他所有按键都会转发给设备（`Ctrl+C` 不会退出或中断 CLI）。
+- `Ctrl+]` 无条件退出（括号粘贴状态下除外）。
+- `Ctrl+^` 打开 2 秒组合键窗口，下一个按键选择动作：
+  - `b` 发送 250 ms 中断；`d` 切换 DTR；`r` 切换 RTS；
+  - `c` 重连；`s` 显示状态；`x` 退出；`?` 显示按键帮助；
+  - `Ctrl+^` `Ctrl+^` 发送字面量 `0x1E`。
+- `--command-key none` 禁用组合键（此时 `Ctrl+^` 字节直接转发给设备）。
+
+### 输出净化（`--vt`）
+
+- 当 stdout 是控制台或管道时默认 `--vt safe`：SGR 颜色、光标移动与行编辑序列放行，而剪贴板/标题写入
+  （OSC 52）、备用屏幕、终端复位（RIS）、DA/XTWINOPS、鼠标/焦点上报与 C1 控制字符会被拦截。
+- 当 stdout 重定向到磁盘文件时默认 `--vt raw`，保证字节级精确捕获。
+- 在控制台上运行 `htop`、`vi` 等全屏 TUI 时请显式传 `--vt raw`。
+- `--hex` 输出接收数据的十六进制诊断转储，并绕过解码与 VT 过滤。
+
+### 流模式、Git Bash 与 PowerShell
+
+当 stdin 不是 Windows 控制台（管道、文件或 Git Bash/mintty）时，`cserial` 进入非交互流模式：stdin 字节
+带背压发送、不会被静默丢弃，接收数据写入 stdout。`--idle-exit <ms>`（默认 `1000`）在接收空闲后退出，
+`--duration <ms>` 限定采集时长。若重连超时或设备移除时仍有 stdin 字节未发送，会打印
+`error: <n> bytes could not be sent.` 并以 `5` 退出。
+
+Git Bash/mintty 给 `cserial` 的 stdin 是管道，因此在那里始终运行于流模式。需要交互模式请使用
+Windows Terminal、`conhost`、VS Code 集成终端或 `winpty`。
+
+在 Windows PowerShell 5.1 中通过管道发送非 ASCII 文本前，请先设置 UTF-8 输出（PowerShell 7+ 已默认 UTF-8）：
+
+```powershell
+[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+"version`r`n" | cserial connect COM5
+```
+
+### 退出码
+
+| 代码 | 含义 |
+|---|---|
+| `0` | 正常结束（退出键、流结束、`--duration` 到期、`ls`、`--help`/`--version`） |
+| `1` | 意外失败 |
+| `2` | 用法/语法错误或参数冲突 |
+| `3` | 目标不存在/有歧义/为空，或 `--wait-timeout` 到期 |
+| `4` | 串口被占用或拒绝访问 |
+| `5` | 设备移除、重连超时，或 stdin 字节未发送完 |
+| `6` | 串口配置无效 |
+| `130` | 被中断（`Ctrl+Break`、控制台关闭、流模式 `Ctrl+C`） |
+
+### 将 `cserial` 加入 PATH
+
+便携版用户可直接按路径运行 `cserial.exe`，或手动把目录加入 PATH。Inno 安装包提供默认未勾选的
+**“Add cserial to PATH”** 任务；静默安装可用 `/SILENT /TASKS="addtopath"`（升级时用
+`/MERGETASKS="addtopath"`）选择加入。该任务按安装模式写入当前用户或所有用户的环境变量 `Path`，并且
+仅在实际发生变化时广播 `WM_SETTINGCHANGE`；卸载时只移除安装目录条目。
+
 ## 路线图
 
 - [x] 搭建解决方案骨架（Core / App / Tests），打通 WinUI 3 自包含部署
@@ -100,7 +186,8 @@ pwsh scripts/verify.ps1 -Release -Version 0.0.4
 - [x] v2.0（`M7`–`M10`）：标题栏多串口标签页、主区分栏实时波形绘制（`ScottPlot 5` + FireWater/键值正则/JustFloat）、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列面板
 - [x] v2.1（`M11`）：零副作用双传输 MCP Server —— 常驻按需 `stdio` 中继、命名管道主/备选举与故障转移、可选仅回环 Streamable HTTP、8 个工具 + 资源/提示词、`--headless`、隔离 `mcp.json`、紧急暂停与用户优先的工作区仲裁
 - [x] v2.1（`M12`）：串口网络转发（`TCP` 服务端/客户端 + `UDP`）—— 面向 Linux/WSL2/CI 的远端互操作（`socat` / `ssh -R` / `pyserial`）、局域网暴露安全确认、插拔/烧录保活与序列运行期入站抑制
-- [ ] v2.2+ 展望：沙盒脚本引擎、A-to-B 透明总线桥接、更新检测
+- [x] v2.2（`M13`）：`cserial.exe` 命令行伴侣 —— `Ctrl+C`/`Tab`/方向键直接转发给设备的终端透传、`Ctrl+]` 无条件退出、`Ctrl+^` 组合键、按目标形式的单航班重连、默认 `--vt safe` 输出净化、`ls` 串口列表、只读复用设备配置、流模式与可选的安装包 PATH 任务
+- [ ] v2.3+ 展望：沙盒脚本引擎、A-to-B 透明总线桥接、更新检测
 
 ## 参与贡献
 
