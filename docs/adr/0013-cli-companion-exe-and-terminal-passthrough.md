@@ -1,4 +1,4 @@
-# ADR-0012: `cserial.exe` Command-Line Companion — Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes
+# ADR-0013: `cserial.exe` Command-Line Companion — Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes
 
 - **Status**: Accepted (`M13.0`-`M13.3` implemented and verified; pre-release manual matrix pending before tagging)
 - **Date**: 2026-12-04

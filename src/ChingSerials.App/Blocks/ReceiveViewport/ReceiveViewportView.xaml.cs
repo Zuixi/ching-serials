@@ -62,6 +62,7 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        ViewModel.PauseBatchPump();
         FramesScrollView.RemoveHandler(UIElement.PointerWheelChangedEvent, _zoomWheelHandler);
         ViewModel.ScrollToBottomRequested -= OnScrollToBottomRequested;
         ViewModel.PinToBottomRequested -= OnPinToBottomRequested;

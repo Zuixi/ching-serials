@@ -1185,6 +1185,9 @@
   <data name="Waveform_RegexErrorFormat" xml:space="preserve">
     <value>解析错误：{0}</value>
   </data>
+  <data name="Waveform_RenderFaultedFormat" xml:space="preserve">
+    <value>波形渲染已停止：{0}</value>
+  </data>
   <data name="Waveform_CrosshairFormat" xml:space="preserve">
     <value>X = {0:0.###}</value>
   </data>
@@ -1319,6 +1322,12 @@
   </data>
   <data name="Waveform_LegendVisibilityButton.AutomationProperties.Name" xml:space="preserve">
     <value>显示或隐藏此通道</value>
+  </data>
+  <data name="Waveform_ResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>拖动以调整日志与波形分屏比例</value>
+  </data>
+  <data name="Waveform_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>调整日志与波形分屏比例</value>
   </data>
   <data name="MainWindow_NewTabMenuButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>新建标签页</value>

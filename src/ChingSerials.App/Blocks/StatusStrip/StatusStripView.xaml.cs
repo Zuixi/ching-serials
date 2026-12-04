@@ -11,6 +11,7 @@ public sealed partial class StatusStripView : UserControl
         ViewModel = viewModel;
         InitializeComponent();
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     public StatusStripViewModel ViewModel { get; }
@@ -22,4 +23,7 @@ public sealed partial class StatusStripView : UserControl
             ViewModel.StartPolling(DispatcherQueue);
         }
     }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) =>
+        ViewModel.PausePolling();
 }

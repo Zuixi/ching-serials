@@ -62,6 +62,10 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private byte _lastBusChannelFilter;
     private int _currentMatchIndex = -1;
     private int _idleDisconnectedTicks;
+    private long _lastEvictedFrameCount = -1;
+    private bool _lastShowJumpToBottomPill;
+    private bool _isBatchPumpActive;
+    private bool _hasPendingSearchDebounce;
     private List<int> _matchIndices = [];
     private bool _isInitializing;
     private bool _disposed;
@@ -225,34 +229,66 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     public void StartBatchPump(DispatcherQueue dispatcherQueue)
     {
-        if (_batchTimer is not null)
+        if (_disposed)
         {
             return;
         }
 
-        _batchTimer = dispatcherQueue.CreateTimer();
-        _batchTimer.Interval = TimeSpan.FromMilliseconds(BatchIntervalMs);
-        _batchTimer.Tick += OnBatchTick;
-        _batchTimer.Start();
+        var resuming = _batchTimer is not null;
+        _isBatchPumpActive = true;
+        _idleDisconnectedTicks = 0;
 
-        _searchDebounceTimer = dispatcherQueue.CreateTimer();
-        _searchDebounceTimer.Interval = TimeSpan.FromMilliseconds(SearchDebounceMs);
-        _searchDebounceTimer.IsRepeating = false;
-        _searchDebounceTimer.Tick += OnSearchDebounceTick;
+        if (_batchTimer is null)
+        {
+            _batchTimer = dispatcherQueue.CreateTimer();
+            _batchTimer.Interval = TimeSpan.FromMilliseconds(BatchIntervalMs);
+            _batchTimer.Tick += OnBatchTick;
+
+            _searchDebounceTimer = dispatcherQueue.CreateTimer();
+            _searchDebounceTimer.Interval = TimeSpan.FromMilliseconds(SearchDebounceMs);
+            _searchDebounceTimer.IsRepeating = false;
+            _searchDebounceTimer.Tick += OnSearchDebounceTick;
+        }
+
+        if (!_batchTimer.IsRunning)
+        {
+            _batchTimer.Start();
+        }
+
+        if (resuming && !IsScrollPaused)
+        {
+            PullDeltaFramesNow();
+        }
+
+        if (_hasPendingSearchDebounce && _searchDebounceTimer is { IsRunning: false })
+        {
+            _searchDebounceTimer.Start();
+        }
+    }
+
+    public void PauseBatchPump()
+    {
+        _isBatchPumpActive = false;
+        _batchTimer?.Stop();
+        _searchDebounceTimer?.Stop();
     }
 
     private void OnBatchTick(DispatcherQueueTimer sender, object args)
     {
         var store = _workspace.Frames;
         var evicted = store.EvictedFrameCount;
-        if (evicted > 0)
+        if (evicted != _lastEvictedFrameCount)
         {
-            ShowTrimmedPill = true;
-            TrimmedPillText = _localization.Format("ReceiveViewport_TrimmedPillFormat", evicted);
-        }
-        else if (ShowTrimmedPill)
-        {
-            ShowTrimmedPill = false;
+            _lastEvictedFrameCount = evicted;
+            if (evicted > 0)
+            {
+                ShowTrimmedPill = true;
+                TrimmedPillText = _localization.Format("ReceiveViewport_TrimmedPillFormat", evicted);
+            }
+            else if (ShowTrimmedPill)
+            {
+                ShowTrimmedPill = false;
+            }
         }
 
         if (IsScrollPaused)
@@ -262,7 +298,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             {
                 PendingNewCount = unread;
                 UpdateJumpToBottomText();
-                OnPropertyChanged(nameof(ShowJumpToBottomPill));
+                NotifyShowJumpToBottomPillIfChanged();
             }
 
             return;
@@ -340,8 +376,18 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             ScrollToBottomRequested?.Invoke(this, ContentAppendedEventArgs.For(layoutShiftExpected));
         }
 
-        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        NotifyShowJumpToBottomPillIfChanged();
         return true;
+    }
+
+    private void NotifyShowJumpToBottomPillIfChanged()
+    {
+        var current = ShowJumpToBottomPill;
+        if (current != _lastShowJumpToBottomPill)
+        {
+            _lastShowJumpToBottomPill = current;
+            OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        }
     }
 
     private void OnLanguageChanged(object? sender, string e) =>
@@ -351,6 +397,13 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     {
         GarbledHintTitle = _localization.GetString("ReceiveViewport_GarbledHintTitle");
         GarbledHintMessage = _localization.GetString("ReceiveViewport_GarbledHintMessage");
+        _lastEvictedFrameCount = -1;
+        if (_workspace.Frames.EvictedFrameCount is > 0 and var evicted)
+        {
+            _lastEvictedFrameCount = evicted;
+            TrimmedPillText = _localization.Format("ReceiveViewport_TrimmedPillFormat", evicted);
+        }
+
         UpdateJumpToBottomText();
 
         // Capture current mode BEFORE replacing ItemsSource: WinUI ComboBox TwoWay binding
@@ -484,7 +537,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private void EnsureBatchTimerRunning()
     {
         _idleDisconnectedTicks = 0;
-        if (_batchTimer is { IsRunning: false })
+        if (_isBatchPumpActive && !_disposed && _batchTimer is { IsRunning: false })
         {
             _batchTimer.Start();
         }

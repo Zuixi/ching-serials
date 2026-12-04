@@ -4,8 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:res="using:ChingSerials.App.Services"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:ChingSerials.App.Blocks.Waveform"
-    xmlns:scottplot="using:ScottPlot.WinUI">
+    xmlns:local="using:ChingSerials.App.Blocks.Waveform">
 
     <Grid Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <Grid.RowDefinitions>
@@ -201,14 +200,9 @@
 
         <!-- Plot + overlays -->
         <Grid Grid.Row="1" MinHeight="120">
-            <scottplot:WinUIPlot
+            <local:AsyncWaveformPlotControl
                 x:Name="WavePlot"
-                IsTabStop="True"
-                KeyDown="OnPlotKeyDown"
-                PointerExited="OnPlotPointerExited"
-                PointerMoved="OnPlotPointerMoved"
-                PointerPressed="OnPlotPointerPressed"
-                PointerWheelChanged="OnPlotPointerWheelChanged" />
+                IsTabStop="True" />
 
             <Border
                 MaxWidth="360"

@@ -26,7 +26,8 @@
     <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.250402" />
     <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.250402" />
     <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.2.250402" />
-    <PackageVersion Include="ScottPlot.WinUI" Version="5.1.59" />
+    <PackageVersion Include="ScottPlot" Version="5.1.59" />
+    <PackageVersion Include="SkiaSharp" Version="3.119.0" />
 
     <!-- MCP SDK (Apache-2.0) & hosting primitives (MIT) -->
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />

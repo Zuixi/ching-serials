@@ -57,7 +57,7 @@ public sealed partial class ReceiveViewportViewModel
         }
 
         UpdateJumpToBottomText();
-        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        NotifyShowJumpToBottomPillIfChanged();
     }
 
     public void ToggleRowSelection(RenderedFrameItem item, bool multiSelect)
@@ -134,7 +134,7 @@ public sealed partial class ReceiveViewportViewModel
         }
 
         UpdateJumpToBottomText();
-        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        NotifyShowJumpToBottomPillIfChanged();
     }
 
     [RelayCommand]
@@ -145,7 +145,7 @@ public sealed partial class ReceiveViewportViewModel
         EnsureBatchTimerRunning();
         PullDeltaFramesNow(notifyScroll: false);
         UpdateJumpToBottomText();
-        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        NotifyShowJumpToBottomPillIfChanged();
         PinToBottomRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -171,7 +171,7 @@ public sealed partial class ReceiveViewportViewModel
             PinToBottomRequested?.Invoke(this, EventArgs.Empty);
         }
 
-        OnPropertyChanged(nameof(ShowJumpToBottomPill));
+        NotifyShowJumpToBottomPillIfChanged();
 
         if (_workspace.Recorder.IsRecording)
         {

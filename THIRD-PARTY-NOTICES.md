@@ -19,9 +19,9 @@ This file records third-party NuGet dependencies and open-source reference proje
 | `CommunityToolkit.WinUI.Controls.SettingsControls` | MIT | https://github.com/CommunityToolkit/Windows |
 | `CommunityToolkit.WinUI.Controls.Sizers` | MIT | https://github.com/CommunityToolkit/Windows |
 | `CommunityToolkit.WinUI.Converters` | MIT | https://github.com/CommunityToolkit/Windows |
-| `ScottPlot.WinUI` (and transitive `ScottPlot`) | MIT | https://github.com/ScottPlot/ScottPlot |
-| `SkiaSharp` & `SkiaSharp.Views.WinUI` (transitive via `ScottPlot.WinUI`) | MIT | https://github.com/mono/SkiaSharp |
-| `HarfBuzzSharp` (transitive via `ScottPlot.WinUI`) | MIT | https://github.com/mono/SkiaSharp |
+| `ScottPlot` | MIT | https://github.com/ScottPlot/ScottPlot |
+| `SkiaSharp` (and transitive `SkiaSharp.NativeAssets.Win32`) | MIT | https://github.com/mono/SkiaSharp |
+| `HarfBuzzSharp` (transitive via `ScottPlot` / `SkiaSharp.HarfBuzz`) | MIT | https://github.com/mono/SkiaSharp |
 | `Microsoft.NET.Test.Sdk` | MIT | https://github.com/microsoft/vstest |
 | `xunit` & `xunit.runner.visualstudio` | Apache-2.0 | https://github.com/xunit/xunit |
 | `coverlet.collector` | MIT | https://github.com/coverlet-coverage/coverlet |

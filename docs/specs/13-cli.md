@@ -5,7 +5,7 @@
   - `tests/ChingSerials.Cli.Tests/` (pure-logic and fake-driver tests)
   - `tests/ChingSerials.IntegrationTests/Cli/` (com0com E2E slice; skips cleanly without `CHINGSERIALS_TEST_PORT_A/B`)
 - **Scope Milestone**: `M13` ([task plan](../tasks/M13-cli.md))
-- **Governing ADR**: [ADR-0012](../adr/0012-cli-companion-exe-and-terminal-passthrough.md)
+- **Governing ADR**: [ADR-0013](../adr/0013-cli-companion-exe-and-terminal-passthrough.md)
 - **Related Docs**: [Spec 01 Discovery](01-discovery.md), [Spec 02 Transport](02-transport.md), [Spec 04 Session](04-session.md), [Spec 06 Storage](06-storage.md), [Serial Quirks](../standards/serial-quirks.md), [Architecture](../architecture.md)
 
 ---
@@ -94,7 +94,7 @@ cserial --version | --help | <verb> --help
 **Usage / syntax errors (`exit 2`) vs serial-config validation (`exit 6`)**:
 - **Exit `2`** (CLI syntax, flag conflicts, CLI-only timers, log preconditions): unknown options, missing option values, non-numeric or unparseable option tokens (`--baud abc`, `--parity foo`), extra positional arguments, invalid CLI-only timer values (`--idle-exit -1`, `--duration 0`, `--wait-timeout -1`, `--reconnect-timeout -1`), `--escape` equal to `--command-key` (including `--escape ctrl+^` when `--command-key` is left at its default — hint to pass `--command-key none` or another key), forbidden key specs, `--hex` combined with an **explicit** `--vt` flag (implicit `--vt` default never conflicts with `--hex`), `--reconnect` combined with `--no-reconnect`, `--no-reconnect` combined with an explicit `--reconnect-timeout`, `--rts` combined with hardware RTS/CTS flow control (`--flow rtscts` or `--flow rtscts-xonxoff`), `--log-overwrite` or `--log-format` without `--log`, `ls --watch` combined with `--json`, target `last` combined with `--no-profile`, or a `--log` path that is an existing directory or an existing file without `--log-overwrite`. (`--wait` + `--wait-timeout` is **valid**, not a conflict.)
 - **Exit `6`** (semantic/range validation of parsed serial configuration): parsed serial parameters outside legal hardware bounds (`--baud 10`, `--baud 5000000`, `--data 4`, `--data 9`, or transport-rejected `SerialErrorKind.InvalidConfig`).
-- `--idle-exit` and `--duration` print a one-line stderr warning and are ignored if supplied in interactive mode; `--echo` prints a one-line stderr warning and is ignored in stream mode or under `--hex`. The parser is hand-written BCL code (ADR-0012 decision 11).
+- `--idle-exit` and `--duration` print a one-line stderr warning and are ignored if supplied in interactive mode; `--echo` prints a one-line stderr warning and is ignored in stream mode or under `--hex`. The parser is hand-written BCL code (ADR-0013 decision 11).
 
 **Key spec grammar**: `ctrl+<char>` where `<char>` is `a`-`z` or one of `[ \ ] ^ _`, or a hex control byte `0x01`-`0x1F` (`ctrl+@` / `0x00` and bytes `>= 0x20` are rejected). Forbidden for both keys: `0x03 0x08 0x09 0x0A 0x0D 0x1B 0x7F`. Escape and command key must differ.
 
@@ -468,7 +468,7 @@ Seams: `IConsoleDriver` (real Win32 vs fake; `EnterRawMode`/`EnableConsoleVtOutp
 
 ## 14. Normative References
 
-- [ADR-0012](../adr/0012-cli-companion-exe-and-terminal-passthrough.md), [M13 task plan](../tasks/M13-cli.md)
+- [ADR-0013](../adr/0013-cli-companion-exe-and-terminal-passthrough.md), [M13 task plan](../tasks/M13-cli.md)
 - [Spec 04 Session](04-session.md) (reconnect, `SendRawAsync`, taps), [Spec 06 Storage](06-storage.md) (stores, recorder), [Spec 02 Transport](02-transport.md), [Spec 01 Discovery](01-discovery.md)
 - Microsoft Learn: Console Virtual Terminal Sequences; `SetConsoleMode`; `SetConsoleCtrlHandler`; `GetFileType`
 

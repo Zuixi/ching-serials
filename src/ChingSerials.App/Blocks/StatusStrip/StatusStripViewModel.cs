@@ -169,16 +169,29 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
 
     public void StartPolling(DispatcherQueue dispatcherQueue)
     {
-        if (_statsTimer is not null)
+        var resuming = _statsTimer is not null;
+        if (_statsTimer is null)
         {
-            return;
+            _statsTimer = dispatcherQueue.CreateTimer();
+            _statsTimer.Interval = TimeSpan.FromMilliseconds(500);
+            _statsTimer.Tick += OnStatsTick;
         }
 
-        _statsTimer = dispatcherQueue.CreateTimer();
-        _statsTimer.Interval = TimeSpan.FromMilliseconds(500);
-        _statsTimer.Tick += OnStatsTick;
-        _statsTimer.Start();
+        if (!_statsTimer.IsRunning)
+        {
+            _statsTimer.Start();
+            if (resuming)
+            {
+                UpdateTrafficDisplay();
+                if (_workspace.Recorder.IsRecording)
+                {
+                    UpdateRecordLabel();
+                }
+            }
+        }
     }
+
+    public void PausePolling() => _statsTimer?.Stop();
 
     [RelayCommand]
     public void ResetCounters()

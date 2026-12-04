@@ -6,7 +6,7 @@ namespace ChingSerials.Cli.Cli.Args;
 /// <summary>
 /// Every English user-facing string emitted by <c>cserial</c>: usage/help text, the connect banner,
 /// error lines, hints, and status notices. Keeping them here leaves a future localized resource swap
-/// in one place (ADR-0012 decision 13) and keeps views and parsers free of literals.
+/// in one place (ADR-0013 decision 13) and keeps views and parsers free of literals.
 /// </summary>
 internal static class CliMessages
 {
