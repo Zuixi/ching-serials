@@ -15,6 +15,7 @@ public sealed class VtStreamFilterTests
         { "\u001b[38:2::255:0:0mX", "\u001b[38:2::255:0:0mX" },
         { "\u001b[4:3mX", "\u001b[4:3mX" },
         { "\u001b[1;1HX", "\u001b[1;1HX" },
+        { "\u001b[2SX\u001b[2TY", "\u001b[2SX\u001b[2TY" },
         { "\u001b[2JX", "\u001b[2JX" },
         { "\u001b[0JX", "\u001b[0JX" },
         { "\u001b[1JX", "\u001b[1JX" },

@@ -25,7 +25,7 @@ internal sealed class VtStreamFilter
     private const string RateLimitDroppedMessage = "terminal query rate limit exceeded; CSI 5n/6n dropped";
 
     private static readonly SearchValues<char> _allowedCsiFinals =
-        SearchValues.Create("@ABCDEFGHJKLMPSXdfmnrsu");
+        SearchValues.Create("@ABCDEFGHJKLMPSTXdfmnrsu");
 
     private readonly VtPolicy _policy;
     private readonly TimeProvider _timeProvider;
