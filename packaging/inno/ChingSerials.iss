@@ -1,6 +1,6 @@
 ; Ching Serials — Inno Setup installer definition.
 ; Build (from the repository root, after `pwsh scripts/verify.ps1 -Release`):
-;   ISCC.exe /DAppVersion=0.0.3 packaging\inno\ChingSerials.iss
+;   ISCC.exe /DAppVersion=0.0.4 packaging\inno\ChingSerials.iss
 ; Optional overrides:
 ;   /DSourceDirPath=..\..\publish\win-x64   /DOutputDir=..\..\dist
 ; The portable ZIP remains the primary artifact; this installer simply wraps the
@@ -13,7 +13,7 @@
 ; `ChingSerials.Mcp.exe` over stdio (or `--headless`) find it next to the GUI executable.
 
 #ifndef AppVersion
-  #define AppVersion "0.0.3"
+  #define AppVersion "0.0.4"
 #endif
 
 #ifndef SourceDirPath
