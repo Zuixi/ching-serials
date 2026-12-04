@@ -1,6 +1,6 @@
 # Milestone M13: `cserial.exe` Command-Line Companion (v2.2)
 
-- **Status**: `[ ] Planned`
+- **Status**: `[ ] In Progress` (`M13.0` spike passed Q1-Q16; executing `M13.1`-`M13.3`)
 - **Origin**: GitHub issue #2. Confirmed primary scenario: interactive shell on an embedded device (`Ctrl+C`, `Tab`, arrow keys pass through to the device).
 - **Dependencies** (strictly ordered unless noted):
   - `M13.0` (1-2 day spike, throwaway code, **16 questions Q1-Q16**) is a hard prerequisite for `M13.1`.
@@ -24,7 +24,7 @@ Ship a standalone console executable, `cserial.exe`, that attaches to a serial p
 
 ## Tasks
 
-### [ ] M13.0 Console & Session Spike (1-2 Days, No Production Code Kept)
+### [x] M13.0 Console & Session Spike (1-2 Days, No Production Code Kept)
 - **Owned Paths**: `patches/spike-cli/**` (throwaway), `docs/specs/13-cli.md` and `docs/adr/0012-cli-companion-exe-and-terminal-passthrough.md` (record results only)
 - **Deliverables**: a minimal `net11.0-windows10.0.19041.0` console probe, recorded results for **all 16 questions (Q1-Q16)**, and spec/ADR edits locking every empirically resolved choice before `M13.1`:
   1. **Q1 — VT input delivery & chunk boundaries** *(go/no-go)*: with `ENABLE_VIRTUAL_TERMINAL_INPUT` and line/echo/processed/QuickEdit/Insert cleared, record exact bytes **and chunk boundaries** for `Backspace`, `Tab`, arrows, `Home`/`End`/`Insert`/`Delete`, `F5`-`F12`, `Ctrl+Left`/`Right`, `Shift+Home`/`End`, `Ctrl+C`, `Ctrl+]` (`0x1D`), `Ctrl+^` (`0x1E`), a synthetic `ESC[24;80R` terminal reply, and a pasted block on Windows Terminal and conhost (1809 baseline if available). If `0x1E` does not arrive reliably, select and record the fallback command key in an ADR-0012 addendum.
@@ -102,4 +102,4 @@ Ship a standalone console executable, `cserial.exe`, that attaches to a serial p
 
 ## Handoff Notes
 
-_(Each task adds a 1-3 line note here when checked off: files created/modified, deviations, follow-ups.)_
+- **M13.0** (`2026-12-04`): All 16 questions (`Q1`-`Q16`) passed **GO** on Windows 11 `10.0.26300.0` / .NET `11.0.100` (results recorded in [Spec 13 §15](../specs/13-cli.md#15-spike-results-m130)). Locked contracts: `ReadConsoleW` + duplicated-handle `CancelSynchronousIo` (`ReadConsoleInputW` rejected for keyup-only emoji surrogates); `WriteConsoleW` only with zero CP changes; `DISABLE_NEWLINE_AUTO_RETURN` left clear (`0x0007`); `CTRL_BREAK_EVENT` works with `ENABLE_PROCESSED_INPUT` cleared (handler sets atomic flag only and cancels CTS off-handler); `PublishReadyToRun=false` (Core SHA-256 parity + `ls` p95 `103.3 ms`, bundle `229.10 MiB`); `AllowUnsafeBlocks=true` required with zero `<NoWarn>`. No throwaway code kept.
