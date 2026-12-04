@@ -37,10 +37,12 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $SlnPath = Join-Path $RepoRoot 'ChingSerials.sln'
 $AppProj = Join-Path $RepoRoot 'src\ChingSerials.App\ChingSerials.App.csproj'
 $McpProj = Join-Path $RepoRoot 'src\ChingSerials.Mcp\ChingSerials.Mcp.csproj'
+$CliProj = Join-Path $RepoRoot 'src\ChingSerials.Cli\ChingSerials.Cli.csproj'
 $CoreTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Core.Tests\ChingSerials.Core.Tests.csproj'
 $IntegrationTestProj = Join-Path $RepoRoot 'tests\ChingSerials.IntegrationTests\ChingSerials.IntegrationTests.csproj'
 $McpTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Mcp.Tests\ChingSerials.Mcp.Tests.csproj'
 $AppTestProj = Join-Path $RepoRoot 'tests\ChingSerials.App.Tests\ChingSerials.App.Tests.csproj'
+$CliTestProj = Join-Path $RepoRoot 'tests\ChingSerials.Cli.Tests\ChingSerials.Cli.Tests.csproj'
 $PackagesProps = Join-Path $RepoRoot 'Directory.Packages.props'
 $BlameHangTimeout = '30s'
 
@@ -353,6 +355,17 @@ function Invoke-BuildAndUnitGate {
         $testArgs = New-DotNetTestArguments -Project $CoreTestProj -Filter $TestFilter -NoBuild
         & dotnet @testArgs
         if ($LASTEXITCODE -ne 0) { throw "Core.Tests failed (exit $LASTEXITCODE)." }
+    }
+
+    # v2.2 (M13): pure CLI logic, fake-console session host, and CLI architecture guard tests.
+    Invoke-GateStep -Name 'Tests: ChingSerials.Cli.Tests' -Remediation 'Fix failing CLI unit or architecture guard tests' -Action {
+        if (-not (Test-Path $CliTestProj)) {
+            Write-Host 'ChingSerials.Cli.Tests not scaffolded yet (pre-M13).'
+            return 'SKIP'
+        }
+        $testArgs = New-DotNetTestArguments -Project $CliTestProj -NoBuild
+        & dotnet @testArgs
+        if ($LASTEXITCODE -ne 0) { throw "Cli.Tests failed (exit $LASTEXITCODE)." }
     }
 
     # v2.1 (M11) Z2: prove the MCP SDK / ASP.NET Core assemblies are never loaded when MCP is

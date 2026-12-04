@@ -326,6 +326,57 @@ public sealed class ArchitectureGuardTests
         Assert.Empty(loaded);
     }
 
+    [Fact]
+    public void CliProject_DeclaresOnlyCoreAndCsWin32References()
+    {
+        // Spec 13 §11.1 check 1: ChingSerials.Cli may reference only ChingSerials.Core + build-time CsWin32.
+        var cliCsprojPath = Path.Combine(FindRepositoryRoot(), "src", "ChingSerials.Cli", "ChingSerials.Cli.csproj");
+        Assert.True(File.Exists(cliCsprojPath), $"Missing CLI project file: {cliCsprojPath}");
+
+        var document = XDocument.Load(cliCsprojPath);
+        var violations = new List<string>();
+
+        foreach (var element in document.Descendants().Where(static e => e.Name.LocalName is "PackageReference" or "Reference"))
+        {
+            var include = ((string?)element.Attribute("Include") ?? string.Empty).Split(',')[0].Trim();
+            if (!include.Equals("Microsoft.Windows.CsWin32", StringComparison.OrdinalIgnoreCase))
+            {
+                violations.Add($"ChingSerials.Cli.csproj declares disallowed {element.Name.LocalName} '{include}'");
+            }
+        }
+
+        foreach (var element in document.Descendants().Where(static e => e.Name.LocalName == "ProjectReference"))
+        {
+            var include = ((string?)element.Attribute("Include") ?? string.Empty).Replace('\\', '/').Trim();
+            if (!include.EndsWith("ChingSerials.Core.csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                violations.Add($"ChingSerials.Cli.csproj declares disallowed ProjectReference '{include}'");
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void CoreProject_DoesNotGrantInternalsVisibleToCli()
+    {
+        // Spec 13 §11.1 check 2: Core must never grant InternalsVisibleTo to cserial / ChingSerials.Cli.
+        var coreCsprojPath = FindCoreProjectPath();
+        var document = XDocument.Load(coreCsprojPath);
+
+        var forbiddenFriends = document
+            .Descendants()
+            .Where(static e => e.Name.LocalName == "InternalsVisibleTo")
+            .Select(static e => ((string?)e.Attribute("Include") ?? string.Empty).Split(',')[0].Trim())
+            .Where(static name =>
+                name.Equals("cserial", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("ChingSerials.Cli", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("ChingSerials.Cli.", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        Assert.Empty(forbiddenFriends);
+    }
+
     private static string FindRepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
