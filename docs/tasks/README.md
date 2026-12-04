@@ -1,6 +1,6 @@
 # Milestone Task Board & Multi-Agent Handoff Protocol
 
-> This folder breaks Ching Serials v1.0, v1.1, v2.0, v2.1, and the planned v2.2 CLI into **small, independently verifiable work packages** organized by milestone (`M0` through `M13`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
+> This folder breaks Ching Serials v1.0, v1.1, v2.0, v2.1, and v2.2 CLI into **small, independently verifiable work packages** organized by milestone (`M0` through `M13`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
 
 ---
 
@@ -70,7 +70,7 @@ flowchart LR
 | **M10** | [M10-sequence-runner.md](M10-sequence-runner.md) | `[x] Completed` | v2.0 P1: Interactive `Send + Expect` `SequenceRunnerPanel` (`IInteractiveSequenceRunner` async matcher, AutoReply/TX mutual exclusion, single-step) & v2.0 release gate |
 | **M11** | [M11-mcp-integration.md](M11-mcp-integration.md) | `[x] Completed` | v2.1: Zero-side-effect dual-transport MCP Server (persistent lazy Named Pipe `stdio` relay + opt-in Streamable HTTP `:11228`), 8 tools, isolated `mcp.json`, MCP-owned runner, `--headless`, tiered safety & Settings UI (`M11.0`-`M11.6`) |
 | **M12** | [M12-network-forwarding.md](M12-network-forwarding.md) | `[x] Completed` | v2.1 P1: Serial-to-Network Forwarding (`ChingSerials.Core.Forwarding` TCP server/client + UDP, `NetworkForwardPanel`) for Linux/WSL2/CI observers with hot-plug survival |
-| **M13** | [M13-cli.md](M13-cli.md) | `[ ] Planned` | v2.2: standalone `cserial.exe` terminal-passthrough CLI for embedded interactive shells (`connect` with `Ctrl+C`/`Tab`/arrows forwarded, `Ctrl+]` exit, auto-reconnect, `--vt safe`, stream mode, `ls`), GitHub issue #2; no Core contract changes (`M13.0`-`M13.3`) |
+| **M13** | [M13-cli.md](M13-cli.md) | `[x] Completed` | v2.2: standalone `cserial.exe` terminal-passthrough CLI for embedded interactive shells (`connect` with `Ctrl+C`/`Tab`/arrows forwarded, `Ctrl+]` exit, auto-reconnect, `--vt safe`, stream mode, `ls`), GitHub issue #2; no Core contract changes (`M13.0`-`M13.3`) |
 
 ---
 
