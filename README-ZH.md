@@ -12,7 +12,7 @@
 [![MCP Ready](https://img.shields.io/badge/MCP-8%20Tools%20%C2%B7%20stdio%20%2F%20HTTP-7c3aed?style=flat-square)](#ai-代理接入)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square)](LICENSE)
 
-[English](README.md) · [下载上手](#下载与快速上手) · [核心功能](#核心功能) · [命令行 (`cserial`)](#命令行伴侣) · [AI / MCP](#ai-代理接入) · [网络转发](#串口网络转发) · [快捷键](#快捷键) · [源码构建](#从源码构建)
+[English](README.md) · [下载上手](#下载与快速上手) · [用户手册](docs/guide/zh-CN/README.md) · [核心功能](#核心功能) · [命令行 (`cserial`)](#命令行伴侣) · [AI / MCP](#ai-代理接入) · [网络转发](#串口网络转发) · [快捷键](#快捷键) · [源码构建](#从源码构建)
 
 <br />
 
@@ -68,6 +68,16 @@ Get-Content .\SHA256SUMS.txt
 ```
 
 </details>
+
+### 新手指南与使用手册
+
+第一次使用，或想查阅单片机波形代码、接线示意与进阶玩法？请直接查阅完整的 **[用户手册](docs/guide/zh-CN/README.md)**：
+
+- **[1. 新手 5 分钟上手](docs/guide/zh-CN/getting-started.md)** —— 安装与便携目录结构、安全连接第一块开发板、DTR/RTS 保护、Text/HEX 无损视图与流式录盘。
+- **[2. 进阶调试工具实战](docs/guide/zh-CN/workbench-tools.md)** —— 实时波形单片机代码片段（C / Arduino / Python / JustFloat）、双口被动监听接线图、SSCOM `.ini` 导入、自动应答与 `Send + Expect` 序列。
+- **[3. AI 代理（MCP）联调指南](docs/guide/zh-CN/ai-mcp-guide.md)** —— Claude Code / Cursor / VS Code / WSL 2 / SSH 接入步骤、自动释放烧录重连闭环与 `--headless` 无头模式。
+- **[4. 命令行 `cserial` 与网络转发](docs/guide/zh-CN/cli-and-forwarding.md)** —— 终端透传快捷键、脚本管道自动化，以及 WSL 2 / Linux `socat` 与 `ssh -R` 联调实战。
+- **[5. 常见问题与排障速查](docs/guide/zh-CN/troubleshooting.md)** —— 端口占用、USB-CDC 连上无输出、乱码排查、波形空白、SmartScreen 校验与崩溃日志定位。
 
 ---
 
