@@ -9,4 +9,5 @@ public sealed record DisplayOptions(
     bool ParseAnsiColors = true,
     bool ShowTxFrames = true,
     double FontSize = 13.0,
-    byte BusChannelFilter = 0);
+    byte BusChannelFilter = 0,
+    string FontFamily = "");

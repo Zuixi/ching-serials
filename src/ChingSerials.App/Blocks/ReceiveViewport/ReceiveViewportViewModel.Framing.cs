@@ -185,6 +185,8 @@ public sealed partial class ReceiveViewportViewModel
         ShowTxFrames = options.ShowTxFrames;
         ParseAnsiColors = options.ParseAnsiColors;
         ViewportFontSize = options.FontSize;
+        ViewportFontFamily = options.FontFamily;
+        UpdateFontReadouts();
         _lastBusChannelFilter = options.BusChannelFilter;
 
         OnPropertyChanged(nameof(IsBusFilterAll));
@@ -200,6 +202,12 @@ public sealed partial class ReceiveViewportViewModel
     private void OnWorkspaceDisplayOptionsChanged(object? sender, DisplayOptions options) =>
         _dispatcher.Enqueue(() =>
         {
+            if (_pendingZoomPersistSize is { } pendingSize
+                && Math.Abs(options.FontSize - pendingSize) >= 0.05)
+            {
+                CancelPendingZoomPersistCts();
+            }
+
             var needsReproject = ViewMode != options.ViewMode
                 || SelectedEncoding.Kind != options.Encoding
                 || ShowTimestamps != options.ShowTimestamps

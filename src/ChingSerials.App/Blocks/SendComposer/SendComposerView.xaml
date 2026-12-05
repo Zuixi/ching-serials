@@ -54,6 +54,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <StackPanel
@@ -199,8 +200,32 @@
             </Button>
 
             <Button
-                res:Res.Key="SendComposer_HistoryButton"
+                res:Res.Key="SendComposer_ControlKeysButton"
                 Grid.Column="5"
+                IsEnabled="{x:Bind ViewModel.CanSendControlKey, Mode=OneWay}"
+                Style="{StaticResource ToolbarIconButtonStyle}">
+                <FontIcon Glyph="&#xE756;" Style="{StaticResource ToolbarGlyphStyle}" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedRight">
+                        <MenuFlyoutItem
+                            res:Res.Key="SendComposer_ControlKeyCtrlC"
+                            Command="{x:Bind ViewModel.SendCtrlCCommand}" />
+                        <MenuFlyoutItem
+                            res:Res.Key="SendComposer_ControlKeyCtrlD"
+                            Command="{x:Bind ViewModel.SendCtrlDCommand}" />
+                        <MenuFlyoutItem
+                            res:Res.Key="SendComposer_ControlKeyCtrlZ"
+                            Command="{x:Bind ViewModel.SendCtrlZCommand}" />
+                        <MenuFlyoutItem
+                            res:Res.Key="SendComposer_ControlKeyEsc"
+                            Command="{x:Bind ViewModel.SendEscCommand}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+
+            <Button
+                res:Res.Key="SendComposer_HistoryButton"
+                Grid.Column="6"
                 Style="{StaticResource ToolbarIconButtonStyle}">
                 <FontIcon Glyph="&#xE81C;" Style="{StaticResource ToolbarGlyphStyle}" />
                 <Button.Flyout>
@@ -291,7 +316,7 @@
 
             <Button
                 res:Res.Key="SendComposer_PeriodicButton"
-                Grid.Column="6"
+                Grid.Column="7"
                 AutomationProperties.Name="{x:Bind ViewModel.PeriodicBadgeText, Mode=OneWay}"
                 Command="{x:Bind ViewModel.OpenPeriodicPanelCommand}"
                 Style="{StaticResource ToolbarPillButtonStyle}">
@@ -312,7 +337,7 @@
 
             <Button
                 res:Res.Key="SendComposer_SaveQuickButton"
-                Grid.Column="7"
+                Grid.Column="8"
                 Command="{x:Bind ViewModel.SaveAsQuickCommandCommand}"
                 IsEnabled="{x:Bind ViewModel.CanSaveQuickCommand, Mode=OneWay}"
                 Style="{StaticResource ToolbarIconButtonStyle}">
@@ -320,7 +345,7 @@
             </Button>
 
             <Border
-                Grid.Column="8"
+                Grid.Column="9"
                 Padding="{StaticResource PaddingChip}"
                 VerticalAlignment="Center"
                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
@@ -361,7 +386,7 @@
 
             <Button
                 res:Res.Key="SendComposer_SendButton"
-                Grid.Column="9"
+                Grid.Column="10"
                 MinWidth="76"
                 Command="{x:Bind ViewModel.SendCommand}"
                 IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"

@@ -22,6 +22,8 @@ public sealed record OpenToolPanelMessage(string PanelId);
 
 public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);
 
+public sealed record SendControlKeyMessage(byte ControlByte);
+
 public sealed record SyncFramingOptionsMessage;
 
 public sealed record BusChannelAliasesChangedMessage;

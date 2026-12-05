@@ -94,6 +94,123 @@ public sealed class FrameViewProjectorTests
         Assert.Null(stripped.AnsiRuns);
     }
 
+    [Theory]
+    [InlineData("hello\r\n", "hello")]
+    [InlineData("hello\n", "hello")]
+    [InlineData("hello\r", "hello")]
+    [InlineData("hello\r\r\n", "hello\r")]
+    [InlineData("line1\r\nline2\r\n", "line1\r\nline2")]
+    [InlineData("\r\n", "")]
+    [InlineData("\n\n", "\n")]
+    public void ProjectText_TrimsSingleTrailingLineBreak_WithoutDroppingInternalNewlines(string raw, string expected)
+    {
+        var frame = new DataFrame(1, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes(raw));
+        var display = new DisplayOptions(ViewMode: ReceiveViewMode.Text);
+
+        var projected = FrameViewProjector.Project(in frame, display, CompiledSearchFilter.Empty, out _, out _, out _);
+
+        Assert.NotNull(projected);
+        Assert.Equal(expected, projected.PlainText);
+        Assert.Null(projected.AnsiRuns);
+
+        // Lossless raw bytes stay intact when switching to HEX view.
+        var asHex = FrameViewProjector.Project(
+            in frame,
+            display with { ViewMode = ReceiveViewMode.Hex },
+            CompiledSearchFilter.Empty,
+            out _,
+            out _,
+            out _);
+        Assert.NotNull(asHex);
+        Assert.Equal(HexCodec.FormatHex(frame.Payload.Span), asHex.PlainText);
+    }
+
+    [Fact]
+    public void ProjectAnsi_TrimsSingleTrailingLineBreak_AcrossRunBoundariesAndPreservesInternalNewlines()
+    {
+        var display = new DisplayOptions(ViewMode: ReceiveViewMode.Text, ParseAnsiColors: true);
+
+        // Trailing CRLF after SGR reset -> drops trailing "\r\n" run cleanly.
+        var afterReset = new DataFrame(1, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32mOK\x1b[0m\r\n"));
+        var p1 = FrameViewProjector.Project(in afterReset, display, CompiledSearchFilter.Empty, out _, out _, out _);
+        Assert.NotNull(p1);
+        Assert.Equal("OK", p1.PlainText);
+        Assert.NotNull(p1.AnsiRuns);
+        Assert.Single(p1.AnsiRuns);
+        Assert.Equal("OK", p1.AnsiRuns[0].Text);
+        Assert.Equal(AnsiStandardColor.Green, p1.AnsiRuns[0].Foreground);
+
+        // Trailing CRLF before SGR reset -> slices inside the green run.
+        var beforeReset = new DataFrame(2, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32mOK\r\n\x1b[0m"));
+        var p2 = FrameViewProjector.Project(in beforeReset, display, CompiledSearchFilter.Empty, out _, out _, out _);
+        Assert.NotNull(p2);
+        Assert.Equal("OK", p2.PlainText);
+        Assert.NotNull(p2.AnsiRuns);
+        Assert.Single(p2.AnsiRuns);
+        Assert.Equal("OK", p2.AnsiRuns[0].Text);
+
+        // Cross-run CRLF ("\r" in green run, "\n" in default run) -> trims both across boundary.
+        var crossRun = new DataFrame(3, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32mOK\r\x1b[0m\n"));
+        var p3 = FrameViewProjector.Project(in crossRun, display, CompiledSearchFilter.Empty, out _, out _, out _);
+        Assert.NotNull(p3);
+        Assert.Equal("OK", p3.PlainText);
+        Assert.NotNull(p3.AnsiRuns);
+        Assert.Single(p3.AnsiRuns);
+        Assert.Equal("OK", p3.AnsiRuns[0].Text);
+
+        // Internal CRLF followed by more text must NOT be stripped.
+        var internalBreak = new DataFrame(4, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32mOK\r\n\x1b[0mX"));
+        var p4 = FrameViewProjector.Project(in internalBreak, display, CompiledSearchFilter.Empty, out _, out _, out _);
+        Assert.NotNull(p4);
+        Assert.Equal("OK\r\nX", p4.PlainText);
+        Assert.NotNull(p4.AnsiRuns);
+        Assert.Equal(2, p4.AnsiRuns.Count);
+
+        // ANSI-only blank line trims to empty string with null runs (fast path).
+        var blankAnsi = new DataFrame(5, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32m\r\n\x1b[0m"));
+        var p5 = FrameViewProjector.Project(in blankAnsi, display, CompiledSearchFilter.Empty, out _, out _, out _);
+        Assert.NotNull(p5);
+        Assert.Equal(string.Empty, p5.PlainText);
+        Assert.Null(p5.AnsiRuns);
+    }
+
+    [Fact]
+    public void ProjectText_EscapesNonPrintableControlBytesForTxOnly_WithoutAffectingRxOrGarbledCounts()
+    {
+        var display = new DisplayOptions(ViewMode: ReceiveViewMode.Text, ParseAnsiColors: true);
+
+        // TX control bytes (Ctrl+C, Ctrl+D, Ctrl+Z, standalone ESC) render visibly as \xHH.
+        var ctrlC = new DataFrame(1, DateTimeOffset.UtcNow, FrameDirection.Tx, new byte[] { 0x03 });
+        var txC = FrameViewProjector.Project(in ctrlC, display, CompiledSearchFilter.Empty, out var rawC, out var escC, out var ctlC);
+        Assert.NotNull(txC);
+        Assert.Equal(@"\x03", txC.PlainText);
+        Assert.Equal(0, rawC);
+        Assert.Equal(0, escC);
+        Assert.Equal(0, ctlC);
+
+        var ctrlD = new DataFrame(2, DateTimeOffset.UtcNow, FrameDirection.Tx, new byte[] { 0x04 });
+        Assert.Equal(@"\x04", FrameViewProjector.Project(in ctrlD, display, CompiledSearchFilter.Empty, out _, out _, out _)!.PlainText);
+
+        var ctrlZ = new DataFrame(3, DateTimeOffset.UtcNow, FrameDirection.Tx, new byte[] { 0x1A });
+        Assert.Equal(@"\x1A", FrameViewProjector.Project(in ctrlZ, display, CompiledSearchFilter.Empty, out _, out _, out _)!.PlainText);
+
+        var esc = new DataFrame(4, DateTimeOffset.UtcNow, FrameDirection.Tx, new byte[] { 0x1B });
+        Assert.Equal(@"\x1B", FrameViewProjector.Project(in esc, display, CompiledSearchFilter.Empty, out _, out _, out _)!.PlainText);
+
+        // Trailing CRLF on TX is still trimmed BEFORE control-char escaping.
+        var txCmd = new DataFrame(5, DateTimeOffset.UtcNow, FrameDirection.Tx, Encoding.ASCII.GetBytes("AT+GMR\r\n"));
+        Assert.Equal("AT+GMR", FrameViewProjector.Project(in txCmd, display, CompiledSearchFilter.Empty, out _, out _, out _)!.PlainText);
+
+        // RX control bytes are NOT escaped (preserves existing RX display/search/garbled-detection semantics).
+        var rxCtrl = new DataFrame(6, DateTimeOffset.UtcNow, FrameDirection.Rx, new byte[] { 0x03 });
+        var rxProjected = FrameViewProjector.Project(in rxCtrl, display, CompiledSearchFilter.Empty, out var rxRaw, out var rxEsc, out var rxCtl);
+        Assert.NotNull(rxProjected);
+        Assert.Equal("\u0003", rxProjected.PlainText);
+        Assert.Equal(1, rxRaw);
+        Assert.Equal(0, rxEsc);
+        Assert.Equal(1, rxCtl);
+    }
+
     [Fact]
     public void SearchAndFilter_SupportsSubstringCaseSensitiveRegexAndHandlesInvalidRegex()
     {

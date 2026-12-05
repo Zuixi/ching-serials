@@ -84,7 +84,8 @@ public sealed record AppSettings(
     WindowBounds? MainWindowBounds = null,   // multi-monitor-clamped window bounds + maximized state
     string DefaultCenterLayout = "LogOnly",  // v2.0 (M8): seed for newly opened tabs ONLY ("LogOnly" on fresh install, "Split", "PlotOnly") — never overwrites already-open tabs via Changed
     double DefaultWaveformSplitRatio = 0.45,// v2.0 (M8): seed split ratio for newly opened tabs ONLY
-    double ToolShelfWidth = 320.0);          // clamped to 240–560 DIP
+    double ToolShelfWidth = 320.0,           // clamped to 240–560 DIP
+    string ViewportFontFamily = "");         // empty = default "Cascadia Mono, Consolas, Courier New"; sanitized to <= 128 non-control chars
                                              // v2.1 (M11, ADR-0010): NO MCP property here. MCP settings + DPAPI token live in
                                              // mcp.json (IMcpSettingsStore, Spec 12 §2.1) so no AppSettings save can roll them back.
 

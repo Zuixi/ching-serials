@@ -39,10 +39,12 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 {
     private const int BatchIntervalMs = 33;
     private const int SearchDebounceMs = 150;
+    private const int ZoomPersistDebounceMs = 200;
     private const int IdleStopTickThreshold = 12;
 
     private readonly ITabWorkspaceBase _workspace;
     private readonly IAppSettingsStore _settingsStore;
+    private readonly ISettingsWindowService _settingsWindowService;
     private readonly ILocalizationService _localization;
     private readonly IDialogService _dialogService;
     private readonly IUiDispatcher _dispatcher;
@@ -54,6 +56,9 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private DispatcherQueueTimer? _batchTimer;
     private DispatcherQueueTimer? _searchDebounceTimer;
     private CancellationTokenSource? _reprojectCts;
+    private CancellationTokenSource? _zoomPersistCts;
+    private Task _pendingZoomPersistTask = Task.CompletedTask;
+    private double? _pendingZoomPersistSize;
     private CompiledSearchFilter _compiledFilter = CompiledSearchFilter.Empty;
     private bool _garbledHintDismissed;
     private long _garbledSampleRawBytes;
@@ -101,6 +106,15 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     public partial double ViewportFontSize { get; set; }
 
     [ObservableProperty]
+    public partial string ViewportFontFamily { get; set; }
+
+    [ObservableProperty]
+    public partial string ViewportFontSizeText { get; set; }
+
+    [ObservableProperty]
+    public partial string ViewportFontFamilyLabel { get; set; }
+
+    [ObservableProperty]
     public partial bool ShowGarbledHint { get; set; }
 
     [ObservableProperty]
@@ -121,6 +135,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     public ReceiveViewportViewModel(
         ITabWorkspaceBase workspace,
         IAppSettingsStore settingsStore,
+        ISettingsWindowService settingsWindowService,
         ILocalizationService localization,
         IDialogService dialogService,
         IUiDispatcher dispatcher,
@@ -128,6 +143,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     {
         _workspace = workspace;
         _settingsStore = settingsStore;
+        _settingsWindowService = settingsWindowService;
         _localization = localization;
         _dialogService = dialogService;
         _dispatcher = dispatcher;
@@ -157,6 +173,9 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             ShowTxFrames = true;
             ParseAnsiColors = true;
             ViewportFontSize = 13.0;
+            ViewportFontFamily = string.Empty;
+            ViewportFontSizeText = "13 pt";
+            ViewportFontFamilyLabel = string.Empty;
             JumpToBottomText = string.Empty;
             SearchQuery = string.Empty;
             RegexErrorTooltip = string.Empty;
@@ -361,7 +380,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             RebuildMatchIndices();
         }
 
-        if (IsAnchored)
+        if (notifyScroll && IsAnchored)
         {
             PendingNewCount += tickResult.AddedCount;
             UpdateJumpToBottomText();
@@ -405,6 +424,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         UpdateJumpToBottomText();
+        UpdateFontReadouts();
 
         // Capture current mode BEFORE replacing ItemsSource: WinUI ComboBox TwoWay binding
         // synchronously pushes null into SelectedFramingMode when ItemsSource changes.
@@ -476,6 +496,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             _reprojectCts.Dispose();
             _reprojectCts = null;
         }
+
+        CancelPendingZoomPersistCts();
 
         _workspace.DisplayOptionsChanged -= OnWorkspaceDisplayOptionsChanged;
         if (_workspace is ISessionWorkspace serial)

@@ -1804,6 +1804,9 @@ Ctrl+E	聚焦发送框
 Ctrl+F	搜索与过滤
 Ctrl+L	清空日志
 Ctrl+P	暂停 / 继续滚动
+Ctrl+C	复制选中帧（接收区）
+Ctrl+= / - / 0	缩放接收区字号（也支持 Ctrl+滚轮）
+Alt+C	发送 Ctrl+C (0x03) 中断
 Ctrl+1..9	运行快捷命令槽位
 Alt+W	切换 文本 / 分屏 / 波形 布局
 Ctrl+T	新建串口标签页
@@ -2481,6 +2484,78 @@ F1	显示此列表</value>
   </data>
   <data name="McpLock_StopAiOperation.Content" xml:space="preserve">
     <value>停止 AI</value>
+  </data>
+  <data name="Settings_FontFamilyTitle.Text" xml:space="preserve">
+    <value>接收区字体</value>
+  </data>
+  <data name="Settings_FontFamilyDesc.Text" xml:space="preserve">
+    <value>用于接收区与发送输入框的等宽或中文友好字体（缺失字形自动回退 Cascadia Mono / Consolas）</value>
+  </data>
+  <data name="Settings_FontFamilyCombo.AutomationProperties.Name" xml:space="preserve">
+    <value>接收区字体</value>
+  </data>
+  <data name="Settings_FontFamilyResetButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>恢复默认字体</value>
+  </data>
+  <data name="Settings_FontFamilyResetButton.AutomationProperties.Name" xml:space="preserve">
+    <value>恢复默认字体</value>
+  </data>
+  <data name="Settings_FontFamilyDefault" xml:space="preserve">
+    <value>默认 (Cascadia Mono)</value>
+  </data>
+  <data name="Settings_FontFamilyDefaultShort" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="Settings_FontFamilyUnavailableFormat" xml:space="preserve">
+    <value>{0}（未安装，已回退默认）</value>
+  </data>
+  <data name="ReceiveViewport_FontButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>字体与字号 (Ctrl+滚轮 / Ctrl+± / Ctrl+0)</value>
+  </data>
+  <data name="ReceiveViewport_FontButton.AutomationProperties.Name" xml:space="preserve">
+    <value>字体与字号</value>
+  </data>
+  <data name="ReceiveViewport_FontFlyoutTitle.Text" xml:space="preserve">
+    <value>字体与字号</value>
+  </data>
+  <data name="ReceiveViewport_ZoomOutButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>缩小字号 (Ctrl+-)</value>
+  </data>
+  <data name="ReceiveViewport_ZoomOutButton.AutomationProperties.Name" xml:space="preserve">
+    <value>缩小字号</value>
+  </data>
+  <data name="ReceiveViewport_ZoomInButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>放大字号 (Ctrl+=)</value>
+  </data>
+  <data name="ReceiveViewport_ZoomInButton.AutomationProperties.Name" xml:space="preserve">
+    <value>放大字号</value>
+  </data>
+  <data name="ReceiveViewport_ZoomResetButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>重置字号 (Ctrl+0)</value>
+  </data>
+  <data name="ReceiveViewport_ZoomResetButton.AutomationProperties.Name" xml:space="preserve">
+    <value>重置字号</value>
+  </data>
+  <data name="ReceiveViewport_OpenFontSettingsButton.Content" xml:space="preserve">
+    <value>字体设置…</value>
+  </data>
+  <data name="SendComposer_ControlKeysButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>发送控制键 (Alt+C 发送 Ctrl+C)</value>
+  </data>
+  <data name="SendComposer_ControlKeysButton.AutomationProperties.Name" xml:space="preserve">
+    <value>发送控制键</value>
+  </data>
+  <data name="SendComposer_ControlKeyCtrlC.Text" xml:space="preserve">
+    <value>Ctrl+C · 中断 (0x03)   Alt+C</value>
+  </data>
+  <data name="SendComposer_ControlKeyCtrlD.Text" xml:space="preserve">
+    <value>Ctrl+D · EOF / 软重启 (0x04)</value>
+  </data>
+  <data name="SendComposer_ControlKeyCtrlZ.Text" xml:space="preserve">
+    <value>Ctrl+Z · 挂起 / SUB (0x1A)</value>
+  </data>
+  <data name="SendComposer_ControlKeyEsc.Text" xml:space="preserve">
+    <value>ESC · 退出 / 取消 (0x1B)</value>
   </data>
 </root>
 

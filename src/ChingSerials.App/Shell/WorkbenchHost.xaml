@@ -27,6 +27,7 @@
             <KeyboardAccelerator Key="Number8" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
             <KeyboardAccelerator Key="Number9" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
             <KeyboardAccelerator Key="W" Modifiers="Menu" Invoked="OnCycleWaveformLayoutAccelerator" />
+            <KeyboardAccelerator Key="C" Modifiers="Menu" Invoked="OnSendCtrlCAccelerator" />
         </Grid.KeyboardAccelerators>
 
         <Grid.RowDefinitions>

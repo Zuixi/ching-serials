@@ -9,6 +9,7 @@ public sealed class SettingsWindowService : ISettingsWindowService
     private readonly IServiceProvider _services;
     private Window? _ownerWindow;
     private SettingsWindow? _activeWindow;
+    private bool _settingsOpened;
 
     public SettingsWindowService(IServiceProvider services)
     {
@@ -29,12 +30,20 @@ public sealed class SettingsWindowService : ISettingsWindowService
             return;
         }
 
+        _settingsOpened = true;
         var window = _services.GetRequiredService<SettingsWindow>();
         window.Closed += OnSettingsWindowClosed;
         _activeWindow = window;
 
         window.PrepareForShow(_ownerWindow);
         window.Activate();
+    }
+
+    public void ShowAppearance()
+    {
+        _settingsOpened = true;
+        _services.GetRequiredService<SettingsViewModel>().SelectSection(SettingsSectionKind.Appearance);
+        ShowOrActivate();
     }
 
     public void Toggle()
@@ -61,6 +70,11 @@ public sealed class SettingsWindowService : ISettingsWindowService
         window.Closed -= OnSettingsWindowClosed;
         window.Close();
     }
+
+    public Task CancelPendingPersistenceAsync() =>
+        _settingsOpened && _services is not null
+            ? _services.GetRequiredService<SettingsViewModel>().CancelPendingFontPersistenceAsync()
+            : Task.CompletedTask;
 
     private void OnSettingsWindowClosed(object sender, WindowEventArgs args)
     {

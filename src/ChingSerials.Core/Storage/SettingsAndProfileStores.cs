@@ -142,7 +142,32 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
             ToolShelfWidth = double.IsFinite(settings.ToolShelfWidth)
                 ? Math.Clamp(settings.ToolShelfWidth, 240.0, 560.0)
                 : 320.0,
+            ViewportFontFamily = SanitizeFontFamily(settings.ViewportFontFamily),
         };
+
+    private static string SanitizeFontFamily(string? fontFamily)
+    {
+        if (string.IsNullOrWhiteSpace(fontFamily))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = fontFamily.Trim();
+        if (trimmed.Length > 128)
+        {
+            return string.Empty;
+        }
+
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            if (char.IsControl(trimmed[i]))
+            {
+                return string.Empty;
+            }
+        }
+
+        return trimmed;
+    }
 
     private static string SanitizeCenterLayout(string? layout)
     {

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
@@ -7,7 +6,6 @@ using ChingSerials.Core.Automation;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
-using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -57,6 +55,7 @@ public sealed class LineEndingOptionItem
 public sealed partial class SendComposerViewModel : ObservableObject,
     IRecipient<PopulateSendComposerMessage>,
     IRecipient<RequestComposerSnapshotMessage>,
+    IRecipient<SendControlKeyMessage>,
     IDisposable
 {
     private readonly ISessionWorkspace _workspace;
@@ -110,6 +109,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     [ObservableProperty]
     public partial bool IsPeriodicRunning { get; set; }
 
+    [ObservableProperty]
+    public partial string InputFontFamilySource { get; set; }
+
     /// <summary>True while the interactive sequence runner owns the port; manual TX is locked.</summary>
     [ObservableProperty]
     public partial bool IsManualTxBlocked { get; set; }
@@ -158,6 +160,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             PeriodicBadgeText = string.Empty;
             SequenceLockText = string.Empty;
             McpLockText = string.Empty;
+            InputFontFamilySource = ViewportFontResolver.BuildFontFamilySource(_workspace.DisplayOptions.FontFamily);
             RebuildLineEndingOptions(LineEndingKind.CrLf);
             RebuildChecksumOptions();
             SelectedChecksum = ChecksumOptions[0];
@@ -176,6 +179,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
         _messenger.Register<PopulateSendComposerMessage>(this);
         _messenger.Register<RequestComposerSnapshotMessage>(this);
+        _messenger.Register<SendControlKeyMessage>(this);
 
         IsConnected = _workspace.Session.State == SessionState.Connected;
         IsManualTxBlocked = _workspace.IsManualTxBlocked;
@@ -201,7 +205,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public bool IsMixedMode => SelectedFormat == PayloadFormat.Mixed;
 
-    public bool CanSend => IsConnected && IsInputValid && !IsManualTxBlocked && !string.IsNullOrEmpty(InputText);
+    public bool CanSendControlKey => IsConnected && !IsManualTxBlocked;
+
+    public bool CanSend => IsConnected && IsInputValid && !IsManualTxBlocked && (!string.IsNullOrEmpty(InputText) || CanSendEmptyLineEnding);
 
     public bool CanSaveQuickCommand => IsInputValid && !string.IsNullOrWhiteSpace(InputText);
 
@@ -210,6 +216,15 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     public bool IsHistoryEmpty => FilteredHistory.Count == 0;
 
     public bool HasUnpinnedHistory => _allHistory.Any(static e => !e.IsPinned);
+
+    private bool IsNoneChecksum =>
+        SelectedChecksum is null || string.Equals(SelectedChecksum.Id, "none", StringComparison.OrdinalIgnoreCase);
+
+    private bool CanSendEmptyLineEnding =>
+        string.IsNullOrEmpty(InputText)
+        && SelectedFormat != PayloadFormat.Hex
+        && SelectedLineEnding is { Kind: not LineEndingKind.None }
+        && IsNoneChecksum;
 
     [RelayCommand]
     public void SetTextMode() => SelectedFormat = PayloadFormat.Text;
@@ -244,21 +259,18 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         {
             await _workspace.Session.SendAsync(request);
             _historyCursor = -1;
-            RecordHistorySafeAsync(request).Forget();
+            if (!string.IsNullOrEmpty(request.RawInput))
+            {
+                RecordHistorySafeAsync(request).Forget();
+            }
         }
         catch (SerialTransportException ex)
         {
-            _messenger.Send(new ShowBannerMessage(
-                _localization.GetString("Banner_ErrorTitle"),
-                ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
-                InfoBarSeverity.Error));
+            ShowSerialSendError(ex);
         }
         catch (InvalidOperationException)
         {
-            _messenger.Send(new ShowBannerMessage(
-                _localization.GetString("Banner_WarningTitle"),
-                _localization.GetString("Error_NotConnected"),
-                InfoBarSeverity.Warning));
+            ShowNotConnectedWarning();
         }
     }
 
@@ -267,96 +279,12 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _messenger.Send(new OpenToolPanelMessage("periodic-send"));
 
     [RelayCommand]
-    public void SelectHistoryItem(SendHistoryItemViewModel? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        ApplyHistoryEntry(item.Entry);
-        _historyCursor = FindHistoryIndex(item.Id);
-    }
-
-    [RelayCommand]
-    public async Task TogglePinHistoryItemAsync(SendHistoryItemViewModel? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _historyStore.TogglePinAsync(item.Id);
-        }
-        catch (StorageException ex)
-        {
-            Trace.TraceWarning($"[ChingSerials.App] Failed toggling history pin: {ex.Message}");
-        }
-    }
-
-    [RelayCommand]
-    public async Task DeleteHistoryItemAsync(SendHistoryItemViewModel? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _historyStore.DeleteAsync(item.Id);
-        }
-        catch (StorageException ex)
-        {
-            Trace.TraceWarning($"[ChingSerials.App] Failed deleting history item: {ex.Message}");
-        }
-    }
-
-    [RelayCommand]
-    public async Task ClearUnpinnedHistoryAsync()
-    {
-        try
-        {
-            await _historyStore.ClearUnpinnedAsync();
-            _historyCursor = -1;
-        }
-        catch (StorageException ex)
-        {
-            Trace.TraceWarning($"[ChingSerials.App] Failed clearing unpinned history: {ex.Message}");
-        }
-    }
-
-    public void NavigateHistory(bool older)
-    {
-        if (_allHistory.Count == 0)
-        {
-            return;
-        }
-
-        if (older)
-        {
-            _historyCursor = Math.Min(_allHistory.Count - 1, _historyCursor + 1);
-            ApplyHistoryEntry(_allHistory[_historyCursor]);
-        }
-        else if (_historyCursor > 0)
-        {
-            _historyCursor--;
-            ApplyHistoryEntry(_allHistory[_historyCursor]);
-        }
-        else
-        {
-            _historyCursor = -1;
-            InputText = string.Empty;
-        }
-    }
+    public void StopAiOperation() =>
+        _mcpOperationCoordinator.CancelTabOperation(_workspace.TabId, "user_stop");
 
     public SendRequest BuildSendRequest()
     {
-        var checksumId = SelectedChecksum is null || string.Equals(SelectedChecksum.Id, "none", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : SelectedChecksum.Id;
+        var checksumId = IsNoneChecksum ? null : SelectedChecksum.Id;
         var lineEnding = SelectedFormat == PayloadFormat.Hex
             ? LineEndingKind.None
             : (SelectedLineEnding?.Kind ?? LineEndingKind.CrLf);
@@ -418,17 +346,18 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     partial void OnSelectedChecksumChanged(ChecksumOptionItem value) => ValidateAndComputePreview();
 
-    partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(CanSend));
+    partial void OnIsConnectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanSendControlKey));
+    }
 
     partial void OnIsManualTxBlockedChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanSendControlKey));
         UpdateSequenceLockText();
     }
-
-    [RelayCommand]
-    public void StopAiOperation() =>
-        _mcpOperationCoordinator.CancelTabOperation(_workspace.TabId, "user_stop");
 
     private void UpdateSequenceLockText()
     {
@@ -449,7 +378,10 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         {
             IsInputValid = true;
             ValidationErrorText = string.Empty;
-            ByteCountBadge = _localization.Format("SendComposer_ByteCountFormat", 0);
+            var emptyByteCount = CanSendEmptyLineEnding
+                ? LineEndingHelper.Append([], SelectedLineEnding.Kind).Length
+                : 0;
+            ByteCountBadge = _localization.Format("SendComposer_ByteCountFormat", emptyByteCount);
             ChecksumPreviewTooltip = SelectedChecksum.Label;
             OnPropertyChanged(nameof(CanSend));
             OnPropertyChanged(nameof(CanSaveQuickCommand));
@@ -500,7 +432,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         var withEol = SelectedFormat == PayloadFormat.Hex ? baseBytes : LineEndingHelper.Append(baseBytes, SelectedLineEnding.Kind);
         var checksumLen = 0;
         var checksumPreview = SelectedChecksum.Label;
-        if (!string.Equals(SelectedChecksum.Id, "none", StringComparison.OrdinalIgnoreCase))
+        if (!IsNoneChecksum)
         {
             var provider = _checksumRegistry.FindById(SelectedChecksum.Id);
             if (provider is not null)
@@ -525,76 +457,17 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         OnPropertyChanged(nameof(CanSaveQuickCommand));
     }
 
-    private async Task RecordHistorySafeAsync(SendRequest request)
-    {
-        try
-        {
-            await _historyStore.RecordAsync(request);
-        }
-        catch (StorageException ex)
-        {
-            Trace.TraceWarning($"[ChingSerials.App] Failed persisting send history: {ex.Message}");
-        }
-    }
+    private void ShowSerialSendError(SerialTransportException ex) =>
+        _messenger.Send(new ShowBannerMessage(
+            _localization.GetString("Banner_ErrorTitle"),
+            ErrorMessageMapper.FormatSerialError(_localization, ex.Kind, _workspace.Session.CurrentPort?.PortName, ex.Message),
+            InfoBarSeverity.Error));
 
-    private void ApplyHistoryEntry(SendHistoryEntry entry)
-    {
-        SelectedFormat = entry.Format;
-        InputText = entry.Payload;
-
-        if (entry.Format != PayloadFormat.Hex)
-        {
-            var lineEndingMatch = LineEndingOptions.FirstOrDefault(o => o.Kind == entry.LineEnding);
-            if (lineEndingMatch is not null)
-            {
-                SelectedLineEnding = lineEndingMatch;
-            }
-        }
-
-        var checksumId = string.IsNullOrWhiteSpace(entry.ChecksumProviderId) ? "none" : entry.ChecksumProviderId;
-        var checksumMatch = ChecksumOptions.FirstOrDefault(c => c.Id.Equals(checksumId, StringComparison.OrdinalIgnoreCase));
-        if (checksumMatch is not null)
-        {
-            SelectedChecksum = checksumMatch;
-        }
-    }
-
-    private int FindHistoryIndex(string id)
-    {
-        for (var i = 0; i < _allHistory.Count; i++)
-        {
-            if (_allHistory[i].Id.Equals(id, StringComparison.OrdinalIgnoreCase))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private void RebuildFilteredHistory()
-    {
-        _allHistory = _historyStore.GetAll();
-        var query = HistorySearchQuery?.Trim() ?? string.Empty;
-
-        FilteredHistory.Clear();
-        for (var i = 0; i < _allHistory.Count; i++)
-        {
-            var entry = _allHistory[i];
-            if (query.Length > 0 && !entry.Payload.Contains(query, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            FilteredHistory.Add(new SendHistoryItemViewModel(entry));
-        }
-
-        OnPropertyChanged(nameof(IsHistoryEmpty));
-        OnPropertyChanged(nameof(HasUnpinnedHistory));
-    }
-
-    private void OnHistoryStoreChanged(object? sender, EventArgs e) =>
-        _dispatcher.Enqueue(RebuildFilteredHistory);
+    private void ShowNotConnectedWarning() =>
+        _messenger.Send(new ShowBannerMessage(
+            _localization.GetString("Banner_WarningTitle"),
+            _localization.GetString("Error_NotConnected"),
+            InfoBarSeverity.Warning));
 
     private void UpdatePlaceholder() =>
         PlaceholderText = SelectedFormat switch
@@ -655,7 +528,11 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         });
 
     private void OnDisplayOptionsChanged(object? sender, DisplayOptions options) =>
-        _dispatcher.Enqueue(ValidateAndComputePreview);
+        _dispatcher.Enqueue(() =>
+        {
+            InputFontFamilySource = ViewportFontResolver.BuildFontFamilySource(options.FontFamily);
+            ValidateAndComputePreview();
+        });
 
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>

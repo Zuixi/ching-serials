@@ -32,9 +32,11 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
             MainWindowBounds: new WindowBounds(120, 80, 1440, 900, IsMaximized: true),
             DefaultCenterLayout: "split",
             DefaultWaveformSplitRatio: 0.99,
-            ToolShelfWidth: 999.0));
+            ToolShelfWidth: 999.0,
+            ViewportFontFamily: "  Consolas  "));
 
         Assert.Equal(24.0, store1.Current.ViewportFontSize);
+        Assert.Equal("Consolas", store1.Current.ViewportFontFamily);
         Assert.Equal(500, store1.Current.MaxBufferedFrames);
         Assert.False(store1.Current.ShowTxFrames);
         Assert.Equal(new WindowBounds(120, 80, 1440, 900, IsMaximized: true), store1.Current.MainWindowBounds);
@@ -57,6 +59,7 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal("Split", store2.Current.DefaultCenterLayout);
         Assert.Equal(0.85, store2.Current.DefaultWaveformSplitRatio);
         Assert.Equal(560.0, store2.Current.ToolShelfWidth);
+        Assert.Equal("Consolas", store2.Current.ViewportFontFamily);
         Assert.Equal(store2.Current, loadedNotification);
 
         await store2.SaveAsync(store2.Current with { ToolShelfWidth = double.NaN });
@@ -80,6 +83,16 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
 
         await store2.SaveAsync(store2.Current with { DefaultWaveformSplitRatio = 0.0 });
         Assert.Equal(0.45, store2.Current.DefaultWaveformSplitRatio);
+
+        // Invalid ViewportFontFamily values (null, control chars, > 128 chars) fall back safely to empty (default stack).
+        await store2.SaveAsync(store2.Current with { ViewportFontFamily = null! });
+        Assert.Equal(string.Empty, store2.Current.ViewportFontFamily);
+
+        await store2.SaveAsync(store2.Current with { ViewportFontFamily = "Consolas\nInjected" });
+        Assert.Equal(string.Empty, store2.Current.ViewportFontFamily);
+
+        await store2.SaveAsync(store2.Current with { ViewportFontFamily = new string('A', 129) });
+        Assert.Equal(string.Empty, store2.Current.ViewportFontFamily);
     }
 
     [Fact]
@@ -111,6 +124,24 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal("LogOnly", store.Current.DefaultCenterLayout);
         Assert.Equal(0.45, store.Current.DefaultWaveformSplitRatio);
         Assert.Equal(320.0, store.Current.ToolShelfWidth);
+        Assert.Equal(string.Empty, store.Current.ViewportFontFamily);
+    }
+
+    [Fact]
+    public async Task AppSettingsStore_ExplicitNullFontFamilyInJson_DefaultsToEmptyString()
+    {
+        var json = """
+            {
+              "viewportFontFamily": null
+            }
+            """;
+        Directory.CreateDirectory(_paths.DataDirectory);
+        await File.WriteAllTextAsync(_paths.SettingsFilePath, json);
+
+        var store = new AppSettingsStore(_paths, _jsonStore);
+        await store.LoadAsync();
+
+        Assert.Equal(string.Empty, store.Current.ViewportFontFamily);
     }
 
     [Fact]

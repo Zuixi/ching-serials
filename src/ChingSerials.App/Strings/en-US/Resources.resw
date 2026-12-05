@@ -1804,6 +1804,9 @@ Ctrl+E	Focus the send box
 Ctrl+F	Search and filter
 Ctrl+L	Clear the log
 Ctrl+P	Pause / resume scrolling
+Ctrl+C	Copy selected frames (in receive viewport)
+Ctrl+= / - / 0	Zoom receive font size (also Ctrl+Wheel)
+Alt+C	Send Ctrl+C (0x03) interrupt
 Ctrl+1..9	Run a Quick Command slot
 Alt+W	Cycle Text / Split / Plot layout
 Ctrl+T	New serial tab
@@ -2481,6 +2484,78 @@ F1	Show this list</value>
   </data>
   <data name="McpLock_StopAiOperation.Content" xml:space="preserve">
     <value>Stop AI</value>
+  </data>
+  <data name="Settings_FontFamilyTitle.Text" xml:space="preserve">
+    <value>Receive font</value>
+  </data>
+  <data name="Settings_FontFamilyDesc.Text" xml:space="preserve">
+    <value>Font family for received frames and the send input (falls back to Cascadia Mono / Consolas)</value>
+  </data>
+  <data name="Settings_FontFamilyCombo.AutomationProperties.Name" xml:space="preserve">
+    <value>Receive font family</value>
+  </data>
+  <data name="Settings_FontFamilyResetButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Reset to default font</value>
+  </data>
+  <data name="Settings_FontFamilyResetButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Reset to default font</value>
+  </data>
+  <data name="Settings_FontFamilyDefault" xml:space="preserve">
+    <value>Default (Cascadia Mono)</value>
+  </data>
+  <data name="Settings_FontFamilyDefaultShort" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="Settings_FontFamilyUnavailableFormat" xml:space="preserve">
+    <value>{0} (unavailable — using fallback)</value>
+  </data>
+  <data name="ReceiveViewport_FontButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Font &amp; zoom (Ctrl+Wheel / Ctrl+± / Ctrl+0)</value>
+  </data>
+  <data name="ReceiveViewport_FontButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Font and zoom</value>
+  </data>
+  <data name="ReceiveViewport_FontFlyoutTitle.Text" xml:space="preserve">
+    <value>Font &amp; Zoom</value>
+  </data>
+  <data name="ReceiveViewport_ZoomOutButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Decrease font size (Ctrl+-)</value>
+  </data>
+  <data name="ReceiveViewport_ZoomOutButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Decrease font size</value>
+  </data>
+  <data name="ReceiveViewport_ZoomInButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Increase font size (Ctrl+=)</value>
+  </data>
+  <data name="ReceiveViewport_ZoomInButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Increase font size</value>
+  </data>
+  <data name="ReceiveViewport_ZoomResetButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Reset font size (Ctrl+0)</value>
+  </data>
+  <data name="ReceiveViewport_ZoomResetButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Reset font size</value>
+  </data>
+  <data name="ReceiveViewport_OpenFontSettingsButton.Content" xml:space="preserve">
+    <value>Font settings…</value>
+  </data>
+  <data name="SendComposer_ControlKeysButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Send control keys (Alt+C sends Ctrl+C)</value>
+  </data>
+  <data name="SendComposer_ControlKeysButton.AutomationProperties.Name" xml:space="preserve">
+    <value>Send control keys</value>
+  </data>
+  <data name="SendComposer_ControlKeyCtrlC.Text" xml:space="preserve">
+    <value>Ctrl+C · Interrupt (0x03)   Alt+C</value>
+  </data>
+  <data name="SendComposer_ControlKeyCtrlD.Text" xml:space="preserve">
+    <value>Ctrl+D · EOF / Soft Reset (0x04)</value>
+  </data>
+  <data name="SendComposer_ControlKeyCtrlZ.Text" xml:space="preserve">
+    <value>Ctrl+Z · Suspend / SUB (0x1A)</value>
+  </data>
+  <data name="SendComposer_ControlKeyEsc.Text" xml:space="preserve">
+    <value>ESC · Escape (0x1B)</value>
   </data>
 </root>
 

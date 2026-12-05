@@ -31,9 +31,13 @@ public interface ISettingsWindowService
 
     void ShowOrActivate();
 
+    void ShowAppearance();
+
     void Toggle();
 
     void CloseIfOpen();
+
+    Task CancelPendingPersistenceAsync();
 }
 
 public sealed class WinUiDialogService : IDialogService, IDisposable

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ChingSerials.App.Controls;
+using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Input;
@@ -33,7 +34,7 @@ public sealed partial class ReceiveViewportView : UserControl
         _autoScroll = new AutoScrollController(FramesScrollView);
         _autoScroll.StateChanged += OnScrollFollowStateChanged;
         _zoomWheelHandler = OnScrollViewPointerWheelChanged;
-        ApplyViewportMetrics(ViewModel.ViewportFontSize);
+        ApplyViewportMetrics(ViewModel.ViewportFontSize, ViewModel.ViewportFontFamily);
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -75,9 +76,9 @@ public sealed partial class ReceiveViewportView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ReceiveViewportViewModel.ViewportFontSize))
+        if (e.PropertyName is nameof(ReceiveViewportViewModel.ViewportFontSize) or nameof(ReceiveViewportViewModel.ViewportFontFamily))
         {
-            ApplyViewportMetrics(ViewModel.ViewportFontSize);
+            ApplyViewportMetrics(ViewModel.ViewportFontSize, ViewModel.ViewportFontFamily);
         }
         else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
         {
@@ -90,7 +91,7 @@ public sealed partial class ReceiveViewportView : UserControl
         _autoScroll.NotifyContentAppended(e.LayoutShiftExpected);
     }
 
-    private void OnPinToBottomRequested(object? sender, EventArgs e)
+    private void OnPinToBottomRequested(object? sender, ContentAppendedEventArgs e)
     {
         // Never call FramesRepeater.GetOrCreateElement(lastIndex) before scrolling: without an
         // immediate StartBringIntoView(), ItemsRepeater pins the tail as RecommendedAnchorIndex
@@ -99,7 +100,7 @@ public sealed partial class ReceiveViewportView : UserControl
         // bounds so scrolling back up shows blank space). Let ScrollView.ScrollTo move the viewport
         // first; EffectiveViewportChanged realizes the tail on demand and ScrollView.ExtentChanged
         // re-pins if the measured extent adjusts.
-        _autoScroll.RequestPin();
+        _autoScroll.RequestPin(e.LayoutShiftExpected);
     }
 
     private void OnScrollToIndexRequested(object? sender, int index)
@@ -123,10 +124,17 @@ public sealed partial class ReceiveViewportView : UserControl
     private void OnScrollFollowStateChanged(object? sender, EventArgs e) =>
         ViewModel.IsAnchored = _autoScroll.State == ScrollFollowState.Anchored;
 
-    private void ApplyViewportMetrics(double fontSize)
+    private void ApplyViewportMetrics(double fontSize, string fontFamily)
     {
         FramesScrollView.FontSize = fontSize;
+        FramesScrollView.FontFamily = ViewportFontResolver.CreateFontFamily(fontFamily);
         _autoScroll.StickyThreshold = fontSize * StickyThresholdLineFactor;
+    }
+
+    private void OnOpenFontSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        ViewportFontFlyout.Hide();
+        ViewModel.OpenFontSettings();
     }
 
     private void OnScrollViewPointerWheelChanged(object sender, PointerRoutedEventArgs e)

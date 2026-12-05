@@ -88,7 +88,8 @@ public sealed record AppSettings(
     WindowBounds? MainWindowBounds = null,
     string DefaultCenterLayout = "LogOnly",
     double DefaultWaveformSplitRatio = 0.45,
-    double ToolShelfWidth = 320.0);
+    double ToolShelfWidth = 320.0,
+    string ViewportFontFamily = "");
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,
