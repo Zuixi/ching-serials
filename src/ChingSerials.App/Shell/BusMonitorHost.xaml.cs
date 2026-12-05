@@ -24,6 +24,7 @@ public sealed partial class BusMonitorHost : UserControl
     private readonly IMessenger _messenger;
     private readonly IBusMonitorWorkspace _workspace;
     private readonly BusMonitorBarView _busMonitorBar;
+    private readonly ReceiveViewportView _receiveViewport;
     private readonly WaveformViewportView _waveformViewport;
 
     public BusMonitorHost(IServiceProvider tabServices)
@@ -34,14 +35,14 @@ public sealed partial class BusMonitorHost : UserControl
         _workspace = tabServices.GetRequiredService<IBusMonitorWorkspace>();
         ViewModel = tabServices.GetRequiredService<BusMonitorHostViewModel>();
         _busMonitorBar = tabServices.GetRequiredService<BusMonitorBarView>();
-        var receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
+        _receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
         _waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
         var statusStrip = tabServices.GetRequiredService<StatusStripView>();
 
         InitializeComponent();
 
         BusMonitorBarSlot.Content = _busMonitorBar;
-        ReceiveViewportSlot.Content = receiveViewport;
+        ReceiveViewportSlot.Content = _receiveViewport;
         WaveformSlot.Content = _waveformViewport;
         StatusStripSlot.Content = statusStrip;
 
@@ -65,6 +66,9 @@ public sealed partial class BusMonitorHost : UserControl
     }
 
     public BusMonitorHostViewModel ViewModel { get; }
+
+    internal Task CancelPendingZoomPersistenceAsync() =>
+        _receiveViewport.ViewModel.CancelPendingZoomPersistenceAsync();
 
     public void InitializeAfterSettingsLoaded(AppSettings settings)
     {

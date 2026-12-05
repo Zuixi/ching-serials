@@ -151,7 +151,7 @@ metrics:
   shelf-overlay-min: 240
   shelf-overlay-max: 520
   responsive-breakpoint: 900
-  window-default: "1240x820"
+  window-default: "1080x700"
   window-min: "720x480"
 components: # Theme-agnostic semantic bindings (resolve via active theme dictionary)
   button-primary:
@@ -196,8 +196,8 @@ components: # Theme-agnostic semantic bindings (resolve via active theme diction
     rxColor: "{theme.signal-rx}"
     txColor: "{theme.signal-tx}"
     markerColor: "{theme.signal-marker}"
-    typography: "{typography.data-small}"
-    columnWidth: 34
+    typography: "{typography.data}"
+    minColumnWidth: 34
   chip:
     xamlStyle: ChipBorderStyle / ChipTextStyle
     backgroundColor: "{theme.surface-chip}"
@@ -417,7 +417,7 @@ darkened in Light theme so embedded device logs remain legible on `#F9FAFB`:
 Two families, one job each:
 
 - **Segoe UI Variable Text** (WinUI default; falls back to `Microsoft YaHei UI` for `zh-CN`) — all chrome: labels, buttons, status, settings.
-- **Cascadia Mono** (`MonospaceFontFamily`: `Cascadia Mono, Consolas, Courier New`) — every byte, timestamp, hex/mixed payload, config summary (`115200 · 8N1`), and live traffic counter.
+- **Cascadia Mono** (`MonospaceFontFamily`: `Cascadia Mono, Consolas, Courier New` by default; user-selectable via Settings -> Appearance with automatic fallback to `Cascadia Mono, Consolas, Courier New`) — every byte, timestamp, hex/mixed payload, config summary (`115200 · 8N1`), and live traffic counter.
 
 The split is absolute: if a character could travel on the wire or measure wire traffic,
 it is monospace; if it is UI copy written for a human, it is Segoe UI Variable.
@@ -425,14 +425,14 @@ it is monospace; if it is UI copy written for a human, it is Segoe UI Variable.
 | Role | XAML Token / Style | Size / Weight | Use |
 | --- | --- | --- | --- |
 | `chrome-micro` | `FontMicro` | 10 / 600 | Terse ASCII chips (`TXT`, `HEX`, `MIX`, `Ctrl+1`, `6 B`), compact metadata badges. |
-| `chrome-caption` | `FontCaption` | 11 / 400 | State capsule, helper text, direction badges (`RX`/`TX`/`SYS`), muted chips. |
+| `chrome-caption` | `FontCaption` | 11 / 400 | State capsule, helper text, muted chips. |
 | `chrome-body` | `FontBody` | 12 / 400 | Default UI copy: buttons, segmented toggles, inputs, labels, traffic readout. |
 | `chrome-subhead` | `FontSubhead` | 13 / 600 | Shelf panel titles, empty-state titles, section subheads. |
 | `chrome-title` | `FontTitle` | 14 / 600 | Dialog titles, primary section headers. |
 | `page-subtitle` | `SubtitleTextBlockStyle` | 20 / 600 | Viewport empty-state headline. |
 | `page-title` | `TitleTextBlockStyle` | 28 / 600 | Settings window page heading. |
 | `data` | `MonospaceFontFamily` | 13 / 400 (zoom 10–24 DIP) | Receive viewport payload rows (`Ctrl+Wheel` / `Ctrl+=` / `Ctrl+-` / `Ctrl+0`). |
-| `data-small` | `MonospaceFontFamily` + `FontCaption` | 11 / 400 | Direction badges, compact payload previews in shelf rows. |
+| `data-small` | `MonospaceFontFamily` + `FontCaption` | 11 / 400 | Compact payload previews in shelf rows. |
 
 ### Rules
 
@@ -502,7 +502,7 @@ guard enforced by `UiStyleGuardTests.PanelsXaml_SpacingComesFromDesignTokens`):
 | --- | --- | --- |
 | Frame row baseline | `HeightRow` | 22 (padding `6 × 1`, column gap `8`) |
 | Timestamp column | — | Auto width, mono, `TextFillColorSecondaryBrush` |
-| Direction column | — | Fixed 34, text-only signal badge |
+| Direction column | — | Min 34 (scales with viewport font), text-only signal badge |
 | Card / row action button | `HeightCardAction` | 24 (also `SegmentedChipToggleStyle`) |
 | Compact control | `HeightCompactControl` | 28 (toolbar buttons, toggles, search box) |
 | Standard input / toolbar | `HeightInputLine` / `HeightToolbar` | 32 |
@@ -510,7 +510,7 @@ guard enforced by `UiStyleGuardTests.PanelsXaml_SpacingComesFromDesignTokens`):
 | Dense shelf row (Quick Commands) | `HeightInputLine` | 32 min height |
 | ToolShelf width (docked) | — | 320 default, resizable 240–560 (clamped to keep viewport wide) |
 | ToolShelf width (overlay `< 900`) | — | Opens at `clamp(width - 440, 240, 320)`, resizable 240–520; scrim keeps `>= 120` DIP exposed |
-| Window default | — | 1240 × 820 |
+| Window default | — | 1080 × 700 |
 | Window minimum | — | 720 × 480 |
 
 ### Responsive behavior
@@ -632,12 +632,16 @@ Two toolbar-plane rows owned by `ReceiveViewportView.xaml` ([Spec 08 §1](docs/s
 
 Opaque `WorkbenchSurfaceBrush` (`ReceiveViewportView.xaml`, [Spec 08](docs/specs/08-ui-receive-viewport.md)):
 
-- Each frame renders in a minimal virtualized `ItemsRepeater` row:
-  `Timestamp` (auto, mono, `FontBody`, `TextFillColorSecondaryBrush`) →
-  `Direction` (fixed 34 DIP column, text-only `RX` / `TX` / `SYS` in `RxBadgeBrush` /
-  `TxBadgeBrush` / `MarkerBadgeBrush`, `FontCaption` SemiBold) →
-  `Payload` (mono, `AnsiTextBlockBehavior` fast-path with zero `Run` allocations when no
-  ANSI spans exist; wraps in `Text`, `NoWrap` + horizontal scroll in `HEX` / `HEX+ASCII`) →
+- Each frame renders in a minimal virtualized `ItemsRepeater` row where Timestamp,
+  Direction (`RX` / `TX` / `SYS` in `RxBadgeBrush` / `TxBadgeBrush` / `MarkerBadgeBrush`,
+  `SemiBold`), and Payload all inherit `FramesScrollView.FontSize` and
+  `FramesScrollView.FontFamily` directly so font size and family changes scale all three
+  columns together in `O(1)` without re-projecting frames:
+  `Timestamp` (auto, `TextFillColorSecondaryBrush`) →
+  `Direction` (min 34 DIP column, text-only signal badge) →
+  `Payload` (`AnsiTextBlockBehavior` fast-path with zero `Run` allocations when no
+  ANSI spans exist; strips single trailing `\r\n`/`\n`/`\r` in `Text` mode to hold the
+  22 DIP single-line rhythm; wraps in `Text`, `NoWrap` + horizontal scroll in `HEX` / `HEX+ASCII`) →
   per-row Copy icon button.
 - **Hover/focus-revealed Copy button** fades via `Opacity` (`BoolToOpacityConverter`),
   never `Visibility=Collapsed`, preserving keyboard tab order and preventing row reflow
@@ -722,9 +726,9 @@ Compact bottom footer (`StatusStripView.xaml`, [Spec 07 §3.4](docs/specs/07-ui-
 - **Cards (`CardBorderStyle`):** Group secondary settings, reference controls (Line
   Signals, Periodic Send, Auto-Reply arm/rule cards) — never wrap the data viewport,
   composer, or dense quick-command lists in cards.
-- **Direction badges (`RX` / `TX` / `SYS`):** Text-only signal color in a fixed 34 DIP
-  column. No background fill or border — filled row badges stripe the stream and compete
-  with selection.
+- **Direction badges (`RX` / `TX` / `SYS`):** Text-only signal color in a min-34 DIP
+  column inheriting the viewport font. No background fill or border — filled row badges
+  stripe the stream and compete with selection.
 - **Metadata chips (`ChipBorderStyle`):** `RadiusChip`, `PaddingChip` (`4,1`),
   `SubtleFillColorSecondaryBrush`, non-interactive. If it is clickable, make it a button
   or toggle.

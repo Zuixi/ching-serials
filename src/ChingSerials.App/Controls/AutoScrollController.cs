@@ -34,6 +34,7 @@ public sealed class AutoScrollController
     private IScrollController? _observedVerticalController;
     private long _scrollPresenterCallbackToken;
     private bool _pinQueued;
+    private DispatcherQueuePriority _queuedPinPriority = DispatcherQueuePriority.Low;
     private bool _attached;
 
     public AutoScrollController(ScrollView scrollView)
@@ -75,16 +76,16 @@ public sealed class AutoScrollController
     {
         if (_state.SetFrozen(frozen))
         {
-            QueuePin();
+            QueuePin(DispatcherQueuePriority.Normal);
         }
     }
 
     /// <summary>Jump-to-bottom pill: resumes following and pins immediately.</summary>
-    public void RequestPin()
+    public void RequestPin(bool layoutShiftExpected = true)
     {
-        if (_state.RequestPin())
+        if (_state.RequestPin(layoutShiftExpected))
         {
-            QueuePin();
+            QueuePin(DispatcherQueuePriority.Normal);
         }
     }
 
@@ -226,7 +227,7 @@ public sealed class AutoScrollController
 
         if (_state.OnViewChanged(sender.VerticalOffset, sender.ScrollableHeight))
         {
-            QueuePin();
+            QueuePin(_state.HasForcePinPending ? DispatcherQueuePriority.Normal : DispatcherQueuePriority.Low);
         }
     }
 
@@ -234,7 +235,7 @@ public sealed class AutoScrollController
     {
         if (_state.OnExtentChanged(sender.VerticalOffset, sender.ScrollableHeight))
         {
-            QueuePin();
+            QueuePin(_state.HasForcePinPending ? DispatcherQueuePriority.Normal : DispatcherQueuePriority.Low);
         }
     }
 
@@ -287,32 +288,58 @@ public sealed class AutoScrollController
         }
     }
 
-    private void QueuePin()
+    private void QueuePin(DispatcherQueuePriority priority = DispatcherQueuePriority.Low)
     {
-        if (_pinQueued || !_attached)
-        {
-            return;
-        }
-
-        _pinQueued = true;
-
-        // Low-priority pass lets WinUI finish layout naturally instead of forcing UpdateLayout() at 30 Hz.
-        if (!_dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, PinToBottom))
-        {
-            _pinQueued = false;
-        }
-    }
-
-    private void PinToBottom()
-    {
-        _pinQueued = false;
         if (!_attached)
         {
             return;
         }
 
-        if (!_state.PreparePin(_scrollView.VerticalOffset, _scrollView.ScrollableHeight, out var target))
+        if (_pinQueued && priority <= _queuedPinPriority)
         {
+            return;
+        }
+
+        var previousQueued = _pinQueued;
+        var previousPriority = _queuedPinPriority;
+        _pinQueued = true;
+        _queuedPinPriority = priority;
+
+        // Low-priority pass lets WinUI finish layout naturally during 30 Hz streaming without forcing
+        // UpdateLayout(); explicit user pins (JumpToBottom / Resume) run at Normal priority so heavy
+        // 33 ms batch timer ticks cannot starve them.
+        if (!_dispatcherQueue.TryEnqueue(priority, PinToBottom))
+        {
+            _pinQueued = previousQueued;
+            _queuedPinPriority = previousPriority;
+        }
+    }
+
+    private void PinToBottom()
+    {
+        if (!_pinQueued)
+        {
+            return;
+        }
+
+        _pinQueued = false;
+        _queuedPinPriority = DispatcherQueuePriority.Low;
+        if (!_attached)
+        {
+            return;
+        }
+
+        if (!_state.PreparePin(
+            _scrollView.VerticalOffset,
+            _scrollView.ScrollableHeight,
+            out var target,
+            out var scheduleSettlementCheck))
+        {
+            if (scheduleSettlementCheck)
+            {
+                QueuePin(DispatcherQueuePriority.Low);
+            }
+
             return;
         }
 

@@ -32,6 +32,7 @@ public sealed partial class WorkbenchHost : UserControl
     private readonly IMessenger _messenger;
     private readonly ISessionWorkspace _workspace;
     private readonly ConnectionBarView _connectionBar;
+    private readonly ReceiveViewportView _receiveViewport;
     private readonly WaveformViewportView _waveformViewport;
 
     private double _preferredDockedWidth = DefaultShelfWidth;
@@ -49,7 +50,7 @@ public sealed partial class WorkbenchHost : UserControl
         _workspace = tabServices.GetRequiredService<ISessionWorkspace>();
         ViewModel = tabServices.GetRequiredService<WorkbenchHostViewModel>();
         _connectionBar = tabServices.GetRequiredService<ConnectionBarView>();
-        var receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
+        _receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
         _waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
         var sendComposer = tabServices.GetRequiredService<SendComposerView>();
         var statusStrip = tabServices.GetRequiredService<StatusStripView>();
@@ -58,7 +59,7 @@ public sealed partial class WorkbenchHost : UserControl
 
         _connectionBar.ToolShelfToggleRequested += OnToolShelfToggleRequested;
         ConnectionBarSlot.Content = _connectionBar;
-        ReceiveViewportSlot.Content = receiveViewport;
+        ReceiveViewportSlot.Content = _receiveViewport;
         WaveformSlot.Content = _waveformViewport;
         SendComposerSlot.Content = sendComposer;
         StatusStripSlot.Content = statusStrip;
@@ -86,6 +87,9 @@ public sealed partial class WorkbenchHost : UserControl
     }
 
     public WorkbenchHostViewModel ViewModel { get; }
+
+    internal Task CancelPendingZoomPersistenceAsync() =>
+        _receiveViewport.ViewModel.CancelPendingZoomPersistenceAsync();
 
     public void InitializeAfterSettingsLoaded(AppSettings settings)
     {
@@ -425,6 +429,12 @@ public sealed partial class WorkbenchHost : UserControl
             _ => CenterLayoutMode.LogOnly,
         };
         _workspace.SetCenterLayout(next);
+    }
+
+    private void OnSendCtrlCAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _messenger.Send(new SendControlKeyMessage(0x03));
     }
 
     private void OnCenterLayoutChanged(object? sender, CenterLayoutMode mode)

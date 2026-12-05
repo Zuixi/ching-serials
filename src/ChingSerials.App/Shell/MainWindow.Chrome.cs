@@ -48,7 +48,17 @@ public sealed partial class MainWindow
 
         var initialWidth = Math.Min(targetWidth, Math.Max(scaledMinWidth, workArea.Width - margin));
         var initialHeight = Math.Min(targetHeight, Math.Max(scaledMinHeight, workArea.Height - margin));
-        AppWindow.Resize(new SizeInt32(initialWidth, initialHeight));
+        if (workArea.Width > 0 && workArea.Height > 0)
+        {
+            var initialX = workArea.X + Math.Max(0, (workArea.Width - initialWidth) / 2);
+            var initialY = workArea.Y + Math.Max(0, (workArea.Height - initialHeight) / 2);
+            AppWindow.MoveAndResize(new RectInt32(initialX, initialY, initialWidth, initialHeight));
+        }
+        else
+        {
+            AppWindow.Resize(new SizeInt32(initialWidth, initialHeight));
+        }
+
         UpdatePreferredMinimum(scale, workArea);
 
         AppWindow.Changed += OnAppWindowChanged;

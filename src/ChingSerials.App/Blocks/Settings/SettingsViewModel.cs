@@ -28,17 +28,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private ITabWorkspaceBase? _observedTab;
     private ISessionWorkspace? _observedSerialTab;
     private bool _isSyncing;
+    private bool _fontFamiliesLoaded;
     private CancellationTokenSource? _savedFeedbackCts;
     private CancellationTokenSource? _fontPersistCts;
+    private Task _pendingFontPersistTask = Task.CompletedTask;
 
     [ObservableProperty]
     public partial SettingsSectionKind ActiveSection { get; set; }
-
-    [ObservableProperty]
-    public partial double FontSize { get; set; }
-
-    [ObservableProperty]
-    public partial string FontSizeDisplayText { get; set; } = "13 pt";
 
     [ObservableProperty]
     public partial bool EnterSends { get; set; }
@@ -138,13 +134,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new SettingsOptionItem { Key = "16", Label = "16" },
         ];
 
+        FontFamilyOptions =
+        [
+            new FontFamilyOptionItem { Key = string.Empty },
+        ];
+
+        PreviewFontFamilySource = ViewportFontResolver.DefaultFallbackStack;
+
         _tabCoordinator.ActiveTabChanged += OnActiveTabChanged;
         _settingsStore.Changed += OnAppSettingsChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
         RebindObservedTab();
         UpdateLocalizedLabels();
-        RefreshFromCurrentState();
+        RefreshFromCurrentState(enumerateInstalledFonts: false);
         SelectSection(SettingsSectionKind.Appearance);
     }
 
@@ -157,6 +160,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public ObservableCollection<SettingsOptionItem> HistoryLimitOptions { get; }
 
     public ObservableCollection<SettingsOptionItem> FontSizePresets { get; }
+
+    public ObservableCollection<FontFamilyOptionItem> FontFamilyOptions { get; }
 
     public bool IsAppearanceSection => ActiveSection == SettingsSectionKind.Appearance;
 
@@ -172,22 +177,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string AppVersionText { get; } = FormatAppVersion();
 
-    public void RefreshFromCurrentState()
+    public void RefreshFromCurrentState() => RefreshFromCurrentState(enumerateInstalledFonts: true);
+
+    private void RefreshFromCurrentState(bool enumerateInstalledFonts)
     {
         _isSyncing = true;
         try
         {
+            if (enumerateInstalledFonts)
+            {
+                EnsureFontFamiliesLoaded();
+            }
+
             var current = _settingsStore.Current;
             var activeTab = _tabCoordinator.ActiveTab;
             var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
 
-            SyncSelection(ThemeOptions, _themeService.CurrentTheme);
-            SyncSelection(LanguageOptions, _localization.CurrentLanguage);
-
-            var fontSource = activeTab?.DisplayOptions.FontSize ?? current.ViewportFontSize;
-            var clampedFont = Math.Clamp(Math.Round(fontSource), 10.0, 24.0);
-            FontSize = clampedFont;
-            UpdateFontIndicators(clampedFont);
+            SyncAppearanceState(current, activeTab);
 
             EnterSends = activeSerial?.EnterSends ?? current.EnterSends;
             AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect;
@@ -224,32 +230,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         UpdateSectionHeader();
     }
 
-    public void SelectTheme(string themeKey)
-    {
-        if (string.IsNullOrWhiteSpace(themeKey)
-            || string.Equals(_themeService.CurrentTheme, themeKey, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        SyncSelection(ThemeOptions, themeKey);
-        _themeService.ApplyTheme(themeKey);
-        PersistSettingsAsync(s => s with { Theme = themeKey }).Forget();
-    }
-
-    public void SelectLanguage(string languageKey)
-    {
-        if (string.IsNullOrWhiteSpace(languageKey)
-            || string.Equals(_localization.CurrentLanguage, languageKey, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        SyncSelection(LanguageOptions, languageKey);
-        _localization.SetLanguage(languageKey);
-        PersistSettingsAsync(s => s with { Language = languageKey }).Forget();
-    }
-
     public void SelectHistoryLimit(string limitKey)
     {
         if (!int.TryParse(limitKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
@@ -274,14 +254,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         PersistSettingsAsync(s => s with { MaxBufferedFrames = normalized }).Forget();
     }
 
-    public void SelectFontSizePreset(string sizeKey)
-    {
-        if (double.TryParse(sizeKey, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
-        {
-            FontSize = Math.Clamp(Math.Round(parsed), 10.0, 24.0);
-        }
-    }
-
     [RelayCommand]
     public void CloseSettings() => _settingsWindowService.CloseIfOpen();
 
@@ -303,34 +275,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             await activeSerial.ToggleLoopbackFloodAsync();
-            RefreshFromCurrentState();
+            RefreshFromCurrentState(enumerateInstalledFonts: false);
         }
         finally
         {
             IsFloodBusy = false;
             OnPropertyChanged(nameof(CanToggleFlood));
         }
-    }
-
-    partial void OnFontSizeChanged(double value)
-    {
-        if (_isSyncing || double.IsNaN(value))
-        {
-            return;
-        }
-
-        var clamped = Math.Clamp(Math.Round(value), 10.0, 24.0);
-        UpdateFontIndicators(clamped);
-
-        foreach (var tab in _tabCoordinator.OpenTabs)
-        {
-            if (Math.Abs(tab.DisplayOptions.FontSize - clamped) >= 0.05)
-            {
-                tab.UpdateDisplayOptions(d => d with { FontSize = clamped });
-            }
-        }
-
-        ScheduleFontSizePersist(clamped);
     }
 
     partial void OnEnterSendsChanged(bool value)
@@ -379,27 +330,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (_tabCoordinator.ActiveSerialWorkspace is { } activeSerial)
         {
             activeSerial.IsDemoMode = value;
-        }
-    }
-
-    private void ScheduleFontSizePersist(double fontSize)
-    {
-        CancelAndDispose(ref _fontPersistCts);
-        var cts = new CancellationTokenSource();
-        _fontPersistCts = cts;
-        PersistFontSizeDebouncedAsync(fontSize, cts.Token).Forget();
-    }
-
-    private async Task PersistFontSizeDebouncedAsync(double fontSize, CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(FontPersistDebounceMs, ct);
-            await PersistSettingsAsync(s => s with { ViewportFontSize = fontSize });
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by newer slider drag or disposal.
         }
     }
 
@@ -463,6 +393,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         LanguageOptions[0].Label = _localization.GetString("Settings_LanguageSystem");
         SavedFeedbackText = _localization.GetString("Settings_SavedBadge");
 
+        UpdateAppearanceLocalizedLabels();
         UpdateSectionHeader();
         UpdateDynamicLabels();
     }
@@ -502,13 +433,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         StorageDescriptionText = _storagePaths.IsPortableMode
             ? _localization.Format("Settings_StorageModePortable", _storagePaths.DataDirectory)
             : _localization.Format("Settings_StorageModeStandard", _storagePaths.DataDirectory);
-    }
-
-    private void UpdateFontIndicators(double clampedFont)
-    {
-        var rounded = (int)Math.Round(clampedFont);
-        FontSizeDisplayText = string.Create(CultureInfo.InvariantCulture, $"{rounded} pt");
-        SyncSelection(FontSizePresets, rounded.ToString(CultureInfo.InvariantCulture));
     }
 
     private static void SyncSelection(ObservableCollection<SettingsOptionItem> items, string selectedKey)
@@ -566,27 +490,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         cts = null;
     }
 
-    private void OnDisplayOptionsChanged(object? sender, DisplayOptions options) =>
-        _dispatcher.Enqueue(() =>
-        {
-            if (!ReferenceEquals(sender, _observedTab))
-            {
-                return;
-            }
-
-            _isSyncing = true;
-            try
-            {
-                var clamped = Math.Clamp(Math.Round(options.FontSize), 10.0, 24.0);
-                FontSize = clamped;
-                UpdateFontIndicators(clamped);
-            }
-            finally
-            {
-                _isSyncing = false;
-            }
-        });
-
     private void OnDemoModeChanged(object? sender, bool isDemo) =>
         _dispatcher.Enqueue(() =>
         {
@@ -628,6 +531,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 AutoReconnect = settings.AutoReconnect;
                 var targetLimit = NormalizeHistoryLimit(settings.MaxBufferedFrames).ToString(CultureInfo.InvariantCulture);
                 SyncSelection(HistoryLimitOptions, targetLimit);
+                var clampedFont = Math.Clamp(Math.Round(settings.ViewportFontSize), 10.0, 24.0);
+                if (Math.Abs(clampedFont - FontSize) >= 0.05)
+                {
+                    CancelAndDispose(ref _fontPersistCts);
+                }
+
+                FontSize = clampedFont;
+                UpdateFontIndicators(clampedFont);
+                SyncFontFamilySelection(settings.ViewportFontFamily);
             }
             finally
             {
@@ -639,14 +551,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _dispatcher.Enqueue(() =>
         {
             UpdateLocalizedLabels();
-            RefreshFromCurrentState();
+            RefreshFromCurrentState(enumerateInstalledFonts: false);
         });
 
     private void OnActiveTabChanged(object? sender, EventArgs e) =>
         _dispatcher.Enqueue(() =>
         {
             RebindObservedTab();
-            RefreshFromCurrentState();
+            RefreshFromCurrentState(enumerateInstalledFonts: false);
         });
 
     private void RebindObservedTab()

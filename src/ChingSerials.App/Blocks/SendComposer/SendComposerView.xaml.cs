@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Input;
@@ -32,6 +34,7 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
         ViewModel = viewModel;
         _messenger = messenger;
         InitializeComponent();
+        ApplyInputFontFamily(ViewModel.InputFontFamilySource);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -130,14 +133,29 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
             _messenger.Register(this);
         }
 
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ApplyInputFontFamily(ViewModel.InputFontFamilySource);
         UpdateInputTrailingInset();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _trailingInsetUpdateQueued = false;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _messenger.UnregisterAll(this);
     }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SendComposerViewModel.InputFontFamilySource))
+        {
+            ApplyInputFontFamily(ViewModel.InputFontFamilySource);
+        }
+    }
+
+    private void ApplyInputFontFamily(string fontFamilySource) =>
+        ComposerInputBox.FontFamily = ViewportFontResolver.CreateFontFamily(fontFamilySource);
 
 
     private void OnInputPreviewKeyDown(object sender, KeyRoutedEventArgs e)

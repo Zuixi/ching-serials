@@ -68,6 +68,7 @@ Every high-frequency embedded debugging workflow must work without leaving the k
 | `Ctrl+1..9` | Trigger Quick Command #1–#9 (when enabled) | Active Tab |
 | `Ctrl+,` | Open / toggle Settings window | Window-wide |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom viewport font in / out / reset | Receive Viewport |
+| `Alt+C` | Send `Ctrl+C` (`0x03`) interrupt control byte | Active Serial Tab |
 | `Ctrl+T` | Open new Serial Session tab (v2.0 `M7`) | Window-wide |
 | `Ctrl+Shift+T` | Open new Passive Bus Monitor tab (v2.0 `M9`) | Window-wide |
 | `Ctrl+W` | Close active tab (prompts if recording or automation active, v2.0 `M7`) | Window-wide |

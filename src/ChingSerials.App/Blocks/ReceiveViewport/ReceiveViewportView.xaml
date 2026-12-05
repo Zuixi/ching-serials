@@ -184,7 +184,8 @@
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_ShowTxButton"
                         IsChecked="{x:Bind ViewModel.ShowTxFrames, Mode=TwoWay}"
-                        Style="{StaticResource ToolbarIconToggleButtonStyle}">
+                        Style="{StaticResource ToolbarIconToggleButtonStyle}"
+                        Visibility="{x:Bind ViewModel.IsSerialTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <FontIcon Glyph="&#xE724;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </ToggleButton>
                     <ToggleButton
@@ -210,6 +211,84 @@
                                 Visibility="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                         </Grid>
                     </ToggleButton>
+                    <Button
+                        res:Res.Key="ReceiveViewport_FontButton"
+                        Style="{StaticResource ToolbarIconButtonStyle}">
+                        <FontIcon Glyph="&#xE8D2;" Style="{StaticResource ToolbarGlyphStyle}" />
+                        <Button.Flyout>
+                            <Flyout
+                                x:Name="ViewportFontFlyout"
+                                Placement="BottomEdgeAlignedRight"
+                                ShouldConstrainToRootBounds="True">
+                                <StackPanel Width="228" Spacing="{StaticResource Space4}">
+                                    <TextBlock
+                                        res:Res.Key="ReceiveViewport_FontFlyoutTitle"
+                                        Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <Grid ColumnSpacing="{StaticResource Space2}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            res:Res.Key="ReceiveViewport_ZoomOutButton"
+                                            Grid.Column="0"
+                                            Command="{x:Bind ViewModel.ZoomOutCommand}"
+                                            Style="{StaticResource ToolbarIconButtonStyle}">
+                                            <FontIcon Glyph="&#xE738;" Style="{StaticResource ToolbarGlyphStyle}" />
+                                        </Button>
+                                        <Border
+                                            Grid.Column="1"
+                                            Padding="{StaticResource PaddingToolbarPill}"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="{StaticResource RadiusControl}">
+                                            <TextBlock
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                FontFamily="{StaticResource MonospaceFontFamily}"
+                                                FontSize="{StaticResource FontBody}"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind ViewModel.ViewportFontSizeText, Mode=OneWay}" />
+                                        </Border>
+                                        <Button
+                                            res:Res.Key="ReceiveViewport_ZoomInButton"
+                                            Grid.Column="2"
+                                            Command="{x:Bind ViewModel.ZoomInCommand}"
+                                            Style="{StaticResource ToolbarIconButtonStyle}">
+                                            <FontIcon Glyph="&#xE710;" Style="{StaticResource ToolbarGlyphStyle}" />
+                                        </Button>
+                                        <Button
+                                            res:Res.Key="ReceiveViewport_ZoomResetButton"
+                                            Grid.Column="3"
+                                            Command="{x:Bind ViewModel.ResetZoomCommand}"
+                                            Style="{StaticResource ToolbarIconButtonStyle}">
+                                            <FontIcon Glyph="&#xE72C;" Style="{StaticResource ToolbarGlyphStyle}" />
+                                        </Button>
+                                    </Grid>
+                                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                    <Grid ColumnSpacing="{StaticResource Space3}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="{StaticResource FontCaption}"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind ViewModel.ViewportFontFamilyLabel, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <Button
+                                            res:Res.Key="ReceiveViewport_OpenFontSettingsButton"
+                                            Grid.Column="1"
+                                            Click="OnOpenFontSettingsClicked"
+                                            Style="{StaticResource ToolbarPillButtonStyle}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button
                         res:Res.Key="ReceiveViewport_SearchButton"
                         Command="{x:Bind ViewModel.ToggleSearchCommand}"
@@ -391,8 +470,6 @@
                                     <TextBlock
                                         Grid.Column="0"
                                         VerticalAlignment="Top"
-                                        FontFamily="{StaticResource MonospaceFontFamily}"
-                                        FontSize="{StaticResource FontBody}"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Text="{x:Bind TimestampText}"
                                         Visibility="{x:Bind ShowTimestamp, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -403,45 +480,33 @@
                                         Orientation="Horizontal"
                                         Spacing="4">
                                         <TextBlock
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource RxBadgeBrush}"
                                             Text="{x:Bind DirectionBadge}"
                                             Visibility="{x:Bind IsRx, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <TextBlock
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource TxBadgeBrush}"
                                             Text="{x:Bind DirectionBadge}"
                                             Visibility="{x:Bind IsTx, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <TextBlock
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource MarkerBadgeBrush}"
                                             Text="{x:Bind DirectionBadge}"
                                             Visibility="{x:Bind IsMarker, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <TextBlock
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource ChannelABadgeBrush}"
                                             Text="{x:Bind DirectionBadge}"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind IsChannelA, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <TextBlock
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource ChannelBBadgeBrush}"
                                             Text="{x:Bind DirectionBadge}"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind IsChannelB, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <TextBlock
-                                            FontFamily="{StaticResource MonospaceFontFamily}"
-                                            FontSize="{StaticResource FontCaption}"
                                             FontWeight="SemiBold"
                                             Foreground="{ThemeResource MarkerBadgeBrush}"
                                             Text="[MCP]"
@@ -450,7 +515,6 @@
 
                                     <TextBlock
                                         Grid.Column="2"
-                                        FontFamily="{StaticResource MonospaceFontFamily}"
                                         IsTextSelectionEnabled="True"
                                         TextWrapping="{x:Bind WrapsPayload, Converter={StaticResource BoolToTextWrappingConverter}}"
                                         local:AnsiTextBlockBehavior.FrameItem="{x:Bind}" />

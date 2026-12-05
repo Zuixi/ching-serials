@@ -58,7 +58,8 @@ public sealed record DisplayOptions(
     bool ParseAnsiColors = true,
     bool ShowTxFrames = true,
     double FontSize = 13.0,
-    byte BusChannelFilter = 0);       // Added in M9.2: 0 = All, 1 = Channel A only, 2 = Channel B only
+    byte BusChannelFilter = 0,        // Added in M9.2: 0 = All, 1 = Channel A only, 2 = Channel B only
+    string FontFamily = "");          // Empty = default monospace fallback stack; never triggers re-projection
 
 public interface ITabWorkspaceBase : IAsyncDisposable
 {
@@ -215,9 +216,10 @@ Every workspace MUST keep `IPortLeaseRegistry` ([Spec 04](04-session.md)) 100% s
 
 | Signal / Action | Channel | Scoping & Propagation Rule |
 |---|---|---|
-| `F5`, `Ctrl+K/L/F/P/E`, `Ctrl+1..9`, `Alt+W`, `ZoomViewportMessage`, intra-tab composer/panel/banner messages | **Tab's Scoped `IMessenger`** | Strictly isolated to the target tab |
+| `F5`, `Ctrl+K/L/F/P/E`, `Ctrl+1..9`, `Alt+W`, `Alt+C` (`SendControlKeyMessage`), intra-tab composer/panel/banner messages | **Tab's Scoped `IMessenger`** | Strictly isolated to the target tab |
+| `ZoomViewportMessage` / viewport font-size buttons | **Tab's Scoped `IMessenger` -> `IAppSettingsStore.Changed`** | Updates the target tab immediately, then debounces (200 ms) persistence to `AppSettings.ViewportFontSize` so sibling tabs stay in sync and the preference survives restarts |
 | `Language`, `Theme` | **Root Singleton Events** | `ILocalizationService.LanguageChanged`, `IThemeService` -> all tabs & `SettingsWindow` |
-| `MaxBufferedFrames`, `ViewportFontSize`, `EnterSends`, `AutoReconnect` | **`IAppSettingsStore.Changed` (Root Singleton Event)** | Updates apply live to all open tabs |
+| `MaxBufferedFrames`, `ViewportFontSize`, `ViewportFontFamily`, `EnterSends`, `AutoReconnect` | **`IAppSettingsStore.Changed` (Root Singleton Event)** | Updates apply live to all open tabs |
 | `DefaultCenterLayout`, `DefaultWaveformSplitRatio`, `IsToolShelfOpen`, `ActiveToolPanelId` | **Seed-on-Tab-Creation ONLY (`AppSettings`)** | Changing layout or ToolShelf in Tab A updates Tab A's live state and saves `AppSettings` as the **default seed for future tabs / next launch** — `IAppSettingsStore.Changed` handlers **MUST NOT** overwrite `CenterLayout` or `IsToolShelfOpen` on other already-open tabs! |
 | Open / Close `SettingsWindow` (`Ctrl+,`) | **`ISettingsWindowService` (Root Singleton)** | Direct method call (`Toggle()` / `CloseIfOpen()`) |
 | Developer Demo / 921600 Flood in `SettingsWindow` | **`ITabShellCoordinator.ActiveSerialWorkspace`** | Re-syncs on `ActiveTabChanged`; disabled when active tab is Bus Monitor |
@@ -258,13 +260,15 @@ Every workspace MUST keep `IPortLeaseRegistry` ([Spec 04](04-session.md)) 100% s
 - **Layout**: a **single-row command bar** (`~56` DIP tall including padding): format pills, input box, then the inline options cluster and `Send`. The composer never grows a second row; the input auto-grows from one line (`HeightInputLine` = 32) to at most two (`HeightInputMax` = 64) and scrolls internally beyond that.
 - **Format Toggle**: `Text` | `HEX` | `MIX` segmented toggle pills.
 - **Input Box (`Ctrl+E`)**:
-  - Monospace font; supports `Enter` to send / `Shift+Enter` for newline (configurable in Settings).
+  - Follows the configured viewport font family (`ViewportFontFamily`, defaulting to `MonospaceFontFamily`); supports `Enter` to send / `Shift+Enter` for newline (configurable in Settings).
+  - In `Text` and `MIX` modes when a non-`None` line ending is active and no checksum is selected, an empty input may send a bare line ending (e.g. `\r\n` to wake an embedded shell prompt) with an accurate byte-count badge and without recording blank rows in Send History.
   - `Up` / `Down` cycles persisted Send History (`ISendHistoryStore`, up to 100 unpinned + unlimited pinned commands), restoring format, line ending, and checksum.
   - In `HEX` and `MIX` modes: live inline validation via `HexCodec.TryParse` / `MixedPayloadCodec.TryParse`; **never rewrite text in-place while typing in ways that jump the caret to the end** (`Serial-Studio #229`). Validation state renders as an **overlay chip inside the input's right edge** (non-hit-testable, with the input's right padding reserving room for it): subtle byte count (`6 B`) when valid, or a concise localized error chip (full text in its tooltip) when invalid, which disables Send without modal popups. The two states are mutually exclusive and share the same slot.
 - **Inline Options Cluster** (same row, right of the input; icon-first with labels moved to tooltips so the row stays narrow):
   - Line Ending pill (`None`, `\n`, `\r`, `\r\n`) — automatically muted/optional in HEX mode.
   - Checksum pill (`None`, `CRC16-Modbus`, `CRC16-CCITT`, `CRC32`, `CRC8`, `LRC8`, `Fletcher-16`, `Adler-32`, `XOR-8`, `Sum-8`) — shows appended byte preview tooltip.
   - Below `900` DIP, both pills collapse into a top-aligned **Send Options** flyout behind an ellipsis button so the input keeps a usable width.
+  - **Control Keys Flyout (`Alt+C` sends `Ctrl+C` / `0x03`)**: quiet icon button exposing `Ctrl+C (0x03)`, `Ctrl+D (0x04)`, `Ctrl+Z (0x1A)`, and `ESC (0x1B)` via `SendRawAsync` without altering the composer draft or polluting text history, gated by `IsConnected && !IsManualTxBlocked` and never overriding Windows clipboard `Ctrl+C`.
   - Searchable History Flyout with format badges, pin/unpin toggle, per-item delete, and clear-unpinned action.
   - Quick toggle pill for Periodic Send status (clicks jump to/open `PeriodicSendPanel`).
   - Quick-save button ("Save to Quick Commands") posting `SaveToQuickCommandMessage` via `WeakReferenceMessenger` (opens `QuickCommandsPanel` and prefills the add dialog with zero direct coupling).

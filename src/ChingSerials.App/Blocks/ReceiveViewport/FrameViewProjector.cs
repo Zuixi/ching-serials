@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Processing;
-using ChingSerials.Core.Session;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport;
 
@@ -301,17 +300,29 @@ public static class FrameViewProjector
             {
                 if (display.ParseAnsiColors)
                 {
-                    ansiRuns = AnsiSgrParser.Parse(decoded);
-                    plainText = ConcatRunText(ansiRuns);
+                    var parsedRuns = AnsiSgrParser.Parse(decoded);
+                    ansiRuns = TrimSingleTrailingLineBreak(parsedRuns, out plainText);
                 }
                 else
                 {
-                    plainText = AnsiSgrParser.Strip(decoded);
+                    plainText = TrimSingleTrailingLineBreak(AnsiSgrParser.Strip(decoded));
                 }
             }
             else
             {
-                plainText = decoded;
+                plainText = TrimSingleTrailingLineBreak(decoded);
+            }
+
+            if (frame.Direction == FrameDirection.Tx)
+            {
+                if (ansiRuns is not null)
+                {
+                    ansiRuns = EscapeTxControlChars(ansiRuns, out plainText);
+                }
+                else
+                {
+                    plainText = EscapeTxControlChars(plainText);
+                }
             }
         }
 
@@ -403,6 +414,165 @@ public static class FrameViewProjector
         return Encoding.UTF8.GetString(payload);
     }
 
+    private static int GetSingleTrailingLineBreakLength(ReadOnlySpan<char> text)
+    {
+        if (text.Length >= 2 && text[^2] == '\r' && text[^1] == '\n')
+        {
+            return 2;
+        }
+
+        if (text.Length >= 1 && (text[^1] == '\n' || text[^1] == '\r'))
+        {
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static string TrimSingleTrailingLineBreak(string text)
+    {
+        var trimLength = GetSingleTrailingLineBreakLength(text.AsSpan());
+        return trimLength == 0 ? text : text[..^trimLength];
+    }
+
+    private static IReadOnlyList<AnsiTextRun>? TrimSingleTrailingLineBreak(
+        IReadOnlyList<AnsiTextRun> runs,
+        out string plainText)
+    {
+        var fullText = ConcatRunText(runs);
+        var trimLength = GetSingleTrailingLineBreakLength(fullText.AsSpan());
+        if (trimLength == 0)
+        {
+            plainText = fullText;
+            return runs;
+        }
+
+        plainText = fullText[..^trimLength];
+        if (plainText.Length == 0)
+        {
+            return null;
+        }
+
+        // Trim across trailing run boundaries (e.g. "\x1b[32mOK\r\x1b[0m\n") so neither '\r' nor '\n'
+        // leaks into WinUI TextBlock as an extra blank line box.
+        var remaining = trimLength;
+        var lastKeptIndex = runs.Count - 1;
+        string? trimmedLastText = null;
+
+        while (lastKeptIndex >= 0 && remaining > 0)
+        {
+            var runText = runs[lastKeptIndex].Text;
+            if (runText.Length <= remaining)
+            {
+                remaining -= runText.Length;
+                lastKeptIndex--;
+            }
+            else
+            {
+                trimmedLastText = runText[..^remaining];
+                remaining = 0;
+            }
+        }
+
+        if (lastKeptIndex < 0)
+        {
+            return null;
+        }
+
+        var trimmed = new List<AnsiTextRun>(lastKeptIndex + 1);
+        for (var i = 0; i < lastKeptIndex; i++)
+        {
+            trimmed.Add(runs[i]);
+        }
+
+        var lastRun = runs[lastKeptIndex];
+        trimmed.Add(trimmedLastText is null ? lastRun : lastRun with { Text = trimmedLastText });
+        return trimmed;
+    }
+
+    private static string EscapeTxControlChars(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return text;
+        }
+
+        var firstControl = -1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsNonPrintableTxControl(text[i]))
+            {
+                firstControl = i;
+                break;
+            }
+        }
+
+        if (firstControl < 0)
+        {
+            return text;
+        }
+
+        const string upperHex = "0123456789ABCDEF";
+        var sb = new StringBuilder(text.Length + 8);
+        sb.Append(text, 0, firstControl);
+        for (var i = firstControl; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (IsNonPrintableTxControl(c))
+            {
+                var b = (byte)c;
+                sb.Append(@"\x");
+                sb.Append(upperHex[b >> 4]);
+                sb.Append(upperHex[b & 0x0F]);
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static IReadOnlyList<AnsiTextRun> EscapeTxControlChars(
+        IReadOnlyList<AnsiTextRun> runs,
+        out string plainText)
+    {
+        var anyChanged = false;
+        List<AnsiTextRun>? updated = null;
+
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var run = runs[i];
+            var escaped = EscapeTxControlChars(run.Text);
+            if (!ReferenceEquals(escaped, run.Text))
+            {
+                if (!anyChanged)
+                {
+                    anyChanged = true;
+                    updated = new List<AnsiTextRun>(runs.Count);
+                    for (var j = 0; j < i; j++)
+                    {
+                        updated.Add(runs[j]);
+                    }
+                }
+
+                updated!.Add(run with { Text = escaped });
+            }
+            else if (anyChanged)
+            {
+                updated!.Add(run);
+            }
+        }
+
+        var finalRuns = anyChanged ? updated! : runs;
+        plainText = ConcatRunText(finalRuns);
+        return finalRuns;
+    }
+
+    private static bool IsNonPrintableTxControl(char c) =>
+        (c < 0x20 && c is not ('\t' or '\r' or '\n')) || c == 0x7F;
+
     private static string ConcatRunText(IReadOnlyList<AnsiTextRun> runs)
     {
         if (runs.Count == 0)
@@ -428,134 +598,5 @@ public static class FrameViewProjector
         }
 
         return sb.ToString();
-    }
-}
-
-public readonly record struct FrameBatchTickResult(
-    bool WasReset,
-    int AddedCount,
-    int RawRxBytes,
-    int EscapedRxBytes,
-    int UnexpectedControlBytes);
-
-public sealed class FrameBatchPumpEngine
-{
-    public const int DefaultMaxPullPerTick = 500;
-
-    private readonly List<DataFrame> _scratch = new(DefaultMaxPullPerTick);
-    private long _lastRenderedSequenceId;
-    private int _lastKnownStoreCount;
-
-    public long LastRenderedSequenceId => _lastRenderedSequenceId;
-
-    public void ResetCursor(long sequenceId, int storeCount)
-    {
-        _lastRenderedSequenceId = sequenceId;
-        _lastKnownStoreCount = storeCount;
-    }
-
-    public FrameBatchTickResult PullDelta(
-        IRawFrameStore store,
-        DisplayOptions display,
-        CompiledSearchFilter filter,
-        List<RenderedFrameItem> outItems,
-        int maxPullPerTick = DefaultMaxPullPerTick,
-        string? channelAAlias = null,
-        string? channelBAlias = null)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        ArgumentNullException.ThrowIfNull(display);
-        ArgumentNullException.ThrowIfNull(filter);
-        ArgumentNullException.ThrowIfNull(outItems);
-
-        outItems.Clear();
-
-        var latest = store.LatestSequenceId;
-        var count = store.Count;
-        var oldest = store.OldestSequenceId;
-
-        if (count == 0)
-        {
-            var wasCleared = _lastKnownStoreCount > 0;
-            _lastKnownStoreCount = 0;
-            _lastRenderedSequenceId = latest;
-            return new FrameBatchTickResult(WasReset: wasCleared, 0, 0, 0, 0);
-        }
-
-        if (latest == _lastRenderedSequenceId && _lastKnownStoreCount > 0)
-        {
-            return default;
-        }
-
-        var wrappedOrFirst = _lastRenderedSequenceId > 0 && oldest > _lastRenderedSequenceId + 1;
-        if (wrappedOrFirst)
-        {
-            var all = store.SnapshotAll();
-            var rawTotal = 0;
-            var escapedTotal = 0;
-            var controlTotal = 0;
-
-            for (var i = 0; i < all.Count; i++)
-            {
-                var frame = all[i];
-                var projected = FrameViewProjector.Project(
-                    in frame,
-                    display,
-                    filter,
-                    out var raw,
-                    out var escaped,
-                    out var ctrl,
-                    channelAAlias,
-                    channelBAlias);
-                rawTotal += raw;
-                escapedTotal += escaped;
-                controlTotal += ctrl;
-                if (projected is not null)
-                {
-                    outItems.Add(projected);
-                }
-            }
-
-            _lastRenderedSequenceId = all.Count > 0 ? all[^1].SequenceId : latest;
-            _lastKnownStoreCount = count;
-            return new FrameBatchTickResult(WasReset: true, outItems.Count, rawTotal, escapedTotal, controlTotal);
-        }
-
-        _scratch.Clear();
-        var pulled = store.CopySince(_lastRenderedSequenceId, _scratch, maxPullPerTick);
-        if (pulled == 0)
-        {
-            return default;
-        }
-
-        var rawBytes = 0;
-        var escapedBytes = 0;
-        var controlBytes = 0;
-
-        for (var i = 0; i < _scratch.Count; i++)
-        {
-            var frame = _scratch[i];
-            var projected = FrameViewProjector.Project(
-                in frame,
-                display,
-                filter,
-                out var raw,
-                out var escaped,
-                out var ctrl,
-                channelAAlias,
-                channelBAlias);
-            rawBytes += raw;
-            escapedBytes += escaped;
-            controlBytes += ctrl;
-            if (projected is not null)
-            {
-                outItems.Add(projected);
-            }
-        }
-
-        _lastRenderedSequenceId = _scratch[^1].SequenceId;
-        _lastKnownStoreCount = count;
-
-        return new FrameBatchTickResult(WasReset: false, outItems.Count, rawBytes, escapedBytes, controlBytes);
     }
 }

@@ -99,7 +99,8 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             ShowTimestamps: initialSettings.ShowTimestamps,
             ParseAnsiColors: initialSettings.ParseAnsiColors,
             ShowTxFrames: initialSettings.ShowTxFrames,
-            FontSize: Math.Clamp(initialSettings.ViewportFontSize, 10.0, 24.0));
+            FontSize: Math.Clamp(initialSettings.ViewportFontSize, 10.0, 24.0),
+            FontFamily: initialSettings.ViewportFontFamily);
         SeedWaveformLayout(initialSettings);
 
         Session.Frames.SetCapacity(Math.Max(500, initialSettings.MaxBufferedFrames));
@@ -307,7 +308,11 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         {
             previous = _displayOptions;
             updated = updater(previous);
-            updated = updated with { FontSize = Math.Clamp(updated.FontSize, 10.0, 24.0) };
+            updated = updated with
+            {
+                FontSize = Math.Clamp(updated.FontSize, 10.0, 24.0),
+                FontFamily = updated.FontFamily?.Trim() ?? string.Empty,
+            };
             if (updated == previous)
             {
                 return;
@@ -553,6 +558,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
     {
         var applyAutoReconnect = false;
         var applyFontSize = false;
+        var applyFontFamily = false;
 
         lock (_stateLock)
         {
@@ -578,6 +584,11 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             {
                 applyFontSize = true;
             }
+
+            if (!string.Equals(settings.ViewportFontFamily, previous.ViewportFontFamily, StringComparison.Ordinal))
+            {
+                applyFontFamily = true;
+            }
         }
 
         Session.Frames.SetCapacity(Math.Max(500, settings.MaxBufferedFrames));
@@ -587,9 +598,13 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             Session.AutoReconnectEnabled = settings.AutoReconnect;
         }
 
-        if (applyFontSize)
+        if (applyFontSize || applyFontFamily)
         {
-            UpdateDisplayOptions(d => d with { FontSize = settings.ViewportFontSize });
+            UpdateDisplayOptions(d => d with
+            {
+                FontSize = applyFontSize ? settings.ViewportFontSize : d.FontSize,
+                FontFamily = applyFontFamily ? settings.ViewportFontFamily : d.FontFamily,
+            });
         }
     }
 

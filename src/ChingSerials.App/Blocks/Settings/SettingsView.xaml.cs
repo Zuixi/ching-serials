@@ -11,6 +11,7 @@ public sealed partial class SettingsView : UserControl
     private const double CompactSidebarWidth = 156.0;
     private const double DefaultSidebarWidth = 188.0;
 
+    private readonly AppearanceSettingsView _appearanceView;
     private readonly AiMcpSettingsView _aiMcpView;
     private double _lastAppliedWidth;
     private bool _hasAppliedSidebarWidth;
@@ -22,6 +23,8 @@ public sealed partial class SettingsView : UserControl
         ArgumentNullException.ThrowIfNull(aiMcpViewModel);
         ViewModel = viewModel;
         InitializeComponent();
+        _appearanceView = new AppearanceSettingsView(viewModel);
+        AppearanceSectionHost.Content = _appearanceView;
         _aiMcpView = new AiMcpSettingsView(aiMcpViewModel);
         AiMcpSectionHost.Content = _aiMcpView;
         Unloaded += OnUnloaded;
@@ -37,6 +40,8 @@ public sealed partial class SettingsView : UserControl
 
     public void Cleanup()
     {
+        _appearanceView.Cleanup();
+        AppearanceSectionHost.Content = null;
         _aiMcpView.Cleanup();
         AiMcpSectionHost.Content = null;
         Bindings.StopTracking();
@@ -50,35 +55,11 @@ public sealed partial class SettingsView : UserControl
         }
     }
 
-    private void OnThemeOptionClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: SettingsOptionItem item })
-        {
-            ViewModel.SelectTheme(item.Key);
-        }
-    }
-
-    private void OnLanguageOptionClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: SettingsOptionItem item })
-        {
-            ViewModel.SelectLanguage(item.Key);
-        }
-    }
-
     private void OnHistoryLimitOptionClicked(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: SettingsOptionItem item })
         {
             ViewModel.SelectHistoryLimit(item.Key);
-        }
-    }
-
-    private void OnFontPresetClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: SettingsOptionItem item })
-        {
-            ViewModel.SelectFontSizePreset(item.Key);
         }
     }
 

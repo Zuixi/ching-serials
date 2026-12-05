@@ -40,3 +40,17 @@ public sealed partial class SettingsOptionItem : ObservableObject
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 }
+
+public sealed partial class FontFamilyOptionItem : ObservableObject
+{
+    public required string Key { get; init; }
+
+    public bool IsDefault => string.IsNullOrEmpty(Key);
+
+    public bool IsUnavailable { get; init; }
+
+    [ObservableProperty]
+    public partial string Label { get; set; } = string.Empty;
+
+    public override string ToString() => Label;
+}

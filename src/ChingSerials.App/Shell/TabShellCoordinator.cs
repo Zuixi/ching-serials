@@ -419,6 +419,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
             entry.Workspace.UpdateDisplayOptions(d => d with
             {
                 FontSize = settings.ViewportFontSize,
+                FontFamily = settings.ViewportFontFamily,
                 ShowTimestamps = settings.ShowTimestamps,
                 ShowTxFrames = settings.ShowTxFrames,
                 ParseAnsiColors = settings.ParseAnsiColors,
@@ -436,6 +437,29 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
 
             entry.HostView?.InitializeAfterSettingsLoaded(settings);
             entry.BusHostView?.InitializeAfterSettingsLoaded(settings);
+        }
+    }
+
+    internal async Task CancelPendingTabPersistenceAsync()
+    {
+        TabEntry[] snapshot;
+        lock (_lock)
+        {
+            snapshot = [.. _tabs];
+        }
+
+        foreach (var entry in snapshot)
+        {
+            if (entry.HostView is { } host)
+            {
+                await host.ViewModel.CancelPendingShelfPersistenceAsync();
+                await host.CancelPendingZoomPersistenceAsync();
+            }
+
+            if (entry.BusHostView is { } busHost)
+            {
+                await busHost.CancelPendingZoomPersistenceAsync();
+            }
         }
     }
 

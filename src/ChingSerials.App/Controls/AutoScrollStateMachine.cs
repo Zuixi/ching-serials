@@ -51,11 +51,12 @@ public enum ViewportInteractionState
 /// </list>
 /// </para>
 /// </remarks>
-public sealed class AutoScrollStateMachine
+public sealed partial class AutoScrollStateMachine
 {
     public const double OffsetEpsilon = 0.5;
     public const double MinStickyThreshold = 24.0;
-    public const int MaxExtentFollowups = 12;
+    public const int MaxExtentFollowups = 24;
+    public const int MaxLayoutMutationNoOpPins = 2;
 
     private readonly HashSet<int> _inFlightPinCorrelationIds = [];
     private readonly HashSet<int> _completedDuringPinDispatch = [];
@@ -66,6 +67,7 @@ public sealed class AutoScrollStateMachine
     private double _gestureStartOffset;
     private double _gestureMaxOffset;
     private int _remainingExtentFollowups;
+    private int _pendingLayoutMutationNoOpPins;
     private bool _isDispatchingPinScroll;
     private bool _isScrollingWithMouse;
     private bool _isLayoutMutationInFlight;
@@ -82,6 +84,8 @@ public sealed class AutoScrollStateMachine
     public bool IsScrollingWithMouse => _isScrollingWithMouse;
 
     public bool IsFollowing => State == ScrollFollowState.Following;
+
+    public bool HasForcePinPending => _forcePinPending;
 
     public bool HasInFlightPin => _isDispatchingPinScroll || _inFlightPinCorrelationIds.Count > 0;
 
@@ -134,7 +138,7 @@ public sealed class AutoScrollStateMachine
 
         if (layoutShiftExpected)
         {
-            _isLayoutMutationInFlight = true;
+            ArmLayoutMutationProtection();
         }
 
         _remainingExtentFollowups = MaxExtentFollowups;
@@ -154,7 +158,17 @@ public sealed class AutoScrollStateMachine
         if (State == ScrollFollowState.Frozen)
         {
             ResetGestureTracking(_lastObservedOffset);
-            _forcePinPending = true;
+            _inFlightPinCorrelationIds.Clear();
+            if (!IsDirectUserInputActive)
+            {
+                ArmLayoutMutationProtection();
+                _forcePinPending = true;
+            }
+            else
+            {
+                ClearLayoutMutationProtection();
+            }
+
             _remainingExtentFollowups = MaxExtentFollowups;
             SetState(ScrollFollowState.Following);
             return !IsDirectUserInputActive;
@@ -170,12 +184,20 @@ public sealed class AutoScrollStateMachine
         return false;
     }
 
-    public bool RequestPin()
+    public bool RequestPin(bool layoutShiftExpected = true)
     {
         ResetGestureTracking(_lastObservedOffset);
-        _isLayoutMutationInFlight = false;
         _inFlightPinCorrelationIds.Clear();
-        _forcePinPending = true;
+        if (layoutShiftExpected && !IsDirectUserInputActive)
+        {
+            ArmLayoutMutationProtection();
+        }
+        else
+        {
+            ClearLayoutMutationProtection();
+        }
+
+        _forcePinPending = !IsDirectUserInputActive;
         _remainingExtentFollowups = MaxExtentFollowups;
         SetState(ScrollFollowState.Following);
         return !IsDirectUserInputActive;
@@ -189,7 +211,7 @@ public sealed class AutoScrollStateMachine
         }
 
         _inFlightPinCorrelationIds.Clear();
-        _isLayoutMutationInFlight = false;
+        ClearLayoutMutationProtection();
         ResetGestureTracking(_lastObservedOffset);
         _forcePinPending = false;
         _remainingExtentFollowups = 0;
@@ -206,7 +228,7 @@ public sealed class AutoScrollStateMachine
             return false;
         }
 
-        _isLayoutMutationInFlight = false;
+        ClearLayoutMutationProtection();
 
         if (verticalDelta > 0)
         {
@@ -227,7 +249,7 @@ public sealed class AutoScrollStateMachine
         if (State == ScrollFollowState.Anchored && scrollableHeight - verticalOffset <= _stickyThreshold)
         {
             ResetGestureTracking(verticalOffset);
-            _forcePinPending = true;
+            _forcePinPending = !IsDirectUserInputActive;
             _remainingExtentFollowups = MaxExtentFollowups;
             SetState(ScrollFollowState.Following);
             return !IsDirectUserInputActive;
@@ -242,7 +264,7 @@ public sealed class AutoScrollStateMachine
     /// </summary>
     public void OnScrollUpKeyPressed()
     {
-        _isLayoutMutationInFlight = false;
+        ClearLayoutMutationProtection();
         ResetGestureTracking(_lastObservedOffset);
         _forcePinPending = false;
     }
@@ -257,7 +279,7 @@ public sealed class AutoScrollStateMachine
         if (scrollableHeight - verticalOffset <= _stickyThreshold)
         {
             ResetGestureTracking(verticalOffset);
-            _forcePinPending = true;
+            _forcePinPending = !IsDirectUserInputActive;
             _remainingExtentFollowups = MaxExtentFollowups;
             SetState(ScrollFollowState.Following);
             return !IsDirectUserInputActive;
@@ -285,7 +307,7 @@ public sealed class AutoScrollStateMachine
         if (isScrollingWithMouse)
         {
             _inFlightPinCorrelationIds.Clear();
-            _isLayoutMutationInFlight = false;
+            ClearLayoutMutationProtection();
             _forcePinPending = false;
             ResetGestureTracking(verticalOffset);
             return false;
@@ -310,7 +332,7 @@ public sealed class AutoScrollStateMachine
         {
             // Direct user manipulation supersedes any programmatic pin or layout-shift window.
             _inFlightPinCorrelationIds.Clear();
-            _isLayoutMutationInFlight = false;
+            ClearLayoutMutationProtection();
             _forcePinPending = false;
             ResetGestureTracking(verticalOffset);
             return false;
@@ -319,7 +341,7 @@ public sealed class AutoScrollStateMachine
         if (nextState == ViewportInteractionState.Animation && !HasInFlightPin)
         {
             // External animation (wheel smooth scroll, scrollbar track/arrow click, BringIntoView).
-            _isLayoutMutationInFlight = false;
+            ClearLayoutMutationProtection();
             if (previousInteraction == ViewportInteractionState.Idle && !_isScrollingWithMouse)
             {
                 ResetGestureTracking(verticalOffset);
@@ -347,7 +369,7 @@ public sealed class AutoScrollStateMachine
             _completedDuringPinDispatch.Add(correlationId);
             if (scrollableHeight - verticalOffset <= OffsetEpsilon)
             {
-                _isLayoutMutationInFlight = false;
+                ClearLayoutMutationProtection();
             }
 
             return false;
@@ -359,7 +381,7 @@ public sealed class AutoScrollStateMachine
             {
                 if (scrollableHeight - verticalOffset <= OffsetEpsilon)
                 {
-                    _isLayoutMutationInFlight = false;
+                    ClearLayoutMutationProtection();
                     return false;
                 }
 
@@ -379,271 +401,5 @@ public sealed class AutoScrollStateMachine
         }
 
         return false;
-    }
-
-    public bool OnExtentChanged(double verticalOffset, double scrollableHeight)
-    {
-        if (State != ScrollFollowState.Following || IsExternalScrollActive || _remainingExtentFollowups <= 0)
-        {
-            return false;
-        }
-
-        if (scrollableHeight - verticalOffset > OffsetEpsilon)
-        {
-            _remainingExtentFollowups--;
-            return true;
-        }
-
-        return false;
-    }
-
-    public bool OnViewportSizeChanged(double verticalOffset, double scrollableHeight)
-    {
-        if (State != ScrollFollowState.Following || IsExternalScrollActive)
-        {
-            return false;
-        }
-
-        if (scrollableHeight - verticalOffset > OffsetEpsilon)
-        {
-            _remainingExtentFollowups = MaxExtentFollowups;
-            return true;
-        }
-
-        return false;
-    }
-
-    public bool OnViewChanged(double verticalOffset, double scrollableHeight)
-    {
-        var previousOffset = _lastObservedOffset;
-        var previousScrollableHeight = _lastObservedScrollableHeight;
-        var offsetDecreased = verticalOffset < previousOffset - OffsetEpsilon;
-        var offsetIncreased = verticalOffset > previousOffset + OffsetEpsilon;
-        var viewportShrank = scrollableHeight < previousScrollableHeight - OffsetEpsilon;
-
-        _lastObservedOffset = verticalOffset;
-        _lastObservedScrollableHeight = scrollableHeight;
-
-        switch (State)
-        {
-            case ScrollFollowState.Following:
-                {
-                    if (_isLayoutMutationInFlight)
-                    {
-                        if (IsDirectUserInputActive)
-                        {
-                            _isLayoutMutationInFlight = false;
-                        }
-                        else
-                        {
-                            if (!HasInFlightPin && scrollableHeight - verticalOffset <= OffsetEpsilon)
-                            {
-                                _isLayoutMutationInFlight = false;
-                            }
-
-                            if (!IsExternalScrollActive && scrollableHeight - verticalOffset > OffsetEpsilon)
-                            {
-                                return true;
-                            }
-
-                            return false;
-                        }
-                    }
-
-                    if (offsetDecreased && !viewportShrank)
-                    {
-                        _inFlightPinCorrelationIds.Clear();
-                        _remainingExtentFollowups = 0;
-                        ResetGestureTracking(verticalOffset);
-                        SetState(ScrollFollowState.Anchored);
-                    }
-
-                    return false;
-                }
-
-            case ScrollFollowState.Anchored:
-                {
-                    if (offsetIncreased)
-                    {
-                        _gestureMovedDownward = true;
-                        _gestureMaxOffset = Math.Max(_gestureMaxOffset, verticalOffset);
-                    }
-
-                    var nearCurrentBottom = scrollableHeight - verticalOffset <= _stickyThreshold;
-                    var reachedPreviousBottomWhileScrollingDown = offsetIncreased
-                        && scrollableHeight > previousScrollableHeight + OffsetEpsilon
-                        && verticalOffset >= previousScrollableHeight - _stickyThreshold;
-
-                    // Only treat proximity to the bottom as re-engagement intent when scrolling
-                    // downward; a small upward scroll (< StickyThreshold) from the bottom must stay
-                    // Anchored rather than snapping right back down.
-                    if (_gestureMovedDownward && (nearCurrentBottom || reachedPreviousBottomWhileScrollingDown))
-                    {
-                        _touchedBottomDuringGesture = true;
-                        _gestureMaxOffset = Math.Max(_gestureMaxOffset, verticalOffset);
-                    }
-                    else if (_touchedBottomDuringGesture && verticalOffset < _gestureMaxOffset - _stickyThreshold)
-                    {
-                        _touchedBottomDuringGesture = false;
-                    }
-
-                    // Wait until direct manipulation, mouse scrollbar drag, inertia, and smooth
-                    // animation all finish so we never fight the user's thumb or wheel inertia.
-                    if (InteractionState != ViewportInteractionState.Idle || _isScrollingWithMouse)
-                    {
-                        return false;
-                    }
-
-                    return EvaluateGestureSettled(verticalOffset, scrollableHeight);
-                }
-
-            case ScrollFollowState.Frozen:
-            default:
-                return false;
-        }
-    }
-
-    public bool PreparePin(double verticalOffset, double scrollableHeight, out double targetOffset)
-    {
-        targetOffset = scrollableHeight;
-        var forcePin = _forcePinPending;
-        _forcePinPending = false;
-
-        if (State != ScrollFollowState.Following)
-        {
-            _inFlightPinCorrelationIds.Clear();
-            _isLayoutMutationInFlight = false;
-            _remainingExtentFollowups = 0;
-            return false;
-        }
-
-        if (IsDirectUserInputActive || (!forcePin && IsExternalScrollActive))
-        {
-            return false;
-        }
-
-        _lastObservedOffset = verticalOffset;
-        _lastObservedScrollableHeight = scrollableHeight;
-
-        if (scrollableHeight - verticalOffset > OffsetEpsilon)
-        {
-            return true;
-        }
-
-        if (!HasInFlightPin)
-        {
-            _isLayoutMutationInFlight = false;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Must be called immediately before invoking <c>ScrollView.ScrollTo</c> and paired with
-    /// <see cref="EndPinScrollCall"/> in a <c>finally</c> block.
-    /// </summary>
-    public void BeginPinScrollCall()
-    {
-        _isDispatchingPinScroll = true;
-        _completedDuringPinDispatch.Clear();
-    }
-
-    public bool EndPinScrollCall(int correlationId, double verticalOffset, double scrollableHeight)
-    {
-        _isDispatchingPinScroll = false;
-        var completedSynchronously = correlationId >= 0 && _completedDuringPinDispatch.Remove(correlationId);
-        _completedDuringPinDispatch.Clear();
-
-        if (correlationId < 0)
-        {
-            return false;
-        }
-
-        if (completedSynchronously)
-        {
-            _lastObservedOffset = verticalOffset;
-            _lastObservedScrollableHeight = scrollableHeight;
-            if (scrollableHeight - verticalOffset <= OffsetEpsilon)
-            {
-                _isLayoutMutationInFlight = false;
-                return false;
-            }
-
-            return State == ScrollFollowState.Following && !IsExternalScrollActive;
-        }
-
-        _inFlightPinCorrelationIds.Add(correlationId);
-        return false;
-    }
-
-    public bool TryConsumePinRetry()
-    {
-        if (State != ScrollFollowState.Following || IsExternalScrollActive || _remainingExtentFollowups <= 0)
-        {
-            return false;
-        }
-
-        _remainingExtentFollowups--;
-        return true;
-    }
-
-    private bool EvaluateGestureSettled(double verticalOffset, double scrollableHeight)
-    {
-        if (State == ScrollFollowState.Anchored)
-        {
-            var movedDownOverall = _gestureMovedDownward
-                && verticalOffset >= _gestureStartOffset - OffsetEpsilon;
-            var nearBottom = movedDownOverall && scrollableHeight - verticalOffset <= _stickyThreshold;
-            var reachedBottomAndStayed = _touchedBottomDuringGesture
-                && verticalOffset >= _gestureMaxOffset - _stickyThreshold;
-            ResetGestureTracking(verticalOffset);
-
-            if (nearBottom || reachedBottomAndStayed)
-            {
-                _remainingExtentFollowups = MaxExtentFollowups;
-                SetState(ScrollFollowState.Following);
-                return true;
-            }
-
-            return false;
-        }
-
-        ResetGestureTracking(verticalOffset);
-        if (State == ScrollFollowState.Following && scrollableHeight - verticalOffset > OffsetEpsilon)
-        {
-            _remainingExtentFollowups = MaxExtentFollowups;
-            return true;
-        }
-
-        return false;
-    }
-
-    private void ResetGestureTracking(double currentOffset)
-    {
-        _touchedBottomDuringGesture = false;
-        _gestureMovedDownward = false;
-        _gestureStartOffset = currentOffset;
-        _gestureMaxOffset = currentOffset;
-    }
-
-    private void ClearTransientFlags()
-    {
-        _inFlightPinCorrelationIds.Clear();
-        _completedDuringPinDispatch.Clear();
-        _isDispatchingPinScroll = false;
-        _isLayoutMutationInFlight = false;
-        _forcePinPending = false;
-        ResetGestureTracking(_lastObservedOffset);
-    }
-
-    private void SetState(ScrollFollowState next)
-    {
-        if (State == next)
-        {
-            return;
-        }
-
-        State = next;
-        StateChanged?.Invoke(this, EventArgs.Empty);
     }
 }

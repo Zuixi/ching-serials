@@ -1,7 +1,10 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Processing;
+using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -44,7 +47,7 @@ public sealed partial class ReceiveViewportViewModel
 
     public event EventHandler<ContentAppendedEventArgs>? ScrollToBottomRequested;
 
-    public event EventHandler? PinToBottomRequested;
+    public event EventHandler<ContentAppendedEventArgs>? PinToBottomRequested;
 
     public event EventHandler<int>? ScrollToIndexRequested;
 
@@ -130,7 +133,7 @@ public sealed partial class ReceiveViewportViewModel
             PendingNewCount = 0;
             EnsureBatchTimerRunning();
             PullDeltaFramesNow(notifyScroll: false);
-            PinToBottomRequested?.Invoke(this, EventArgs.Empty);
+            PinToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
         }
 
         UpdateJumpToBottomText();
@@ -144,9 +147,9 @@ public sealed partial class ReceiveViewportViewModel
         PendingNewCount = 0;
         EnsureBatchTimerRunning();
         PullDeltaFramesNow(notifyScroll: false);
+        PinToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
         UpdateJumpToBottomText();
         NotifyShowJumpToBottomPillIfChanged();
-        PinToBottomRequested?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -168,7 +171,7 @@ public sealed partial class ReceiveViewportViewModel
         UpdateMatchCountText();
         if (!IsScrollPaused)
         {
-            PinToBottomRequested?.Invoke(this, EventArgs.Empty);
+            PinToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
         }
 
         NotifyShowJumpToBottomPillIfChanged();
@@ -222,18 +225,119 @@ public sealed partial class ReceiveViewportViewModel
         ShowGarbledHint = false;
     }
 
+    [RelayCommand]
+    public void ZoomIn() => ApplyViewportZoom(1.0, reset: false);
+
+    [RelayCommand]
+    public void ZoomOut() => ApplyViewportZoom(-1.0, reset: false);
+
+    [RelayCommand]
+    public void ResetZoom() => ApplyViewportZoom(0.0, reset: true);
+
+    [RelayCommand]
+    public void OpenFontSettings() => _settingsWindowService.ShowAppearance();
+
     public void Receive(ClearViewportMessage message) => _dispatcher.Enqueue(ClearViewport);
 
     public void Receive(TogglePauseScrollMessage message) => _dispatcher.Enqueue(TogglePauseScroll);
 
     public void Receive(ZoomViewportMessage message) =>
-        _dispatcher.Enqueue(() =>
+        _dispatcher.Enqueue(() => ApplyViewportZoom(message.DeltaPoints, message.Reset));
+
+    private void ApplyViewportZoom(double deltaPoints, bool reset)
+    {
+        var currentSize = _workspace.DisplayOptions.FontSize;
+        var targetSize = reset ? 13.0 : Math.Clamp(Math.Round(currentSize + deltaPoints), 10.0, 24.0);
+        if (Math.Abs(targetSize - currentSize) < 0.05)
         {
-            _workspace.UpdateDisplayOptions(d => d with
+            return;
+        }
+
+        _workspace.UpdateDisplayOptions(d => d with { FontSize = targetSize });
+        ScheduleZoomPersist(targetSize);
+    }
+
+    public async Task CancelPendingZoomPersistenceAsync()
+    {
+        CancelPendingZoomPersistCts();
+        try
+        {
+            await _pendingZoomPersistTask;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or StorageException or ObjectDisposedException)
+        {
+            // Non-fatal; caller writes the authoritative settings snapshot next.
+        }
+    }
+
+    private void ScheduleZoomPersist(double fontSize)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CancelPendingZoomPersistCts();
+        var cts = new CancellationTokenSource();
+        _zoomPersistCts = cts;
+        _pendingZoomPersistSize = fontSize;
+        var persistTask = PersistZoomDebouncedAsync(fontSize, cts.Token);
+        _pendingZoomPersistTask = persistTask;
+        persistTask.Forget();
+    }
+
+    private void CancelPendingZoomPersistCts()
+    {
+        _pendingZoomPersistSize = null;
+        var previous = Interlocked.Exchange(ref _zoomPersistCts, null);
+        if (previous is not null)
+        {
+            try
             {
-                FontSize = message.Reset ? 13.0 : Math.Clamp(d.FontSize + message.DeltaPoints, 10.0, 24.0),
-            });
-        });
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore concurrent disposal.
+            }
+
+            previous.Dispose();
+        }
+    }
+
+    private async Task PersistZoomDebouncedAsync(double fontSize, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(ZoomPersistDebounceMs, ct);
+            if (_disposed
+                || ct.IsCancellationRequested
+                || Math.Abs(_workspace.DisplayOptions.FontSize - fontSize) >= 0.05
+                || Math.Abs(_settingsStore.Current.ViewportFontSize - fontSize) < 0.05)
+            {
+                return;
+            }
+
+            await _settingsStore.SaveAsync(_settingsStore.Current with { ViewportFontSize = fontSize }, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer zoom step or disposal.
+        }
+        catch (StorageException ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed persisting viewport zoom: {ex.Message}");
+        }
+    }
+
+    private void UpdateFontReadouts()
+    {
+        var rounded = (int)Math.Round(Math.Clamp(ViewportFontSize, 10.0, 24.0));
+        ViewportFontSizeText = string.Create(CultureInfo.InvariantCulture, $"{rounded} pt");
+        ViewportFontFamilyLabel = string.IsNullOrWhiteSpace(ViewportFontFamily)
+            ? _localization.GetString("Settings_FontFamilyDefaultShort")
+            : ViewportFontFamily;
+    }
 
     private void UpdateGarbledDetection(int rawBytes, int escapedBytes, int controlBytes)
     {

@@ -22,8 +22,10 @@
   <ItemGroup>
     <Compile Include="..\..\src\ChingSerials.App\Shell\DisplayOptions.cs" Link="Viewport\Linked\DisplayOptions.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\FrameViewProjector.cs" Link="Viewport\Linked\FrameViewProjector.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\FrameBatchPumpEngine.cs" Link="Viewport\Linked\FrameBatchPumpEngine.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\BulkObservableCollection.cs" Link="Viewport\Linked\BulkObservableCollection.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Controls\AutoScrollStateMachine.cs" Link="Viewport\Linked\AutoScrollStateMachine.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Controls\AutoScrollStateMachine.Pin.cs" Link="Viewport\Linked\AutoScrollStateMachine.Pin.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Services\CrashLogWriter.cs" Link="Diagnostics\Linked\CrashLogWriter.cs" />
   </ItemGroup>
 </Project>

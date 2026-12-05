@@ -13,8 +13,8 @@ namespace ChingSerials.App.Shell;
 
 public sealed partial class MainWindow : Window
 {
-    private const int DefaultWindowWidthDip = 1240;
-    private const int DefaultWindowHeightDip = 820;
+    private const int DefaultWindowWidthDip = 1080;
+    private const int DefaultWindowHeightDip = 700;
     private const int MinWindowWidthDip = 720;
     private const int MinWindowHeightDip = 480;
 
@@ -142,23 +142,24 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            var activeTab = _tabCoordinator.ActiveTab;
             var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
             var activeHost = _tabCoordinator.GetActiveWorkbenchHost();
-            var current = _settingsStore.Current;
-            var display = activeSerial?.DisplayOptions;
 
-            if (activeHost is not null)
-            {
-                await activeHost.ViewModel.CancelPendingShelfPersistenceAsync();
-            }
+            await _settingsWindowService.CancelPendingPersistenceAsync();
+            await _tabCoordinator.CancelPendingTabPersistenceAsync();
+
+            var current = _settingsStore.Current;
+            var display = activeTab?.DisplayOptions;
 
             var updatedSettings = current with
             {
                 Language = _localization.CurrentLanguage,
                 Theme = _themeService.CurrentTheme,
                 ViewportFontSize = display?.FontSize ?? current.ViewportFontSize,
+                ViewportFontFamily = display?.FontFamily ?? current.ViewportFontFamily,
                 ShowTimestamps = display?.ShowTimestamps ?? current.ShowTimestamps,
-                ShowTxFrames = display?.ShowTxFrames ?? current.ShowTxFrames,
+                ShowTxFrames = activeSerial?.DisplayOptions.ShowTxFrames ?? current.ShowTxFrames,
                 ParseAnsiColors = display?.ParseAnsiColors ?? current.ParseAnsiColors,
                 EnterSends = activeSerial?.EnterSends ?? current.EnterSends,
                 AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect,
