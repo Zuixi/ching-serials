@@ -98,10 +98,10 @@ function SendMessageTimeoutW(
   var lpdwResult: LongWord): LongWord;
   external 'SendMessageTimeoutW@user32.dll stdcall';
 
-{ Trim surrounding whitespace and quotes, strip trailing backslashes, and
-  lowercase for a case-insensitive, quote-aware, trailing-"\"
-  tolerant comparison (handles the space in "Ching Serials" and both
-  {userpf} and "Program Files" install locations). }
+// Trim surrounding whitespace and quotes, strip trailing backslashes, and
+// lowercase for a case-insensitive, quote-aware, trailing-"\"
+// tolerant comparison (handles the space in "Ching Serials" and both
+// {userpf} and "Program Files" install locations).
 function NormalizePathEntry(const Entry: string): string;
 var
   Value: string;
@@ -114,8 +114,8 @@ begin
   Result := Lowercase(Value);
 end;
 
-{ Remove trailing semicolons (and surrounding whitespace) so a rebuilt PATH
-  never gains an empty trailing segment. }
+// Remove trailing semicolons (and surrounding whitespace) so a rebuilt PATH
+// never gains an empty trailing segment.
 function TrimTrailingSemicolons(const Entry: string): string;
 var
   Value: string;
@@ -126,8 +126,8 @@ begin
   Result := Value;
 end;
 
-{ Return the next ';'-delimited segment and advance Remaining past it,
-  tolerating empty segments and a trailing ';'. }
+// Return the next ';'-delimited segment and advance Remaining past it,
+// tolerating empty segments and a trailing ';'.
 function NextPathSegment(var Remaining: string): string;
 var
   SeparatorIndex: Integer;
@@ -145,9 +145,9 @@ begin
   end;
 end;
 
-{ Append {app} to the environment PATH selected by IsAdminInstallMode().
-  Writes the value and broadcasts WM_SETTINGCHANGE only when it actually
-  changed; never fails the installation. }
+// Append {app} to the environment PATH selected by IsAdminInstallMode().
+// Writes the value and broadcasts WM_SETTINGCHANGE only when it actually
+// changed; never fails the installation.
 procedure AddAppToPath;
 var
   RootKey: Integer;
@@ -173,7 +173,7 @@ begin
   AppDir := ExpandConstant('{app}');
   NormalizedApp := NormalizePathEntry(AppDir);
 
-  { Never write or broadcast when {app} is already present. }
+  // Never write or broadcast when {app} is already present.
   AlreadyPresent := False;
   Remaining := CurrentPath;
   while Remaining <> '' do
@@ -226,9 +226,9 @@ begin
   Log('addtopath: appended {app} to PATH and broadcast WM_SETTINGCHANGE.');
 end;
 
-{ Remove only the {app} entry on uninstall, preserving the original order,
-  casing, and quoting of every other PATH entry. Writes and broadcasts only
-  when at least one matching entry was actually removed. }
+// Remove only the {app} entry on uninstall, preserving the original order,
+// casing, and quoting of every other PATH entry. Writes and broadcasts only
+// when at least one matching entry was actually removed.
 procedure RemoveAppFromPath;
 var
   RootKey: Integer;
