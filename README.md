@@ -1,241 +1,389 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="96" height="96" alt="Ching Serials Logo" />
+
 # Ching Serials
 
-[Chinese documentation](README-ZH.md)
+**A modern Windows serial port workbench built for embedded engineers and AI-assisted hardware debugging.**
 
-A modern, open-source **serial port debugging tool for Windows** — enumerate COM ports, configure
-port settings, send commands, and inspect received data in text or hex. Built with **C# and WinUI 3**.
+[![Latest Release](https://img.shields.io/github/v/release/Zuixi/ching-serials?include_prereleases&style=flat-square&color=15803d&label=Release)](https://github.com/Zuixi/ching-serials/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0078D4?style=flat-square&logo=windows&logoColor=white)](https://github.com/Zuixi/ching-serials/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/Zuixi/ching-serials/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Zuixi/ching-serials/actions/workflows/ci.yml)
+[![MCP Ready](https://img.shields.io/badge/MCP-8%20Tools%20%C2%B7%20stdio%20%2F%20HTTP-7c3aed?style=flat-square)](#ai-agent-integration-mcp)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square)](LICENSE)
 
-> **Status: v2.2 release-ready (`M0`–`M13` complete).** Multi-Port Tabs, Split-Pane Live Waveform Plotting (`ScottPlot 5`), Strictly-Passive Dual-Port Bus Monitor, Interactive `Send + Expect` Sequence Runner, zero-side-effect dual-transport **MCP Server for AI agents**, **Serial-to-Network Forwarding (TCP / UDP)**, and the **`cserial.exe` command-line companion** are all implemented and verified alongside the v1.x foundation, portable `win-x64` ZIP packaging, per-user Inno installer (with an opt-in `cserial` PATH task), and opt-in `winget` release workflows. See the [roadmap](#roadmap) below.
+[简体中文](README-ZH.md) · [Download](#download-and-quick-start) · [Features](#features) · [CLI (`cserial`)](#command-line-companion) · [AI / MCP](#ai-agent-integration-mcp) · [Network Forwarding](#serial-to-network-forwarding) · [Shortcuts](#keyboard-shortcuts) · [Build](#build-from-source)
 
-## Why another serial tool?
+<br />
 
-Classic serial assistants are aging (WinForms, .NET Framework 4.0, cluttered panels, ads), and modern
-terminals are built for shells, not byte-level device debugging. Ching Serials aims at the middle
-ground: a clean, progressive-disclosure Windows 11-style UI on top of a reliable, hot-plug-safe
-modular engine, with the practical tools embedded developers actually reach for every day —
-lossless Text/HEX/HEX+ASCII views, smart packet framing, quick commands, search/filter, CRC append,
-timed send, streaming recording, and per-device memory of your settings.
+<img src="docs/assets/workbench-hero.png" alt="Ching Serials — Multi-port tabs, split-pane live waveform plotting, ANSI telemetry log, and quick commands" width="100%" />
 
-## Features (v2.0 / v2.1 / v2.2)
+*Native WinUI 3 dark & light workbench — multi-port tabs, off-thread ScottPlot 5 live waveforms, ANSI telemetry log, and docked debugging tools.*
 
-- **Command-line companion (`cserial.exe`, v2.2, `M13`)** — a standalone console terminal passthrough
-  for embedded shells: `Ctrl+C`, `Tab`, and arrow keys go straight to the device, `Ctrl+]` exits
-  unconditionally, `Ctrl+^` chords cover Break/DTR/RTS/reconnect/status, and a single-flight
-  reconnect controller follows the device across USB re-enumeration. Includes `ls` discovery
-  (`--json`, `--watch`), `--vt safe` device-output sanitizing by default, read-only reuse of saved
-  device profiles, `--log` recording, and a backpressured redirected-stdin stream mode.
-- **Multi-Port Tabs (`TabView`)** — open multiple independent serial sessions in title-bar tabs with
-  isolated per-tab DI scopes, atomic cross-tab port-lease conflict indicators & jump-to-owner actions,
-  live Settings synchronization across tabs, and active-work close protection.
-- **Live Waveform Plotting** — center split-pane (`Text` / `Split` / `Plot` modes) powered by
-  `ScottPlot 5` (`SignalXY`) with independent per-channel Y-axes, cursor crosshair readout, zoom/pan,
-  CSV/PNG export, and three built-in parsers: **CSV / FireWater**, **Key=Value Regex**, and resyncing
-  binary **VOFA+ JustFloat** (`00 00 80 7F`).
-- **Dual-Port Passive Bus Monitor** — dedicated Bus Monitor tabs (`Ctrl+Shift+T`) with strictly
-  read-only `ReadOnlySerialTransportDecorator` (zero TX writes, DTR/RTS/flow-control locked off),
-  arrival-order dual-channel merge (`[CH-A]` / `[CH-B]` with custom aliases), channel filtering,
-  `NullFrameStore` memory isolation, independent slot auto-reconnect, and `.txt`/`.csv` export.
-- **Interactive Command Sequence Runner** — `Send -> Expect RX -> Delay / Retry / Loop / Single-Step`
-  panel with `O(1)` background matching, Arm-Before-Send race protection, live per-step `PASS (ms)` /
-  `WAIT` / `TIMEOUT` / `RX OVERFLOW` pills, one-click Quick Command group import, and full bidirectional
-  TX & Auto-Reply mutual exclusion (safe OFF-by-default).
-- **AI agent integration (MCP, v2.1)** — a persistent lazy `stdio` relay (`ChingSerials.Mcp.exe`)
-  exposes 8 tools (`serial_discover`, `serial_connection`, `serial_read`, `serial_send`,
-  `serial_run_sequence`, `serial_waveform_summary`, `serial_control_pins`, `serial_log`), 2 resources
-  with subscriptions, 2 prompts, and untrusted-device guidance to Claude Code, Cursor, VS Code,
-  WSL2, or any MCP client. Discovery/list answers come from the shared catalog without launching the
-  GUI; GUI-requiring calls use a session-scoped `CurrentUserOnly` Named Pipe with primary/secondary
-  election. An opt-in, fail-closed loopback **Streamable HTTP** endpoint (`127.0.0.1:11228/mcp`,
-  DPAPI-protected Bearer token, `Origin`/`Host` checks) serves remote SSH/container agents.
-  `--headless` runs the same tools with no GUI at all. Safety: MCP is off until enabled, `mcp.json`
-  is isolated from `settings.json`, the GUI always wins on TX conflicts, Emergency Pause cancels
-  in-flight work, writes require explicit consent, and `release_for_flash` hands a port to an
-  external flasher and reconnects by device fingerprint after USB re-enumeration.
-- **Serial-to-Network Forwarding (v2.1, `M12`)** — expose any open serial session to Linux, WSL2, CI
-  runners, or local scripts as a **TCP server**, **TCP client**, or **UDP** endpoint with bounded
-  egress channels, copyable `socat` / `ssh -R` / `pyserial` interop commands, explicit LAN-exposure
-  confirmation, live throughput badges, hot-plug/flash client survival, and automatic inbound-write
-  suppression while an interactive or MCP sequence owns the wire.
-- **Port explorer** — instant COM port enumeration via Win32 `CfgMgr32`/`SetupAPI` (no slow WMI)
-  with friendly names, USB VID/PID and driver info; live hot-plug refresh; reconnects to a device
-  even if it comes back under a new COM number.
-- **Clean, full port configuration** — compact settings pill (`115200 · 8N1`) expanding on demand
-  to custom baud rates, data bits, parity, stop bits, flow control, plus manual DTR/RTS control,
-  line-status indicators, and quick `F5` connect/release for firmware flashing.
-- **Receive view** — raw-first buffer with lossless switching between **Text**, **HEX**, and
-  **HEX+ASCII**, UTF-8/GBK/GB18030/ASCII encoding, basic ANSI color support, smart default packet
-  framing, `Ctrl+F` search & filter, timestamps, RX/TX coloring, pause-scroll, bounded memory under
-  921600 baud floods, and RX/TX byte counters.
-- **Send bar & Quick Commands** — text, HEX, or mixed escape input, configurable line endings
-  (`\r` / `\n` / `\r\n` / none), searchable persisted send history, Enter-to-send, plus a saved
-  **Quick Commands** snippet panel (`Ctrl+1..9`).
-- **Debugging helpers** — timed/periodic send, safe-by-default **Auto-Reply** plugin, 10 checksum
-  algorithms (CRC-16/32/8, LRC-8, Fletcher-16, Adler-32), and **streaming direct-to-file recording**
-  plus `.txt`/`.csv`/`.bin` log export.
-- **Quality of life** — per-device settings persistence, Portable mode, multi-instance support,
-  Chinese & English UI, survives device unplug without crashing, clear "port busy" messages.
-- **Zero install friction** — unpackaged, self-contained portable ZIP (extract and run; no admin
-  rights or runtime prerequisites), plus an optional per-user installer and opt-in `winget` release
-  automation.
+</div>
 
-## Tech stack
+---
 
-| Layer | Choice |
+## Why Ching Serials?
+
+Legacy serial assistants are stuck in WinForms with cluttered dialogs, freezing logs, and ads; modern terminal emulators are built for shells rather than byte-level hardware debugging. **Ching Serials** bridges the gap as a focused, instrument-grade Windows 11 desktop workbench:
+
+- **Fast & Crash-Safe Engine** — Millisecond Win32 `CfgMgr32`/`SetupAPI` port discovery (no WMI lag), live hot-plug refresh, automatic reconnection even when a USB-UART re-enumerates to a new COM number, and bounded memory under 921600+ baud floods.
+- **Lossless Raw-First Inspection** — Switch between **Text**, **HEX**, and **HEX+ASCII** or **UTF-8 / GBK / GB18030 / ASCII** at any time without losing history; DTR/RTS stay strictly user-controlled so ESP32/Arduino boards never reset unexpectedly on connect.
+- **Built-In Lab Instruments** — Live multi-channel waveform plotting, strictly-passive dual-port bus sniffing, and interactive `Send + Expect` test sequences in one clean window.
+- **AI, CLI & Cross-OS Ready** — Native **MCP Server** (`ChingSerials.Mcp.exe`) for Claude Code, Cursor, VS Code, and WSL 2; standalone **`cserial.exe`** raw terminal CLI for shells and pipes; and **TCP / UDP serial forwarding** with one-click `socat`, `ssh -R`, and `pyserial` commands.
+- **Zero Install Friction** — Self-contained `win-x64` portable ZIP or per-user installer. No `.NET` runtime installation, no admin rights, and optional `portable.txt` self-contained storage.
+
+---
+
+## Download and Quick Start
+
+> **System Requirements:** Windows 10 (1809 / build 17763+) or Windows 11, **x64**. All runtimes are bundled.
+
+| Package | Best For | How to Use |
+|---|---|---|
+| **Portable ZIP**<br>`ChingSerials-*-win-x64-portable.zip` | Zero-install, USB drives, isolated setups | [Download from GitHub Releases](https://github.com/Zuixi/ching-serials/releases/latest), extract, and run `ChingSerials.App.exe`. |
+| **Per-User Installer**<br>`ChingSerials-*-win-x64-setup.exe` | Standard desktop install with Start Menu, optional `cserial` on `PATH` & clean uninstall | [Download from GitHub Releases](https://github.com/Zuixi/ching-serials/releases/latest) and run — no administrator privileges required. |
+
+### Try Without Hardware
+
+Don't have a board plugged in? Click **Try Demo** on the welcome screen (or launch with `--demo`) to open a virtual loopback port, or press `Ctrl+Shift+T` and toggle **Demo Bus** to inspect live dual-channel Host ↔ MCU bus traffic.
+
+```powershell
+.\ChingSerials.App.exe --demo
+```
+
+### Portable Mode
+
+Create an empty file named `portable.txt` next to `ChingSerials.App.exe`. All settings, device profiles, quick commands, sequences, forwarding rules, and captures are then stored locally in a sibling `data/` directory instead of `%LOCALAPPDATA%\ChingSerials`.
+
+<details>
+<summary><strong>Windows SmartScreen & SHA-256 Verification</strong></summary>
+
+Release binaries are currently unsigned open-source builds. If Windows Defender SmartScreen shows a warning on first run, verify the file hash against `SHA256SUMS.txt` from the GitHub Release, then select **More info → Run anyway**:
+
+```powershell
+Get-FileHash .\ChingSerials-*-win-x64-portable.zip -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
+
+</details>
+
+---
+
+## Features
+
+### Core Serial Workbench
+
+| Area | Capabilities |
 |---|---|
-| Runtime | .NET 11, C# |
-| UI | WinUI 3 (Windows App SDK), unpackaged & self-contained |
-| Serial engine | [SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) — a reliability-focused `SerialPort` replacement |
-| MVVM / DI | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
-| Plotting | [ScottPlot 5](https://scottplot.net/) (`ScottPlot.WinUI` + SkiaSharp) |
-| Agent integration | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0 — stdio relay + opt-in loopback Streamable HTTP |
-| Tests | xUnit + [com0com](https://com0com.sourceforge.net/) virtual port pairs |
+| **Port Discovery & Config** | Instant Win32 `CfgMgr32`/`SetupAPI` enumeration with USB VID/PID, serial number, and driver details; hot-plug auto-refresh; per-device remembered settings; compact `115200 · 8N1` pill expanding to custom baud rates, data/parity/stop bits, flow control, manual DTR/RTS, line-signal LEDs, and `F5` flash-friendly open/release. |
+| **Receive Viewport** | Lossless **Text / HEX / HEX+ASCII** switching; **UTF-8 / GBK / GB18030 / ASCII** encodings; ANSI SGR color rendering; smart auto packet framing (delimiter + idle timeout); `Ctrl+F` search & filter; timestamps, RX/TX color-coding & counters; pause-scroll; bounded frame buffer at high baud rates. |
+| **Send & Automation** | Text, HEX, or mixed-escape payloads; configurable line endings (`\r`, `\n`, `\r\n`, none); searchable persisted send history; grouped **Quick Commands** (`Ctrl+1..9` + SSCOM `.ini` import); **Periodic Send**; safe-by-default **Auto-Reply** with cooldown/rate guards; **9 checksums** (`CRC-16/MODBUS`, `CRC-16/CCITT`, `CRC-32/ISO-HDLC`, `CRC-8/SMBUS`, `XOR-8`, `SUM-8`, `LRC-8`, `Fletcher-16`, `Adler-32`). |
+| **Recording & UX** | Direct-to-disk **streaming capture** for long soak tests; `.txt`, `.csv`, and raw `.bin` export; Windows 11 Dark & Light themes; **English & 简体中文** live language switching; multi-instance safe atomic storage. |
 
-Architecture: a UI-free `ChingSerials.Core` library built from composable domain blocks and
-pluggable TX/RX pipelines (`ISessionTap`, `IPacketFramer`, `IChecksumProvider`), with a thin
-WinUI 3 workbench (`IToolPanel`) on top. See [docs/architecture.md](docs/architecture.md) for details.
+---
 
-## Standing on the shoulders of giants
+### Multi-Port Tabs & Live Waveform Plotting
 
-This project learns from and borrows (with attribution) proven open-source work:
+Open multiple independent serial sessions side by side in native Windows 11 title-bar tabs (`Ctrl+T`). Cross-tab port-lease badges immediately flag occupied ports with jump-to-owner navigation, settings stay synchronized across tabs, and active sessions prompt before closing.
 
-- **[Comrade](https://github.com/antoniovazquezblanco/Comrade)** (MIT) — WinUI 3 architecture,
-  hot-plug/device-identity handling, and self-contained deployment configuration.
-- **[SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream)** (Ms-PL) — the serial
-  backend, used as a NuGet package.
-- **[COMDBG](https://github.com/wenhuix/COMDBG)** (BSD-3) and
-  **[diSerial](https://github.com/dsdtech-official/diSerial)** (Apache-2.0) — feature inspiration
-  for the debugging-assistant workflow.
+Press `Alt+W` (or toggle **Log / Split / Plot**) to inspect live numeric telemetry without leaving your log:
 
-See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for attribution details.
+- **Off-Thread ScottPlot 5 Engine** — Rasterization, zoom/pan, and crosshair lookups run off the UI thread so dense telemetry never stalls window dragging or scrolling.
+- **Independent Per-Channel Y-Axes** — Focus any channel's scale, toggle visibility, rename channels inline, read exact values via crosshair cursor, and export **CSV** or **PNG**.
+- **3 Built-In Parsers** — **CSV / FireWater** (with optional prefix filter), **Key=Value / Custom Regex**, and binary **VOFA+ JustFloat** (`00 00 80 7F` tail with automatic frame resync).
 
-## Build & Run
+---
 
-```powershell
-# Run full quality gate (docs, CPM, format, Release x64 build, Core tests, publish smoke)
-pwsh scripts/verify.ps1 -Full
+### Strictly-Passive Dual-Port Bus Monitor
 
-# Build portable win-x64 release ZIP + SHA256SUMS.txt (output: dist/)
-pwsh scripts/verify.ps1 -Release -Version 0.0.4
+Tap TX and RX lines simultaneously with two USB-UART adapters using a dedicated Bus Monitor tab (`Ctrl+Shift+T`):
 
-# Launch directly in hardware-free Demo / Loopback mode
-.\publish\win-x64\ChingSerials.App.exe --demo
+<img src="docs/assets/bus-monitor.png" alt="Ching Serials — Strictly-Passive Dual-Port Bus Monitor" width="100%" />
 
-# Serve the same 8 MCP tools without the GUI (stdio for an AI client)
-.\publish\win-x64\ChingSerials.Mcp.exe --headless --port COM5
-```
+- **Zero Bus Interference** — Hardware-safe read-only mode guarantees zero TX writes and locks DTR/RTS and flow control off so probed lines are never disturbed.
+- **Arrival-Order Dual Merge** — Interleaves both channels chronologically with customizable aliases (e.g., `HOST` / `MCU`), one-click `All / A / B` channel filters, independent slot auto-reconnect, live waveform plotting, and `.txt` / `.csv` export.
 
-## Command-Line Companion (`cserial.exe`)
+---
 
-`cserial.exe` is a standalone, console-subsystem companion staged next to the GUI and MCP
-executables. It attaches to a serial port as a transparent terminal for embedded shells: keystrokes
-are sent byte-for-byte, device output is rendered cleanly, and reconnects survive USB
-re-enumeration. It references only `ChingSerials.Core`, never launches the GUI or MCP, and creates
-no settings or profile stores.
+### Interactive `Send + Expect` Sequence Runner
 
-### Quick start
+Automate board bring-up, AT-command handshakes, and regression checks directly from the docked **Sequence Runner** panel:
+
+<img src="docs/assets/sequence-runner.png" alt="Ching Serials — Interactive Send + Expect Sequence Runner" width="100%" />
+
+- **Declarative Verification** — Chain `Send → Expect RX → Delay` steps with substring, regex, or HEX matching, configurable retries, loop counts, and single-step execution.
+- **Race-Free Matching & Live Pills** — Arms the RX matcher before transmitting each frame and displays live `PASS (ms)` / `WAIT` / `TIMEOUT` badges per step.
+- **Safe Mutual Exclusion** — Automatically locks manual TX, Auto-Reply, and inbound network forwarding while a sequence owns the wire, and imports existing Quick Command groups in one click.
+
+---
+
+## Command-Line Companion
+
+`cserial.exe` is a standalone console companion staged right beside `ChingSerials.App.exe` and `ChingSerials.Mcp.exe`. It attaches to any serial port as a transparent terminal for embedded shells — forwarding `Ctrl+C`, `Tab`, and arrow keys byte-for-byte, sanitizing untrusted terminal escapes, and reconnecting across USB re-enumeration without launching the GUI or modifying settings.
 
 ```powershell
-cserial ls                         # list ports
-cserial ls --json                  # machine-readable listing
-cserial ls --watch                 # stream hot-plug arrivals/removals until Ctrl+C
-cserial connect COM5 -b 115200     # interactive passthrough
-cserial connect                    # the only present port
+# Discover ports
+cserial ls                         # human-readable table
+cserial ls --json                  # machine-readable JSON
+cserial ls --watch                 # live hot-plug arrival/removal stream
+
+# Connect interactively (reuses saved per-device profile read-only when present)
+cserial connect COM5 -b 115200     # explicit COM port
+cserial connect                    # auto-select when only one port exists
 cserial connect last               # last device recorded in settings.json
-cserial connect 303a:1001          # the single USB device with this VID:PID
+cserial connect 303a:1001          # match a unique USB device by VID:PID
 
-# Stream mode (stdin is a pipe): send a file, then exit after RX idles
-type cmds.txt | cserial connect COM5
-
-# Binary-safe capture to a disk file
-cserial connect COM5 > rx.bin
-
-# Record the session while using it interactively
-cserial connect COM5 --log session.txt --log-format text
+# Script, pipe, and record
+type cmds.txt | cserial connect COM5                       # stream mode (exits on RX idle)
+cserial connect COM5 > rx.bin                              # byte-exact binary capture
+cserial connect COM5 --log session.txt --log-format text   # log while working interactively
 ```
 
-### Interactive keys
+- **True Terminal Passthrough** — `Ctrl+C`, `Tab`, arrow keys, and every regular keystroke go directly to the device (`Ctrl+C` never kills the CLI). Exit unconditionally with `Ctrl+]`, or press `Ctrl+^` for a 2 s command chord (`b` 250 ms break, `d` toggle DTR, `r` toggle RTS, `c` reconnect, `s` status, `x` exit, `?` help, `Ctrl+^ Ctrl+^` literal `0x1E`; pass `--command-key none` to disable chords).
+- **Output Sanitizing (`--vt`)** — Defaults to `--vt safe` on consoles and pipes (passes SGR colors, cursor moves, and line editing while blocking OSC 52 clipboard/title writes, alternate screen, RIS reset, DA/XTWINOPS, mouse/focus reporting, and C1 controls). Switches to `--vt raw` automatically when stdout is redirected to a file (or pass `--vt raw` explicitly for `htop`/`vi`), and `--hex` prints a 16-byte diagnostic hex dump.
 
-- `Ctrl+C`, `Tab`, arrow keys, and all other keystrokes are forwarded to the device (`Ctrl+C` never
-  exits or interrupts the CLI).
-- `Ctrl+]` exits unconditionally (outside a bracketed paste).
-- `Ctrl+^` opens a 2 s chord window; the next key selects an action:
-  - `b` send a 250 ms break; `d` toggle DTR; `r` toggle RTS;
-  - `c` reconnect; `s` print status; `x` exit; `?` show key help;
-  - `Ctrl+^` `Ctrl+^` forwards a literal `0x1E`.
-- `--command-key none` disables chords (the `Ctrl+^` byte is then forwarded to the device).
+<details>
+<summary><strong>Stream Mode, Git Bash / PowerShell Notes, Exit Codes &amp; Adding <code>cserial</code> to PATH</strong></summary>
 
-### Output sanitizing (`--vt`)
-
-- Defaults to `--vt safe` when stdout is a console or a pipe: SGR colors, cursor movement, and
-  line-editing sequences pass through, while clipboard/title writes (OSC 52), the alternate screen,
-  terminal reset (RIS), DA/XTWINOPS, mouse/focus reporting, and C1 controls are blocked.
-- Defaults to `--vt raw` when stdout is redirected to a disk file, preserving byte-exact capture.
-- Pass `--vt raw` explicitly for full-screen TUIs such as `htop` or `vi` on a console.
-- `--hex` emits a diagnostic hex dump of RX and bypasses decoding and VT filtering.
-
-### Stream mode, Git Bash, and PowerShell
-
-When stdin is not a Windows console (a pipe, a file, or Git Bash/mintty), `cserial` runs in
-non-interactive stream mode: stdin bytes are sent with backpressure and never silently dropped, and
-RX goes to stdout. `--idle-exit <ms>` (default `1000`) exits after RX has been idle, and
-`--duration <ms>` bounds the capture. If stdin bytes remain unsent when the reconnect timeout
-expires or the device is removed, it prints `error: <n> bytes could not be sent.` and exits `5`.
-
-Git Bash/mintty gives `cserial` a pipe for stdin, so it always runs in stream mode there. Use
-Windows Terminal, `conhost`, VS Code's integrated terminal, or `winpty` for interactive mode.
-
-When piping non-ASCII text from Windows PowerShell 5.1, set UTF-8 output first (PowerShell 7+
-already defaults to UTF-8):
+**Stream Mode & Shells** — Whenever stdin is not a Windows console (pipes, files, or Git Bash/mintty), `cserial` runs in backpressure-safe stream mode (`--idle-exit <ms>`, default `1000`; `--duration <ms>` bounds capture). If unsent stdin bytes remain on timeout or unplug, `cserial` prints `error: <n> bytes could not be sent.` and exits `5`. For interactive mode use Windows Terminal, `conhost`, VS Code's integrated terminal, or `winpty`. In Windows PowerShell 5.1, set UTF-8 output before piping non-ASCII text (PowerShell 7+ defaults to UTF-8):
 
 ```powershell
 [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
 "version`r`n" | cserial connect COM5
 ```
 
-### Exit codes
+**Exit Codes**
 
 | Code | Meaning |
 |---|---|
-| `0` | Normal end (exit key, stream finished, `--duration` elapsed, `ls`, `--help`/`--version`) |
+| `0` | Normal exit (exit key, stream complete, `--duration` elapsed, `ls`, `--help`/`--version`) |
 | `1` | Unexpected failure |
 | `2` | Usage / syntax error or conflicting flags |
-| `3` | No such / ambiguous / empty target, or `--wait-timeout` expired |
+| `3` | No such, ambiguous, or empty target, or `--wait-timeout` expired |
 | `4` | Port busy or access denied |
 | `5` | Device removed, reconnect timeout, or unsent stdin bytes |
 | `6` | Invalid serial configuration |
-| `130` | Interrupted (`Ctrl+Break`, console close, stream-mode `Ctrl+C`) |
+| `130` | Interrupted (`Ctrl+Break`, console close, or stream-mode `Ctrl+C`) |
 
-### Installing `cserial` on PATH
+**Adding `cserial` to PATH** — Portable ZIP users can invoke `cserial.exe` by path or add its folder manually. The installer provides an opt-in **"Add cserial to PATH"** task (silent install: `/SILENT /TASKS="addtopath"`, upgrade: `/MERGETASKS="addtopath"`), and uninstall removes only its own PATH entry.
 
-Portable ZIP users run `cserial.exe` by path or add the folder manually. The Inno installer includes
-an unchecked **"Add cserial to PATH"** task; silent installs can opt in with
-`/SILENT /TASKS="addtopath"` (or `/MERGETASKS="addtopath"` for an upgrade). The task writes a
-per-user or all-users environment `Path` (depending on install mode) and broadcasts
-`WM_SETTINGCHANGE` only when the value actually changed; uninstall removes only the installation
-folder.
+</details>
+
+---
+
+## AI Agent Integration (MCP)
+
+Ching Serials ships with `ChingSerials.Mcp.exe` — a companion **Model Context Protocol (MCP)** server that lets AI coding agents inspect boot logs, probe AT/CLI consoles, run bring-up sequences, read waveform statistics, and coordinate firmware flashing alongside you.
+
+> **Zero Side Effects by Default:** MCP is **completely off** until you enable it in **Settings → AI & MCP**. While disabled, no MCP background server, pipe, HTTP port, badge, or UI indicator is active. Settings live in an isolated `mcp.json` file.
+
+### Quick Setup
+
+1. Open **Settings → AI & MCP** (`Ctrl+,`) and enable **AI / MCP access** (plus the specific capabilities you want to allow).
+2. Add `ChingSerials.Mcp.exe` (located beside `ChingSerials.App.exe`) to your MCP client — or copy the pre-filled snippet directly from Settings:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Claude Code**
+```powershell
+claude mcp add ching-serials -- "C:\path\to\ChingSerials.Mcp.exe"
+```
+
+**Cursor** (`.cursor/mcp.json`)
+```json
+{
+  "mcpServers": {
+    "ching-serials": {
+      "command": "C:\\path\\to\\ChingSerials.Mcp.exe"
+    }
+  }
+}
+```
+
+</td>
+<td width="50%" valign="top">
+
+**VS Code** (`.vscode/mcp.json`)
+```json
+{
+  "servers": {
+    "ching-serials": {
+      "type": "stdio",
+      "command": "C:\\path\\to\\ChingSerials.Mcp.exe"
+    }
+  }
+}
+```
+
+**WSL 2**
+```json
+{
+  "mcpServers": {
+    "ching-serials": {
+      "command": "/mnt/c/path/to/ChingSerials.Mcp.exe"
+    }
+  }
+}
+```
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><strong>Headless CLI Mode (No GUI) & Remote SSH / Streamable HTTP</strong></summary>
+
+**Headless Mode** — Run the same 8 MCP tools directly over `stdio` in CI or terminal-only workflows without launching the desktop window (capabilities are strictly opt-in):
+
+```powershell
+# Read-only on a pinned port
+.\ChingSerials.Mcp.exe --headless --port COM5 --baud 115200
+
+# Explicitly allow sending commands and pin/connection control on COM5
+.\ChingSerials.Mcp.exe --headless --port COM5 --baud 115200 --allow-write --allow-hw-control
+```
+
+**Remote / Container Agents (Loopback Streamable HTTP)** — Enable **Streamable HTTP** in **Settings → AI & MCP** (`http://127.0.0.1:11228/mcp`, protected by a Windows DPAPI-encrypted Bearer token and strict `Origin`/`Host` validation), then forward it over SSH:
+
+```powershell
+ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
+```
+
+</details>
+
+### Tools, Resources & Prompts
+
+| Tool | Access | Description |
+|---|---|---|
+| `serial_discover` | Read-only | List COM ports, device identities, open tabs, pin states, and active MCP permissions. |
+| `serial_read` | Read-only | Page received frames (`since_seq` / `next_seq`) or wait cleanly on patterns / idle settle instead of polling. |
+| `serial_waveform_summary` | Read-only | Return per-channel min, max, mean, and latest values from the active waveform parser. |
+| `serial_send` | Write | Send text, HEX, or mixed payloads with optional inline response expectation. |
+| `serial_run_sequence` | Write | Run a saved or inline `Send + Expect` sequence with retries and live progress notifications. |
+| `serial_connection` | Hardware | Open, close, `release_for_flash` (hand port to `esptool` / `pyocd` / `STM32CubeProgrammer`), and `reconnect` by device fingerprint after USB re-enumeration. |
+| `serial_control_pins` | Hardware | Control DTR/RTS lines, pulse reset profiles, or send a line break. |
+| `serial_log` | Write / Capture | Insert `[MCP]` timeline markers or start/stop sandboxed file captures under `captures/`. |
+
+Also exposes live MCP **Resources** (`serial://ports`, `serial://sessions`, `serial://sessions/{tabId}/recent`) and diagnostic **Prompts** (`diagnose_boot_log`, `analyze_hex_protocol`).
+
+### Safety Guarantees
+
+- **Per-Tab Consent & Granular Capabilities** — Read, Write, Hardware Control, and Capture are toggled independently; per-tab mode requires clicking the toolbar `MCP` badge on each tab (never persisted across restarts).
+- **Human Always Wins** — Manual typing, disconnects, or one-click **Emergency Pause** immediately preempt and cancel in-flight agent operations; passive Bus Monitor tabs stay strictly read-only.
+- **Lazy Relay & Untrusted Data Labeling** — IDE startup answers `initialize` and `tools/list` locally without launching the GUI; all device bytes are tagged `device_untrusted` to guard against prompt injection from firmware output.
+
+---
+
+## Serial-to-Network Forwarding
+
+Bridge any open Windows COM port to **Linux**, **WSL 2**, **CI runners**, or local Python scripts via the docked **Network Forwarding** panel:
+
+<img src="docs/assets/network-forwarding.png" alt="Ching Serials — Serial-to-Network Forwarding with live TCP bridge and waveform" width="100%" />
+
+- **TCP Server, TCP Client & UDP Rules** — Run multiple forwarding rules per tab with read-only (`RX →`) or bidirectional (`⇄`) modes, bounded egress queues, and live status-bar throughput indicators (`⇄ 1`).
+- **One-Click Linux Interop Commands** — Copy ready-to-run commands straight from any active TCP rule:
+  ```bash
+  # Expose the Windows COM port as a virtual /tmp/vcom0 PTY in Linux / WSL 2
+  socat pty,link=/tmp/vcom0,raw,echo=0 tcp:127.0.0.1:41234
+
+  # Forward across SSH to a remote Linux build box
+  ssh -R 41234:127.0.0.1:41234 user@linux-host
+
+  # Read directly from Python via pyserial
+  python3 -c "import serial; s = serial.serial_for_url('socket://127.0.0.1:41234'); print(s.read(64))"
+  ```
+- **Flash & Sequence Safe** — Remote clients stay connected while the physical USB device unplugs or reflashes; binding non-loopback LAN addresses requires explicit confirmation; inbound remote writes pause automatically while an interactive or MCP sequence owns the wire.
+
+---
+
+## Keyboard Shortcuts
+
+| Category | Shortcut | Action |
+|---|---|---|
+| **Tabs** | `Ctrl+T` / `Ctrl+Shift+T` | New Serial tab / New Passive Bus Monitor tab |
+| | `Ctrl+W` | Close current tab |
+| | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
+| **Connection & View** | `F5` | Open / Close (Release) port |
+| | `Ctrl+K` | Focus port picker |
+| | `Alt+W` | Cycle center layout (`Log` → `Split` → `Plot`) |
+| | `Ctrl+F` | Search & filter receive log |
+| | `Ctrl+P` | Pause / Resume auto-scroll |
+| | `Ctrl+L` | Clear receive viewport |
+| **Sending & Settings** | `Ctrl+E` | Focus send input (`Enter` sends, `Shift+Enter` newline) |
+| | `Ctrl+1` … `Ctrl+9` | Trigger Quick Command slot 1–9 |
+| | `Ctrl+,` / `F1` | Open Settings / Keyboard Shortcuts help |
+
+---
+
+## Tech Stack and Architecture
+
+| Layer | Technology |
+|---|---|
+| **Runtime & Language** | .NET 11, C# (nullable & strict analyzers enabled) |
+| **Desktop UI** | WinUI 3 (Windows App SDK), unpackaged & self-contained |
+| **Serial Engine** | [RJCP.SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) + Win32 `CfgMgr32`/`SetupAPI` via `CsWin32` |
+| **Live Plotting** | [ScottPlot 5](https://scottplot.net/) + SkiaSharp (off-thread render worker) |
+| **MVVM & DI** | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
+| **MCP Protocol** | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) (stdio relay + loopback Streamable HTTP) |
+| **Testing** | xUnit + [com0com](https://com0com.sourceforge.net/) virtual serial pairs |
+
+Ching Serials separates a UI-free domain library (`ChingSerials.Core`) from a thin WinUI 3 workbench (`ChingSerials.App`), standalone terminal CLI (`cserial.exe`), and companion MCP server (`ChingSerials.Mcp.exe`). See [docs/architecture.md](docs/architecture.md) for the full design and [docs/adr/README.md](docs/adr/README.md) for architecture decision records.
+
+---
+
+## Build from Source
+
+<details>
+<summary><strong>Prerequisites & Build / Verification Commands (.NET 11 SDK on Windows x64)</strong></summary>
+
+1. Install the [.NET 11 SDK (x64)](https://dotnet.microsoft.com/download/dotnet/11.0) on Windows 10/11.
+2. Run the unified verification script:
+
+```powershell
+# Preflight environment check (.NET 11 SDK, git hooks, optional com0com ports)
+pwsh scripts/verify.ps1 -Doctor
+
+# Fast verification gate (docs, CPM, formatting, Release x64 build, Core & zero-side-effect tests)
+pwsh scripts/verify.ps1 -Fast
+
+# Full verification gate (+ Integration, MCP, App tests, and self-contained publish smoke check)
+pwsh scripts/verify.ps1 -Full
+
+# Build portable win-x64 release ZIP + SHA256SUMS.txt (output: dist/)
+pwsh scripts/verify.ps1 -Release -Version 1.0.0
+```
+
+See [packaging/README.md](packaging/README.md) for Inno Setup installer packaging details.
+
+</details>
+
+---
 
 ## Roadmap
 
-- [x] Solution scaffold (Core / App / Tests) with self-contained WinUI 3 deployment
-- [x] Discovery block: Win32 `CfgMgr32`/`SetupAPI` port enumeration + hot-plug + device identity
-- [x] Transport & Processing blocks: `SerialPortStream`, smart framing, codecs (UTF-8/GBK/HEX), CRC16, ANSI SGR
-- [x] Session pipeline: raw-first bounded frame store, `ISessionTap` fan-out, 33 ms UI batching & high-throughput benchmark
-- [x] Workbench UI: connection bar + config flyout, virtualized receive view + `Ctrl+F` search/filter, send composer
-- [x] Tool panels & storage: Quick Commands, Periodic Send, Line Signals, streaming recording & export, per-device profiles + Portable mode
-- [x] zh-CN / en-US localization, Settings dialog, theme/DPI polish, and GitHub Actions portable ZIP release workflow
-- [x] v1.1: Auto-Reply plugin (`AutoReplyTap` + `AutoReplyPanel`, safe OFF-by-default), extra checksums (CRC-32, CRC-8, LRC, Fletcher-16, Adler-32), optional installer + opt-in `winget` release automation
-- [x] v2.0 (`M7`–`M10`): title-bar Multi-Port Tabs, split-pane Live Waveform Plotting (`ScottPlot 5` + FireWater/KeyValue/JustFloat), strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
-- [x] v2.1 (`M11`): zero-side-effect dual-transport MCP Server — persistent lazy `stdio` relay, Named Pipe election/failover, opt-in loopback Streamable HTTP, 8 tools + resources/prompts, `--headless`, isolated `mcp.json`, Emergency Pause, and user-always-wins workspace arbitration
-- [x] v2.1 (`M12`): Serial-to-Network Forwarding (`TCP` server/client + `UDP`) for Linux/WSL2/CI observers with copyable `socat`/`ssh -R`/`pyserial` commands, LAN-exposure confirmation, hot-plug/flash survival, and sequence write lockout
-- [x] v2.2 (`M13`): `cserial.exe` command-line companion — terminal passthrough with `Ctrl+C`/`Tab`/arrows forwarded to the device, unconditional `Ctrl+]` exit, `Ctrl+^` chords, target-aware single-flight reconnect, `--vt safe` output sanitizing, `ls` discovery, read-only profile reuse, stream mode, and an opt-in installer PATH task
-- [ ] v2.3+ ideas: sandboxed scripting engine, transparent A-to-B bus bridging, auto-update
+- [x] Core serial engine (Win32 `CfgMgr32` hot-plug, `SerialPortStream`, raw-first buffer, smart framing, Text/HEX/HEX+ASCII, UTF-8/GBK/GB18030, ANSI SGR)
+- [x] Daily debugging workbench (Quick Commands, Periodic Send, Auto-Reply, 9 checksums, streaming capture & export, Portable mode, EN/ZH UI)
+- [x] Multi-port title-bar tabs, off-thread ScottPlot 5 live waveform plotting, strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
+- [x] Dual-transport MCP Server (`stdio` relay, `--headless`, opt-in loopback Streamable HTTP) and Serial-to-Network Forwarding (`TCP` / `UDP`)
+- [x] Standalone `cserial.exe` command-line companion (raw terminal passthrough, `Ctrl+]` exit, `Ctrl+^` chords, `--vt safe` sanitizing, `ls` discovery, stream mode, opt-in PATH installer task)
+- [ ] Upcoming ideas: sandboxed scripting engine, transparent A-to-B bus bridging, in-app update notifications
 
-## Contributing
+---
 
-Agent-assisted development is welcome — read [AGENTS.md](AGENTS.md) first; it records the settled
-architecture decisions and rules. Human contributors: open an issue before large changes so we can
-keep the scope tight.
+## Contributing and Credits
+
+Contributions are welcome — open an issue before major changes to align on scope. AI-assisted contributors should read [AGENTS.md](AGENTS.md) first for project conventions and verification gates.
+
+Ching Serials builds on proven open-source work (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)):
+
+- **[Comrade](https://github.com/antoniovazquezblanco/Comrade)** (MIT) — WinUI 3 architecture, hot-plug device identity, and self-contained deployment patterns.
+- **[SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream)** (Ms-PL) — Reliable cross-driver serial port backend.
+- **[COMDBG](https://github.com/wenhuix/COMDBG)** (BSD-3) & **[diSerial](https://github.com/dsdtech-official/diSerial)** (Apache-2.0) — Workflow inspiration for debugging assistant ergonomics.
 
 ## License
 
-[MIT](LICENSE)
+Released under the [MIT License](LICENSE).
