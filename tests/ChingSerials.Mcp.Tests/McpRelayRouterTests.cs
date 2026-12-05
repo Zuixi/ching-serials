@@ -558,9 +558,9 @@ public sealed class McpRelayRouterTests
                 await server.SendAsync(InitializeResponse(initialize["id"], catalog.CatalogHash));
                 _ = await server.ReadRequiredAsync(); // notifications/initialized
                 _ = await server.ReadRequiredAsync(); // tools/call
-                disconnected.TrySetResult();
                 await Task.Delay(20);
                 connection.DisconnectFromServer(); // EOF without a response
+                disconnected.TrySetResult();
             });
 
         await SendLegacyInitializeAsync(harness);

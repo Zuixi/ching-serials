@@ -148,11 +148,21 @@ public sealed class McpHttpHostTests
 
         // Rotate bearer token live on the exact same port through McpHostManager (driven via SettingsStore.Changed).
         var rotatedToken = await env.McpSettings.RegenerateBearerTokenAsync();
-        await WaitUntilAsync(async () =>
-        {
-            using var probe = await client.SendAsync(CreateJsonRequest(InitializeBody, initialToken));
-            return probe.StatusCode == HttpStatusCode.Unauthorized;
-        });
+        await WaitUntilAsync(
+            async () =>
+            {
+                try
+                {
+                    using var probe = await client.SendAsync(CreateJsonRequest(InitializeBody, initialToken));
+                    return probe.StatusCode == HttpStatusCode.Unauthorized;
+                }
+                catch (HttpRequestException)
+                {
+                    // Kestrel briefly closes the listening socket while restarting on the same port.
+                    return false;
+                }
+            },
+            timeoutMs: 10_000);
         Assert.True(manager.Status.HttpRunning);
         Assert.Equal(port, manager.Status.HttpPort);
 
