@@ -81,21 +81,21 @@ Filename: "{app}\ChingSerials.App.exe"; Description: "{cm:LaunchProgram,Ching Se
 
 [Code]
 const
-  HWND_BROADCAST = $FFFF;
-  WM_SETTINGCHANGE = $001A;
-  SMTO_ABORTIFHUNG = $0002;
+  CsHwndBroadcast = $FFFF;
+  CsWmSettingChange = $001A;
+  CsSmtoAbortIfHung = $0002;
   MaxPathLengthGuard = 30000;
   AdvisoryPathLength = 2047;
   UserEnvironmentKey = 'Environment';
   SystemEnvironmentKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
 
 function SendMessageTimeoutW(
-  hWnd: HWND;
-  Msg: UINT;
-  wParam: WPARAM;
+  hWnd: LongWord;
+  Msg: LongWord;
+  wParam: LongWord;
   lParam: string;
-  fuFlags, uTimeout: UINT;
-  var lpdwResult: DWORD_PTR): DWORD_PTR;
+  fuFlags, uTimeout: LongWord;
+  var lpdwResult: LongWord): LongWord;
   external 'SendMessageTimeoutW@user32.dll stdcall';
 
 { Trim surrounding whitespace and quotes, strip trailing backslashes, and
@@ -153,7 +153,7 @@ var
   RootKey: Integer;
   SubKeyName, CurrentPath, AppDir, NormalizedApp, NewPath: string;
   Remaining, Segment: string;
-  MessageResult: DWORD_PTR;
+  MessageResult: LongWord;
   AlreadyPresent: Boolean;
 begin
   if IsAdminInstallMode() then
@@ -221,8 +221,8 @@ begin
     Exit;
   end;
 
-  SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, 'Environment',
-    SMTO_ABORTIFHUNG, 5000, MessageResult);
+  SendMessageTimeoutW(CsHwndBroadcast, CsWmSettingChange, 0, 'Environment',
+    CsSmtoAbortIfHung, 5000, MessageResult);
   Log('addtopath: appended {app} to PATH and broadcast WM_SETTINGCHANGE.');
 end;
 
@@ -234,7 +234,7 @@ var
   RootKey: Integer;
   SubKeyName, CurrentPath, AppDir, NormalizedApp, NewPath: string;
   Remaining, Segment: string;
-  MessageResult: DWORD_PTR;
+  MessageResult: LongWord;
   RemovedAny: Boolean;
 begin
   if IsAdminInstallMode() then
@@ -286,8 +286,8 @@ begin
     Exit;
   end;
 
-  SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, 'Environment',
-    SMTO_ABORTIFHUNG, 5000, MessageResult);
+  SendMessageTimeoutW(CsHwndBroadcast, CsWmSettingChange, 0, 'Environment',
+    CsSmtoAbortIfHung, 5000, MessageResult);
   Log('addtopath: removed {app} from PATH and broadcast WM_SETTINGCHANGE.');
 end;
 
