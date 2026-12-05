@@ -11,7 +11,7 @@ configure port settings, send commands, and inspect received data (Text / HEX / 
 
 ## Documentation Routing Table (Read Only What Your Task Needs)
 
-All project documentation under `docs/` is **English-only**. Start here, then read ONLY the docs
+All engineering documentation under `docs/` is **English-only** (localized Chinese end-user guides live strictly under `docs/guide/zh-CN/`). Start here, then read ONLY the docs
 mapped to your task to keep context lean and accurate:
 
 | Working Area / Task | Required Reading | Forbidden Paths |
@@ -38,7 +38,7 @@ mapped to your task to keep context lean and accurate:
 
 ### Documentation Maintenance (Anti-Drift Rules)
 
-1. **English only** in `AGENTS.md` and `docs/**` (only `README-ZH.md` and `Strings/zh-CN/Resources.resw` contain Chinese).
+1. **English only** in `AGENTS.md` and engineering `docs/**` (only `README-ZH.md`, `docs/guide/zh-CN/**`, and `Strings/zh-CN/Resources.resw` contain Chinese).
 2. **Contract changes require spec updates**: If you change any public interface, record, or enum signature, update the corresponding `docs/specs/*.md` in the same commit.
 3. **Never silently violate an ADR**: Accepted ADRs in [docs/adr/README.md](docs/adr/README.md) are binding. Changing a settled decision requires user approval and a superseding ADR.
 4. **Handoff notes**: When finishing a milestone task in `docs/tasks/M*.md`, check off `[x]` and add a concise 1–3 line Handoff Note (key files + caveats).

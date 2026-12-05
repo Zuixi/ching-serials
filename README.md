@@ -12,7 +12,7 @@
 [![MCP Ready](https://img.shields.io/badge/MCP-8%20Tools%20%C2%B7%20stdio%20%2F%20HTTP-7c3aed?style=flat-square)](#ai-agent-integration-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square)](LICENSE)
 
-[简体中文](README-ZH.md) · [Download](#download-and-quick-start) · [Features](#features) · [CLI (`cserial`)](#command-line-companion) · [AI / MCP](#ai-agent-integration-mcp) · [Network Forwarding](#serial-to-network-forwarding) · [Shortcuts](#keyboard-shortcuts) · [Build](#build-from-source)
+[简体中文](README-ZH.md) · [Download](#download-and-quick-start) · [User Guide](docs/guide/README.md) · [Features](#features) · [CLI (`cserial`)](#command-line-companion) · [AI / MCP](#ai-agent-integration-mcp) · [Network Forwarding](#serial-to-network-forwarding) · [Shortcuts](#keyboard-shortcuts) · [Build](#build-from-source)
 
 <br />
 
@@ -68,6 +68,16 @@ Get-Content .\SHA256SUMS.txt
 ```
 
 </details>
+
+### User Guides
+
+New to Ching Serials or looking for step-by-step recipes? Browse the full **[User Guide](docs/guide/README.md)**:
+
+- **[1. Getting Started](docs/guide/getting-started.md)** — Install/portable layout, connecting your first board, DTR/RTS safety, lossless Text/HEX views, and recording.
+- **[2. Workbench & Debugging Tools](docs/guide/workbench-tools.md)** — Live waveform firmware snippets (C / Arduino / Python / JustFloat), passive dual-port Bus Monitor wiring, SSCOM `.ini` import, Auto-Reply, and `Send + Expect` sequences.
+- **[3. AI Agent Guide (MCP)](docs/guide/ai-mcp-guide.md)** — Setup for Claude Code, Cursor, VS Code, WSL 2, and SSH, plus automated flash-and-reconnect workflows and `--headless` mode.
+- **[4. CLI (`cserial`) & Network Forwarding](docs/guide/cli-and-forwarding.md)** — Interactive terminal keys, stream scripting, and Linux / WSL 2 `socat` & `ssh -R` recipes.
+- **[5. FAQ & Troubleshooting](docs/guide/troubleshooting.md)** — Busy ports, silent USB-CDC boards, garbled text, blank waveforms, SmartScreen, and crash logs.
 
 ---
 

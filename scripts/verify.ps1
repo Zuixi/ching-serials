@@ -319,8 +319,11 @@ function Invoke-DocsAndHygieneCheck {
                 }
             }
 
-            # Allow intentional zh-CN examples only in localization.md and GBK test vector in 03-processing.md
-            if ($f.Name -notin @('localization.md', '03-processing.md')) {
+            # Allow intentional zh-CN prose only in localized user guides (docs/guide/zh-CN/**),
+            # localization.md examples, and GBK test vectors in 03-processing.md.
+            $relativePath = $f.FullName.Substring($RepoRoot.Length + 1).Replace('\', '/')
+            $isLocalizedUserGuide = $relativePath -like 'docs/guide/zh-CN/*'
+            if (-not $isLocalizedUserGuide -and $f.Name -notin @('localization.md', '03-processing.md')) {
                 $cjkLines = Select-String -Path $f.FullName -Pattern '[\u4e00-\u9fff]'
                 foreach ($line in $cjkLines) {
                     $errors.Add("Unexpected CJK text in $($f.FullName.Replace($RepoRoot + '\', '')):$($line.LineNumber)")
@@ -331,7 +334,7 @@ function Invoke-DocsAndHygieneCheck {
         if ($errors.Count -gt 0) {
             throw ($errors -join "`n")
         }
-        Write-Host "Verified $($docFiles.Count) markdown docs: 0 broken links, strictly English-only."
+        Write-Host "Verified $($docFiles.Count) markdown docs: 0 broken links, English-only guard passed (localized user guides scoped to docs/guide/zh-CN/)."
     }
 
     Invoke-GateStep -Name 'Packages: Forbidden Dependencies & CPM Guard' -Remediation 'Remove forbidden packages (System.IO.Ports, System.Management) and keep versions in Directory.Packages.props' -Action {
