@@ -467,7 +467,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         var version = assembly.GetName().Version;
-        return version is not null ? $"v{version.Major}.{version.Minor}.{version.Build}" : "v0.0.5";
+        return version is not null ? $"v{version.Major}.{version.Minor}.{version.Build}" : "v0.0.6";
     }
 
     private static int NormalizeHistoryLimit(int value) => value switch
