@@ -23,6 +23,13 @@
 ; `[Setup] ChangesEnvironment=yes` directive is used, so installing with the task unticked has
 ; zero environment side effects (Spec 13 invariant C11).
 
+; v2.3 Auto-Update (M14): In-app upgrades launch the verified setup EXE with
+; `/SILENT /CLOSEAPPLICATIONS /LAUNCHAFTERUPDATE`. Both `[Run]` entries specify
+; `runasoriginaluser` so per-machine elevated upgrades relaunch `ChingSerials.App.exe`
+; at medium integrity, while the silent relaunch entry is gated by `ShouldLaunchAfterUpdate`
+; (`WizardSilent()` AND `/LAUNCHAFTERUPDATE`) so unattended `winget` `/SILENT` installs
+; stay quiet (Spec 14 invariant U8).
+
 #ifndef AppVersion
   #define AppVersion "0.0.5"
 #endif
@@ -77,7 +84,8 @@ Name: "{autoprograms}\Ching Serials"; Filename: "{app}\ChingSerials.App.exe"
 Name: "{autodesktop}\Ching Serials"; Filename: "{app}\ChingSerials.App.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ChingSerials.App.exe"; Description: "{cm:LaunchProgram,Ching Serials}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ChingSerials.App.exe"; Description: "{cm:LaunchProgram,Ching Serials}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\ChingSerials.App.exe"; Flags: nowait postinstall runasoriginaluser; Check: ShouldLaunchAfterUpdate
 
 [Code]
 const
@@ -289,6 +297,25 @@ begin
   SendMessageTimeoutW(CsHwndBroadcast, CsWmSettingChange, 0, 'Environment',
     CsSmtoAbortIfHung, 5000, MessageResult);
   Log('addtopath: removed {app} from PATH and broadcast WM_SETTINGCHANGE.');
+end;
+
+// Re-launch the GUI only during explicit in-app silent updates (/SILENT /LAUNCHAFTERUPDATE).
+// Unattended winget or scripted /SILENT installs without /LAUNCHAFTERUPDATE remain quiet (Spec 14 U8).
+function ShouldLaunchAfterUpdate: Boolean;
+var
+  Index: Integer;
+begin
+  Result := False;
+  if not WizardSilent() then
+    Exit;
+  for Index := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(Index), '/LAUNCHAFTERUPDATE') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

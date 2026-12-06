@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Blocks.Settings.AboutSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:ChingSerials.App.Services">
+
+    <StackPanel Spacing="14" Padding="0,16,0,8">
+
+        <!-- Application Identity Header -->
+        <Border Style="{StaticResource CardBorderStyle}" Padding="16">
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Image
+                    x:Name="AppLogoImage"
+                    Grid.Column="0"
+                    Width="40"
+                    Height="40"
+                    VerticalAlignment="Top" />
+
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock
+                            res:Res.Key="About_AppName"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontTitle}"
+                            FontWeight="SemiBold" />
+                        <Border
+                            Padding="{StaticResource PaddingChip}"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="{StaticResource RadiusChip}">
+                            <TextBlock
+                                FontFamily="{StaticResource MonospaceFontFamily}"
+                                FontSize="{StaticResource FontCaption}"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.CurrentVersionBadgeText, Mode=OneWay}" />
+                        </Border>
+                        <Border
+                            Padding="{StaticResource PaddingChip}"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="{StaticResource RadiusChip}">
+                            <TextBlock
+                                FontSize="{StaticResource FontCaption}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.FlavorBadgeText, Mode=OneWay}" />
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock
+                        res:Res.Key="About_LicenseSummary"
+                        FontSize="{StaticResource FontBody}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                        <Button
+                            res:Res.Key="About_LinkGitHub"
+                            Command="{x:Bind ViewModel.OpenRepositoryCommand}"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
+                        <Button
+                            res:Res.Key="About_LinkDocs"
+                            Command="{x:Bind ViewModel.OpenDocsCommand}"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
+                        <Button
+                            res:Res.Key="About_LinkIssues"
+                            Command="{x:Bind ViewModel.OpenIssuesCommand}"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Updates Card (single filled accent action budget = 1) -->
+        <Border Style="{StaticResource CardBorderStyle}" Padding="16">
+            <StackPanel Spacing="12">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Spacing="3">
+                        <TextBlock
+                            FontSize="{StaticResource FontSubhead}"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.StatusTitleText, Mode=OneWay}" />
+                        <TextBlock
+                            FontSize="{StaticResource FontBody}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.StatusDetailText, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            FontSize="{StaticResource FontCaption}"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Text="{x:Bind ViewModel.LastCheckedText, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.ShowLastChecked, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </StackPanel>
+
+                    <ProgressRing
+                        Grid.Column="1"
+                        Width="20"
+                        Height="20"
+                        VerticalAlignment="Center"
+                        IsActive="{x:Bind ViewModel.IsChecking, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsChecking, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
+
+                <!-- Non-blocking Download & Verification Progress -->
+                <StackPanel
+                    Spacing="6"
+                    Visibility="{x:Bind ViewModel.IsProgressVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <ProgressBar
+                        Maximum="100"
+                        Minimum="0"
+                        IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
+                        Value="{x:Bind ViewModel.ProgressPercent, Mode=OneWay}" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontSize="{StaticResource FontCaption}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.ProgressTelemetryText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <Button
+                            Grid.Column="1"
+                            res:Res.Key="About_ActionCancelDownload"
+                            Command="{x:Bind ViewModel.CancelDownloadCommand}"
+                            Style="{StaticResource ToolbarPillButtonStyle}"
+                            Visibility="{x:Bind ViewModel.ShowCancelDownloadButton, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- Portable ZIP Ready Hint -->
+                <TextBlock
+                    FontSize="{StaticResource FontCaption}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    IsTextSelectionEnabled="True"
+                    Text="{x:Bind ViewModel.PortableReadyHintText, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind ViewModel.ShowPortableReadyHint, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!-- Release Notes Preview -->
+                <StackPanel
+                    Spacing="6"
+                    Visibility="{x:Bind ViewModel.ShowReleaseNotes, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock
+                        FontSize="{StaticResource FontBody}"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.ReleaseNotesHeadingText, Mode=OneWay}" />
+                    <Border
+                        Padding="12,10"
+                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusControl}">
+                        <ScrollViewer
+                            MaxHeight="220"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                            <TextBlock
+                                FontSize="{StaticResource FontBody}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                IsTextSelectionEnabled="True"
+                                Text="{x:Bind ViewModel.ReleaseNotesText, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+
+                <!-- Action Row (at most ONE filled accent button) -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        Click="OnPrimaryActionClicked"
+                        Content="{x:Bind ViewModel.PrimaryActionButtonText, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsPrimaryActionEnabled, Mode=OneWay}"
+                        Style="{ThemeResource AccentButtonStyle}"
+                        Visibility="{x:Bind ViewModel.ShowPrimaryActionButton, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <Button
+                        res:Res.Key="About_ActionCheckNow"
+                        Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
+                        IsEnabled="{x:Bind ViewModel.IsCheckButtonEnabled, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.ShowCheckButton, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <Button
+                        res:Res.Key="About_ActionSkipVersion"
+                        Command="{x:Bind ViewModel.SkipAvailableVersionCommand}"
+                        Visibility="{x:Bind ViewModel.ShowSkipButton, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <Button
+                        res:Res.Key="About_ActionViewOnGitHub"
+                        Command="{x:Bind ViewModel.OpenReleasesPageCommand}"
+                        Visibility="{x:Bind ViewModel.ShowOpenReleasesButton, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Update Preferences -->
+        <StackPanel>
+            <Grid Padding="0,14" ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                    <TextBlock
+                        res:Res.Key="About_AutoCheckTitle"
+                        FontSize="{StaticResource FontTitle}"
+                        FontWeight="SemiBold" />
+                    <TextBlock
+                        res:Res.Key="About_AutoCheckDesc"
+                        FontSize="{StaticResource FontBody}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch
+                    Grid.Column="1"
+                    MinWidth="0"
+                    VerticalAlignment="Center"
+                    IsOn="{x:Bind ViewModel.AutoCheckUpdates, Mode=TwoWay}"
+                    OffContent=""
+                    OnContent="" />
+            </Grid>
+
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <Grid Padding="0,14" ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                    <TextBlock
+                        res:Res.Key="About_PreReleaseTitle"
+                        FontSize="{StaticResource FontTitle}"
+                        FontWeight="SemiBold" />
+                    <TextBlock
+                        res:Res.Key="About_PreReleaseDesc"
+                        FontSize="{StaticResource FontBody}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch
+                    Grid.Column="1"
+                    MinWidth="0"
+                    VerticalAlignment="Center"
+                    IsOn="{x:Bind ViewModel.IncludePreReleases, Mode=TwoWay}"
+                    OffContent=""
+                    OnContent="" />
+            </Grid>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

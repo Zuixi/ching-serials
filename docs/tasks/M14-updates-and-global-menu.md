@@ -1,6 +1,6 @@
 # Milestone M14: Static-Manifest Auto-Update & Windows Terminal-Style Global Menu (v2.3)
 
-- **Status**: `[ ] Planned` (Design reviewed & locked; ready for implementation)
+- **Status**: `[x] Completed` (Implemented across `M14.1`–`M14.4` and verified via `verify.ps1 -Milestone M14` and `verify.ps1 -Full` exit `0`; Spec 14 §7.3 pre-release GUI/GitHub-Pages/Inno manual checks recorded below for release-tag sign-off)
 - **Dependencies** (strictly ordered):
   - `M14.1` (Core Updates domain + `AppSettings` / `IUpdateStateStore` + Core tests) has zero UI dependencies and runs first.
   - `M14.2` (`IUiDispatcher.TryEnqueueLowPriority`, per-window `IDialogService`, `IUpdateCoordinator`, `IUpdateApplyHost`, title-bar `∨` global menu, DI-slotted `UpdateBanner`, `Ctrl+Shift+N`, App wiring tests) requires `M14.1`.
@@ -27,7 +27,7 @@ Deliver an offline-friendly, zero-API-rate-limit auto-update workflow and a unif
 
 ## Tasks
 
-### [ ] M14.1 Core Update Domain, Storage Extensions & Unit Tests
+### [x] M14.1 Core Update Domain, Storage Extensions & Unit Tests
 - **Owned Paths**:
   - `src/ChingSerials.Core/Updates/**`
   - `src/ChingSerials.Core/Storage/StorageContracts.cs`
@@ -53,7 +53,7 @@ Deliver an offline-friendly, zero-API-rate-limit auto-update workflow and a unif
 - **Tests**: Full [Spec 14 §7.1](../specs/14-updates.md#71-unit-tests--testschingserialscoretestsupdates-ui-free-runs-in--fast) suite (hand-written `FakeTimeProvider` & `FakeHttpMessageHandler`, zero new packages).
 - **Acceptance**: `pwsh scripts/verify.ps1 -Fast` exits `0`; zero new packages in `Directory.Packages.props`; zero UI references in `ChingSerials.Core`.
 
-### [ ] M14.2 `IUiDispatcher` Low-Priority, Per-Window Dialogs, `IUpdateCoordinator`, Global Menu & `UpdateBanner`
+### [x] M14.2 `IUiDispatcher` Low-Priority, Per-Window Dialogs, `IUpdateCoordinator`, Global Menu & `UpdateBanner`
 - **Owned Paths**:
   - `src/ChingSerials.App/Services/UiDispatcher.cs` (`TryEnqueueLowPriority`)
   - `src/ChingSerials.App/Services/DialogService.cs` (`ShowContentDialogAsync(ContentDialog, XamlRoot?)`, `ISettingsWindowService.ShowAbout`, `OpenFolderInExplorer` create-if-missing + quoting)
@@ -81,7 +81,7 @@ Deliver an offline-friendly, zero-API-rate-limit auto-update workflow and a unif
 - **Tests**: Full [Spec 14 §7.2](../specs/14-updates.md#72-app-wiring-tests--testschingserialsapptestsupdates-runs-in--full---milestone-m14) `UpdateCoordinatorTests` (using fake `IUiDispatcher`, fake `IUpdateService`, fake `IUpdateApplyHost`).
 - **Acceptance**: `pwsh scripts/verify.ps1 -Fast` and `dotnet test tests/ChingSerials.App.Tests/ChingSerials.App.Tests.csproj -c Release -p:Platform=x64` exit `0`.
 
-### [ ] M14.3 `Settings -> About & Updates` Section, Progress UX & Full Localization
+### [x] M14.3 `Settings -> About & Updates` Section, Progress UX & Full Localization
 - **Owned Paths**:
   - `src/ChingSerials.App/App.xaml.cs` (register `AboutSettingsViewModel`)
   - `src/ChingSerials.App/Blocks/Settings/AboutSettingsView.xaml` & `.xaml.cs`
@@ -104,7 +104,7 @@ Deliver an offline-friendly, zero-API-rate-limit auto-update workflow and a unif
 - **Tests**: `UiStyleGuardTests`, `LocalizationGuardTests`, `ArchitectureGuardTests`, and `AboutSettingsViewModel` state/error-mapping tests in `ChingSerials.App.Tests`.
 - **Acceptance**: `pwsh scripts/verify.ps1 -Fast` and `ChingSerials.App.Tests` exit `0`; live theme (`System`/`Light`/`Dark`) and language (`en-US`/`zh-CN`) hot-swap cleanly across `MainWindow` menu, `UpdateBanner`, and `Settings -> About & Updates`.
 
-### [ ] M14.4 Inno Setup Guard, CI Static Manifest Pipeline, Docs & v2.3 Release Gate
+### [x] M14.4 Inno Setup Guard, CI Static Manifest Pipeline, Docs & v2.3 Release Gate
 - **Owned Paths**:
   - `packaging/inno/ChingSerials.iss`
   - `packaging/README.md`
@@ -125,4 +125,7 @@ Deliver an offline-friendly, zero-API-rate-limit auto-update workflow and a unif
 
 ## Handoff Notes
 
-*(Record concise 1–3 line handoff notes per completed sub-task here.)*
+- **M14.1** (`2026-12-06`): Implemented UI-free `src/ChingSerials.Core/Updates/**` (`SemanticVersion`, `UpdateContracts`, `UpdateHostPolicy`, `UpdateManifestParser`, `UpdateStateStore`, `UpdatePathHelper`, `InstallationFlavorDetector`, `SiblingProcessInspector`, `UpdateService`, `UpdatesServiceCollectionExtensions`), extended `StorageContracts`/`StoragePaths`/`SettingsAndProfileStores` with `UpdateStateFilePath`, `AppSettings.AutoCheckUpdates`/`IncludePreReleases`, and atomic `IAppSettingsStore.UpdateAsync`, added CsWin32 entries in `NativeMethods.txt`, and added Core unit + architecture guard tests (`83/83` passed, `0` warnings, `0` new packages).
+- **M14.2** (`2026-12-06`): Added `IUiDispatcher.TryEnqueueLowPriority`, per-window `IDialogService.ShowContentDialogAsync(dialog, XamlRoot?)` + `OpenFolderInExplorer` via `explorer.exe` `ArgumentList`, root `UpdateCoordinator` (`SynchronousProgress<T>` + single-slot `Interlocked` low-priority drain, `FileShare.Read` launch guard, dispose-safe semaphore gating) + `AppUpdateApplyHost` single-shutdown pipeline, upgraded `MainWindow` title-bar `∨` global menu (`Ctrl+Shift+N`, sibling `ReconnectingStatusBrush` dot, dynamic localized Update item), and wired DI-resolved `Controls/UpdateBanner` in `WorkbenchHost` and `BusMonitorHost`. Added `Microsoft.WinUI` / `Microsoft.InteractiveExperiences.Projection` direct output references to `ChingSerials.App.Tests.csproj` so `UpdateCoordinatorTests` execute in CLI tests without importing Appx targets.
+- **M14.3** (`2026-12-06`): Added `SettingsSectionKind.About` (`SettingsView` left nav wrapped in vertical `ScrollViewer`, lazy `AboutSectionHost` + programmatic switch watcher), `AboutSettingsView` & `AboutSettingsViewModel` (identity header, flavor badge, live `ProgressBar` + monospace telemetry, Markdown-cleaned scrollable release notes, cancel/retry, sibling-process/UAC-cancel dialogs on `XamlRoot`, `AutoCheckUpdates` & `IncludePreReleases` toggles via `UpdateAsync`), full `en-US`/`zh-CN` `Resources.resw` parity (`MainWindow_AppMenuButton`, `Ctrl+,`/`Ctrl+Shift+N` in `Shortcuts_Body`), `UiStyleGuardTests._accentBudget["Blocks/Settings/AboutSettingsView.xaml"] = 1`, and `AboutSettingsViewModelTests`.
+- **M14.4** (`2026-12-06`): Updated `packaging/inno/ChingSerials.iss` (`runasoriginaluser` on both `[Run]` entries + `ShouldLaunchAfterUpdate` guard preserving unattended `winget` `/SILENT`), `packaging/README.md`, `.github/workflows/release.yml` (exported `value`/`tag`/`prerelease`/`artifact_name`, `generate-notes` merged into `GITHUB_RELEASE_BODY.md`, `publish-update-manifest` job with orphan `gh-pages` + SemVer 2.0 slot merge + UTF-8-without-BOM verification + 3-attempt push retry; verified locally with YAML/PowerShell parsers and 6 SemVer merge scenarios), `scripts/verify.ps1` (`M14` in all 3 sites), `README.md`, `README-ZH.md`, and `docs/testing/test-strategy.md`. Both `pwsh scripts/verify.ps1 -Milestone M14` and `pwsh scripts/verify.ps1 -Full` exited `0` (968/968 Core tests, 126/126 App tests, Cli/Mcp/Integration/Z2/publish smoke 229.8 MB all green). Caveat for release operator: `ISCC.exe` is not installed locally (compiled in CI `windows-latest`), and the interactive Spec 14 §7.3 manual checks (live GitHub Pages activation, GUI/921600 visual flood check, per-user/per-machine Inno UAC & `winget /SILENT` check) remain for pre-tag release sign-off.

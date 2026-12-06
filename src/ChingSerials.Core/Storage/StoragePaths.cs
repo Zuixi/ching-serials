@@ -41,6 +41,7 @@ public sealed class StoragePaths : IStoragePaths
         ForwardRulesFilePath = Path.Combine(DataDirectory, "forward-rules.json");
         McpSettingsFilePath = Path.Combine(DataDirectory, "mcp.json");
         CapturesDirectory = Path.Combine(DataDirectory, "captures");
+        UpdateStateFilePath = Path.Combine(DataDirectory, "update-state.json");
     }
 
     public bool IsPortableMode { get; }
@@ -64,4 +65,6 @@ public sealed class StoragePaths : IStoragePaths
     public string McpSettingsFilePath { get; }
 
     public string CapturesDirectory { get; }
+
+    public string UpdateStateFilePath { get; }
 }

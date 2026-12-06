@@ -20,6 +20,8 @@ public interface IDialogService
 
     Task<ContentDialogResult> ShowContentDialogAsync(ContentDialog dialog);
 
+    Task<ContentDialogResult> ShowContentDialogAsync(ContentDialog dialog, XamlRoot? targetXamlRoot);
+
     void CopyTextToClipboard(string text);
 
     void OpenFolderInExplorer(string directoryPath);
@@ -32,6 +34,8 @@ public interface ISettingsWindowService
     void ShowOrActivate();
 
     void ShowAppearance();
+
+    void ShowAbout(bool triggerUpdateCheck = false);
 
     void Toggle();
 
@@ -103,11 +107,15 @@ public sealed class WinUiDialogService : IDialogService, IDisposable
         return file?.Path;
     }
 
-    public async Task<ContentDialogResult> ShowContentDialogAsync(ContentDialog dialog)
+    public Task<ContentDialogResult> ShowContentDialogAsync(ContentDialog dialog) =>
+        ShowContentDialogAsync(dialog, targetXamlRoot: null);
+
+    public async Task<ContentDialogResult> ShowContentDialogAsync(ContentDialog dialog, XamlRoot? targetXamlRoot)
     {
         ArgumentNullException.ThrowIfNull(dialog);
 
-        if (_window?.Content?.XamlRoot is not { } xamlRoot)
+        var xamlRoot = targetXamlRoot ?? _window?.Content?.XamlRoot;
+        if (xamlRoot is null)
         {
             return ContentDialogResult.None;
         }
@@ -121,9 +129,13 @@ public sealed class WinUiDialogService : IDialogService, IDisposable
         try
         {
             dialog.XamlRoot = xamlRoot;
-            if (_window.Content is FrameworkElement root)
+            if (xamlRoot.Content is FrameworkElement targetRoot)
             {
-                dialog.RequestedTheme = root.RequestedTheme;
+                dialog.RequestedTheme = targetRoot.RequestedTheme;
+            }
+            else if (_window?.Content is FrameworkElement fallbackRoot)
+            {
+                dialog.RequestedTheme = fallbackRoot.RequestedTheme;
             }
 
             return await dialog.ShowAsync();
@@ -152,11 +164,13 @@ public sealed class WinUiDialogService : IDialogService, IDisposable
         try
         {
             Directory.CreateDirectory(directoryPath);
-            Process.Start(new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
-                FileName = directoryPath,
-                UseShellExecute = true,
-            });
+                FileName = "explorer.exe",
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add(directoryPath);
+            Process.Start(startInfo);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {

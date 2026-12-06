@@ -6,6 +6,7 @@ using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.Settings;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
+using ChingSerials.App.Controls;
 using ChingSerials.App.Mcp;
 using ChingSerials.App.Panels.AutoReply;
 using ChingSerials.App.Panels.LineSignals;
@@ -60,6 +61,7 @@ public sealed partial class App : Application
             ValidateOnBuild = true,
 #endif
         });
+        _services.GetRequiredService<AppUpdateApplyHost>().Attach(this);
     }
 
     public static App CurrentApp => (App)Current;
@@ -79,6 +81,7 @@ public sealed partial class App : Application
 
         if (cmdArgs.Any(static a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase)))
         {
+            _mainWindow.MarkMinimizedLaunch();
             _mainWindow.AppWindow.Show(activateWindow: false);
             if (_mainWindow.AppWindow.Presenter is OverlappedPresenter presenter)
             {
@@ -106,6 +109,9 @@ public sealed partial class App : Application
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<IDialogService, WinUiDialogService>();
         services.AddSingleton<ISettingsWindowService, SettingsWindowService>();
+        services.AddSingleton<AppUpdateApplyHost>();
+        services.AddSingleton<IUpdateApplyHost>(static sp => sp.GetRequiredService<AppUpdateApplyHost>());
+        services.AddSingleton<IUpdateCoordinator, UpdateCoordinator>();
         services.AddSingleton<TabShellCoordinator>();
         services.AddSingleton<ITabShellCoordinator>(static sp => sp.GetRequiredService<TabShellCoordinator>());
 
@@ -119,6 +125,7 @@ public sealed partial class App : Application
 
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<AiMcpSettingsViewModel>();
+        services.AddSingleton<AboutSettingsViewModel>();
         services.AddSingleton<IMcpSettingsNavigator, McpSettingsNavigator>();
         services.AddTransient<SettingsView>();
         services.AddTransient<SettingsWindow>();
@@ -158,6 +165,7 @@ public sealed partial class App : Application
         services.AddTransient<SendComposerView>();
         services.AddScoped<StatusStripViewModel>();
         services.AddTransient<StatusStripView>();
+        services.AddScoped<UpdateBanner>();
 
         // Lazy-loaded per-tab IToolPanel plugins (views are only resolved when CreateView() is called)
         services.AddScoped<IToolPanel, QuickCommandsPanel>();
@@ -421,11 +429,65 @@ public sealed partial class App : Application
         }
     }
 
-    private async Task ShutdownAndCloseAsync(AppWindow sender)
+    private async Task ShutdownAndCloseAsync(AppWindow sender) =>
+        await ExecuteShutdownAndExitAsync(sender, requireConfirmation: true);
+
+    internal async Task<bool> ConfirmCloseForUpdateAsync(XamlRoot? dialogHostRoot)
+    {
+        var window = _mainWindow;
+        if (window is null)
+        {
+            return true;
+        }
+
+        var dispatcher = Services.GetRequiredService<IUiDispatcher>();
+        var confirmed = false;
+        await dispatcher.EnqueueAsync(async () =>
+        {
+            confirmed = await window.ConfirmWindowCloseAsync(dialogHostRoot);
+        });
+        return confirmed;
+    }
+
+    internal async Task<bool> PrepareForInstallerLaunchAsync()
+    {
+        var window = _mainWindow;
+        if (window is null)
+        {
+            return true;
+        }
+
+        var dispatcher = Services.GetRequiredService<IUiDispatcher>();
+        await dispatcher.EnqueueAsync(() => window.PrepareForInstallerLaunchAsync());
+        return true;
+    }
+
+    internal async Task CompleteUpdateExitAsync()
+    {
+        var window = _mainWindow;
+        if (window is null || _shutdownCompleted)
+        {
+            return;
+        }
+
+        var dispatcher = Services.GetRequiredService<IUiDispatcher>();
+        await dispatcher.EnqueueAsync(async () =>
+        {
+            if (_isShuttingDown || _shutdownCompleted)
+            {
+                return;
+            }
+
+            _isShuttingDown = true;
+            await ExecuteShutdownAndExitAsync(window.AppWindow, requireConfirmation: false);
+        });
+    }
+
+    private async Task ExecuteShutdownAndExitAsync(AppWindow sender, bool requireConfirmation)
     {
         var windowToClose = _mainWindow;
         var dispatcherQueue = windowToClose?.DispatcherQueue;
-        if (windowToClose is not null)
+        if (requireConfirmation && windowToClose is not null)
         {
             var confirmed = false;
             try
@@ -489,5 +551,21 @@ public sealed partial class App : Application
                 FinishClose();
             }
         }
+    }
+
+    private sealed class AppUpdateApplyHost : IUpdateApplyHost
+    {
+        private App? _app;
+
+        public void Attach(App app) => _app = app;
+
+        public Task<bool> ConfirmCloseForUpdateAsync(XamlRoot? dialogHostRoot) =>
+            _app is { } app ? app.ConfirmCloseForUpdateAsync(dialogHostRoot) : Task.FromResult(false);
+
+        public Task<bool> PrepareForInstallerLaunchAsync() =>
+            _app is { } app ? app.PrepareForInstallerLaunchAsync() : Task.FromResult(false);
+
+        public Task CompleteUpdateExitAsync() =>
+            _app is { } app ? app.CompleteUpdateExitAsync() : Task.CompletedTask;
     }
 }

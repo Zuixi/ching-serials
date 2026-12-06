@@ -47,6 +47,7 @@
             <KeyboardAccelerator Key="F1" Invoked="OnShortcutsAccelerator" />
             <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="OnNewBusMonitorTabAccelerator" />
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnNewTabAccelerator" />
+            <KeyboardAccelerator Key="N" Modifiers="Control,Shift" Invoked="OnNewWindowAccelerator" />
             <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="OnCloseTabAccelerator" />
             <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="OnNextTabAccelerator" />
             <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" Invoked="OnPreviousTabAccelerator" />
@@ -90,29 +91,68 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Button
-                        Grid.Column="0"
-                        res:Res.Key="MainWindow_NewTabMenuButton"
-                        Padding="8"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        VerticalAlignment="Center">
-                        <FontIcon FontSize="{StaticResource FontCaption}" Glyph="&#xE70D;" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuFlyoutItem
-                                    res:Res.Key="MainWindow_NewSerialTabMenuItem"
-                                    Click="OnNewSerialTabMenuItemClick" />
-                                <MenuFlyoutItem
-                                    res:Res.Key="MainWindow_NewBusMonitorTabMenuItem"
-                                    Click="OnNewBusMonitorTabMenuItemClick" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem
-                                    res:Res.Key="MainWindow_ShortcutsMenuItem"
-                                    Click="OnShortcutsMenuItemClick" />
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
+                    <Grid Grid.Column="0" VerticalAlignment="Center">
+                        <Button
+                            x:Name="AppMenuButton"
+                            res:Res.Key="MainWindow_AppMenuButton"
+                            Padding="8"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            VerticalAlignment="Center">
+                            <FontIcon FontSize="{StaticResource FontCaption}" Glyph="&#xE70D;" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_NewSerialTabMenuItem"
+                                        KeyboardAcceleratorTextOverride="Ctrl+T"
+                                        Click="OnNewSerialTabMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_NewBusMonitorTabMenuItem"
+                                        KeyboardAcceleratorTextOverride="Ctrl+Shift+T"
+                                        Click="OnNewBusMonitorTabMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_NewWindowMenuItem"
+                                        KeyboardAcceleratorTextOverride="Ctrl+Shift+N"
+                                        Click="OnNewWindowMenuItemClick" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_SettingsMenuItem"
+                                        KeyboardAcceleratorTextOverride="Ctrl+,"
+                                        Click="OnSettingsMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_OpenDataFolderMenuItem"
+                                        Click="OnOpenDataFolderMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_ShortcutsMenuItem"
+                                        KeyboardAcceleratorTextOverride="F1"
+                                        Click="OnShortcutsMenuItemClick" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem
+                                        x:Name="UpdateMenuItem"
+                                        Click="OnUpdateMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_HelpDocsMenuItem"
+                                        Click="OnHelpDocsMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_ReportIssueMenuItem"
+                                        Click="OnReportIssueMenuItemClick" />
+                                    <MenuFlyoutItem
+                                        res:Res.Key="MainWindow_AboutMenuItem"
+                                        Click="OnAboutMenuItemClick" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Ellipse
+                            x:Name="UpdateIndicatorDot"
+                            Width="6"
+                            Height="6"
+                            Margin="0,5,5,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Fill="{ThemeResource ReconnectingStatusBrush}"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                    </Grid>
                     <Grid
                         x:Name="CustomDragRegion"
                         Grid.Column="1"

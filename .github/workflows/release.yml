@@ -12,14 +12,19 @@ on:
         default: '0.0.5'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   package-win-x64:
-    name: Build, Verify & Package win-x64 Portable ZIP
+    name: Build, Verify & Package win-x64 Release
     runs-on: windows-latest
+    permissions:
+      contents: write
     outputs:
+      value: ${{ steps.version.outputs.value }}
+      tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      artifact_name: ${{ steps.version.outputs.artifact_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,13 +41,19 @@ jobs:
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $ver = "${{ github.event.inputs.version }}"
+            $ver = "${{ github.event.inputs.version }}".Trim().TrimStart('v', 'V')
+            $tag = "v$ver"
           } else {
-            $ver = "${{ github.ref_name }}".TrimStart('v')
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart('v', 'V')
           }
-          $isPrerelease = ($ver -match '-')
+          $beforeBuildMeta = ($ver -split '\+', 2)[0]
+          $isPrerelease = ($beforeBuildMeta -match '-')
+          $artifactName = "ching-serials-$ver-win-x64"
           "value=$ver" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
           "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
 
       - name: Run Full Quality Gate & Package Portable ZIP
         shell: pwsh
@@ -65,41 +76,386 @@ jobs:
           $hash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
           Add-Content -Path "dist/SHA256SUMS.txt" -Value "$hash  $setupName" -Encoding Ascii
 
+      - name: Generate Release Notes & Release Body
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "${{ steps.version.outputs.value }}"
+          $tag = "${{ steps.version.outputs.tag }}"
+          $repo = "${{ github.repository }}"
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+
+          $notes = ""
+          if ("${{ github.ref }}".StartsWith("refs/tags/v") -and -not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            try {
+              $headers = @{
+                Authorization          = "Bearer $($env:GH_TOKEN)"
+                Accept                 = "application/vnd.github+json"
+                "X-GitHub-Api-Version" = "2022-11-28"
+                "User-Agent"           = "ChingSerials-Release-Workflow"
+              }
+              $payload = @{ tag_name = $tag } | ConvertTo-Json -Compress
+              $response = Invoke-RestMethod `
+                -Method Post `
+                -Uri "https://api.github.com/repos/$repo/releases/generate-notes" `
+                -Headers $headers `
+                -ContentType "application/json" `
+                -Body $payload
+              if ($response -and $response.body) {
+                $notes = [string]$response.body
+              }
+            } catch {
+              Write-Warning "Failed to generate GitHub release notes via API: $_"
+            }
+          }
+
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            $notes = "## What's Changed`n`nRelease $tag."
+          }
+
+          $notes = $notes.Replace("`r`n", "`n").Replace("`r", "`n").Trim()
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path "dist").Path "RELEASE_NOTES.md"), "$notes`n", $utf8NoBom)
+
+          $downloadsSection = @"
+          ## Downloads (Windows 10/11 x64, Self-Contained)
+
+          - **Portable ZIP** (``ChingSerials-$ver-win-x64-portable.zip``): Extract and run ``ChingSerials.App.exe`` (GUI), ``ChingSerials.Mcp.exe`` (MCP companion), or ``cserial.exe`` (command-line companion) directly — no .NET runtime installation required. Create an empty ``portable.txt`` next to the ``.exe`` to store settings locally.
+          - **Per-User Installer** (``ChingSerials-$ver-win-x64-setup.exe``): Standard Windows installer with Start Menu shortcut, optional unchecked **"Add cserial to PATH"** task (or ``/SILENT /TASKS="addtopath"``), and uninstaller (no administrator privileges required).
+
+          > **Windows SmartScreen Notice:** Release binaries are currently unsigned open-source builds. If Windows Defender SmartScreen displays a warning on first run, verify the SHA-256 checksum below, then choose **More info -> Run anyway**.
+
+          ## Verify Checksums (``SHA256SUMS.txt``)
+
+          ``````powershell
+          # Compare downloaded artifact hash against SHA256SUMS.txt
+          Get-FileHash .\ChingSerials-$ver-win-x64-portable.zip -Algorithm SHA256
+          Get-FileHash .\ChingSerials-$ver-win-x64-setup.exe -Algorithm SHA256
+          Get-Content .\SHA256SUMS.txt
+          ``````
+          "@
+
+          $combinedBody = "$notes`n`n---`n`n$downloadsSection`n"
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path "dist").Path "GITHUB_RELEASE_BODY.md"), $combinedBody, $utf8NoBom)
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ching-serials-${{ steps.version.outputs.value }}-win-x64
+          name: ${{ steps.version.outputs.artifact_name }}
+          overwrite: true
           path: |
             dist/ChingSerials-*.zip
             dist/ChingSerials-*-setup.exe
             dist/SHA256SUMS.txt
+            dist/RELEASE_NOTES.md
 
       - name: Publish GitHub Release (on tag push)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
-          generate_release_notes: true
-          body: |
-            ## Downloads (Windows 10/11 x64, Self-Contained)
-
-            - **Portable ZIP** (`ChingSerials-${{ steps.version.outputs.value }}-win-x64-portable.zip`): Extract and run `ChingSerials.App.exe` (GUI), `ChingSerials.Mcp.exe` (MCP companion), or `cserial.exe` (command-line companion) directly — no .NET runtime installation required. Create an empty `portable.txt` next to the `.exe` to store settings locally.
-            - **Per-User Installer** (`ChingSerials-${{ steps.version.outputs.value }}-win-x64-setup.exe`): Standard Windows installer with Start Menu shortcut, optional unchecked **"Add cserial to PATH"** task (or `/SILENT /TASKS="addtopath"`), and uninstaller (no administrator privileges required).
-
-            > **Windows SmartScreen Notice:** Release binaries are currently unsigned open-source builds. If Windows Defender SmartScreen displays a warning on first run, verify the SHA-256 checksum below, then choose **More info -> Run anyway**.
-
-            ## Verify Checksums (`SHA256SUMS.txt`)
-
-            ```powershell
-            # Compare downloaded artifact hash against SHA256SUMS.txt
-            Get-FileHash .\ChingSerials-${{ steps.version.outputs.value }}-win-x64-portable.zip -Algorithm SHA256
-            Get-FileHash .\ChingSerials-${{ steps.version.outputs.value }}-win-x64-setup.exe -Algorithm SHA256
-            Get-Content .\SHA256SUMS.txt
-            ```
+          generate_release_notes: false
+          body_path: dist/GITHUB_RELEASE_BODY.md
           files: |
             dist/ChingSerials-*.zip
             dist/ChingSerials-*-setup.exe
             dist/SHA256SUMS.txt
+
+  publish-update-manifest:
+    name: Publish Static Update Manifest (gh-pages)
+    needs: package-win-x64
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: update-manifest
+      cancel-in-progress: false
+    steps:
+      - name: Download Verified Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.package-win-x64.outputs.artifact_name }}
+          path: release-artifacts
+
+      - name: Update and Publish updates/latest.json on gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.package-win-x64.outputs.value }}
+          RELEASE_TAG: ${{ needs.package-win-x64.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.package-win-x64.outputs.prerelease }}
+          ARTIFACTS_DIR: ${{ github.workspace }}/release-artifacts
+        run: |
+          set -euo pipefail
+
+          SCRIPT_PATH="$(mktemp /tmp/update-manifest-XXXXXX.py)"
+          WORK_DIR="$(mktemp -d /tmp/gh-pages-XXXXXX)"
+          trap 'rm -rf "$SCRIPT_PATH" "$WORK_DIR"' EXIT
+
+          cat <<'PYEOF' > "$SCRIPT_PATH"
+          import datetime
+          import json
+          import os
+          import re
+          import sys
+          from urllib.parse import quote
+
+          MAX_NOTES_BYTES = 16 * 1024
+          SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+          SEMVER_RE = re.compile(
+              r"^[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+              r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+              r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
+          )
+
+          def parse_semver(raw: str):
+              m = SEMVER_RE.match(raw.strip())
+              if not m:
+                  raise ValueError(f"Invalid SemVer 2.0 version: {raw!r}")
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              pre = m.group(4)
+              pre_ids = []
+              if pre is not None:
+                  for part in pre.split("."):
+                      if part.isdigit():
+                          if len(part) > 1 and part.startswith("0"):
+                              raise ValueError(f"Leading zero in numeric SemVer prerelease: {raw!r}")
+                          pre_ids.append((0, int(part)))
+                      else:
+                          pre_ids.append((1, part))
+              return (major, minor, patch, pre_ids)
+
+          def compare_semver(a, b) -> int:
+              if a[:3] != b[:3]:
+                  return -1 if a[:3] < b[:3] else 1
+              a_pre, b_pre = a[3], b[3]
+              if not a_pre and not b_pre:
+                  return 0
+              if not a_pre:
+                  return 1
+              if not b_pre:
+                  return -1
+              for x, y in zip(a_pre, b_pre):
+                  if x == y:
+                      continue
+                  if x[0] != y[0]:
+                      return -1 if x[0] < y[0] else 1
+                  return -1 if x[1] < y[1] else 1
+              if len(a_pre) == len(b_pre):
+                  return 0
+              return -1 if len(a_pre) < len(b_pre) else 1
+
+          def truncate_utf8_notes(text: str) -> str:
+              normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+              encoded = normalized.encode("utf-8")
+              if len(encoded) <= MAX_NOTES_BYTES:
+                  return normalized
+              suffix = "..."
+              limit = MAX_NOTES_BYTES - len(suffix.encode("utf-8"))
+              out = bytearray()
+              for ch in normalized:
+                  ch_bytes = ch.encode("utf-8")
+                  if len(out) + len(ch_bytes) > limit:
+                      break
+                  out.extend(ch_bytes)
+              return out.decode("utf-8").rstrip() + suffix
+
+          def parse_sha256sums(path: str) -> dict:
+              if not os.path.isfile(path):
+                  raise SystemExit(f"Missing checksum file: {path}")
+              checksums = {}
+              with open(path, "r", encoding="utf-8-sig") as f:
+                  for line in f:
+                      stripped = line.strip()
+                      if not stripped:
+                          continue
+                      parts = stripped.split(None, 1)
+                      if len(parts) != 2:
+                          raise SystemExit(f"Malformed SHA256SUMS.txt line: {stripped!r}")
+                      digest, raw_name = parts[0], parts[1].strip()
+                      if raw_name.startswith("*"):
+                          raw_name = raw_name[1:]
+                      file_name = os.path.basename(raw_name)
+                      if not SHA256_RE.match(digest):
+                          raise SystemExit(f"Invalid SHA-256 digest for {file_name}: {digest!r}")
+                      checksums[file_name] = digest.lower()
+              return checksums
+
+          def main():
+              manifest_path = sys.argv[1]
+              version = os.environ["RELEASE_VERSION"].strip()
+              tag = os.environ["RELEASE_TAG"].strip()
+              repo = os.environ["GITHUB_REPOSITORY"].strip()
+              artifacts_dir = os.environ["ARTIFACTS_DIR"]
+              is_prerelease = os.environ["IS_PRERELEASE"].strip().lower() == "true"
+
+              new_sv = parse_semver(version)
+              if bool(new_sv[3]) != is_prerelease:
+                  raise SystemExit(
+                      f"Prerelease flag mismatch for version {version!r}: flag={is_prerelease}, semver_pre={bool(new_sv[3])}"
+                  )
+
+              installer_name = f"ChingSerials-{version}-win-x64-setup.exe"
+              portable_name = f"ChingSerials-{version}-win-x64-portable.zip"
+              installer_path = os.path.join(artifacts_dir, installer_name)
+              portable_path = os.path.join(artifacts_dir, portable_name)
+
+              for required_path in (installer_path, portable_path):
+                  if not os.path.isfile(required_path):
+                      raise SystemExit(f"Required release artifact missing: {required_path}")
+
+              checksums = parse_sha256sums(os.path.join(artifacts_dir, "SHA256SUMS.txt"))
+              for name in (installer_name, portable_name):
+                  if name not in checksums:
+                      raise SystemExit(f"SHA256SUMS.txt does not contain an entry for {name}")
+
+              notes_path = os.path.join(artifacts_dir, "RELEASE_NOTES.md")
+              raw_notes = ""
+              if os.path.isfile(notes_path):
+                  with open(notes_path, "r", encoding="utf-8-sig") as f:
+                      raw_notes = f.read()
+              notes = truncate_utf8_notes(raw_notes)
+
+              now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+              quoted_tag = quote(tag, safe="")
+
+              new_release = {
+                  "version": version,
+                  "tag": tag,
+                  "publishedAtUtc": now_utc,
+                  "releaseUrl": f"https://github.com/{repo}/releases/tag/{quoted_tag}",
+                  "notes": notes,
+                  "installer": {
+                      "fileName": installer_name,
+                      "url": f"https://github.com/{repo}/releases/download/{quoted_tag}/{quote(installer_name, safe='')}",
+                      "sha256": checksums[installer_name],
+                      "sizeBytes": os.path.getsize(installer_path),
+                  },
+                  "portable": {
+                      "fileName": portable_name,
+                      "url": f"https://github.com/{repo}/releases/download/{quoted_tag}/{quote(portable_name, safe='')}",
+                      "sha256": checksums[portable_name],
+                      "sizeBytes": os.path.getsize(portable_path),
+                  },
+              }
+
+              existing_stable = None
+              existing_prerelease = None
+              existing_generated = None
+              if os.path.isfile(manifest_path):
+                  with open(manifest_path, "r", encoding="utf-8-sig") as f:
+                      existing = json.load(f)
+                  if isinstance(existing, dict) and existing.get("schemaVersion") == 1:
+                      existing_stable = existing.get("stable")
+                      existing_prerelease = existing.get("prerelease")
+                      existing_generated = existing.get("generatedAtUtc")
+
+              stable = existing_stable
+              prerelease = existing_prerelease
+              changed = False
+
+              if is_prerelease:
+                  if existing_prerelease is None:
+                      prerelease = new_release
+                      changed = True
+                  else:
+                      existing_pre_sv = parse_semver(existing_prerelease["version"])
+                      if compare_semver(new_sv, existing_pre_sv) >= 0:
+                          prerelease = new_release
+                          changed = True
+              else:
+                  stable_updated = False
+                  if existing_stable is None:
+                      stable = new_release
+                      stable_updated = True
+                      changed = True
+                  else:
+                      existing_stable_sv = parse_semver(existing_stable["version"])
+                      if compare_semver(new_sv, existing_stable_sv) >= 0:
+                          stable = new_release
+                          stable_updated = True
+                          changed = True
+
+                  if stable_updated and existing_prerelease is not None:
+                      existing_pre_sv = parse_semver(existing_prerelease["version"])
+                      if compare_semver(existing_pre_sv, new_sv) <= 0:
+                          prerelease = None
+                          changed = True
+
+              manifest = {
+                  "schemaVersion": 1,
+                  "generatedAtUtc": now_utc if (changed or not existing_generated) else existing_generated,
+                  "stable": stable,
+                  "prerelease": prerelease,
+              }
+
+              os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
+              serialized = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+              with open(manifest_path, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(serialized)
+
+              # Round-trip verification: UTF-8 without BOM + schema + 64-hex SHA-256 on all slots.
+              with open(manifest_path, "rb") as f:
+                  raw_bytes = f.read()
+              if raw_bytes.startswith(b"\xef\xbb\xbf"):
+                  raise SystemExit("Generated updates/latest.json must not contain a UTF-8 BOM.")
+              verified = json.loads(raw_bytes.decode("utf-8"))
+              if verified.get("schemaVersion") != 1:
+                  raise SystemExit("Round-trip validation failed: schemaVersion != 1.")
+              for slot_name in ("stable", "prerelease"):
+                  slot = verified.get(slot_name)
+                  if slot is None:
+                      continue
+                  for art_name in ("installer", "portable"):
+                      art = slot.get(art_name)
+                      if not isinstance(art, dict):
+                          raise SystemExit(f"Round-trip validation failed: {slot_name}.{art_name} missing.")
+                      sha = art.get("sha256", "")
+                      size = art.get("sizeBytes", 0)
+                      if not re.match(r"^[0-9a-f]{64}$", sha) or not isinstance(size, int) or size <= 0:
+                          raise SystemExit(f"Round-trip validation failed: invalid {slot_name}.{art_name} metadata.")
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+
+          REMOTE_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$REMOTE_URL" gh-pages >/dev/null 2>&1; then
+            git clone --branch gh-pages --single-branch --depth 1 "$REMOTE_URL" "$WORK_DIR"
+          else
+            git init "$WORK_DIR"
+            git -C "$WORK_DIR" checkout --orphan gh-pages
+            git -C "$WORK_DIR" remote add origin "$REMOTE_URL"
+          fi
+
+          git -C "$WORK_DIR" config user.name "github-actions[bot]"
+          git -C "$WORK_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            if [ "$attempt" -gt 1 ]; then
+              git -C "$WORK_DIR" fetch origin gh-pages --depth 1
+              git -C "$WORK_DIR" reset --hard origin/gh-pages
+            fi
+
+            touch "$WORK_DIR/.nojekyll"
+            python3 "$SCRIPT_PATH" "$WORK_DIR/updates/latest.json"
+
+            git -C "$WORK_DIR" add .nojekyll updates/latest.json
+            if git -C "$WORK_DIR" diff --cached --quiet; then
+              echo "updates/latest.json unchanged; skipping commit."
+              exit 0
+            fi
+
+            git -C "$WORK_DIR" commit -m "chore(updates): publish manifest for ${RELEASE_TAG}"
+            if git -C "$WORK_DIR" push origin HEAD:refs/heads/gh-pages; then
+              echo "Published updates/latest.json for ${RELEASE_TAG} (attempt ${attempt})."
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed; retrying against latest gh-pages..."
+          done
+
+          echo "::error::Failed to push updates/latest.json to gh-pages after 3 attempts."
+          exit 1
 
   publish-winget:
     name: Submit winget Manifest (opt-in)

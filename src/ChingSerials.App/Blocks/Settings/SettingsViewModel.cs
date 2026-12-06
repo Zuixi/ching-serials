@@ -101,6 +101,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new SettingsNavItem { Kind = SettingsSectionKind.Storage, Glyph = "\uE8B7" },
             new SettingsNavItem { Kind = SettingsSectionKind.AiMcp, Glyph = "\uE99A", ShowTopSeparator = true },
             new SettingsNavItem { Kind = SettingsSectionKind.Developer, Glyph = "\uEC7A" },
+            new SettingsNavItem { Kind = SettingsSectionKind.About, Glyph = "\uE946", ShowTopSeparator = true },
         ];
 
         ThemeOptions =
@@ -173,6 +174,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public bool IsDeveloperSection => ActiveSection == SettingsSectionKind.Developer;
 
+    public bool IsAboutSection => ActiveSection == SettingsSectionKind.About;
+
     public bool CanToggleFlood => HasActiveSerialWorkspace && !IsFloodBusy;
 
     public string AppVersionText { get; } = FormatAppVersion();
@@ -227,6 +230,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsStorageSection));
         OnPropertyChanged(nameof(IsAiMcpSection));
         OnPropertyChanged(nameof(IsDeveloperSection));
+        OnPropertyChanged(nameof(IsAboutSection));
         UpdateSectionHeader();
     }
 
@@ -333,12 +337,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    internal void NotifyExternalSettingSaved() => TriggerSavedFeedback();
+
     private async Task PersistSettingsAsync(Func<AppSettings, AppSettings> updater)
     {
         try
         {
-            var updated = updater(_settingsStore.Current);
-            await _settingsStore.SaveAsync(updated);
+            await _settingsStore.UpdateAsync(updater);
             TriggerSavedFeedback();
         }
         catch (StorageException ex)
@@ -385,6 +390,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         NavItems[2].Title = _localization.GetString("Settings_NavStorage");
         NavItems[3].Title = _localization.GetString("Settings_NavAiMcp");
         NavItems[4].Title = _localization.GetString("Settings_NavDeveloper");
+        NavItems[5].Title = _localization.GetString("Settings_NavAbout");
 
         ThemeOptions[0].Label = _localization.GetString("Settings_ThemeSystem");
         ThemeOptions[1].Label = _localization.GetString("Settings_ThemeLight");
@@ -414,6 +420,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SettingsSectionKind.AiMcp => (
                 _localization.GetString("Settings_NavAiMcp"),
                 _localization.GetString("Settings_SectionAiMcpSubtitle")),
+            SettingsSectionKind.About => (
+                _localization.GetString("Settings_NavAbout"),
+                _localization.GetString("Settings_SectionAboutSubtitle")),
             _ => (
                 _localization.GetString("Settings_NavDeveloper"),
                 _localization.GetString("Settings_SectionDeveloperSubtitle")),

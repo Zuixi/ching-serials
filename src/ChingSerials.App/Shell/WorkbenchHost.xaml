@@ -45,21 +45,25 @@
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Stretch" />
 
-        <!-- Non-blocking Error / Notice Banner -->
-        <InfoBar
-            Grid.Row="1"
-            IsClosable="True"
-            IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
-            Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
-            Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
-            Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}">
-            <InfoBar.ActionButton>
-                <Button
-                    Command="{x:Bind ViewModel.ExecuteBannerActionCommand}"
-                    Content="{x:Bind ViewModel.BannerActionLabel, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.HasBannerAction, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <!-- Non-blocking Error / Notice & Update Banners -->
+        <StackPanel Grid.Row="1">
+            <InfoBar
+                IsClosable="True"
+                IsOpen="{x:Bind ViewModel.IsBannerOpen, Mode=TwoWay}"
+                Message="{x:Bind ViewModel.BannerMessage, Mode=OneWay}"
+                Severity="{x:Bind ViewModel.BannerSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button
+                        Command="{x:Bind ViewModel.ExecuteBannerActionCommand}"
+                        Content="{x:Bind ViewModel.BannerActionLabel, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.HasBannerAction, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <ContentPresenter
+                x:Name="UpdateBannerSlot"
+                HorizontalContentAlignment="Stretch" />
+        </StackPanel>
 
         <!-- Region 2: Center ReceiveViewport + WaveformViewport split + Collapsible Resizable ToolShelf -->
         <Grid x:Name="WorkspaceGrid" Grid.Row="2">

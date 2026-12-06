@@ -4,6 +4,7 @@ using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
+using ChingSerials.App.Controls;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,11 +55,13 @@ public sealed partial class WorkbenchHost : UserControl
         _waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
         var sendComposer = tabServices.GetRequiredService<SendComposerView>();
         var statusStrip = tabServices.GetRequiredService<StatusStripView>();
+        var updateBanner = tabServices.GetRequiredService<UpdateBanner>();
 
         InitializeComponent();
 
         _connectionBar.ToolShelfToggleRequested += OnToolShelfToggleRequested;
         ConnectionBarSlot.Content = _connectionBar;
+        UpdateBannerSlot.Content = updateBanner;
         ReceiveViewportSlot.Content = _receiveViewport;
         WaveformSlot.Content = _waveformViewport;
         SendComposerSlot.Content = sendComposer;
