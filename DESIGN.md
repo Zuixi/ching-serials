@@ -275,8 +275,10 @@ consumer dashboard, not a web console, not a chatbot.
 
 ### Platform contract
 
-- WinUI 3 / Windows App SDK 1.7 (unpackaged, self-contained), standard system title bar
-  (`ExtendsContentIntoTitleBar` stays off), Mica backdrop on the window frame only.
+- WinUI 3 / Windows App SDK 1.7 (unpackaged, self-contained), title-bar integrated
+  `TabView` (`ExtendsContentIntoTitleBar = true`, [ADR-0008](docs/adr/0008-multi-tab-per-session-di-scope.md))
+  with dynamic drag rectangles and unified `∨` application menu ([ADR-0014](docs/adr/0014-auto-update-and-global-menu.md)),
+  Mica backdrop on the window frame only.
 - Follows the Windows theme by default; Dark and Light are both first-class. **Dark is
   the reference theme** (`Default` dictionary): bench work happens in long sessions, and
   the data surface must stay quieter than the chrome.
@@ -459,7 +461,7 @@ it is monospace; if it is UI copy written for a human, it is Segoe UI Variable.
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ system title bar                                                        │
+│ title-bar TabView  [● COM5 ×][+][∨]                        [─][□][×]   │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ ConnectionBar  [Port ▼][↻][115200 · 8N1 ▼][Open] (● State)       [▤][⚙] │
 ├─────────────────────────────────────────────────────┬───────────────────┤
@@ -781,9 +783,10 @@ Compact bottom footer (`StatusStripView.xaml`, [Spec 07 §3.4](docs/specs/07-ui-
 
 ## Window & Responsive Behavior
 
-- **Standard system title bar:** `ExtendsContentIntoTitleBar` stays off so native caption
-  buttons, snap layouts, and window dragging stay crisp and never compete with
-  `ConnectionBar`.
+- **Title-bar integrated `TabView`:** `ExtendsContentIntoTitleBar = true` ([ADR-0008](docs/adr/0008-multi-tab-per-session-di-scope.md))
+  with dynamic `AppWindowTitleBar.SetDragRectangles` so native caption buttons, snap
+  layouts, tab headers, the unified `∨` application menu, and window dragging stay crisp
+  and never compete with `ConnectionBar`.
 - **Backdrop:** `MicaBackdrop` on Windows 11 when supported; graceful fallback to solid
   theme background on Windows 10 (verify both themes with Mica off).
 - **Live Theme & Language Switching:** Both theme (`System` / `Light` / `Dark`) and

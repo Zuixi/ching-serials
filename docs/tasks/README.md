@@ -1,6 +1,6 @@
 # Milestone Task Board & Multi-Agent Handoff Protocol
 
-> This folder breaks Ching Serials v1.0, v1.1, v2.0, v2.1, and v2.2 CLI into **small, independently verifiable work packages** organized by milestone (`M0` through `M13`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
+> This folder breaks Ching Serials v1.0, v1.1, v2.0, v2.1, v2.2 CLI, and v2.3 Updates & Global Menu into **small, independently verifiable work packages** organized by milestone (`M0` through `M14`). Multiple AI agents can execute independent tasks in parallel without stepping on each other's files.
 
 ---
 
@@ -43,6 +43,10 @@ flowchart LR
     M13S --> M13A["M13.1: Scaffold & Pure Logic"]
     M13A --> M13B["M13.2: Console Driver, Host & Commands"]
     M13B --> M13Rel["M13.3: Packaging, E2E & Release Gate"]
+    M13Rel --> M14Core["M14.1: Core Updates & AppSettings"]
+    M14Core --> M14Shell["M14.2: Coordinator, Global Menu & Banner"]
+    M14Shell --> M14About["M14.3: Settings About & Download Progress UI"]
+    M14About --> M14Rel["M14.4: Inno/CI Manifest & Release Gate"]
 ```
 
 - **Parallelizable lanes**:
@@ -50,6 +54,7 @@ flowchart LR
   - **v2.0**: After the small `M7.0` shared-seam & file-split commit lands, **four lanes (`M7.1–M7.3` in `App/**`, `M8.2` in `Core/Waveform/**`, `M9.1` in `Core/Session/BusMonitor*` + `ReadOnlySerialTransportDecorator`, and `M10.1` in `Core/Automation/InteractiveSequence*`) have 100% disjoint `Owned Paths`** and can run in parallel; after `M7` completes, UI integration executes **strictly sequentially (`M8.3 -> M9.2 -> M10.2 -> M10.3`)** because those three steps share `CoreServiceCollectionExtensions.cs`, `App.xaml.cs`, `SessionWorkspace.cs`, and `Strings/**`.
   - **v2.1**: `M11.0` (SDK spike) must pass before `M11.1a`; `M11.1a -> M11.1b -> M11.2` are sequential; then `M11.3` (`src/ChingSerials.Mcp/**`) and `M11.4` (`App/Mcp/**`, `App/Shell/**`) run in parallel, with write tools enabled end-to-end after `M11.3`. In parallel, `M12.1` (`Core/Forwarding/**` + `Core.Tests/Forwarding/**`) has **100% disjoint `Owned Paths`**, and `M12.2` integrates `CoreServiceCollectionExtensions.cs`, `App.xaml.cs`, `SessionWorkspace*.cs`, `Storage/**`, `NetworkForwardPanel`, and `Strings/**` once `M11` and `M12.1` land.
   - **v2.2 (`M13`)**: strictly sequential `M13.0 -> M13.1 -> M13.2 -> M13.3`; `M13.0` (spike) must pass before any production code. Its `Owned Paths` (`src/ChingSerials.Cli/**`, `tests/ChingSerials.Cli.Tests/**`) touch no shipped GUI, MCP, or Forwarding files.
+  - **v2.3 (`M14`)**: sequential `M14.1 -> M14.2 -> M14.3 -> M14.4` (`M14.1` is UI-free Core + tests; `M14.2` wires `IUpdateCoordinator`, title-bar `∨` global menu, and `UpdateBanner`; `M14.3` builds non-modal `Settings -> About & Updates` + progress bar + localization; `M14.4` lands `ChingSerials.iss`, `release.yml` `gh-pages` manifest publication, docs, and the `-Full` gate).
 
 ---
 
@@ -71,6 +76,7 @@ flowchart LR
 | **M11** | [M11-mcp-integration.md](M11-mcp-integration.md) | `[x] Completed` | v2.1: Zero-side-effect dual-transport MCP Server (persistent lazy Named Pipe `stdio` relay + opt-in Streamable HTTP `:11228`), 8 tools, isolated `mcp.json`, MCP-owned runner, `--headless`, tiered safety & Settings UI (`M11.0`-`M11.6`) |
 | **M12** | [M12-network-forwarding.md](M12-network-forwarding.md) | `[x] Completed` | v2.1 P1: Serial-to-Network Forwarding (`ChingSerials.Core.Forwarding` TCP server/client + UDP, `NetworkForwardPanel`) for Linux/WSL2/CI observers with hot-plug survival |
 | **M13** | [M13-cli.md](M13-cli.md) | `[x] Completed` | v2.2: standalone `cserial.exe` terminal-passthrough CLI for embedded interactive shells (`connect` with `Ctrl+C`/`Tab`/arrows forwarded, `Ctrl+]` exit, auto-reconnect, `--vt safe`, stream mode, `ls`), GitHub issue #2; no Core contract changes (`M13.0`-`M13.3`) |
+| **M14** | [M14-updates-and-global-menu.md](M14-updates-and-global-menu.md) | `[ ] Planned` | v2.3: static-manifest (`gh-pages` `updates/latest.json`) auto-update check, streaming SHA-256 verified download with non-blocking progress UI, Inno Setup `/SILENT /LAUNCHAFTERUPDATE` & Portable ZIP flows, Windows Terminal-style title-bar `∨` global menu, and `Settings -> About & Updates` (`M14.1`-`M14.4`) |
 
 ---
 

@@ -17,3 +17,4 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0011](0011-mcp-protocol-sdk-authorization-and-testability-corrections.md) | MCP Protocol/SDK Corrections, Device-Bound Tab Grants & App-Testable Arbitration | Accepted |
 | [ADR-0012](0012-off-thread-scottplot5-waveform-host.md) | Off-Thread ScottPlot 5 Waveform Host & Explicit `ScottPlot`/`SkiaSharp` Dependencies | Accepted |
 | [ADR-0013](0013-cli-companion-exe-and-terminal-passthrough.md) | `cserial.exe` CLI Companion: Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes | Accepted |
+| [ADR-0014](0014-auto-update-and-global-menu.md) | Static-Manifest Auto-Update Check, Verified In-App Download & Windows Terminal-Style Global Menu | Accepted |
