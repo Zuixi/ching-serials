@@ -4,6 +4,7 @@ using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Shell;
@@ -316,7 +317,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         }
     }
 
-    internal async Task<bool> ConfirmCloseAllTabsAsync()
+    internal async Task<bool> ConfirmCloseAllTabsAsync(XamlRoot? targetXamlRoot = null)
     {
         ITabWorkspaceBase[] activeWorkTabs;
         lock (_lock)
@@ -345,7 +346,47 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
             DefaultButton = ContentDialogButton.Close,
         };
 
-        return await _dialogService.ShowContentDialogAsync(dialog) == ContentDialogResult.Primary;
+        return await _dialogService.ShowContentDialogAsync(dialog, targetXamlRoot) == ContentDialogResult.Primary;
+    }
+
+    internal async Task DisconnectAllTabsForUpdateAsync()
+    {
+        TabEntry[] snapshot;
+        lock (_lock)
+        {
+            snapshot = _tabs.ToArray();
+        }
+
+        foreach (var entry in snapshot)
+        {
+            try
+            {
+                if (entry.Workspace is ISessionWorkspace serial)
+                {
+                    await serial.StopLoopbackFloodAsync();
+                    await serial.PeriodicSender.StopAsync();
+                    await serial.SequenceRunner.StopAsync();
+                    await serial.StopInteractiveSequenceAsync();
+                    await serial.StopForwardingAsync();
+                    await serial.Recorder.StopAsync();
+                    await serial.PersistActiveProfileAsync();
+                    await serial.DisconnectAsync();
+                }
+                else if (entry.Workspace is IBusMonitorWorkspace bus)
+                {
+                    await bus.StopMonitoringAsync();
+                    await bus.Recorder.StopAsync();
+                }
+                else
+                {
+                    await entry.Workspace.Recorder.StopAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[ChingSerials.App] Failed stopping active work on tab {entry.TabId} before update: {ex.Message}");
+            }
+        }
     }
 
     internal UserControl? GetOrCreateTabContent(Guid tabId)

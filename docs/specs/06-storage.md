@@ -52,6 +52,7 @@ public interface IStoragePaths
     string ForwardRulesFilePath { get; }       // v2.1 (M12): "forward-rules.json"
     string McpSettingsFilePath { get; }        // v2.1 (M11): "mcp.json" (owned exclusively by IMcpSettingsStore; lock file "mcp.json.lock")
     string CapturesDirectory { get; }          // v2.1 (M11): "<DataDirectory>/captures" (sandbox for MCP serial_log captures; created lazily)
+    string UpdateStateFilePath { get; }        // v2.3 (M14): "update-state.json" (owned exclusively by IUpdateStateStore; runtime check/skip state)
 }
 
 public interface IAtomicJsonStore
@@ -85,7 +86,11 @@ public sealed record AppSettings(
     string DefaultCenterLayout = "LogOnly",  // v2.0 (M8): seed for newly opened tabs ONLY ("LogOnly" on fresh install, "Split", "PlotOnly") — never overwrites already-open tabs via Changed
     double DefaultWaveformSplitRatio = 0.45,// v2.0 (M8): seed split ratio for newly opened tabs ONLY
     double ToolShelfWidth = 320.0,           // clamped to 240–560 DIP
-    string ViewportFontFamily = "");         // empty = default "Cascadia Mono, Consolas, Courier New"; sanitized to <= 128 non-control chars
+    string ViewportFontFamily = "",          // empty = default "Cascadia Mono, Consolas, Courier New"; sanitized to <= 128 non-control chars
+    bool AutoCheckUpdates = true,            // v2.3 (M14, Spec 14): background static-manifest update check after settings/state load + 5 s delay
+    bool IncludePreReleases = false);        // v2.3 (M14, Spec 14): opt-in prerelease update channel
+                                             // v2.3 (M14, Spec 14): runtime check timestamp & skipped version live in update-state.json
+                                             // (IUpdateStateStore) so background checks never fire AppSettingsStore.Changed across open tabs.
                                              // v2.1 (M11, ADR-0010): NO MCP property here. MCP settings + DPAPI token live in
                                              // mcp.json (IMcpSettingsStore, Spec 12 §2.1) so no AppSettings save can roll them back.
 
@@ -107,6 +112,9 @@ public interface IAppSettingsStore
     event EventHandler<AppSettings>? Changed;
     Task LoadAsync(CancellationToken ct = default);
     Task SaveAsync(AppSettings settings, CancellationToken ct = default);
+    // v2.3 (M14): atomic read-modify-write under store I/O lock (re-reads latest settings.json,
+    // applies updater, writes atomically) so UI preference toggles and window-close saves never clobber each other.
+    Task UpdateAsync(Func<AppSettings, AppSettings> updater, CancellationToken ct = default);
 }
 
 public interface IDeviceProfileStore

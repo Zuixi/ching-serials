@@ -186,7 +186,7 @@ public sealed class MutableMcpSettingsStore : IMcpSettingsStore
 public sealed class DemoPortDiscovery : IPortDiscoveryService
 {
     private readonly Lock _lock = new();
-    private IReadOnlyList<PortDescriptor> _ports = [SwitchableSerialTransportFactory.CreateDemoPortDescriptor()];
+    private IReadOnlyList<PortDescriptor> _ports = (PortDescriptor[])[SwitchableSerialTransportFactory.CreateDemoPortDescriptor()];
 
     public event EventHandler<PortsChangedEventArgs>? PortsChanged;
 

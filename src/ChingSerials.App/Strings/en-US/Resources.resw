@@ -1329,14 +1329,14 @@
   <data name="Waveform_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
     <value>Resize log and waveform split</value>
   </data>
-  <data name="MainWindow_NewTabMenuButton.ToolTipService.ToolTip" xml:space="preserve">
-    <value>New tab</value>
+  <data name="MainWindow_AppMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Application menu</value>
   </data>
   <data name="MainWindow_NewSerialTabMenuItem.Text" xml:space="preserve">
-    <value>New Serial Tab (Ctrl+T)</value>
+    <value>New Serial Tab</value>
   </data>
   <data name="MainWindow_NewBusMonitorTabMenuItem.Text" xml:space="preserve">
-    <value>New Bus Monitor Tab (Ctrl+Shift+T)</value>
+    <value>New Bus Monitor Tab</value>
   </data>
   <data name="Tab_StatusMonitoring" xml:space="preserve">
     <value>Monitoring both channels</value>
@@ -1789,7 +1789,7 @@
     <value>Pick two adapters wired in parallel to the lines you want to observe (RX only, nothing is ever transmitted), then press F5. No hardware? Click Demo Bus above. Press F1 for keyboard shortcuts.</value>
   </data>
   <data name="MainWindow_ShortcutsMenuItem.Text" xml:space="preserve">
-    <value>Keyboard shortcuts (F1)</value>
+    <value>Keyboard shortcuts</value>
   </data>
   <data name="Shortcuts_DialogTitle" xml:space="preserve">
     <value>Keyboard shortcuts</value>
@@ -1811,8 +1811,10 @@ Ctrl+1..9	Run a Quick Command slot
 Alt+W	Cycle Text / Split / Plot layout
 Ctrl+T	New serial tab
 Ctrl+Shift+T	New Bus Monitor tab
+Ctrl+Shift+N	New window
 Ctrl+W	Close tab
 Ctrl+Tab	Next tab (Shift reverses)
+Ctrl+,	Open / toggle Settings
 Esc	Close Settings
 F1	Show this list</value>
   </data>
@@ -2556,6 +2558,238 @@ F1	Show this list</value>
   </data>
   <data name="SendComposer_ControlKeyEsc.Text" xml:space="preserve">
     <value>ESC · Escape (0x1B)</value>
+  </data>
+  <data name="MainWindow_NewWindowMenuItem.Text" xml:space="preserve">
+    <value>New Window</value>
+  </data>
+  <data name="MainWindow_SettingsMenuItem.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="MainWindow_OpenDataFolderMenuItem.Text" xml:space="preserve">
+    <value>Open Data Folder</value>
+  </data>
+  <data name="MainWindow_CheckUpdatesMenuItem" xml:space="preserve">
+    <value>Check for Updates…</value>
+  </data>
+  <data name="MainWindow_UpdateAvailableMenuFormat" xml:space="preserve">
+    <value>Update Available: v{0}…</value>
+  </data>
+  <data name="MainWindow_UpdateDownloadingPercentMenuFormat" xml:space="preserve">
+    <value>Downloading v{0} ({1}%)…</value>
+  </data>
+  <data name="MainWindow_UpdateDownloadingMenuFormat" xml:space="preserve">
+    <value>Downloading v{0}…</value>
+  </data>
+  <data name="MainWindow_UpdateVerifyingMenuFormat" xml:space="preserve">
+    <value>Verifying v{0}…</value>
+  </data>
+  <data name="MainWindow_UpdateReadyMenuFormat" xml:space="preserve">
+    <value>Update Ready: v{0}…</value>
+  </data>
+  <data name="MainWindow_HelpDocsMenuItem.Text" xml:space="preserve">
+    <value>Help &amp; Documentation</value>
+  </data>
+  <data name="MainWindow_ReportIssueMenuItem.Text" xml:space="preserve">
+    <value>Report an Issue</value>
+  </data>
+  <data name="MainWindow_AboutMenuItem.Text" xml:space="preserve">
+    <value>About Ching Serials</value>
+  </data>
+  <data name="UpdateBanner_TitleFormat" xml:space="preserve">
+    <value>Ching Serials v{0} is available</value>
+  </data>
+  <data name="UpdateBanner_Message" xml:space="preserve">
+    <value>Review release notes and download the verified update without interrupting your serial sessions.</value>
+  </data>
+  <data name="UpdateBanner_ViewButton.Content" xml:space="preserve">
+    <value>View update</value>
+  </data>
+  <data name="UpdateBanner_SkipButton.Content" xml:space="preserve">
+    <value>Skip this version</value>
+  </data>
+  <data name="Settings_NavAbout" xml:space="preserve">
+    <value>About &amp; Updates</value>
+  </data>
+  <data name="Settings_SectionAboutSubtitle" xml:space="preserve">
+    <value>Version details, automatic update checks, and verified in-app downloads</value>
+  </data>
+  <data name="About_AppName.Text" xml:space="preserve">
+    <value>Ching Serials</value>
+  </data>
+  <data name="About_LicenseSummary.Text" xml:space="preserve">
+    <value>Windows serial port bench instrument · Open-source under the MIT License</value>
+  </data>
+  <data name="About_LinkGitHub.Content" xml:space="preserve">
+    <value>GitHub Repository</value>
+  </data>
+  <data name="About_LinkDocs.Content" xml:space="preserve">
+    <value>Documentation</value>
+  </data>
+  <data name="About_LinkIssues.Content" xml:space="preserve">
+    <value>Report an Issue</value>
+  </data>
+  <data name="About_FlavorInstalled" xml:space="preserve">
+    <value>Installed</value>
+  </data>
+  <data name="About_FlavorPortable" xml:space="preserve">
+    <value>Portable</value>
+  </data>
+  <data name="About_LastCheckedFormat" xml:space="preserve">
+    <value>Last checked: {0}</value>
+  </data>
+  <data name="About_StatusIdle" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="About_StatusIdleDetail" xml:space="preserve">
+    <value>Check for the latest official release from GitHub Pages.</value>
+  </data>
+  <data name="About_StatusChecking" xml:space="preserve">
+    <value>Checking for updates…</value>
+  </data>
+  <data name="About_StatusCheckingDetail" xml:space="preserve">
+    <value>Fetching the static release manifest over HTTPS.</value>
+  </data>
+  <data name="About_StatusUpToDate" xml:space="preserve">
+    <value>You're up to date</value>
+  </data>
+  <data name="About_StatusUpToDateDetailFormat" xml:space="preserve">
+    <value>Ching Serials v{0} is the latest version for your selected channel.</value>
+  </data>
+  <data name="About_StatusAvailableFormat" xml:space="preserve">
+    <value>Ching Serials v{0} is available</value>
+  </data>
+  <data name="About_StatusAvailableDetail" xml:space="preserve">
+    <value>Downloads run in the background with strict SHA-256 verification and will not interrupt serial logging.</value>
+  </data>
+  <data name="About_StatusAvailablePreReleaseDetail" xml:space="preserve">
+    <value>Pre-release preview build · Downloads run in the background with strict SHA-256 verification.</value>
+  </data>
+  <data name="About_StatusDownloadingFormat" xml:space="preserve">
+    <value>Downloading v{0}…</value>
+  </data>
+  <data name="About_StatusDownloadingDetail" xml:space="preserve">
+    <value>You can close this window and continue debugging — the download will finish in the background.</value>
+  </data>
+  <data name="About_StatusVerifying" xml:space="preserve">
+    <value>Verifying SHA-256 checksum…</value>
+  </data>
+  <data name="About_StatusVerifyingDetail" xml:space="preserve">
+    <value>Confirming file integrity against the release manifest.</value>
+  </data>
+  <data name="About_StatusReadyInstallFormat" xml:space="preserve">
+    <value>v{0} is verified and ready to install</value>
+  </data>
+  <data name="About_StatusReadyInstallDetail" xml:space="preserve">
+    <value>SHA-256 verified. Click Install &amp; Restart to run the silent installer and relaunch Ching Serials.</value>
+  </data>
+  <data name="About_StatusReadyPortableFormat" xml:space="preserve">
+    <value>v{0} portable archive is verified</value>
+  </data>
+  <data name="About_StatusReadyPortableDetail" xml:space="preserve">
+    <value>SHA-256 verified. Close Ching Serials, then extract the archive over your existing folder.</value>
+  </data>
+  <data name="About_StatusErrorTitle" xml:space="preserve">
+    <value>Update check or download failed</value>
+  </data>
+  <data name="About_ProgressConnecting" xml:space="preserve">
+    <value>Connecting to GitHub Releases…</value>
+  </data>
+  <data name="About_PortableReadyHintFormat" xml:space="preserve">
+    <value>Saved to: {0}</value>
+  </data>
+  <data name="About_ReleaseNotesHeadingFormat" xml:space="preserve">
+    <value>What's new in v{0}</value>
+  </data>
+  <data name="About_ActionDownloadAndInstall" xml:space="preserve">
+    <value>Download &amp; Install</value>
+  </data>
+  <data name="About_ActionDownloadPortable" xml:space="preserve">
+    <value>Download Portable ZIP</value>
+  </data>
+  <data name="About_ActionInstallAndRestart" xml:space="preserve">
+    <value>Install &amp; Restart</value>
+  </data>
+  <data name="About_ActionShowInFolder" xml:space="preserve">
+    <value>Show in Folder</value>
+  </data>
+  <data name="About_ActionCancelDownload.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="About_ActionCheckNow.Content" xml:space="preserve">
+    <value>Check for Updates</value>
+  </data>
+  <data name="About_ActionSkipVersion.Content" xml:space="preserve">
+    <value>Skip this version</value>
+  </data>
+  <data name="About_ActionViewOnGitHub.Content" xml:space="preserve">
+    <value>View on GitHub</value>
+  </data>
+  <data name="About_AutoCheckTitle.Text" xml:space="preserve">
+    <value>Automatically check for updates</value>
+  </data>
+  <data name="About_AutoCheckDesc.Text" xml:space="preserve">
+    <value>Check once every 24 hours in the background after startup. Offline failures stay silent.</value>
+  </data>
+  <data name="About_PreReleaseTitle.Text" xml:space="preserve">
+    <value>Include pre-release versions</value>
+  </data>
+  <data name="About_PreReleaseDesc.Text" xml:space="preserve">
+    <value>Opt in to alpha, beta, and release-candidate builds before stable release.</value>
+  </data>
+  <data name="About_ErrorNetwork" xml:space="preserve">
+    <value>Could not reach the update server. Check your internet or proxy connection, or open GitHub Releases manually.</value>
+  </data>
+  <data name="About_ErrorTimeout" xml:space="preserve">
+    <value>The update request timed out. Please retry or download manually from GitHub Releases.</value>
+  </data>
+  <data name="About_ErrorHttp" xml:space="preserve">
+    <value>The update server returned an unexpected HTTP error. Please retry later or check GitHub Releases.</value>
+  </data>
+  <data name="About_ErrorInvalidManifest" xml:space="preserve">
+    <value>The update manifest could not be parsed or failed validation. Please open GitHub Releases manually.</value>
+  </data>
+  <data name="About_ErrorUntrustedHost" xml:space="preserve">
+    <value>Blocked a download or redirect pointing outside official GitHub domains.</value>
+  </data>
+  <data name="About_ErrorArtifactUnavailable" xml:space="preserve">
+    <value>No compatible update package is available for this installation type in the latest release.</value>
+  </data>
+  <data name="About_ErrorSizeLimit" xml:space="preserve">
+    <value>The update package exceeded the safety size limit and was aborted.</value>
+  </data>
+  <data name="About_ErrorHashMismatch" xml:space="preserve">
+    <value>SHA-256 integrity verification failed. The temporary file was removed — please retry or download from GitHub Releases.</value>
+  </data>
+  <data name="About_ErrorIo" xml:space="preserve">
+    <value>Could not save the update file to disk. Check available space and folder permissions.</value>
+  </data>
+  <data name="About_ErrorCancelled" xml:space="preserve">
+    <value>The operation was cancelled.</value>
+  </data>
+  <data name="About_ErrorGeneric" xml:space="preserve">
+    <value>An unexpected error occurred while checking or downloading updates.</value>
+  </data>
+  <data name="About_SiblingsDialogTitle" xml:space="preserve">
+    <value>Close other Ching Serials processes first</value>
+  </data>
+  <data name="About_SiblingsDialogBodyFormat" xml:space="preserve">
+    <value>Other processes are still running from this installation folder and may lock files during upgrade:
+
+{0}
+
+Please close them cleanly, then click Install &amp; Restart again.</value>
+  </data>
+  <data name="About_SiblingsUninspectableFormat" xml:space="preserve">
+    <value>Note: {0} elevated or other-user process(es) could not be inspected automatically. Ensure no elevated Ching Serials or cserial sessions are running.</value>
+  </data>
+  <data name="About_LaunchFailedTitle" xml:space="preserve">
+    <value>Installer was not started</value>
+  </data>
+  <data name="About_LaunchFailedBody" xml:space="preserve">
+    <value>Could not launch the verified installer executable. Your current session was kept open — please retry or download manually from GitHub Releases.</value>
+  </data>
+  <data name="About_LaunchCancelledBody" xml:space="preserve">
+    <value>Installer elevation was cancelled. Your current session was kept open — click Install &amp; Restart whenever you are ready.</value>
   </data>
 </root>
 

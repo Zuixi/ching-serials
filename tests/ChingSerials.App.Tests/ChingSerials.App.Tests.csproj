@@ -40,6 +40,14 @@
       <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\ChingSerials.App.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <Reference Include="Microsoft.WinUI">
+      <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.WinUI.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Microsoft.InteractiveExperiences.Projection">
+      <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.InteractiveExperiences.Projection.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

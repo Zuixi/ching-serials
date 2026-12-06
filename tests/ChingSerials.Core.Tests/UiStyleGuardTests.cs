@@ -98,6 +98,7 @@ public sealed partial class UiStyleGuardTests
         ["Blocks/SendComposer/SendComposerView.xaml"] = 1,
         ["Blocks/ReceiveViewport/ReceiveViewportView.xaml"] = 1,
         ["Blocks/Settings/SettingsView.xaml"] = 1,
+        ["Blocks/Settings/AboutSettingsView.xaml"] = 1,
         ["Shell/WorkbenchHost.xaml"] = 1,
         ["Panels/QuickCommands/ManageGroupsDialog.xaml"] = 1,
     };

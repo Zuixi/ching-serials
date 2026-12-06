@@ -9,6 +9,7 @@ public enum SettingsSectionKind
     Storage = 2,
     Developer = 3,
     AiMcp = 4,
+    About = 5,
 }
 
 public sealed partial class SettingsNavItem : ObservableObject

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Xml.Linq;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Updates;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace ChingSerials.Core.Tests;
@@ -375,6 +377,64 @@ public sealed class ArchitectureGuardTests
             .ToArray();
 
         Assert.Empty(forbiddenFriends);
+    }
+
+    [Fact]
+    public void CoreDiRegistration_ValidatesScopesAndResolvesUpdateServices()
+    {
+        var services = new ServiceCollection();
+        services.AddChingSerialsCore();
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true,
+        });
+
+        Assert.NotNull(provider.GetRequiredService<IUpdateService>());
+        Assert.NotNull(provider.GetRequiredService<IUpdateStateStore>());
+        Assert.NotNull(provider.GetRequiredService<IInstallationFlavorDetector>());
+        Assert.NotNull(provider.GetRequiredService<ISiblingProcessInspector>());
+    }
+
+    [Fact]
+    public void AppSettings_DoesNotStoreRuntimeUpdateTimestampsOrETag()
+    {
+        var forbidden = typeof(AppSettings)
+            .GetProperties()
+            .Select(static p => p.Name)
+            .Where(static name =>
+                name.Contains("ETag", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("LastUpdateCheck", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("SkippedUpdate", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        Assert.Empty(forbidden);
+    }
+
+    [Fact]
+    public void CliSource_DoesNotReferenceUpdatesOrHttpClient()
+    {
+        var cliDir = Path.Combine(FindRepositoryRoot(), "src", "ChingSerials.Cli");
+        Assert.True(Directory.Exists(cliDir));
+
+        string[] forbiddenTokens = ["ChingSerials.Core.Updates", "IUpdateService", "System.Net.Http", "HttpClient"];
+        var violations = new List<string>();
+
+        foreach (var file in Directory.EnumerateFiles(cliDir, "*.cs", SearchOption.AllDirectories)
+            .Where(static f => !IsBuildArtifactPath(f)))
+        {
+            var content = File.ReadAllText(file);
+            foreach (var token in forbiddenTokens)
+            {
+                if (content.Contains(token, StringComparison.Ordinal))
+                {
+                    violations.Add($"{Path.GetRelativePath(cliDir, file)} references forbidden token '{token}'");
+                }
+            }
+        }
+
+        Assert.Empty(violations);
     }
 
     private static string FindRepositoryRoot()

@@ -39,60 +39,66 @@
                     Margin="10,0,0,0"
                     Style="{ThemeResource SubtitleTextBlockStyle}" />
 
-                <!-- Category Navigation List -->
-                <ItemsRepeater Grid.Row="1" ItemsSource="{x:Bind ViewModel.NavItems, Mode=OneWay}">
-                    <ItemsRepeater.Layout>
-                        <StackLayout Orientation="Vertical" Spacing="3" />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="local:SettingsNavItem">
-                            <StackPanel Spacing="6">
-                                <Border
-                                    Height="1"
-                                    Margin="6,6,6,2"
-                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                    Visibility="{x:Bind ShowTopSeparator, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                <Grid>
+                <!-- Category Navigation List (scrollable at minimum 460 DIP height & 200% text scaling) -->
+                <ScrollViewer
+                    Grid.Row="1"
+                    HorizontalScrollBarVisibility="Disabled"
+                    HorizontalScrollMode="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.NavItems, Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Orientation="Vertical" Spacing="3" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="local:SettingsNavItem">
+                                <StackPanel Spacing="6">
                                     <Border
-                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                        CornerRadius="{StaticResource RadiusCard}"
-                                        IsHitTestVisible="False"
-                                        Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <Border
-                                        Width="3"
-                                        Height="16"
-                                        HorizontalAlignment="Left"
-                                        VerticalAlignment="Center"
-                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                        CornerRadius="1.5"
-                                        IsHitTestVisible="False"
-                                        Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        Height="1"
+                                        Margin="6,6,6,2"
+                                        Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                        Visibility="{x:Bind ShowTopSeparator, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                    <Button
-                                        HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Left"
-                                        AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Click="OnNavItemClicked"
-                                        CornerRadius="{StaticResource RadiusCard}"
-                                        Padding="12,8"
-                                        Tag="{x:Bind}">
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="{x:Bind Glyph}" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontSize="{StaticResource FontSubhead}"
-                                                Text="{x:Bind Title, Mode=OneWay}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
+                                    <Grid>
+                                        <Border
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="{StaticResource RadiusCard}"
+                                            IsHitTestVisible="False"
+                                            Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <Border
+                                            Width="3"
+                                            Height="16"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                            CornerRadius="1.5"
+                                            IsHitTestVisible="False"
+                                            Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                        <Button
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
+                                            AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Click="OnNavItemClicked"
+                                            CornerRadius="{StaticResource RadiusCard}"
+                                            Padding="12,8"
+                                            Tag="{x:Bind}">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="{x:Bind Glyph}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="{StaticResource FontSubhead}"
+                                                    Text="{x:Bind Title, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </ScrollViewer>
 
                 <TextBlock
                     Grid.Row="2"
@@ -388,6 +394,12 @@
                                 Content="{x:Bind ViewModel.FloodButtonText, Mode=OneWay}"
                                 IsEnabled="{x:Bind ViewModel.CanToggleFlood, Mode=OneWay}" />
                         </Grid>
+                    </StackPanel>
+
+                    <!-- Section 6: About & Updates -->
+                    <StackPanel
+                        Visibility="{x:Bind ViewModel.IsAboutSection, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ContentControl x:Name="AboutSectionHost" HorizontalContentAlignment="Stretch" />
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

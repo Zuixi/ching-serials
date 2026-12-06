@@ -82,6 +82,38 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
         PublishChanged();
     }
 
+    public async Task UpdateAsync(Func<AppSettings, AppSettings> updater, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(updater);
+
+        await _ioLock.WaitAsync(ct);
+        try
+        {
+            var latestOnDisk = await _jsonStore.ReadOrDefaultAsync(
+                _paths.SettingsFilePath,
+                () => Current,
+                ct);
+
+            var baseline = Sanitize(latestOnDisk);
+            var proposed = updater(baseline)
+                ?? throw new InvalidOperationException("AppSettings updater returned null.");
+            var sanitized = Sanitize(proposed);
+
+            await _jsonStore.WriteAsync(_paths.SettingsFilePath, sanitized, ct);
+            lock (_stateLock)
+            {
+                _current = sanitized;
+                _currentVersion++;
+            }
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+
+        PublishChanged();
+    }
+
     public void Dispose() => _ioLock.Dispose();
 
     private void PublishChanged()

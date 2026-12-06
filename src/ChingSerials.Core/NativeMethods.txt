@@ -20,3 +20,13 @@ CM_REGISTRY_HARDWARE
 RegDisposition_OpenExisting
 REG_SAM_FLAGS
 DEVPROPTYPE
+OpenProcess
+CloseHandle
+QueryFullProcessImageName
+GetLongPathName
+SHGetKnownFolderPath
+FOLDERID_Downloads
+CoTaskMemFree
+PROCESS_ACCESS_RIGHTS
+PROCESS_NAME_FORMAT
+KNOWN_FOLDER_FLAG

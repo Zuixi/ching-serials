@@ -10,6 +10,8 @@ public interface IUiDispatcher
 
     void Enqueue(Action action);
 
+    bool TryEnqueueLowPriority(Action action);
+
     Task EnqueueAsync(Func<Task> action);
 }
 
@@ -43,6 +45,19 @@ public sealed class WinUiDispatcher : IUiDispatcher
         }
 
         queue.TryEnqueue(() => action());
+    }
+
+    public bool TryEnqueueLowPriority(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        var queue = _dispatcherQueue;
+        if (queue is null)
+        {
+            return false;
+        }
+
+        return queue.TryEnqueue(DispatcherQueuePriority.Low, () => action());
     }
 
     public Task EnqueueAsync(Func<Task> action)

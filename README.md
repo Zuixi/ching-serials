@@ -90,7 +90,7 @@ New to Ching Serials or looking for step-by-step recipes? Browse the full **[Use
 | **Port Discovery & Config** | Instant Win32 `CfgMgr32`/`SetupAPI` enumeration with USB VID/PID, serial number, and driver details; hot-plug auto-refresh; per-device remembered settings; compact `115200 · 8N1` pill expanding to custom baud rates, data/parity/stop bits, flow control, manual DTR/RTS, line-signal LEDs, and `F5` flash-friendly open/release. |
 | **Receive Viewport** | Lossless **Text / HEX / HEX+ASCII** switching; **UTF-8 / GBK / GB18030 / ASCII** encodings; ANSI SGR color rendering; smart auto packet framing (delimiter + idle timeout); `Ctrl+F` search & filter; timestamps, RX/TX color-coding & counters; pause-scroll; bounded frame buffer at high baud rates. |
 | **Send & Automation** | Text, HEX, or mixed-escape payloads; configurable line endings (`\r`, `\n`, `\r\n`, none); searchable persisted send history; grouped **Quick Commands** (`Ctrl+1..9` + SSCOM `.ini` import); **Periodic Send**; safe-by-default **Auto-Reply** with cooldown/rate guards; **9 checksums** (`CRC-16/MODBUS`, `CRC-16/CCITT`, `CRC-32/ISO-HDLC`, `CRC-8/SMBUS`, `XOR-8`, `SUM-8`, `LRC-8`, `Fletcher-16`, `Adler-32`). |
-| **Recording & UX** | Direct-to-disk **streaming capture** for long soak tests; `.txt`, `.csv`, and raw `.bin` export; Windows 11 Dark & Light themes; **English & 简体中文** live language switching; multi-instance safe atomic storage. |
+| **Recording, Menu & Updates** | Direct-to-disk **streaming capture** for long soak tests; `.txt`, `.csv`, and raw `.bin` export; unified Windows Terminal-style title-bar global menu (`∨`); automatic static-manifest update checks (`Settings → About & Updates`) with non-blocking SHA-256 verified downloads (one-click silent upgrade for installed builds or Downloads-folder ZIP reveal for portable builds); Windows 11 Dark & Light themes; **English & 简体中文** live language switching; multi-instance safe atomic storage. |
 
 ---
 
@@ -314,7 +314,8 @@ Bridge any open Windows COM port to **Linux**, **WSL 2**, **CI runners**, or loc
 
 | Category | Shortcut | Action |
 |---|---|---|
-| **Tabs** | `Ctrl+T` / `Ctrl+Shift+T` | New Serial tab / New Passive Bus Monitor tab |
+| **Tabs & Windows** | `Ctrl+T` / `Ctrl+Shift+T` | New Serial tab / New Passive Bus Monitor tab |
+| | `Ctrl+Shift+N` | Open a new Ching Serials window |
 | | `Ctrl+W` | Close current tab |
 | | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
 | **Connection & View** | `F5` | Open / Close (Release) port |
@@ -380,7 +381,8 @@ See [packaging/README.md](packaging/README.md) for Inno Setup installer packagin
 - [x] Multi-port title-bar tabs, off-thread ScottPlot 5 live waveform plotting, strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
 - [x] Dual-transport MCP Server (`stdio` relay, `--headless`, opt-in loopback Streamable HTTP) and Serial-to-Network Forwarding (`TCP` / `UDP`)
 - [x] Standalone `cserial.exe` command-line companion (raw terminal passthrough, `Ctrl+]` exit, `Ctrl+^` chords, `--vt safe` sanitizing, `ls` discovery, stream mode, opt-in PATH installer task)
-- [ ] Upcoming ideas: sandboxed scripting engine, transparent A-to-B bus bridging, in-app update notifications
+- [x] Static-manifest auto-update checks (`Settings → About & Updates` with non-blocking SHA-256 verified download progress, Inno Setup `/LAUNCHAFTERUPDATE` & Portable ZIP workflows) and unified title-bar global menu (`∨`, `Ctrl+Shift+N`)
+- [ ] Upcoming ideas: sandboxed scripting engine, transparent A-to-B bus bridging
 
 ---
 

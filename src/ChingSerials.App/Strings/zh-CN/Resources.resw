@@ -1329,14 +1329,14 @@
   <data name="Waveform_ResizeHandle.AutomationProperties.Name" xml:space="preserve">
     <value>调整日志与波形分屏比例</value>
   </data>
-  <data name="MainWindow_NewTabMenuButton.ToolTipService.ToolTip" xml:space="preserve">
-    <value>新建标签页</value>
+  <data name="MainWindow_AppMenuButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>应用菜单</value>
   </data>
   <data name="MainWindow_NewSerialTabMenuItem.Text" xml:space="preserve">
-    <value>新建串口标签页 (Ctrl+T)</value>
+    <value>新建串口标签页</value>
   </data>
   <data name="MainWindow_NewBusMonitorTabMenuItem.Text" xml:space="preserve">
-    <value>新建总线监视标签页 (Ctrl+Shift+T)</value>
+    <value>新建总线监视标签页</value>
   </data>
   <data name="Tab_StatusMonitoring" xml:space="preserve">
     <value>正在监视双通道</value>
@@ -1789,7 +1789,7 @@
     <value>选择两个并联接入待观测线路的适配器（仅接收，绝不发送任何数据），然后按 F5。没有硬件？点击上方“Demo Bus”。按 F1 查看键盘快捷键。</value>
   </data>
   <data name="MainWindow_ShortcutsMenuItem.Text" xml:space="preserve">
-    <value>键盘快捷键 (F1)</value>
+    <value>键盘快捷键</value>
   </data>
   <data name="Shortcuts_DialogTitle" xml:space="preserve">
     <value>键盘快捷键</value>
@@ -1811,8 +1811,10 @@ Ctrl+1..9	运行快捷命令槽位
 Alt+W	切换 文本 / 分屏 / 波形 布局
 Ctrl+T	新建串口标签页
 Ctrl+Shift+T	新建总线监视标签页
+Ctrl+Shift+N	新建窗口
 Ctrl+W	关闭标签页
 Ctrl+Tab	下一个标签页（加 Shift 反向）
+Ctrl+,	打开 / 切换设置
 Esc	关闭设置
 F1	显示此列表</value>
   </data>
@@ -2556,6 +2558,238 @@ F1	显示此列表</value>
   </data>
   <data name="SendComposer_ControlKeyEsc.Text" xml:space="preserve">
     <value>ESC · 退出 / 取消 (0x1B)</value>
+  </data>
+  <data name="MainWindow_NewWindowMenuItem.Text" xml:space="preserve">
+    <value>新建窗口</value>
+  </data>
+  <data name="MainWindow_SettingsMenuItem.Text" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="MainWindow_OpenDataFolderMenuItem.Text" xml:space="preserve">
+    <value>打开数据目录</value>
+  </data>
+  <data name="MainWindow_CheckUpdatesMenuItem" xml:space="preserve">
+    <value>检查更新…</value>
+  </data>
+  <data name="MainWindow_UpdateAvailableMenuFormat" xml:space="preserve">
+    <value>发现新版本 v{0}…</value>
+  </data>
+  <data name="MainWindow_UpdateDownloadingPercentMenuFormat" xml:space="preserve">
+    <value>正在下载更新 v{0} ({1}%)…</value>
+  </data>
+  <data name="MainWindow_UpdateDownloadingMenuFormat" xml:space="preserve">
+    <value>正在下载更新 v{0}…</value>
+  </data>
+  <data name="MainWindow_UpdateVerifyingMenuFormat" xml:space="preserve">
+    <value>正在校验 v{0}…</value>
+  </data>
+  <data name="MainWindow_UpdateReadyMenuFormat" xml:space="preserve">
+    <value>更新已就绪：v{0}…</value>
+  </data>
+  <data name="MainWindow_HelpDocsMenuItem.Text" xml:space="preserve">
+    <value>帮助与文档</value>
+  </data>
+  <data name="MainWindow_ReportIssueMenuItem.Text" xml:space="preserve">
+    <value>反馈问题</value>
+  </data>
+  <data name="MainWindow_AboutMenuItem.Text" xml:space="preserve">
+    <value>关于 Ching Serials</value>
+  </data>
+  <data name="UpdateBanner_TitleFormat" xml:space="preserve">
+    <value>发现 Ching Serials v{0} 新版本</value>
+  </data>
+  <data name="UpdateBanner_Message" xml:space="preserve">
+    <value>可随时查看更新日志并在后台完成带 SHA-256 校验的下载，不中断当前串口调试。</value>
+  </data>
+  <data name="UpdateBanner_ViewButton.Content" xml:space="preserve">
+    <value>查看更新</value>
+  </data>
+  <data name="UpdateBanner_SkipButton.Content" xml:space="preserve">
+    <value>跳过此版本</value>
+  </data>
+  <data name="Settings_NavAbout" xml:space="preserve">
+    <value>关于与更新</value>
+  </data>
+  <data name="Settings_SectionAboutSubtitle" xml:space="preserve">
+    <value>版本信息、自动更新检测与带校验的应用内下载</value>
+  </data>
+  <data name="About_AppName.Text" xml:space="preserve">
+    <value>Ching Serials</value>
+  </data>
+  <data name="About_LicenseSummary.Text" xml:space="preserve">
+    <value>Windows 串口调试工作台 · 基于 MIT 协议开源</value>
+  </data>
+  <data name="About_LinkGitHub.Content" xml:space="preserve">
+    <value>GitHub 仓库</value>
+  </data>
+  <data name="About_LinkDocs.Content" xml:space="preserve">
+    <value>使用文档</value>
+  </data>
+  <data name="About_LinkIssues.Content" xml:space="preserve">
+    <value>反馈问题</value>
+  </data>
+  <data name="About_FlavorInstalled" xml:space="preserve">
+    <value>安装版</value>
+  </data>
+  <data name="About_FlavorPortable" xml:space="preserve">
+    <value>便携版</value>
+  </data>
+  <data name="About_LastCheckedFormat" xml:space="preserve">
+    <value>上次检查：{0}</value>
+  </data>
+  <data name="About_StatusIdle" xml:space="preserve">
+    <value>软件更新</value>
+  </data>
+  <data name="About_StatusIdleDetail" xml:space="preserve">
+    <value>从官方 GitHub Pages 静态清单检测最新版本。</value>
+  </data>
+  <data name="About_StatusChecking" xml:space="preserve">
+    <value>正在检查更新…</value>
+  </data>
+  <data name="About_StatusCheckingDetail" xml:space="preserve">
+    <value>正在通过 HTTPS 获取最新静态发布清单。</value>
+  </data>
+  <data name="About_StatusUpToDate" xml:space="preserve">
+    <value>已是最新版本</value>
+  </data>
+  <data name="About_StatusUpToDateDetailFormat" xml:space="preserve">
+    <value>当前 Ching Serials v{0} 已是所选通道的最新版本。</value>
+  </data>
+  <data name="About_StatusAvailableFormat" xml:space="preserve">
+    <value>发现新版本 v{0}</value>
+  </data>
+  <data name="About_StatusAvailableDetail" xml:space="preserve">
+    <value>下载在后台流式执行并强制校验 SHA-256，不会阻塞串口收发与日志刷新。</value>
+  </data>
+  <data name="About_StatusAvailablePreReleaseDetail" xml:space="preserve">
+    <value>预发布预览版本 · 后台流式下载并强制校验 SHA-256。</value>
+  </data>
+  <data name="About_StatusDownloadingFormat" xml:space="preserve">
+    <value>正在下载 v{0}…</value>
+  </data>
+  <data name="About_StatusDownloadingDetail" xml:space="preserve">
+    <value>可随时关闭设置窗口继续调试串口，下载会在后台保持进行。</value>
+  </data>
+  <data name="About_StatusVerifying" xml:space="preserve">
+    <value>正在校验 SHA-256 哈希…</value>
+  </data>
+  <data name="About_StatusVerifyingDetail" xml:space="preserve">
+    <value>正在核对下载文件完整性，防止传输损坏或篡改。</value>
+  </data>
+  <data name="About_StatusReadyInstallFormat" xml:space="preserve">
+    <value>v{0} 校验通过，已就绪</value>
+  </data>
+  <data name="About_StatusReadyInstallDetail" xml:space="preserve">
+    <value>SHA-256 校验通过。点击「安装并重启」将以静默进度条覆盖升级并自动重新打开。</value>
+  </data>
+  <data name="About_StatusReadyPortableFormat" xml:space="preserve">
+    <value>v{0} 便携包校验通过</value>
+  </data>
+  <data name="About_StatusReadyPortableDetail" xml:space="preserve">
+    <value>SHA-256 校验通过。请关闭当前程序后将压缩包解压覆盖至原目录。</value>
+  </data>
+  <data name="About_StatusErrorTitle" xml:space="preserve">
+    <value>更新检测或下载失败</value>
+  </data>
+  <data name="About_ProgressConnecting" xml:space="preserve">
+    <value>正在连接 GitHub Releases…</value>
+  </data>
+  <data name="About_PortableReadyHintFormat" xml:space="preserve">
+    <value>已保存至：{0}</value>
+  </data>
+  <data name="About_ReleaseNotesHeadingFormat" xml:space="preserve">
+    <value>v{0} 更新内容</value>
+  </data>
+  <data name="About_ActionDownloadAndInstall" xml:space="preserve">
+    <value>下载并安装</value>
+  </data>
+  <data name="About_ActionDownloadPortable" xml:space="preserve">
+    <value>下载便携包 ZIP</value>
+  </data>
+  <data name="About_ActionInstallAndRestart" xml:space="preserve">
+    <value>安装并重启</value>
+  </data>
+  <data name="About_ActionShowInFolder" xml:space="preserve">
+    <value>在文件夹中定位</value>
+  </data>
+  <data name="About_ActionCancelDownload.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="About_ActionCheckNow.Content" xml:space="preserve">
+    <value>检查更新</value>
+  </data>
+  <data name="About_ActionSkipVersion.Content" xml:space="preserve">
+    <value>跳过此版本</value>
+  </data>
+  <data name="About_ActionViewOnGitHub.Content" xml:space="preserve">
+    <value>在 GitHub 查看</value>
+  </data>
+  <data name="About_AutoCheckTitle.Text" xml:space="preserve">
+    <value>启动时自动检查更新</value>
+  </data>
+  <data name="About_AutoCheckDesc.Text" xml:space="preserve">
+    <value>启动后在后台每 24 小时静默检测一次新版本，离线或网络异常时不打扰。</value>
+  </data>
+  <data name="About_PreReleaseTitle.Text" xml:space="preserve">
+    <value>接收预发布版本</value>
+  </data>
+  <data name="About_PreReleaseDesc.Text" xml:space="preserve">
+    <value>提前体验 alpha / beta / rc 预览构建（可能不如正式版稳定）。</value>
+  </data>
+  <data name="About_ErrorNetwork" xml:space="preserve">
+    <value>无法连接更新服务器。请检查网络或系统代理，或直接打开 GitHub Releases 手动下载。</value>
+  </data>
+  <data name="About_ErrorTimeout" xml:space="preserve">
+    <value>更新请求超时，请重试或前往 GitHub Releases 手动下载。</value>
+  </data>
+  <data name="About_ErrorHttp" xml:space="preserve">
+    <value>更新服务器返回异常状态码，请稍后重试或前往 GitHub Releases 查看。</value>
+  </data>
+  <data name="About_ErrorInvalidManifest" xml:space="preserve">
+    <value>更新清单格式无效或未通过校验，请前往 GitHub Releases 手动下载。</value>
+  </data>
+  <data name="About_ErrorUntrustedHost" xml:space="preserve">
+    <value>已拦截指向非官方 GitHub 域名的下载或重定向链接。</value>
+  </data>
+  <data name="About_ErrorArtifactUnavailable" xml:space="preserve">
+    <value>最新版本中未包含适配当前安装形态的安装包或便携包。</value>
+  </data>
+  <data name="About_ErrorSizeLimit" xml:space="preserve">
+    <value>更新文件体积超出安全上限，已中止下载。</value>
+  </data>
+  <data name="About_ErrorHashMismatch" xml:space="preserve">
+    <value>SHA-256 完整性校验失败，已删除临时文件。请重试或前往 GitHub Releases 手动下载。</value>
+  </data>
+  <data name="About_ErrorIo" xml:space="preserve">
+    <value>写入更新文件失败，请检查磁盘剩余空间和目录权限。</value>
+  </data>
+  <data name="About_ErrorCancelled" xml:space="preserve">
+    <value>操作已取消。</value>
+  </data>
+  <data name="About_ErrorGeneric" xml:space="preserve">
+    <value>检查或下载更新时发生未知错误。</value>
+  </data>
+  <data name="About_SiblingsDialogTitle" xml:space="preserve">
+    <value>请先关闭其他运行中的 Ching Serials 进程</value>
+  </data>
+  <data name="About_SiblingsDialogBodyFormat" xml:space="preserve">
+    <value>检测到同安装目录下仍有以下进程正在运行，直接升级可能会导致文件被占用：
+
+{0}
+
+请先安全关闭这些窗口或命令行会话，然后再次点击「安装并重启」。</value>
+  </data>
+  <data name="About_SiblingsUninspectableFormat" xml:space="preserve">
+    <value>提示：另有 {0} 个提权或其他用户进程无法自动检查路径，请确认没有以管理员身份运行的 Ching Serials 或 cserial 会话。</value>
+  </data>
+  <data name="About_LaunchFailedTitle" xml:space="preserve">
+    <value>未能启动安装程序</value>
+  </data>
+  <data name="About_LaunchFailedBody" xml:space="preserve">
+    <value>无法启动已校验的安装程序。当前窗口与串口标签已保留，请重试或前往 GitHub Releases 手动下载。</value>
+  </data>
+  <data name="About_LaunchCancelledBody" xml:space="preserve">
+    <value>已取消安装程序提权授权。当前窗口与串口标签已保留，准备好后可再次点击「安装并重启」。</value>
   </data>
 </root>
 

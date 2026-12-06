@@ -18,7 +18,7 @@
 3. **Native Windows 11 Surface**:
    - Use **Mica** (`MicaBackdrop`) on Windows 11 with automatic graceful fallback to solid theme brush on Windows 10 (1809+).
    - Support **System / Light / Dark** themes via WinUI ThemeResources (`ApplicationPageBackgroundThemeBrush`, `CardBackgroundFillColorDefaultBrush`, `TextFillColorPrimaryBrush`). Never hardcode `#FFFFFF` or `#000000` in XAML.
-   - Use the **standard system title bar** (`ExtendsContentIntoTitleBar` stays off) so native caption buttons and snap layouts stay clean and never compete with `ConnectionBar` (see [DESIGN.md](../../DESIGN.md)).
+   - Use the **title-bar integrated `TabView`** (`ExtendsContentIntoTitleBar = true`, [ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md)) with dynamic `AppWindowTitleBar.SetDragRectangles` and Mica on the window frame only so native caption buttons, snap layouts, tabs, and the unified `∨` application menu ([ADR-0014](../adr/0014-auto-update-and-global-menu.md)) stay crisp and never compete with `ConnectionBar` (see [DESIGN.md](../../DESIGN.md)).
 4. **Typography**:
    - UI chrome: `Segoe UI Variable` (WinUI default).
    - Receive viewport, Hex input, timestamps, byte counters: **Monospace font** (`Cascadia Mono`, fallback `Consolas`), with `Ctrl + MouseWheel` / `Ctrl + (+/-)` zoom (10pt–24pt) and `Ctrl + 0` reset.
@@ -71,9 +71,11 @@ Every high-frequency embedded debugging workflow must work without leaving the k
 | `Alt+C` | Send `Ctrl+C` (`0x03`) interrupt control byte | Active Serial Tab |
 | `Ctrl+T` | Open new Serial Session tab (v2.0 `M7`) | Window-wide |
 | `Ctrl+Shift+T` | Open new Passive Bus Monitor tab (v2.0 `M9`) | Window-wide |
+| `Ctrl+Shift+N` | Open new Ching Serials window (multi-instance, v2.3 `M14`) | Window-wide |
 | `Ctrl+W` | Close active tab (prompts if recording or automation active, v2.0 `M7`) | Window-wide |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch to next / previous tab (v2.0 `M7`) | Window-wide |
 | `Alt+W` | Cycle center waveform layout (`LogOnly` -> `Split` -> `PlotOnly`, v2.0 `M8`) | Active Tab |
+| `F1` | Open Keyboard Shortcuts dialog | Window-wide |
 
 ---
 
@@ -104,5 +106,5 @@ Every build of `ChingSerials.App.csproj` MUST preserve these three properties to
 ## 6. First-Run Affordances
 
 - The receive-viewport empty state MUST offer a one-click **Try Demo** button (serial tabs) that enables the built-in loopback port and connects; Bus Monitor tabs show the wiring hint and the existing **Demo Bus** button.
-- **F1** (and the new-tab dropdown) opens a localized keyboard-shortcuts dialog (``Shortcuts_Body``: one ``key<TAB>description`` row per line). Any new accelerator MUST be added to that list in both locales.
+- **F1** (and the title-bar `∨` application menu) opens a localized keyboard-shortcuts dialog (``Shortcuts_Body``: one ``key<TAB>description`` row per line). Any new accelerator (including `Ctrl+,` and `Ctrl+Shift+N`) MUST be listed in `Shortcuts_Body` in both locales.
 - UI fire-and-forget calls MUST use ``Task.Forget()`` (``ChingSerials.App.TaskExtensions``) instead of ``_ = task`` so faults are traced, never unobserved.

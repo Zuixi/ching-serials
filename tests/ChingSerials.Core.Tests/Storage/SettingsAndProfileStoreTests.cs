@@ -125,6 +125,8 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal(0.45, store.Current.DefaultWaveformSplitRatio);
         Assert.Equal(320.0, store.Current.ToolShelfWidth);
         Assert.Equal(string.Empty, store.Current.ViewportFontFamily);
+        Assert.True(store.Current.AutoCheckUpdates);
+        Assert.False(store.Current.IncludePreReleases);
     }
 
     [Fact]
@@ -216,6 +218,26 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.Equal(57600, foundB.SerialConfig.BaudRate);
         Assert.Equal(SerialParity.Even, foundB.SerialConfig.Parity);
         Assert.Equal(2, reloaded.GetAll().Count);
+    }
+
+    [Fact]
+    public async Task AppSettingsStore_UpdateAsyncMergesConcurrentInstancesWithoutClobbering()
+    {
+        using var windowA = new AppSettingsStore(_paths, _jsonStore);
+        using var windowB = new AppSettingsStore(_paths, _jsonStore);
+
+        await windowA.LoadAsync();
+        await windowB.LoadAsync();
+
+        await windowA.UpdateAsync(static s => s with { AutoCheckUpdates = false });
+        await windowB.UpdateAsync(static s => s with { Theme = "dark", IncludePreReleases = true });
+
+        using var reloaded = new AppSettingsStore(_paths, _jsonStore);
+        await reloaded.LoadAsync();
+
+        Assert.False(reloaded.Current.AutoCheckUpdates);
+        Assert.True(reloaded.Current.IncludePreReleases);
+        Assert.Equal("dark", reloaded.Current.Theme);
     }
 
     public void Dispose()

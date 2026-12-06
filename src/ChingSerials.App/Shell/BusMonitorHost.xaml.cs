@@ -2,6 +2,7 @@ using ChingSerials.App.Blocks.BusMonitorBar;
 using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
+using ChingSerials.App.Controls;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,10 +39,12 @@ public sealed partial class BusMonitorHost : UserControl
         _receiveViewport = tabServices.GetRequiredService<ReceiveViewportView>();
         _waveformViewport = tabServices.GetRequiredService<WaveformViewportView>();
         var statusStrip = tabServices.GetRequiredService<StatusStripView>();
+        var updateBanner = tabServices.GetRequiredService<UpdateBanner>();
 
         InitializeComponent();
 
         BusMonitorBarSlot.Content = _busMonitorBar;
+        UpdateBannerSlot.Content = updateBanner;
         ReceiveViewportSlot.Content = _receiveViewport;
         WaveformSlot.Content = _waveformViewport;
         StatusStripSlot.Content = statusStrip;

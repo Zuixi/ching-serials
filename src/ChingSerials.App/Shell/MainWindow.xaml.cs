@@ -1,10 +1,13 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using ChingSerials.App.Services;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Updates;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.Foundation.Collections;
@@ -32,11 +35,16 @@ public sealed partial class MainWindow : Window
     private readonly IForwardRuleStore _forwardRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
     private readonly ISequenceDefinitionStore _sequenceDefinitionStore;
+    private readonly IStoragePaths _storagePaths;
+    private readonly IUpdateStateStore _updateStateStore;
+    private readonly IUpdateCoordinator _updateCoordinator;
     private readonly ChingSerials.App.Mcp.McpHostManager _mcpHostManager;
     private readonly Dictionary<Guid, TabBinding> _tabBindings = [];
 
     private bool _postActivationStarted;
+    private bool _isMinimizedLaunch;
     private bool _isClosing;
+    private int _lastRenderedDownloadPercent = -1;
     private bool _isSyncingTabs;
     private bool _isSyncingSelection;
     private bool _xamlRootSubscribed;
@@ -60,6 +68,9 @@ public sealed partial class MainWindow : Window
         IForwardRuleStore forwardRuleStore,
         ISendHistoryStore sendHistoryStore,
         ISequenceDefinitionStore sequenceDefinitionStore,
+        IStoragePaths storagePaths,
+        IUpdateStateStore updateStateStore,
+        IUpdateCoordinator updateCoordinator,
         ChingSerials.App.Mcp.McpHostManager mcpHostManager)
     {
         _dispatcher = dispatcher;
@@ -76,6 +87,9 @@ public sealed partial class MainWindow : Window
         _forwardRuleStore = forwardRuleStore;
         _sendHistoryStore = sendHistoryStore;
         _sequenceDefinitionStore = sequenceDefinitionStore;
+        _storagePaths = storagePaths;
+        _updateStateStore = updateStateStore;
+        _updateCoordinator = updateCoordinator;
         _mcpHostManager = mcpHostManager;
 
         InitializeComponent();
@@ -90,15 +104,45 @@ public sealed partial class MainWindow : Window
         _tabCoordinator.TabsChanged += OnCoordinatorTabsChanged;
         _tabCoordinator.ActiveTabChanged += OnCoordinatorActiveTabChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        _updateCoordinator.StateChanged += OnUpdateStateChanged;
         Activated += OnWindowActivated;
 
         _ = _tabCoordinator.CreateSerialTab(activate: true);
         SyncTabsToView();
         SyncActiveTabSelection();
         UpdateWindowTitle();
+        RefreshUpdateMenuUi(_updateCoordinator.CurrentState, force: true);
     }
 
-    public Task<bool> ConfirmWindowCloseAsync() => _tabCoordinator.ConfirmCloseAllTabsAsync();
+    public Task<bool> ConfirmWindowCloseAsync(XamlRoot? targetXamlRoot = null) =>
+        _tabCoordinator.ConfirmCloseAllTabsAsync(targetXamlRoot);
+
+    public void MarkMinimizedLaunch() => _isMinimizedLaunch = true;
+
+    public async Task PrepareForInstallerLaunchAsync()
+    {
+        try
+        {
+            await _settingsWindowService.CancelPendingPersistenceAsync();
+            await _tabCoordinator.CancelPendingTabPersistenceAsync();
+            await PersistWorkspaceSettingsAsync();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed saving workspace state before update launch: {ex.Message}");
+        }
+
+        try
+        {
+            await _mcpHostManager.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed stopping MCP host before update launch: {ex.Message}");
+        }
+
+        await _tabCoordinator.DisconnectAllTabsForUpdateAsync();
+    }
 
     /// <summary>
     /// Starts post-activation initialization explicitly. Used by <c>--minimized</c>, where the
@@ -121,6 +165,7 @@ public sealed partial class MainWindow : Window
         _tabCoordinator.TabsChanged -= OnCoordinatorTabsChanged;
         _tabCoordinator.ActiveTabChanged -= OnCoordinatorActiveTabChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
+        _updateCoordinator.StateChanged -= OnUpdateStateChanged;
         Activated -= OnWindowActivated;
         AppWindow.Changed -= OnAppWindowChanged;
 
@@ -142,33 +187,9 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var activeTab = _tabCoordinator.ActiveTab;
-            var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
-            var activeHost = _tabCoordinator.GetActiveWorkbenchHost();
-
             await _settingsWindowService.CancelPendingPersistenceAsync();
             await _tabCoordinator.CancelPendingTabPersistenceAsync();
-
-            var current = _settingsStore.Current;
-            var display = activeTab?.DisplayOptions;
-
-            var updatedSettings = current with
-            {
-                Language = _localization.CurrentLanguage,
-                Theme = _themeService.CurrentTheme,
-                ViewportFontSize = display?.FontSize ?? current.ViewportFontSize,
-                ViewportFontFamily = display?.FontFamily ?? current.ViewportFontFamily,
-                ShowTimestamps = display?.ShowTimestamps ?? current.ShowTimestamps,
-                ShowTxFrames = activeSerial?.DisplayOptions.ShowTxFrames ?? current.ShowTxFrames,
-                ParseAnsiColors = display?.ParseAnsiColors ?? current.ParseAnsiColors,
-                EnterSends = activeSerial?.EnterSends ?? current.EnterSends,
-                AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect,
-                IsToolShelfOpen = activeHost?.ViewModel.IsToolShelfOpen ?? current.IsToolShelfOpen,
-                ActiveToolPanelId = activeHost?.ViewModel.ActiveToolPanelId ?? current.ActiveToolPanelId,
-                ToolShelfWidth = activeHost?.ViewModel.ToolShelfWidth ?? current.ToolShelfWidth,
-                MainWindowBounds = CaptureWindowBounds() ?? current.MainWindowBounds,
-            };
-            await _settingsStore.SaveAsync(updatedSettings);
+            await PersistWorkspaceSettingsAsync();
         }
         catch (Exception ex)
         {
@@ -330,6 +351,117 @@ public sealed partial class MainWindow : Window
 
     private void OnNewBusMonitorTabMenuItemClick(object sender, RoutedEventArgs e) =>
         _ = _tabCoordinator.CreateBusMonitorTab(activate: true);
+
+    private void OnNewWindowAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (!_isClosing)
+        {
+            LaunchNewWindow();
+        }
+    }
+
+    private void OnNewWindowMenuItemClick(object sender, RoutedEventArgs e) => LaunchNewWindow();
+
+    private void OnSettingsMenuItemClick(object sender, RoutedEventArgs e) =>
+        _settingsWindowService.ShowOrActivate();
+
+    private void OnOpenDataFolderMenuItemClick(object sender, RoutedEventArgs e) =>
+        _dialogService.OpenFolderInExplorer(_storagePaths.DataDirectory);
+
+    private void OnUpdateMenuItemClick(object sender, RoutedEventArgs e)
+    {
+        var state = _updateCoordinator.CurrentState;
+        var shouldTriggerCheck = state.Status is UpdateUiStatus.Idle or UpdateUiStatus.UpToDate or UpdateUiStatus.Error;
+        _settingsWindowService.ShowAbout(triggerUpdateCheck: shouldTriggerCheck);
+    }
+
+    private void OnHelpDocsMenuItemClick(object sender, RoutedEventArgs e) =>
+        OpenExternalUrl(UpdateHostPolicy.DocsPageUri);
+
+    private void OnReportIssueMenuItemClick(object sender, RoutedEventArgs e) =>
+        OpenExternalUrl(UpdateHostPolicy.IssuesPageUri);
+
+    private void OnAboutMenuItemClick(object sender, RoutedEventArgs e) =>
+        _settingsWindowService.ShowAbout(triggerUpdateCheck: false);
+
+    private static void LaunchNewWindow()
+    {
+        var appExePath = Path.Combine(AppContext.BaseDirectory, "ChingSerials.App.exe");
+        string? targetPath = File.Exists(appExePath) ? appExePath : null;
+        if (targetPath is null)
+        {
+            var processPath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(processPath)
+                && !string.Equals(Path.GetFileName(processPath), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                targetPath = processPath;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = targetPath,
+                UseShellExecute = false,
+            });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed launching new window '{targetPath}': {ex.Message}");
+        }
+    }
+
+    private static void OpenExternalUrl(Uri uri)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = uri.AbsoluteUri,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceWarning($"[ChingSerials.App] Failed opening URL '{uri}': {ex.Message}");
+        }
+    }
+
+    private async Task PersistWorkspaceSettingsAsync()
+    {
+        var activeTab = _tabCoordinator.ActiveTab;
+        var activeSerial = _tabCoordinator.ActiveSerialWorkspace;
+        var activeHost = _tabCoordinator.GetActiveWorkbenchHost();
+        var display = activeTab?.DisplayOptions;
+        var capturedBounds = CaptureWindowBounds();
+
+        var language = _localization.CurrentLanguage;
+        var theme = _themeService.CurrentTheme;
+
+        await _settingsStore.UpdateAsync(current => current with
+        {
+            Language = language,
+            Theme = theme,
+            ViewportFontSize = display?.FontSize ?? current.ViewportFontSize,
+            ViewportFontFamily = display?.FontFamily ?? current.ViewportFontFamily,
+            ShowTimestamps = display?.ShowTimestamps ?? current.ShowTimestamps,
+            ShowTxFrames = activeSerial?.DisplayOptions.ShowTxFrames ?? current.ShowTxFrames,
+            ParseAnsiColors = display?.ParseAnsiColors ?? current.ParseAnsiColors,
+            EnterSends = activeSerial?.EnterSends ?? current.EnterSends,
+            AutoReconnect = activeSerial?.Session.AutoReconnectEnabled ?? current.AutoReconnect,
+            IsToolShelfOpen = activeHost?.ViewModel.IsToolShelfOpen ?? current.IsToolShelfOpen,
+            ActiveToolPanelId = activeHost?.ViewModel.ActiveToolPanelId ?? current.ActiveToolPanelId,
+            ToolShelfWidth = activeHost?.ViewModel.ToolShelfWidth ?? current.ToolShelfWidth,
+            MainWindowBounds = capturedBounds ?? current.MainWindowBounds,
+        });
+    }
 
     private void OnCloseTabAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -557,6 +689,7 @@ public sealed partial class MainWindow : Window
         {
             await Task.WhenAll(
                 _settingsStore.LoadAsync(),
+                _updateStateStore.LoadAsync(),
                 _profileStore.LoadAsync(),
                 _quickCommandStore.LoadAsync(),
                 _autoReplyRuleStore.LoadAsync(),
@@ -584,6 +717,7 @@ public sealed partial class MainWindow : Window
             if (!_isClosing)
             {
                 _discovery.StartWatching();
+                _updateCoordinator.ScheduleStartupCheckIfEligible(_isMinimizedLaunch);
                 try
                 {
                     await _mcpHostManager.StartAsync();
@@ -610,7 +744,71 @@ public sealed partial class MainWindow : Window
 
             RefreshAllTabHeaders();
             UpdateWindowTitle();
+            RefreshUpdateMenuUi(_updateCoordinator.CurrentState, force: true);
         });
+
+    private void OnUpdateStateChanged(object? sender, UpdateUiState state)
+    {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        RefreshUpdateMenuUi(state, force: false);
+    }
+
+    private void RefreshUpdateMenuUi(UpdateUiState state, bool force)
+    {
+        var showDot = state.HasActiveIndicator;
+        UpdateIndicatorDot.Visibility = showDot ? Visibility.Visible : Visibility.Collapsed;
+
+        var versionText = state.AvailableRelease?.Version.ToString() ?? string.Empty;
+        string itemText;
+        switch (state.Status)
+        {
+            case UpdateUiStatus.UpdateAvailable when !string.IsNullOrEmpty(versionText):
+                _lastRenderedDownloadPercent = -1;
+                itemText = _localization.Format("MainWindow_UpdateAvailableMenuFormat", versionText);
+                break;
+
+            case UpdateUiStatus.Downloading when !string.IsNullOrEmpty(versionText):
+                var percent = state.DownloadProgress?.Percent is { } rawPercent
+                    ? (int)Math.Round(Math.Clamp(rawPercent, 0, 100))
+                    : -2;
+                if (!force && percent == _lastRenderedDownloadPercent)
+                {
+                    return;
+                }
+
+                _lastRenderedDownloadPercent = percent;
+                itemText = percent >= 0
+                    ? _localization.Format("MainWindow_UpdateDownloadingPercentMenuFormat", versionText, percent)
+                    : _localization.Format("MainWindow_UpdateDownloadingMenuFormat", versionText);
+                break;
+
+            case UpdateUiStatus.Verifying when !string.IsNullOrEmpty(versionText):
+                _lastRenderedDownloadPercent = -1;
+                itemText = _localization.Format("MainWindow_UpdateVerifyingMenuFormat", versionText);
+                break;
+
+            case UpdateUiStatus.ReadyToApply when !string.IsNullOrEmpty(versionText):
+                _lastRenderedDownloadPercent = -1;
+                itemText = _localization.Format("MainWindow_UpdateReadyMenuFormat", versionText);
+                break;
+
+            default:
+                _lastRenderedDownloadPercent = -1;
+                itemText = _localization.GetString("MainWindow_CheckUpdatesMenuItem");
+                break;
+        }
+
+        UpdateMenuItem.Text = itemText;
+
+        var baseTooltip = _localization.GetString("MainWindow_AppMenuButton.ToolTipService.ToolTip");
+        var fullTooltip = showDot ? $"{baseTooltip} — {itemText}" : baseTooltip;
+        ToolTipService.SetToolTip(AppMenuButton, fullTooltip);
+        AutomationProperties.SetName(AppMenuButton, fullTooltip);
+    }
 
     private void RefreshAllTabHeaders()
     {

@@ -20,7 +20,7 @@ param(
     [switch]$Fast,
     [switch]$Full,
     [switch]$Release,
-    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13')]
+    [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13', 'M14')]
     [string]$Milestone = '',
     [string]$Version = '0.0.5'
 )
@@ -877,10 +877,11 @@ if ($Milestone) {
         'M11' = 'FullyQualifiedName~Mcp|FullyQualifiedName~FrameOrigin|FullyQualifiedName~CommitDrain|FullyQualifiedName~DataFrameLayout|FullyQualifiedName~FrameQuery|FullyQualifiedName~TabArbiter|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization'
         'M12' = 'FullyQualifiedName~Forwarding|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~Localization|FullyQualifiedName~UiStyleGuard'
         'M13' = 'FullyQualifiedName~ArchitectureGuard'
+        'M14' = 'FullyQualifiedName~Updates|FullyQualifiedName~SettingsAndProfileStoreTests|FullyQualifiedName~StoragePathsTests|FullyQualifiedName~ArchitectureGuard|FullyQualifiedName~LocalizationGuard|FullyQualifiedName~UiStyleGuard'
     }
     Invoke-DocsAndHygieneCheck
     Invoke-BuildAndUnitGate -TestFilter $filterMap[$Milestone]
-    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13')) {
+    if ($Milestone -in @('M0', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13', 'M14')) {
         Invoke-FullExtraGates
     }
 }

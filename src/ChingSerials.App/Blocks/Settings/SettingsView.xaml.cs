@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,20 +14,30 @@ public sealed partial class SettingsView : UserControl
 
     private readonly AppearanceSettingsView _appearanceView;
     private readonly AiMcpSettingsView _aiMcpView;
+    private readonly AboutSettingsViewModel _aboutViewModel;
+    private AboutSettingsView? _aboutView;
     private double _lastAppliedWidth;
     private bool _hasAppliedSidebarWidth;
     private bool _sidebarUpdateQueued;
 
-    public SettingsView(SettingsViewModel viewModel, AiMcpSettingsViewModel aiMcpViewModel)
+    public SettingsView(
+        SettingsViewModel viewModel,
+        AiMcpSettingsViewModel aiMcpViewModel,
+        AboutSettingsViewModel aboutViewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(aiMcpViewModel);
+        ArgumentNullException.ThrowIfNull(aboutViewModel);
         ViewModel = viewModel;
+        _aboutViewModel = aboutViewModel;
         InitializeComponent();
         _appearanceView = new AppearanceSettingsView(viewModel);
         AppearanceSectionHost.Content = _appearanceView;
         _aiMcpView = new AiMcpSettingsView(aiMcpViewModel);
         AiMcpSectionHost.Content = _aiMcpView;
+        _aboutViewModel.SettingsSaved += OnAboutSettingsSaved;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        EnsureAboutViewIfSelected();
         Unloaded += OnUnloaded;
     }
 
@@ -36,14 +47,21 @@ public sealed partial class SettingsView : UserControl
     {
         ViewModel.RefreshFromCurrentState();
         _aiMcpView.Activate();
+        EnsureAboutViewIfSelected();
+        _aboutView?.Activate();
     }
 
     public void Cleanup()
     {
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _aboutViewModel.SettingsSaved -= OnAboutSettingsSaved;
         _appearanceView.Cleanup();
         AppearanceSectionHost.Content = null;
         _aiMcpView.Cleanup();
         AiMcpSectionHost.Content = null;
+        _aboutView?.Cleanup();
+        AboutSectionHost.Content = null;
+        _aboutView = null;
         Bindings.StopTracking();
     }
 
@@ -52,8 +70,29 @@ public sealed partial class SettingsView : UserControl
         if (sender is FrameworkElement { Tag: SettingsNavItem item })
         {
             ViewModel.SelectSection(item.Kind);
+            EnsureAboutViewIfSelected();
         }
     }
+
+    private void EnsureAboutViewIfSelected()
+    {
+        if (ViewModel.ActiveSection == SettingsSectionKind.About && _aboutView is null)
+        {
+            _aboutView = new AboutSettingsView(_aboutViewModel);
+            AboutSectionHost.Content = _aboutView;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SettingsViewModel.ActiveSection) or nameof(SettingsViewModel.IsAboutSection))
+        {
+            EnsureAboutViewIfSelected();
+        }
+    }
+
+    private void OnAboutSettingsSaved(object? sender, EventArgs e) =>
+        ViewModel.NotifyExternalSettingSaved();
 
     private void OnHistoryLimitOptionClicked(object sender, RoutedEventArgs e)
     {

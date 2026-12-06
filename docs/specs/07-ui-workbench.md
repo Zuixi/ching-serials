@@ -1,7 +1,7 @@
 # Spec 07: WinUI 3 Workbench Shell, Multi-Tab Coordinator & UI Blocks (`ChingSerials.App`)
 
 - **Owned Directories**: `src/ChingSerials.App/Shell/`, `Blocks/ConnectionBar/`, `Blocks/BusMonitorBar/`, `Blocks/SendComposer/`, `Blocks/StatusStrip/`, `Blocks/Settings/`, `Blocks/Waveform/`, `Panels/`, `Services/`
-- **Related Standards**: [WinUI 3 & UX Standards](../standards/winui3-and-ux.md), [Coding & MVVM Standards](../standards/coding-and-mvvm.md), [Localization](../standards/localization.md), [ADR-0001](../adr/0001-winui3-unpackaged.md), [ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md), [ADR-0007](../adr/0007-waveform-split-viewport-and-scottplot5.md)
+- **Related Standards**: [WinUI 3 & UX Standards](../standards/winui3-and-ux.md), [Coding & MVVM Standards](../standards/coding-and-mvvm.md), [Localization](../standards/localization.md), [ADR-0001](../adr/0001-winui3-unpackaged.md), [ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md), [ADR-0007](../adr/0007-waveform-split-viewport-and-scottplot5.md), [ADR-0014](../adr/0014-auto-update-and-global-menu.md), [Spec 14 Updates](14-updates.md)
 
 ---
 
@@ -13,8 +13,8 @@
     2. **Passive Bus Monitor Tab (`BusMonitorHost`, `v2.0 M9`)**: 3 read-only regions (`BusMonitorBar`, center `ReceiveViewport` + optional split `WaveformViewport`, `StatusStrip`) — strictly omits `SendComposer` and `ToolShelf`.
   - **Per-Tab Workspace Facades (`ISessionWorkspace` & `IBusMonitorWorkspace`)**: Scoped coordinators exposing session engines, port-lease lifecycle, TX arbitration, `DisplayOptions`, per-tab `CenterLayoutMode`, and `HasActiveWorkForCloseConfirmation` so UI blocks never reference each other directly.
   - **`IToolPanel` Plugin Registry** (scoped per Serial Session tab, lazy-created views): `QuickCommandsPanel`, `PeriodicSendPanel`, `LineSignalsPanel`, `AutoReplyPanel` (`v1.1`), `SequenceRunnerPanel` (`v2.0 M10`), and `NetworkForwardPanel` (`v2.1 M12.2`, `Order = 60`).
-  - `ConnectionBar`, `BusMonitorBar` (`v2.0`), `SendComposer`, `StatusStrip`, and process-wide `SettingsWindow` (`SettingsViewModel` bound via `ITabShellCoordinator`).
-  - Window-wide tab shortcuts (`Ctrl+T`, `Ctrl+Shift+T`, `Ctrl+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`) and active-tab shortcuts (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`, `Ctrl+1..9`, `Alt+W`), `Ctrl+,` (Settings toggle), and `F1` (keyboard shortcuts dialog).
+  - `ConnectionBar`, `BusMonitorBar` (`v2.0`), `SendComposer`, `StatusStrip`, unified title-bar `∨` global menu + window-scoped non-blocking `UpdateBanner` (`v2.3 M14`, [Spec 14](14-updates.md)), and process-wide `SettingsWindow` (`SettingsViewModel` bound via `ITabShellCoordinator`, including `SettingsSectionKind.About` for About & Updates).
+  - Window-wide tab/window shortcuts (`Ctrl+T`, `Ctrl+Shift+T`, `Ctrl+Shift+N`, `Ctrl+W`, `Ctrl+Tab`, `Ctrl+Shift+Tab`) and active-tab shortcuts (`F5`, `Ctrl+K`, `Ctrl+L`, `Ctrl+F`, `Ctrl+P`, `Ctrl+E`, `Ctrl+1..9`, `Alt+W`), `Ctrl+,` (Settings toggle), and `F1` (keyboard shortcuts dialog).
 - **Does NOT own**: Serial I/O, framing, codecs, `ReceiveViewport` internals ([Spec 08](08-ui-receive-viewport.md)), or `Waveform` internals ([Spec 09](09-waveform.md)).
 
 ---
@@ -221,7 +221,8 @@ Every workspace MUST keep `IPortLeaseRegistry` ([Spec 04](04-session.md)) 100% s
 | `Language`, `Theme` | **Root Singleton Events** | `ILocalizationService.LanguageChanged`, `IThemeService` -> all tabs & `SettingsWindow` |
 | `MaxBufferedFrames`, `ViewportFontSize`, `ViewportFontFamily`, `EnterSends`, `AutoReconnect` | **`IAppSettingsStore.Changed` (Root Singleton Event)** | Updates apply live to all open tabs |
 | `DefaultCenterLayout`, `DefaultWaveformSplitRatio`, `IsToolShelfOpen`, `ActiveToolPanelId` | **Seed-on-Tab-Creation ONLY (`AppSettings`)** | Changing layout or ToolShelf in Tab A updates Tab A's live state and saves `AppSettings` as the **default seed for future tabs / next launch** — `IAppSettingsStore.Changed` handlers **MUST NOT** overwrite `CenterLayout` or `IsToolShelfOpen` on other already-open tabs! |
-| Open / Close `SettingsWindow` (`Ctrl+,`) | **`ISettingsWindowService` (Root Singleton)** | Direct method call (`Toggle()` / `CloseIfOpen()`) |
+| Open / Close `SettingsWindow` (`Ctrl+,`) | **`ISettingsWindowService` (Root Singleton)** | Direct method call (`Toggle()` / `ShowAppearance()` / `ShowAbout(triggerUpdateCheck)` / `CloseIfOpen()`) |
+| Auto-Update state, progress & apply (`M14`) | **`IUpdateCoordinator` (`IAsyncDisposable`) + `IUpdateApplyHost` (Root Singletons)** | Non-capturing `150 ms` background throttle + single-slot `IUiDispatcher.TryEnqueueLowPriority` coalescing; all `StateChanged` transitions marshaled on UI thread to `MainWindow` global menu, DI-slotted `UpdateBanner`, and `AboutSettingsViewModel`; install dialogs hosted on invoking window's `XamlRoot` via `IDialogService.ShowContentDialogAsync(dialog, XamlRoot?)` ([Spec 14](14-updates.md)) |
 | Developer Demo / 921600 Flood in `SettingsWindow` | **`ITabShellCoordinator.ActiveSerialWorkspace`** | Re-syncs on `ActiveTabChanged`; disabled when active tab is Bus Monitor |
 | Shared Stores (`QuickCommands`, `AutoReplyRules`, `SendHistory`, `Sequences`, `DeviceProfiles`, `ForwardRules`) | **Root Singleton Store `.Changed` Events** | Edits in Tab 1 refresh Tab 2 immediately |
 | Unhandled Exception Banner (`App.xaml.cs`) | **`ITabShellCoordinator.ActiveTabMessenger`** | Routes error banner to currently visible tab |

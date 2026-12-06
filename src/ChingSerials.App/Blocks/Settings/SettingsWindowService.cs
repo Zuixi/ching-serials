@@ -46,6 +46,19 @@ public sealed class SettingsWindowService : ISettingsWindowService
         ShowOrActivate();
     }
 
+    public void ShowAbout(bool triggerUpdateCheck = false)
+    {
+        _settingsOpened = true;
+        _services.GetRequiredService<SettingsViewModel>().SelectSection(SettingsSectionKind.About);
+        ShowOrActivate();
+        if (triggerUpdateCheck)
+        {
+            _services.GetRequiredService<IUpdateCoordinator>()
+                .CheckForUpdatesAsync(Core.Updates.UpdateCheckTrigger.Manual)
+                .Forget();
+        }
+    }
+
     public void Toggle()
     {
         if (_activeWindow is not null)

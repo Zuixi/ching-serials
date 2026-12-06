@@ -55,6 +55,9 @@ public interface IStoragePaths
 
     /// <summary><c>&lt;DataDirectory&gt;/captures</c>; sandbox for MCP agent captures (created lazily).</summary>
     string CapturesDirectory { get; }
+
+    /// <summary><c>&lt;DataDirectory&gt;/update-state.json</c>; owned exclusively by <c>IUpdateStateStore</c>.</summary>
+    string UpdateStateFilePath => Path.Combine(DataDirectory, "update-state.json");
 }
 
 public interface IAtomicJsonStore
@@ -89,7 +92,9 @@ public sealed record AppSettings(
     string DefaultCenterLayout = "LogOnly",
     double DefaultWaveformSplitRatio = 0.45,
     double ToolShelfWidth = 320.0,
-    string ViewportFontFamily = "");
+    string ViewportFontFamily = "",
+    bool AutoCheckUpdates = true,
+    bool IncludePreReleases = false);
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,
@@ -110,6 +115,8 @@ public interface IAppSettingsStore
     Task LoadAsync(CancellationToken ct = default);
 
     Task SaveAsync(AppSettings settings, CancellationToken ct = default);
+
+    Task UpdateAsync(Func<AppSettings, AppSettings> updater, CancellationToken ct = default);
 }
 
 public interface IDeviceProfileStore

@@ -6,6 +6,7 @@ using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Transport;
+using ChingSerials.Core.Updates;
 using ChingSerials.Core.Waveform;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -70,6 +71,9 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<IMcpAuditSink>(static sp => sp.GetRequiredService<McpAuditLog>());
         services.AddSingleton<McpOperationCoordinator>();
         services.AddSingleton<FrameReadQueryEngine>();
+
+        // v2.3 Static-manifest auto-update domain (UI-free; zero network calls until invoked by GUI).
+        services.AddUpdatesCore();
 
         return services;
     }

@@ -66,6 +66,39 @@ ChingSerials-0.0.5-win-x64-setup.exe /SILENT /TASKS="addtopath"
 ChingSerials-0.0.5-win-x64-setup.exe /SILENT /MERGETASKS="addtopath"
 ```
 
+## In-app silent upgrades (`/LAUNCHAFTERUPDATE`)
+
+Installed builds perform in-app upgrades by downloading and verifying the SHA-256 of
+`ChingSerials-<ver>-win-x64-setup.exe` into `%LOCALAPPDATA%\ChingSerials\Updates\`, closing active
+sessions cleanly, and launching:
+
+```powershell
+ChingSerials-<ver>-win-x64-setup.exe /SILENT /CLOSEAPPLICATIONS /LAUNCHAFTERUPDATE
+```
+
+- Both `[Run]` entries in `packaging/inno/ChingSerials.iss` use `runasoriginaluser` so per-machine
+  upgrades never relaunch `ChingSerials.App.exe` elevated.
+- The silent relaunch `[Run]` entry is guarded by `Check: ShouldLaunchAfterUpdate` (requiring both
+  `WizardSilent()` and `/LAUNCHAFTERUPDATE`), so unattended `winget` or scripted `/SILENT` /
+  `/VERYSILENT` installs do **not** auto-launch the GUI.
+
+## Static update manifest & GitHub Pages setup
+
+On every `v*` tag push, the `Release` workflow's `publish-update-manifest` job computes artifact
+sizes and SHA-256 digests from the verified release bundle and publishes
+`updates/latest.json` to the repository's `gh-pages` branch (creating an orphan `gh-pages` branch
+with `.nojekyll` on the first run).
+
+One-time repository setup to serve `https://zuixi.github.io/ching-serials/updates/latest.json`:
+
+1. Ensure GitHub Actions `GITHUB_TOKEN` has **Read and write permissions** (or job-level
+   `contents: write`, already declared on `publish-update-manifest`).
+2. After the first tag push creates the `gh-pages` branch, open **Settings -> Pages**, select
+   **Deploy from a branch**, choose branch **`gh-pages`** and folder **`/ (root)`**, and save.
+3. Verify `https://zuixi.github.io/ching-serials/updates/latest.json` returns HTTP `200` with
+   `schemaVersion: 1` and valid 64-character lowercase SHA-256 digests for both `installer` and
+   `portable`.
+
 ## winget automation
 
 The `Release` workflow's `publish-winget` job is **opt-in** and only runs when both are configured
