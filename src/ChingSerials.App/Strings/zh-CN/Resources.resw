@@ -2791,5 +2791,23 @@ F1	显示此列表</value>
   <data name="About_LaunchCancelledBody" xml:space="preserve">
     <value>已取消安装程序提权授权。当前窗口与串口标签已保留，准备好后可再次点击「安装并重启」。</value>
   </data>
+  <data name="About_FlavorStore" xml:space="preserve">
+    <value>Microsoft Store</value>
+  </data>
+  <data name="About_StatusStoreManagedTitle" xml:space="preserve">
+    <value>由 Microsoft Store 管理更新</value>
+  </data>
+  <data name="About_StatusStoreManagedDetail" xml:space="preserve">
+    <value>Ching Serials 的更新由 Microsoft Store 自动分发和管理。</value>
+  </data>
+  <data name="About_ActionOpenStore" xml:space="preserve">
+    <value>打开 Microsoft Store</value>
+  </data>
+  <data name="About_LinkPrivacy.Content" xml:space="preserve">
+    <value>隐私政策</value>
+  </data>
+  <data name="MainWindow_StoreUpdatesMenuItem" xml:space="preserve">
+    <value>Microsoft Store 更新…</value>
+  </data>
 </root>
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using ChingSerials.Core.Storage;
 using Windows.Win32;
 using Windows.Win32.System.Threading;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -42,10 +43,38 @@ internal sealed class DetachedGuiLauncher : IDetachedGuiLauncher
             }
         }
 
-        var explorer = ExplorerShellLauncher.TryLaunch(executablePath, arguments, minimized);
+        var explorerTarget = ResolveExplorerLaunchTarget(executablePath);
+        var explorer = ExplorerShellLauncher.TryLaunch(explorerTarget, arguments, minimized);
         return explorer ?? GuiLaunchOutcome.Failure(
             "Unable to launch Ching Serials outside the host job (Explorer desktop shell unavailable). " +
             "Start Ching Serials manually or use --headless.");
+    }
+
+    /// <summary>
+    /// When running inside an MSIX package, Explorer (<c>IShellDispatch2.ShellExecute</c>) is an
+    /// unpackaged host that cannot directly preserve package identity when launching a raw binary
+    /// inside <c>WindowsApps</c>. Prefer the registered <c>AppExecutionAlias</c> so the launched
+    /// GUI inherits the package identity and shares the same physical AppData location.
+    /// </summary>
+    internal static string ResolveExplorerLaunchTarget(
+        string executablePath,
+        Func<bool>? isPackagedProvider = null,
+        Func<string, string?>? aliasResolver = null)
+    {
+        var isPackaged = (isPackagedProvider ?? (static () => WindowsPackageIdentity.Current.IsPackaged))();
+        if (!isPackaged)
+        {
+            return executablePath;
+        }
+
+        if (!string.Equals(Path.GetFileName(executablePath), "ChingSerials.App.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return executablePath;
+        }
+
+        var alias = (aliasResolver ?? (static name => WindowsPackageIdentity.TryResolveExistingAppExecutionAliasPath(name)))(
+            WindowsPackageIdentity.AppExecutionAliasName);
+        return !string.IsNullOrWhiteSpace(alias) ? alias : executablePath;
     }
 
     private static unsafe GuiLaunchOutcome TryCreateProcess(

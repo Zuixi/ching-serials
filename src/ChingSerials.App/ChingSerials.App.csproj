@@ -11,8 +11,10 @@
     <Platform Condition="'$(Platform)' == ''">x64</Platform>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <StorePackage Condition="'$(StorePackage)' == ''">false</StorePackage>
+    <WindowsPackageType Condition="'$(StorePackage)' != 'true'">None</WindowsPackageType>
+    <WindowsPackageType Condition="'$(StorePackage)' == 'true'">MSIX</WindowsPackageType>
+    <WindowsAppSDKSelfContained Condition="'$(WindowsAppSDKSelfContained)' == ''">true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
     <DefaultLanguage>en-US</DefaultLanguage>
     <!-- CommunityToolkit.Mvvm 8.4.0 checks LanguageVersion.Preview for C# partial-property [ObservableProperty] (MVVMTK0045 WinRT AOT). -->
@@ -22,6 +24,16 @@
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Store\**\*.png" CopyToOutputDirectory="PreserveNewest" Condition="'$(StorePackage)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(StorePackage)' == 'true'">
+    <AppxManifest Include="$(StoreManifestPath)" Condition="'$(StoreManifestPath)' != ''" />
+    <AppxManifest Include="..\..\packaging\msix\Package.appxmanifest" Condition="'$(StoreManifestPath)' == ''" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(StoreProductId)' != ''">
+    <AssemblyMetadata Include="StoreProductId" Value="$(StoreProductId)" />
   </ItemGroup>
 
   <ItemGroup>

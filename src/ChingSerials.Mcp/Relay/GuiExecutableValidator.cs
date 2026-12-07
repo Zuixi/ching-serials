@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
+using ChingSerials.Core.Storage;
 using Windows.Win32.Foundation;
 using Windows.Win32.Security.WinTrust;
 
@@ -20,6 +21,12 @@ internal sealed record GuiExecutableValidatorOptions
 
     /// <summary>When true, the Authenticode probe is skipped (temp test fixtures only).</summary>
     public bool SkipSignatureCheck { get; init; }
+
+    /// <summary>Optional package-identity probe override (defaults to <see cref="WindowsPackageIdentity.Current"/>).</summary>
+    public Func<PackageIdentityInfo>? PackageIdentityProvider { get; init; }
+
+    /// <summary>Optional self-executable path override for packaged containment unit tests.</summary>
+    public string? SelfExecutablePath { get; init; }
 }
 
 /// <summary>
@@ -86,6 +93,20 @@ internal sealed partial class GuiExecutableValidator : IGuiExecutableValidator
         {
             return GuiExecutableValidation.Invalid(
                 "The Ching Serials executable must have an .exe extension.");
+        }
+
+        // Inside an MSIX / Microsoft Store package, Windows AppX Code Integrity seals the entire
+        // immutable PackageInstallPath via AppxSignature.p7x (individual companion PEs may not
+        // carry embedded Authenticode certs, and WindowsApps may sit on a mounted volume).
+        if (IsInsideTrustedMsixPackage(path))
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            {
+                return GuiExecutableValidation.Invalid(
+                    "The Ching Serials executable is a reparse point, which is not trusted for auto-launch.");
+            }
+
+            return GuiExecutableValidation.Valid(path);
         }
 
         var reparseError = CheckReparsePoints(path);
@@ -167,6 +188,41 @@ internal sealed partial class GuiExecutableValidator : IGuiExecutableValidator
         }
 
         return Path.GetFullPath(Path.Combine(processDirectory, _options.ExecutableName));
+    }
+
+    private bool IsInsideTrustedMsixPackage(string targetExecutablePath)
+    {
+        var identity = (_options.PackageIdentityProvider ?? (static () => WindowsPackageIdentity.Current))();
+        if (!identity.IsPackaged || string.IsNullOrWhiteSpace(identity.PackageInstallPath))
+        {
+            return false;
+        }
+
+        var selfPath = string.IsNullOrWhiteSpace(_options.SelfExecutablePath)
+            ? Environment.ProcessPath
+            : _options.SelfExecutablePath;
+        if (string.IsNullOrWhiteSpace(selfPath))
+        {
+            return false;
+        }
+
+        return IsPathInsideDirectory(targetExecutablePath, identity.PackageInstallPath)
+            && IsPathInsideDirectory(selfPath, identity.PackageInstallPath);
+    }
+
+    private static bool IsPathInsideDirectory(string filePath, string directoryPath)
+    {
+        try
+        {
+            var fullFile = Path.GetFullPath(filePath);
+            var fullDir = Path.GetFullPath(directoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return fullFile.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static bool IsDirectoryTrusted(string directory)

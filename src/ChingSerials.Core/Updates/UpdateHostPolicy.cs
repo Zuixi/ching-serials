@@ -15,10 +15,30 @@ public static class UpdateHostPolicy
     public const string ReleaseDownloadPathPrefix = "/Zuixi/ching-serials/releases/download/";
 
     public static readonly Uri ManifestUri = new("https://zuixi.github.io/ching-serials/updates/latest.json");
+    public static readonly Uri PrivacyPolicyUri = new("https://zuixi.github.io/ching-serials/privacy.html");
+    public static readonly Uri StoreDownloadsAndUpdatesUri = new("ms-windows-store://downloadsandupdates");
     public static readonly Uri RepositoryPageUri = new("https://github.com/Zuixi/ching-serials");
     public static readonly Uri ReleasesPageUri = new("https://github.com/Zuixi/ching-serials/releases");
     public static readonly Uri DocsPageUri = new("https://github.com/Zuixi/ching-serials#readme");
     public static readonly Uri IssuesPageUri = new("https://github.com/Zuixi/ching-serials/issues");
+
+    /// <summary>
+    /// Builds a Microsoft Store protocol URI for the app's product page when a valid Store
+    /// ProductId is configured, falling back to the Store Downloads &amp; Updates view.
+    /// </summary>
+    public static Uri BuildStoreUpdatesUri(string? storeProductId)
+    {
+        if (!string.IsNullOrWhiteSpace(storeProductId))
+        {
+            var trimmed = storeProductId.Trim();
+            if (trimmed.Length is >= 8 and <= 32 && trimmed.All(static c => char.IsAsciiLetterOrDigit(c)))
+            {
+                return new Uri($"ms-windows-store://pdp/?productid={trimmed}");
+            }
+        }
+
+        return StoreDownloadsAndUpdatesUri;
+    }
 
     private static readonly string[] _allowedRedirectArtifactHosts =
     [

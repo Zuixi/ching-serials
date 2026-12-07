@@ -12,6 +12,7 @@ The three artifacts are:
 |---|---|---|
 | Portable ZIP | `pwsh scripts/verify.ps1 -Release` | Primary, no-install artifact (`dist/ChingSerials-<ver>-win-x64-portable.zip`) |
 | Installer EXE | `ISCC.exe /DAppVersion=<ver> packaging/inno/ChingSerials.iss` | Per-user Inno Setup wrapper, registers an uninstaller (`dist/ChingSerials-<ver>-win-x64-setup.exe`) |
+| Microsoft Store MSIX | `pwsh packaging/msix/build-msix.ps1 -Version <ver>` | Packaged MSIX (`dist/ChingSerials-<ver>-win-x64.msix`) + Partner Center upload bundle (`dist/ChingSerials-<ver>-win-x64.msixupload` containing `.msix` + `.appxsym`) |
 | Checksums | `verify.ps1 -Release` + `release.yml` | `dist/SHA256SUMS.txt` covers the portable ZIP locally and both the portable ZIP and setup EXE in CI |
 | winget manifest | `release.yml` `publish-winget` job | Submits the installer EXE to `microsoft/winget-pkgs` |
 
@@ -111,3 +112,58 @@ in the repository:
 
 The job submits stable (non-prerelease) releases' `ChingSerials-*-setup.exe` and tags the manifest with the
 release version. If the variables are unset or the release is a pre-release (`-alpha`/`-beta`/`-rc`), the job is skipped.
+
+## Microsoft Store MSIX packaging
+
+Ching Serials supports an opt-in packaged MSIX build mode (`-p:StorePackage=true`, see
+[ADR-0015](../docs/adr/0015-microsoft-store-msix-packaging.md)) that bundles `ChingSerials.App.exe`,
+`ChingSerials.Mcp.exe`, and `cserial.exe` into a single `runFullTrust` `.msix` package alongside a
+Partner Center `.msixupload` archive (containing `.msix` + `.appxsym` PDB symbols).
+
+### Visual assets
+
+All 45 MSIX scale/targetsize PNG icons (`src/ChingSerials.App/Assets/Store/`) and the Partner
+Center listing logos (`packaging/msix/store-listing/StoreListingLogo-300x300.png` and
+`AppIcon-1024x1024.png`) are generated from the canonical vector brand mark (`docs/assets/logo.svg`):
+
+```powershell
+pwsh packaging/msix/generate-store-assets.ps1
+```
+
+### Local MSIX build & sideload verification
+
+```powershell
+# Build unsigned MSIX + .msixupload ready for Microsoft Partner Center
+pwsh packaging/msix/build-msix.ps1 -Version 2.3.0
+
+# Build and self-sign for local sideload testing (Add-AppxPackage)
+pwsh packaging/msix/build-msix.ps1 -Version 2.3.0 -SelfSign
+```
+
+When installed from an MSIX package:
+- **Single-Application Store Manifest** declares `<Application Id="App">` (`ChingSerials.App.exe`)
+  with `AppExecutionAlias` `ching-serials.exe` and zero `AppListEntry="none"` entries (Partner
+  Center rejects `AppListEntry="none"` as a headless app without a `HeadlessAppBypass` waiver).
+  Store users can connect AI assistants directly via the built-in loopback HTTP MCP server
+  (`http://127.0.0.1:11228/mcp`), while full `cserial` PATH / stdio MCP workflows remain available
+  via the Inno Setup installer, `winget`, and Portable ZIP.
+- **Store-managed updates** (`InstallationFlavor.Store`) disable external GitHub update checks and
+  downloads cleanly, routing users to Microsoft Store instead.
+- **Physical data folder** resolves to `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\Local\ChingSerials`
+  so Explorer ("Open Data Folder") and the packaged app access the exact same directory.
+
+### Partner Center & GitHub Actions configuration
+
+After reserving the app name in Microsoft Partner Center, configure these optional repository
+variables so `.github/workflows/release.yml`'s `package-msix-win-x64` job stamps your exact Store
+identity into every release's `.msixupload` artifact:
+
+1. `MSIX_IDENTITY_NAME` — Package/Identity/Name from Partner Center (default `wenqing-zhong.Ching-Serials`).
+2. `MSIX_PUBLISHER` — Package/Identity/Publisher `CN=...` from Partner Center (default `CN=2EF60133-655B-499D-A464-F12173D60CF1`).
+3. `MSIX_PUBLISHER_DISPLAY_NAME` — Package/Properties/PublisherDisplayName (default `wenqing-zhong`).
+4. `MSIX_DISPLAY_NAME` — Reserved app DisplayName in Partner Center (default `Ching-Serials`).
+5. `MSIX_STORE_PRODUCT_ID` — 12-character Store Product ID (default `9P1MBJD6RSV5`) so "Open Microsoft Store"
+   opens the app's exact Store product page instead of Downloads & Updates.
+
+Privacy Policy URL for Partner Center submission (published automatically to `gh-pages` from
+`packaging/msix/privacy.html`): `https://zuixi.github.io/ching-serials/privacy.html`.

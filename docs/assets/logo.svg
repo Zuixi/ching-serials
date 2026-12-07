@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="16" y1="16" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E63BA" />
+      <stop offset="50%" stop-color="#087DAA" />
+      <stop offset="100%" stop-color="#01A397" />
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="128" y1="64" x2="128" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B2034" />
+      <stop offset="100%" stop-color="#0B2433" />
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="56" ry="56" fill="url(#bgGrad)" />
+  <rect x="18" y="18" width="220" height="220" rx="54" ry="54" fill="none" stroke="#7DC8E4" stroke-opacity="0.43" stroke-width="3.5" />
+  <circle cx="180" cy="44" r="7.8" fill="#71ECD2" />
+  <circle cx="205" cy="44" r="7.8" fill="#B6DBE4" />
+  <rect x="41" y="64" width="174" height="128" rx="24" ry="24" fill="url(#screenGrad)" />
+  <path d="M 69 95 L 101 128 L 69 161" fill="none" stroke="#F4F9FF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 117 148 L 132 148 L 142 100 L 164 100 L 174 148 L 189 148" fill="none" stroke="#48ECC6" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

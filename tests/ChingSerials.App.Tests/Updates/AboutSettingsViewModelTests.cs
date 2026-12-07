@@ -90,6 +90,66 @@ public sealed class AboutSettingsViewModelTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task AboutSettingsViewModel_InStoreFlavor_HidesGitHubPreferencesAndRoutesPrimaryActionToStore()
+    {
+        var paths = new StoragePaths(_tempRoot, _tempRoot);
+        using var settingsStore = new AppSettingsStore(paths, new AtomicJsonStore());
+        var coordinator = new StubUpdateCoordinator();
+        using var vm = new AboutSettingsViewModel(
+            coordinator,
+            settingsStore,
+            new StubLocalizationService(),
+            new StubDialogService(),
+            new UpdateCoordinatorTests.RecordingUiDispatcher());
+
+        vm.OnViewOpened();
+        coordinator.Emit(new UpdateUiState(
+            UpdateUiStatus.Idle,
+            new SemanticVersion(2, 3, 0),
+            InstallationFlavor.Store));
+
+        Assert.Equal("About_FlavorStore", vm.FlavorBadgeText);
+        Assert.Equal("About_StatusStoreManagedTitle", vm.StatusTitleText);
+        Assert.Equal("About_ActionOpenStore", vm.PrimaryActionButtonText);
+        Assert.True(vm.ShowPrimaryActionButton);
+        Assert.False(vm.ShowCheckButton);
+        Assert.False(vm.ShowUpdatePreferences);
+
+        await vm.ExecutePrimaryActionAsync(dialogHostRoot: null);
+        Assert.Equal(1, coordinator.OpenStoreCalls);
+    }
+
+    [Fact]
+    public void AiMcpSettingsViewModel_ResolvesStableAppExecutionAliasWhenPackaged()
+    {
+        Assert.Equal(
+            "ChingSerials.Mcp.exe",
+            AiMcpSettingsViewModel.ResolveStdioCommand(
+                isPackaged: true,
+                @"C:\Program Files\WindowsApps\Zuixi.ChingSerials_2.3.0.0_x64__abc\",
+                hasMcpExecutionAlias: true));
+
+        Assert.Equal(
+            Path.Combine(@"C:\Program Files\WindowsApps\Zuixi.ChingSerials_2.3.0.0_x64__abc\", "ChingSerials.Mcp.exe"),
+            AiMcpSettingsViewModel.ResolveStdioCommand(
+                isPackaged: true,
+                @"C:\Program Files\WindowsApps\Zuixi.ChingSerials_2.3.0.0_x64__abc\",
+                hasMcpExecutionAlias: false));
+
+        Assert.Equal(
+            Path.Combine(@"C:\Tools\ChingSerials", "ChingSerials.Mcp.exe"),
+            AiMcpSettingsViewModel.ResolveStdioCommand(isPackaged: false, @"C:\Tools\ChingSerials"));
+
+        var wsl2Packaged = AiMcpSettingsViewModel.ResolveWsl2ExecutablePath(
+            isPackaged: true,
+            @"C:\Program Files\WindowsApps\Zuixi.ChingSerials_2.3.0.0_x64__abc\",
+            @"C:\Users\dev\AppData\Local");
+        Assert.Equal(
+            Path.Combine(@"C:\Users\dev\AppData\Local", "Microsoft", "WindowsApps", "ChingSerials.Mcp.exe"),
+            wsl2Packaged);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
@@ -128,7 +188,11 @@ public sealed class AboutSettingsViewModelTests : IDisposable
 
         public void RevealDownloadedFile() { }
 
+        public int OpenStoreCalls { get; private set; }
+
         public void OpenReleasePageInBrowser() { }
+
+        public void OpenStoreUpdatesPage() => OpenStoreCalls++;
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

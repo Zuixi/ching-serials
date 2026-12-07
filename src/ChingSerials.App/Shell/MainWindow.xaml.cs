@@ -372,7 +372,8 @@ public sealed partial class MainWindow : Window
     private void OnUpdateMenuItemClick(object sender, RoutedEventArgs e)
     {
         var state = _updateCoordinator.CurrentState;
-        var shouldTriggerCheck = state.Status is UpdateUiStatus.Idle or UpdateUiStatus.UpToDate or UpdateUiStatus.Error;
+        var shouldTriggerCheck = state.Flavor != InstallationFlavor.Store
+            && state.Status is UpdateUiStatus.Idle or UpdateUiStatus.UpToDate or UpdateUiStatus.Error;
         _settingsWindowService.ShowAbout(triggerUpdateCheck: shouldTriggerCheck);
     }
 
@@ -387,8 +388,18 @@ public sealed partial class MainWindow : Window
 
     private static void LaunchNewWindow()
     {
-        var appExePath = Path.Combine(AppContext.BaseDirectory, "ChingSerials.App.exe");
-        string? targetPath = File.Exists(appExePath) ? appExePath : null;
+        string? targetPath = null;
+        if (WindowsPackageIdentity.Current.IsPackaged)
+        {
+            targetPath = WindowsPackageIdentity.TryResolveExistingAppExecutionAliasPath(
+                WindowsPackageIdentity.AppExecutionAliasName);
+        }
+
+        if (targetPath is null)
+        {
+            var appExePath = Path.Combine(AppContext.BaseDirectory, "ChingSerials.App.exe");
+            targetPath = File.Exists(appExePath) ? appExePath : null;
+        }
         if (targetPath is null)
         {
             var processPath = Environment.ProcessPath;
@@ -759,6 +770,17 @@ public sealed partial class MainWindow : Window
 
     private void RefreshUpdateMenuUi(UpdateUiState state, bool force)
     {
+        if (state.Flavor == InstallationFlavor.Store)
+        {
+            _lastRenderedDownloadPercent = -1;
+            UpdateIndicatorDot.Visibility = Visibility.Collapsed;
+            UpdateMenuItem.Text = _localization.GetString("MainWindow_StoreUpdatesMenuItem");
+            var storeBaseTooltip = _localization.GetString("MainWindow_AppMenuButton.ToolTipService.ToolTip");
+            ToolTipService.SetToolTip(AppMenuButton, storeBaseTooltip);
+            AutomationProperties.SetName(AppMenuButton, storeBaseTooltip);
+            return;
+        }
+
         var showDot = state.HasActiveIndicator;
         UpdateIndicatorDot.Visibility = showDot ? Visibility.Visible : Visibility.Collapsed;
 

@@ -275,7 +275,30 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
 
     public bool HasBearerToken => !string.IsNullOrEmpty(_settingsStore.GetBearerToken());
 
-    public static string ExePath => Path.Combine(AppContext.BaseDirectory, "ChingSerials.Mcp.exe");
+    public static string ExePath => ResolveStdioCommand(
+        WindowsPackageIdentity.Current.IsPackaged,
+        AppContext.BaseDirectory,
+        hasMcpExecutionAlias: WindowsPackageIdentity.TryResolveExistingAppExecutionAliasPath(
+            WindowsPackageIdentity.McpExecutionAliasName) is not null);
+
+    internal static string ResolveStdioCommand(
+        bool isPackaged,
+        string baseDirectory,
+        bool hasMcpExecutionAlias = true) =>
+        isPackaged && hasMcpExecutionAlias
+            ? WindowsPackageIdentity.McpExecutionAliasName
+            : Path.Combine(baseDirectory, WindowsPackageIdentity.McpExecutionAliasName);
+
+    internal static string ResolveWsl2ExecutablePath(
+        bool isPackaged,
+        string baseDirectory,
+        string localAppDataDirectory,
+        bool hasMcpExecutionAlias = true) =>
+        isPackaged && hasMcpExecutionAlias
+            ? WindowsPackageIdentity.BuildUserAppExecutionAliasPath(
+                WindowsPackageIdentity.McpExecutionAliasName,
+                localAppDataDirectory)
+            : Path.Combine(baseDirectory, WindowsPackageIdentity.McpExecutionAliasName);
 
     public string? CopyBearerToken() => _settingsStore.GetBearerToken();
 
@@ -574,11 +597,22 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
 
     private void RefreshTemplates()
     {
-        ClaudeCodeTemplate = McpConfigTemplateBuilder.BuildClaudeCodeCommand(ExePath);
-        CursorTemplate = McpConfigTemplateBuilder.BuildCursorConfig(ExePath);
-        VsCodeTemplate = McpConfigTemplateBuilder.BuildVsCodeConfig(ExePath);
-        GenericStdioTemplate = McpConfigTemplateBuilder.BuildGenericStdioConfig(ExePath);
-        Wsl2Template = McpConfigTemplateBuilder.BuildWsl2Config(ExePath);
+        var isPackaged = WindowsPackageIdentity.Current.IsPackaged;
+        var hasMcpAlias = isPackaged
+            && WindowsPackageIdentity.TryResolveExistingAppExecutionAliasPath(
+                WindowsPackageIdentity.McpExecutionAliasName) is not null;
+        var stdioCommand = ResolveStdioCommand(isPackaged, AppContext.BaseDirectory, hasMcpAlias);
+        var wsl2ExePath = ResolveWsl2ExecutablePath(
+            isPackaged,
+            AppContext.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            hasMcpAlias);
+
+        ClaudeCodeTemplate = McpConfigTemplateBuilder.BuildClaudeCodeCommand(stdioCommand);
+        CursorTemplate = McpConfigTemplateBuilder.BuildCursorConfig(stdioCommand);
+        VsCodeTemplate = McpConfigTemplateBuilder.BuildVsCodeConfig(stdioCommand);
+        GenericStdioTemplate = McpConfigTemplateBuilder.BuildGenericStdioConfig(stdioCommand);
+        Wsl2Template = McpConfigTemplateBuilder.BuildWsl2Config(wsl2ExePath);
 
         var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
         var token = _settingsStore.GetBearerToken();

@@ -325,6 +325,38 @@ public sealed class UpdateCoordinatorTests : IDisposable
         Assert.Equal(0, postDisposeBroadcasts);
     }
 
+    [Fact]
+    public async Task StoreFlavor_SuppressesAllExternalUpdateChecksAndOpensMicrosoftStoreUri()
+    {
+        var dispatcher = new RecordingUiDispatcher();
+        var fakeService = new FakeUpdateService
+        {
+            NextCheckResult = AvailableCheckResult("2.4.0"),
+        };
+
+        Uri? openedUri = null;
+        await using var harness = CreateHarness(
+            fakeService,
+            dispatcher,
+            InstallationFlavor.Store,
+            openBrowser: uri => openedUri = uri,
+            storeProductId: "9NBLGGH4NNS1");
+
+        harness.Coordinator.ScheduleStartupCheckIfEligible(isMinimizedLaunch: false);
+        await Task.Delay(50);
+        await harness.Coordinator.CheckForUpdatesAsync(UpdateCheckTrigger.Manual);
+        await harness.Coordinator.StartDownloadAsync();
+
+        Assert.Equal(InstallationFlavor.Store, harness.Coordinator.CurrentState.Flavor);
+        Assert.Equal(0, fakeService.CheckCalls);
+        Assert.Equal(UpdateUiStatus.Idle, harness.Coordinator.CurrentState.Status);
+        Assert.False(harness.Coordinator.CurrentState.IsBannerVisible);
+        Assert.False(harness.Coordinator.CurrentState.HasActiveIndicator);
+
+        harness.Coordinator.OpenStoreUpdatesPage();
+        Assert.Equal(new Uri("ms-windows-store://pdp/?productid=9NBLGGH4NNS1"), openedUri);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
@@ -339,7 +371,9 @@ public sealed class UpdateCoordinatorTests : IDisposable
         InstallationFlavor flavor,
         FakeUpdateApplyHost? applyHost = null,
         FakeSiblingInspector? siblings = null,
-        Func<string, string, bool>? launcher = null)
+        Func<string, string, bool>? launcher = null,
+        Action<Uri>? openBrowser = null,
+        string? storeProductId = null)
     {
         var paths = new StoragePaths(_tempRoot, _tempRoot);
         var jsonStore = new AtomicJsonStore();
@@ -364,7 +398,7 @@ public sealed class UpdateCoordinatorTests : IDisposable
             _tempRoot,
             TimeSpan.Zero,
             launcher ?? ((_, _) => true),
-            _ => { },
+            openBrowser ?? (_ => { }),
             _ => { },
             () =>
             {
@@ -375,7 +409,8 @@ public sealed class UpdateCoordinatorTests : IDisposable
             {
                 Directory.CreateDirectory(portableDir);
                 return portableDir;
-            });
+            },
+            storeProductId);
 
         return new CoordinatorHarness(coordinator, settingsStore, stateStore);
     }

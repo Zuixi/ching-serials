@@ -1,37 +1,58 @@
+using ChingSerials.Core.Storage;
 using Microsoft.Win32;
 
 namespace ChingSerials.Core.Updates;
 
 /// <summary>
-/// Distinguishes Inno Setup installations from extracted Portable ZIP bundles (including ZIPs
-/// extracted without <c>portable.txt</c> and copied installation folders) per Spec 14 §5.1 / U7.
+/// Distinguishes Microsoft Store / MSIX packages, Inno Setup installations, and extracted
+/// Portable ZIP bundles (including ZIPs extracted without <c>portable.txt</c> and copied
+/// installation folders) per Spec 14 §5.1 / U7 and ADR-0015.
 /// </summary>
 public sealed class InstallationFlavorDetector : IInstallationFlavorDetector
 {
     public const string InnoUninstallSubKeyPath =
         @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4B7C0A1-6D2F-4C6B-9F2A-3E8D5A1C7B90}_is1";
 
+    private readonly Func<bool> _isPackagedProcess;
     private readonly Func<IReadOnlyList<string>> _readRegisteredInstallLocations;
     private readonly Func<string, bool> _hasUninstallerExecutable;
 
     public InstallationFlavorDetector()
-        : this(ReadInnoInstallLocationsFromRegistry, HasAdjacentInnoUninstaller)
+        : this(
+            static () => WindowsPackageIdentity.Current.IsPackaged,
+            ReadInnoInstallLocationsFromRegistry,
+            HasAdjacentInnoUninstaller)
     {
     }
 
     internal InstallationFlavorDetector(
         Func<IReadOnlyList<string>> readRegisteredInstallLocations,
         Func<string, bool> hasUninstallerExecutable)
+        : this(static () => false, readRegisteredInstallLocations, hasUninstallerExecutable)
     {
+    }
+
+    internal InstallationFlavorDetector(
+        Func<bool> isPackagedProcess,
+        Func<IReadOnlyList<string>> readRegisteredInstallLocations,
+        Func<string, bool> hasUninstallerExecutable)
+    {
+        ArgumentNullException.ThrowIfNull(isPackagedProcess);
         ArgumentNullException.ThrowIfNull(readRegisteredInstallLocations);
         ArgumentNullException.ThrowIfNull(hasUninstallerExecutable);
 
+        _isPackagedProcess = isPackagedProcess;
         _readRegisteredInstallLocations = readRegisteredInstallLocations;
         _hasUninstallerExecutable = hasUninstallerExecutable;
     }
 
     public InstallationFlavor Detect(string baseDirectory, bool isPortableMode)
     {
+        if (_isPackagedProcess())
+        {
+            return InstallationFlavor.Store;
+        }
+
         if (isPortableMode || string.IsNullOrWhiteSpace(baseDirectory))
         {
             return InstallationFlavor.Portable;

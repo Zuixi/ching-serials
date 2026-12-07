@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ching Serials — Privacy Policy</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --surface: #f6f8fa;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --accent: #0e63ba;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #48ecc6;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 2rem 1rem 4rem;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 1.85rem; margin-bottom: 0.25rem; }
+    h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.5rem; }
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin: 1.25rem 0;
+    }
+    a { color: var(--accent); }
+    code {
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--surface);
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ching Serials Privacy Policy</h1>
+    <p class="meta">Effective Date: December 6, 2026 &middot; MIT Open-Source Desktop Application</p>
+
+    <div class="callout">
+      <strong>Summary:</strong> Ching Serials is a local-first Windows serial port debugging tool.
+      It collects <strong>zero personal data</strong>, sends <strong>zero analytics or telemetry</strong>,
+      and never uploads serial port traffic, device identifiers, or workspace settings to any server.
+    </div>
+
+    <h2>1. Data We Collect</h2>
+    <p>
+      None. Ching Serials does not collect, store on external servers, sell, or share any personal
+      information, usage analytics, hardware identifiers, or serial port data.
+    </p>
+
+    <h2>2. Local Storage</h2>
+    <ul>
+      <li>Application preferences, per-device profiles, quick commands, auto-reply rules, sequences, and forwarding rules are stored locally as JSON files on your computer.</li>
+      <li>Optional serial capture logs and local crash logs remain strictly on your local disk and are never uploaded automatically.</li>
+      <li>Optional AI / MCP HTTP bearer tokens are encrypted at rest with Windows DPAPI (<code>CurrentUser</code> scope).</li>
+    </ul>
+
+    <h2>3. Network Connections</h2>
+    <p>Ching Serials makes network connections only when explicitly enabled or invoked by you:</p>
+    <ul>
+      <li><strong>Serial-to-Network Forwarding (opt-in):</strong> Opens TCP/UDP sockets only for rules you configure and start.</li>
+      <li><strong>AI / MCP Server (opt-in):</strong> Disabled by default. When enabled, communicates over a local current-user Named Pipe and, if separately enabled, on loopback (<code>127.0.0.1</code>).</li>
+      <li><strong>Update Checks (non-Store builds only):</strong> Portable and Inno Setup distributions may query a static HTTPS manifest on GitHub Pages and download SHA-256 verified installers from GitHub Releases. Microsoft Store installations disable this mechanism and receive updates exclusively via Microsoft Store.</li>
+      <li><strong>External Links:</strong> Clicking documentation, GitHub, issue tracker, or Store links opens them in your browser or Microsoft Store.</li>
+    </ul>
+
+    <h2>4. Microsoft Store Platform Diagnostics</h2>
+    <p>
+      When installed via Microsoft Store, Microsoft may gather standard Store acquisition and OS crash
+      diagnostics according to your Windows privacy settings and the
+      <a href="https://privacy.microsoft.com/" rel="noopener noreferrer">Microsoft Privacy Statement</a>.
+    </p>
+
+    <h2>5. Contact</h2>
+    <p>
+      Questions or privacy inquiries can be submitted via our public repository:
+      <a href="https://github.com/Zuixi/ching-serials/issues" rel="noopener noreferrer">github.com/Zuixi/ching-serials/issues</a>.
+    </p>
+  </main>
+</body>
+</html>

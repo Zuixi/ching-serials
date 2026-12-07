@@ -47,6 +47,31 @@ public sealed class StoragePathsTests : IDisposable
         Assert.StartsWith(Path.Combine(appDir, "data"), paths.SettingsFilePath, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void PackagedStoreMode_ResolvesPhysicalLocalCachePathAndDisablesPortableMode()
+    {
+        var appDir = Path.Combine(_tempRoot, "winapps");
+        var localAppData = Path.Combine(_tempRoot, "localappdata");
+        Directory.CreateDirectory(appDir);
+        File.WriteAllText(Path.Combine(appDir, "portable.txt"), string.Empty);
+
+        const string pfn = "Zuixi.ChingSerials_1234567890abc";
+        var paths = new StoragePaths(appDir, localAppData, packageFamilyName: pfn);
+
+        var expectedDataDir = Path.Combine(localAppData, "Packages", pfn, "LocalCache", "Local", "ChingSerials");
+        Assert.False(paths.IsPortableMode);
+        Assert.Equal(expectedDataDir, paths.DataDirectory);
+        Assert.Equal(Path.Combine(expectedDataDir, "settings.json"), paths.SettingsFilePath);
+        Assert.Equal(Path.Combine(expectedDataDir, "mcp.json"), paths.McpSettingsFilePath);
+
+        var aliasPath = WindowsPackageIdentity.BuildUserAppExecutionAliasPath(
+            WindowsPackageIdentity.McpExecutionAliasName,
+            localAppData);
+        Assert.Equal(
+            Path.Combine(localAppData, "Microsoft", "WindowsApps", "ChingSerials.Mcp.exe"),
+            aliasPath);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))

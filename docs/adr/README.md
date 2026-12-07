@@ -4,7 +4,7 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 
 | ID | Title | Status |
 |---|---|---|
-| [ADR-0001](0001-winui3-unpackaged.md) | WinUI 3 Unpackaged Self-Contained on .NET 11 (`win-x64`) | Accepted |
+| [ADR-0001](0001-winui3-unpackaged.md) | WinUI 3 Unpackaged Self-Contained on .NET 11 (`win-x64`) | Accepted (dual MSIX mode added by ADR-0015) |
 | [ADR-0002](0002-serialportstream-over-system-io-ports.md) | Use `SerialPortStream` Instead of `System.IO.Ports` | Accepted |
 | [ADR-0003](0003-cfgmgr32-over-wmi.md) | Use Win32 `CfgMgr32` / `SetupAPI` Instead of WMI for Discovery & Hot-Plug | Accepted |
 | [ADR-0004](0004-raw-first-frame-store-and-smart-framing.md) | Raw-First Bounded Frame Store, Smart Default Framing & Decoupled Disk Recording | Accepted |
@@ -17,4 +17,5 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0011](0011-mcp-protocol-sdk-authorization-and-testability-corrections.md) | MCP Protocol/SDK Corrections, Device-Bound Tab Grants & App-Testable Arbitration | Accepted |
 | [ADR-0012](0012-off-thread-scottplot5-waveform-host.md) | Off-Thread ScottPlot 5 Waveform Host & Explicit `ScottPlot`/`SkiaSharp` Dependencies | Accepted |
 | [ADR-0013](0013-cli-companion-exe-and-terminal-passthrough.md) | `cserial.exe` CLI Companion: Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes | Accepted |
-| [ADR-0014](0014-auto-update-and-global-menu.md) | Static-Manifest Auto-Update Check, Verified In-App Download & Windows Terminal-Style Global Menu | Accepted |
+| [ADR-0014](0014-auto-update-and-global-menu.md) | Static-Manifest Auto-Update Check, Verified In-App Download & Windows Terminal-Style Global Menu | Accepted (`Store` flavor added by ADR-0015) |
+| [ADR-0015](0015-microsoft-store-msix-packaging.md) | Microsoft Store MSIX Packaging, Store-Managed Updates & AppExecutionAlias Companion Exposure | Accepted |
