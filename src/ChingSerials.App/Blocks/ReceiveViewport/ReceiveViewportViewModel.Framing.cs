@@ -219,7 +219,7 @@ public sealed partial class ReceiveViewportViewModel
 
             if (needsReproject)
             {
-                ReprojectAllInBackgroundAsync(clearSelection: textRepresentationChanged).Forget();
+                StartBackgroundReproject(clearSelection: textRepresentationChanged, isWrapCatchUp: false);
             }
         });
 }

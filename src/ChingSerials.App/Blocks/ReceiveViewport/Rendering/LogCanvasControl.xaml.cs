@@ -58,6 +58,9 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
     private bool _isDisposed;
     private bool _isSyncingScrollBars;
     private bool _isPointerSelecting;
+    private bool _wasFollowingBeforePointerPress;
+    // Tracks user-initiated drag-edge vertical scrolling only (never set by head-eviction adjustments).
+    private bool _pointerPressDidDragScroll;
     private bool _hasPendingWrappedHeightRebuild;
     private Point _lastDragPoint;
     private long _lastClickTimestampMs;
@@ -480,6 +483,8 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
     {
         _isLoaded = false;
         _isPointerSelecting = false;
+        _wasFollowingBeforePointerPress = false;
+        _pointerPressDidDragScroll = false;
         _hasPendingWrappedHeightRebuild = false;
         _renderScheduled = false;
         CancelPendingHeightRebuild();
@@ -626,16 +631,23 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
 
         CaptureViewportAnchor();
 
+        var scrollBarsNeedSync = false;
         if (!_wrapsPayload && maxObservedRowSeq > 0 && maxObservedWidth > _maxWidthWindow.CurrentMaxWidth)
         {
             _maxWidthWindow.PromoteMeasuredWidth(maxObservedRowSeq, maxObservedWidth);
             _scroll.SetMaxContentWidth(_maxWidthWindow.CurrentMaxWidth);
-            SyncScrollBars();
+            scrollBarsNeedSync = true;
         }
-        else if (refined)
+
+        if (refined)
+        {
+            scrollBarsNeedSync = true;
+            UpdateHoverCopyOverlay();
+        }
+
+        if (scrollBarsNeedSync)
         {
             SyncScrollBars();
-            UpdateHoverCopyOverlay();
         }
 
         if (needsFollowUpRender)

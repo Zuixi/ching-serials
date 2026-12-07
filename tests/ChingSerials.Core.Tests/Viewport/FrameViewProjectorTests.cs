@@ -98,9 +98,11 @@ public sealed class FrameViewProjectorTests
     [InlineData("hello\r\n", "hello")]
     [InlineData("hello\n", "hello")]
     [InlineData("hello\r", "hello")]
-    [InlineData("hello\r\r\n", "hello\r")]
+    [InlineData("hello\r\r\n", "hello")]
+    [InlineData("hello\r\r\r\n", "hello")]
     [InlineData("line1\r\nline2\r\n", "line1\r\nline2")]
     [InlineData("\r\n", "")]
+    [InlineData("\r\r\n", "")]
     [InlineData("\n\n", "\n")]
     public void ProjectText_TrimsSingleTrailingLineBreak_WithoutDroppingInternalNewlines(string raw, string expected)
     {
@@ -157,6 +159,15 @@ public sealed class FrameViewProjectorTests
         Assert.NotNull(p3.AnsiRuns);
         Assert.Single(p3.AnsiRuns);
         Assert.Equal("OK", p3.AnsiRuns[0].Text);
+
+        // Cross-run TTY ONLCR "\r\r\n" -> trims both CRs and LF across boundary without leaving a bare CR.
+        var crossRunDoubleCr = new DataFrame(6, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32mOK\r\x1b[0m\r\n"));
+        var p6 = FrameViewProjector.Project(in crossRunDoubleCr, display, CompiledSearchFilter.Empty, out _, out _, out _);
+        Assert.NotNull(p6);
+        Assert.Equal("OK", p6.PlainText);
+        Assert.NotNull(p6.AnsiRuns);
+        Assert.Single(p6.AnsiRuns);
+        Assert.Equal("OK", p6.AnsiRuns[0].Text);
 
         // Internal CRLF followed by more text must NOT be stripped.
         var internalBreak = new DataFrame(4, DateTimeOffset.UtcNow, FrameDirection.Rx, Encoding.UTF8.GetBytes("\x1b[32mOK\r\n\x1b[0mX"));

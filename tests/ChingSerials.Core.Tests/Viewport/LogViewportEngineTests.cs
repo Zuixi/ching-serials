@@ -293,6 +293,101 @@ public sealed class LogViewportEngineTests
             lineHeight: 18.0,
             verticalPadding: 2.0);
         Assert.Equal((3 * 18.0) + 2.0, wordWrapped, precision: 6);
+
+        // Standalone CR breaks lines like DirectWrite, while CRLF counts as a single break.
+        var standaloneCrWrapped = LogRowHeightIndex.EstimateRowHeight(
+            "step1\rstep2\r\nstep3",
+            wrapsPayload: true,
+            payloadWidth: 400.0,
+            charAdvance: 8.0,
+            lineHeight: 18.0,
+            verticalPadding: 2.0);
+        Assert.Equal((3 * 18.0) + 2.0, standaloneCrWrapped, precision: 6);
+
+        var standaloneCrNoWrap = LogRowHeightIndex.EstimateRowHeight(
+            "step1\rstep2\r\nstep3",
+            wrapsPayload: false,
+            payloadWidth: 400.0,
+            charAdvance: 8.0,
+            lineHeight: 18.0,
+            verticalPadding: 2.0);
+        Assert.Equal((3 * 18.0) + 2.0, standaloneCrNoWrap, precision: 6);
+
+        // Tabs advance to 8-cell stops rather than counting as 1 cell, including on wrapped line starts.
+        var tabbedHeight = LogRowHeightIndex.EstimateRowHeight(
+            "a\tb\tc",
+            wrapsPayload: true,
+            payloadWidth: 80.0, // 10 cells/line: "a\t" = 8, "b" = 9, "\t" wraps to column 0 (8 cells), "c" = 9 -> 2 lines
+            charAdvance: 8.0,
+            lineHeight: 18.0,
+            verticalPadding: 2.0);
+        Assert.Equal((2 * 18.0) + 2.0, tabbedHeight, precision: 6);
+        Assert.Equal(17 * 8.0, LogRowHeightIndex.EstimateUnwrappedWidth("a\tb\tc", 8.0), precision: 6);
+
+        var wrappedTabFollowedByWord = LogRowHeightIndex.EstimateRowHeight(
+            "123456789\tabcd",
+            wrapsPayload: true,
+            payloadWidth: 80.0, // 10 cells/line: line 1 "123456789" (9), line 2 "\t" (8 at col 0) -> "abcd" wraps to line 3
+            charAdvance: 8.0,
+            lineHeight: 18.0,
+            verticalPadding: 2.0);
+        Assert.Equal((3 * 18.0) + 2.0, wrappedTabFollowedByWord, precision: 6);
+    }
+
+    [Fact]
+    public void LogViewportScrollState_ThumbDragToBottomRelocksAndProgrammaticAnchorPreservesState()
+    {
+        var scroll = new LogViewportScrollState { StickyThreshold = 32.0, BottomInset = 40.0 };
+        scroll.SetViewportSize(800.0, 400.0);
+        scroll.OnContentChanged(newTotalContentHeight: 1000.0); // MaxVerticalOffset = 640
+
+        // Scroll up to anchor.
+        scroll.OnUserWheelVertical(-200.0);
+        Assert.Equal(LogScrollFollowState.Anchored, scroll.State);
+        Assert.Equal(440.0, scroll.VerticalOffset, precision: 6);
+
+        // Drag thumb down to the bottom; stays Anchored while dragging, then new rows arrive before release.
+        scroll.OnUserScrollVerticalTo(640.0, isDraggingThumb: true);
+        Assert.Equal(LogScrollFollowState.Anchored, scroll.State);
+        scroll.OnContentChanged(newTotalContentHeight: 1400.0); // MaxVerticalOffset = 1040 while holding thumb
+
+        // Releasing thumb via ThumbPosition/EndScroll (which passes old bottom 640) still re-locks Following.
+        scroll.OnThumbDragEnded(finalOffsetY: 640.0);
+        Assert.Equal(LogScrollFollowState.Following, scroll.State);
+        Assert.Equal(1040.0, scroll.VerticalOffset, precision: 6);
+
+        // Trailing EndScroll echo inside sticky bottom after already snapped Following must NOT un-follow.
+        scroll.OnThumbDragEnded(finalOffsetY: 1020.0);
+        Assert.Equal(LogScrollFollowState.Following, scroll.State);
+        Assert.Equal(1040.0, scroll.VerticalOffset, precision: 6);
+
+        // Direct EndScroll / ThumbPosition without prior ThumbTrack MUST apply the new offset (never swallow it).
+        scroll.OnThumbDragEnded(finalOffsetY: 300.0);
+        Assert.Equal(LogScrollFollowState.Anchored, scroll.State);
+        Assert.Equal(300.0, scroll.VerticalOffset, precision: 6);
+
+        // Direct EndScroll / ThumbPosition to the bottom without prior ThumbTrack re-locks Following.
+        scroll.OnThumbDragEnded(finalOffsetY: 1040.0);
+        Assert.Equal(LogScrollFollowState.Following, scroll.State);
+        Assert.Equal(1040.0, scroll.VerticalOffset, precision: 6);
+
+        // Programmatic SetVerticalOffsetPreservingState while Following preserves the bottom-pin invariant.
+        scroll.SetVerticalOffsetPreservingState(200.0);
+        Assert.Equal(LogScrollFollowState.Following, scroll.State);
+        Assert.Equal(1040.0, scroll.VerticalOffset, precision: 6);
+
+        // Dragging up out of bottom during a thumb drag disarms relock and stays Anchored on release.
+        scroll.OnUserScrollVerticalTo(600.0, isDraggingThumb: true);
+        scroll.OnUserScrollVerticalTo(1040.0, isDraggingThumb: true);
+        scroll.OnUserScrollVerticalTo(700.0, isDraggingThumb: true);
+        scroll.OnThumbDragEnded(finalOffsetY: 700.0);
+        Assert.Equal(LogScrollFollowState.Anchored, scroll.State);
+        Assert.Equal(700.0, scroll.VerticalOffset, precision: 6);
+
+        // Programmatic anchor restore near bottom must NOT snap Anchored back to Following.
+        scroll.SetVerticalOffsetPreservingState(1035.0);
+        Assert.Equal(LogScrollFollowState.Anchored, scroll.State);
+        Assert.Equal(1035.0, scroll.VerticalOffset, precision: 6);
     }
 
     [Fact]

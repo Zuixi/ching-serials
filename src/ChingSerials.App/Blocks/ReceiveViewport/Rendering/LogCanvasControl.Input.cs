@@ -41,7 +41,10 @@ public sealed partial class LogCanvasControl
         var shiftDown = IsKeyDown(VirtualKey.Shift);
         var altDown = IsKeyDown(VirtualKey.Menu);
 
-        // Anchor sticky auto-scroll immediately so live incoming data cannot yank rows under the cursor.
+        // Anchor sticky auto-scroll while pointer is held down so live incoming data cannot yank
+        // rows under the cursor; a plain click without selection resumes Following on release.
+        _wasFollowingBeforePointerPress = _scroll.IsFollowing;
+        _pointerPressDidDragScroll = false;
         _scroll.OnUserDragSelectionStarted();
 
         if (isGutter)
@@ -131,6 +134,8 @@ public sealed partial class LogCanvasControl
     private void OnSurfacePointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
         _isPointerSelecting = false;
+        _wasFollowingBeforePointerPress = false;
+        _pointerPressDidDragScroll = false;
         _dragScrollTimer?.Stop();
     }
 
@@ -370,11 +375,17 @@ public sealed partial class LogCanvasControl
             }
         }
 
-        var scrolled = Math.Abs(_scroll.VerticalOffset - prevV) > 0.05
+        var scrolledVertical = Math.Abs(_scroll.VerticalOffset - prevV) > 0.05;
+        var scrolled = scrolledVertical
             || Math.Abs(_scroll.HorizontalOffset - prevH) > 0.05;
 
         if (scrolled)
         {
+            if (scrolledVertical)
+            {
+                _pointerPressDidDragScroll = true;
+            }
+
             SyncScrollBars();
             UpdateDragSelectionAt(_lastDragPoint);
             RequestRender();
@@ -434,9 +445,25 @@ public sealed partial class LogCanvasControl
 
     private void EndPointerSelection(Pointer pointer)
     {
+        var shouldResumeFollowing = _wasFollowingBeforePointerPress
+            && !_pointerPressDidDragScroll
+            && !_selection.HasSelection
+            && _scroll.State == LogScrollFollowState.Anchored;
+
         _isPointerSelecting = false;
+        _wasFollowingBeforePointerPress = false;
+        _pointerPressDidDragScroll = false;
         _dragScrollTimer?.Stop();
         InputSurface.ReleasePointerCapture(pointer);
+
+        if (shouldResumeFollowing)
+        {
+            _scroll.JumpToBottom();
+            SyncScrollBars();
+            UpdateHoverCopyOverlay();
+            RequestRender();
+        }
+
         RaiseSelectionChangedAutomationEvent();
     }
 

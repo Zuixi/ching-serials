@@ -2,10 +2,12 @@ namespace ChingSerials.App.Blocks.ReceiveViewport.Engine;
 
 public sealed partial class LogRowHeightIndex
 {
+    private const int TabStopCells = 8;
+
     /// <summary>
     /// Fast O(text.Length) height estimator before DirectWrite measures a row. Exact for
     /// non-wrapping modes (HEX / HEX+ASCII) and closely approximates wrapped Text mode
-    /// including wide CJK characters.
+    /// including wide CJK characters, tabs, and standalone CR line breaks.
     /// </summary>
     public static double EstimateRowHeight(
         string plainText,
@@ -27,8 +29,14 @@ public sealed partial class LogRowHeightIndex
         {
             for (var i = 0; i < plainText.Length; i++)
             {
-                if (plainText[i] == '\n')
+                var c = plainText[i];
+                if (c == '\n')
                 {
+                    lineCount++;
+                }
+                else if (c == '\r' && (i + 1 >= plainText.Length || plainText[i + 1] != '\n'))
+                {
+                    // DirectWrite treats a standalone CR (not paired with LF) as a mandatory line break.
                     lineCount++;
                 }
             }
@@ -44,6 +52,20 @@ public sealed partial class LogRowHeightIndex
         for (var i = 0; i < plainText.Length; i++)
         {
             var c = plainText[i];
+            if (c == '\r')
+            {
+                if (i + 1 < plainText.Length && plainText[i + 1] == '\n')
+                {
+                    continue;
+                }
+
+                lineCount++;
+                cellsInLine = 0;
+                currentWordCells = 0;
+                hasBreakOpportunity = false;
+                continue;
+            }
+
             if (c == '\n')
             {
                 lineCount++;
@@ -53,13 +75,10 @@ public sealed partial class LogRowHeightIndex
                 continue;
             }
 
-            if (c == '\r')
-            {
-                continue;
-            }
-
             var isWide = IsWideChar(c);
-            var cellWidth = isWide ? 2 : 1;
+            var cellWidth = c == '\t'
+                ? TabStopCells - (cellsInLine % TabStopCells)
+                : (isWide ? 2 : 1);
             var isBreak = isWide || c is ' ' or '\t' or '-' or '/' or ',' or ';' or ':';
 
             if (cellsInLine + cellWidth > cellsPerLine && cellsInLine > 0)
@@ -74,7 +93,9 @@ public sealed partial class LogRowHeightIndex
                 }
                 else
                 {
-                    cellsInLine = cellWidth;
+                    // On a wrapped line starting at column 0, a tab advances a full tab stop
+                    // (DirectWrite refines exact fractional metrics when visible).
+                    cellsInLine = c == '\t' ? TabStopCells : cellWidth;
                     currentWordCells = isBreak ? 0 : cellWidth;
                     hasBreakOpportunity = isBreak;
                 }
@@ -113,6 +134,22 @@ public sealed partial class LogRowHeightIndex
         for (var i = 0; i < plainText.Length; i++)
         {
             var c = plainText[i];
+            if (c == '\r')
+            {
+                if (i + 1 < plainText.Length && plainText[i + 1] == '\n')
+                {
+                    continue;
+                }
+
+                if (currentCells > maxCells)
+                {
+                    maxCells = currentCells;
+                }
+
+                currentCells = 0;
+                continue;
+            }
+
             if (c == '\n')
             {
                 if (currentCells > maxCells)
@@ -124,12 +161,9 @@ public sealed partial class LogRowHeightIndex
                 continue;
             }
 
-            if (c == '\r')
-            {
-                continue;
-            }
-
-            currentCells += IsWideChar(c) ? 2 : 1;
+            currentCells += c == '\t'
+                ? TabStopCells - (currentCells % TabStopCells)
+                : (IsWideChar(c) ? 2 : 1);
         }
 
         if (currentCells > maxCells)

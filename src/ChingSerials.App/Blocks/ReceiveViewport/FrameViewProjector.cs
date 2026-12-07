@@ -384,12 +384,20 @@ public static class FrameViewProjector
 
     private static int GetSingleTrailingLineBreakLength(ReadOnlySpan<char> text)
     {
-        if (text.Length >= 2 && text[^2] == '\r' && text[^1] == '\n')
+        if (text.Length >= 1 && text[^1] == '\n')
         {
-            return 2;
+            // Strip the single trailing LF together with any immediately preceding CRs (e.g.
+            // "\r\n" or TTY ONLCR "\r\r\n") so DirectWrite never renders a phantom blank line.
+            var count = 1;
+            while (count < text.Length && text[^(count + 1)] == '\r')
+            {
+                count++;
+            }
+
+            return count;
         }
 
-        if (text.Length >= 1 && (text[^1] == '\n' || text[^1] == '\r'))
+        if (text.Length >= 1 && text[^1] == '\r')
         {
             return 1;
         }

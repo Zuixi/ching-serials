@@ -61,7 +61,7 @@ public sealed partial class ReceiveViewportViewModel : IRecipient<BusChannelAlia
         {
             if (!_disposed)
             {
-                ReprojectAllInBackgroundAsync(clearSelection: false).Forget();
+                StartBackgroundReproject(clearSelection: false, isWrapCatchUp: false);
             }
         });
 

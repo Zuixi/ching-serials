@@ -30,6 +30,18 @@ public sealed class FrameBatchPumpEngine
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> when the backing ring buffer wrapped past
+    /// <see cref="LastRenderedSequenceId"/> and requires a full snapshot reprojection.
+    /// </summary>
+    public bool NeedsWrapReset(IRawFrameStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return store.Count > 0
+            && _lastRenderedSequenceId > 0
+            && store.OldestSequenceId > _lastRenderedSequenceId + 1;
+    }
+
+    /// <summary>
     /// Fast UI-thread peek that copies up to <paramref name="maxPullPerTick"/> raw frames for
     /// off-UI-thread projection without advancing the cursor yet. Returns <c>false</c> when the
     /// store is idle, cleared, or wrapped (caller handles reset/idle path directly).
@@ -68,7 +80,23 @@ public sealed class FrameBatchPumpEngine
             return false;
         }
 
-        return store.CopySince(_lastRenderedSequenceId, outRawFrames, maxPullPerTick) > 0;
+        var copied = store.CopySince(_lastRenderedSequenceId, outRawFrames, maxPullPerTick);
+        if (copied == 0)
+        {
+            return false;
+        }
+
+        // Catch a concurrent ring wrap that happened between reading OldestSequenceId and CopySince:
+        // CopySince starts at the new oldest entry, so a gap past _lastRenderedSequenceId + 1
+        // proves frames were evicted mid-read.
+        if (_lastRenderedSequenceId > 0 && outRawFrames[0].SequenceId > _lastRenderedSequenceId + 1)
+        {
+            outRawFrames.Clear();
+            needsSyncReset = true;
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -123,7 +151,8 @@ public sealed class FrameBatchPumpEngine
         List<RenderedFrameItem> outItems,
         int maxPullPerTick = DefaultMaxPullPerTick,
         string? channelAAlias = null,
-        string? channelBAlias = null)
+        string? channelBAlias = null,
+        bool allowSyncWrapReset = true)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(display);
@@ -152,35 +181,12 @@ public sealed class FrameBatchPumpEngine
         var wrappedOrFirst = _lastRenderedSequenceId > 0 && oldest > _lastRenderedSequenceId + 1;
         if (wrappedOrFirst)
         {
-            var all = store.SnapshotAll();
-            var rawTotal = 0;
-            var escapedTotal = 0;
-            var controlTotal = 0;
-
-            for (var i = 0; i < all.Count; i++)
+            if (!allowSyncWrapReset)
             {
-                var frame = all[i];
-                var projected = FrameViewProjector.Project(
-                    in frame,
-                    display,
-                    filter,
-                    out var raw,
-                    out var escaped,
-                    out var ctrl,
-                    channelAAlias,
-                    channelBAlias);
-                rawTotal += raw;
-                escapedTotal += escaped;
-                controlTotal += ctrl;
-                if (projected is not null)
-                {
-                    outItems.Add(projected);
-                }
+                return new FrameBatchTickResult(WasReset: true, 0, 0, 0, 0);
             }
 
-            _lastRenderedSequenceId = all.Count > 0 ? all[^1].SequenceId : latest;
-            _lastKnownStoreCount = count;
-            return new FrameBatchTickResult(WasReset: true, outItems.Count, rawTotal, escapedTotal, controlTotal);
+            return ProjectFullSnapshot(store, display, filter, outItems, latest, count, channelAAlias, channelBAlias);
         }
 
         _scratch.Clear();
@@ -188,6 +194,17 @@ public sealed class FrameBatchPumpEngine
         if (pulled == 0)
         {
             return default;
+        }
+
+        // Catch a TOCTOU ring wrap between reading OldestSequenceId and CopySince.
+        if (_lastRenderedSequenceId > 0 && _scratch[0].SequenceId > _lastRenderedSequenceId + 1)
+        {
+            if (!allowSyncWrapReset)
+            {
+                return new FrameBatchTickResult(WasReset: true, 0, 0, 0, 0);
+            }
+
+            return ProjectFullSnapshot(store, display, filter, outItems, latest, store.Count, channelAAlias, channelBAlias);
         }
 
         var rawBytes = 0;
@@ -219,5 +236,46 @@ public sealed class FrameBatchPumpEngine
         _lastKnownStoreCount = count;
 
         return new FrameBatchTickResult(WasReset: false, outItems.Count, rawBytes, escapedBytes, controlBytes);
+    }
+
+    private FrameBatchTickResult ProjectFullSnapshot(
+        IRawFrameStore store,
+        DisplayOptions display,
+        CompiledSearchFilter filter,
+        List<RenderedFrameItem> outItems,
+        long fallbackLatest,
+        int storeCount,
+        string? channelAAlias,
+        string? channelBAlias)
+    {
+        var all = store.SnapshotAll();
+        var rawTotal = 0;
+        var escapedTotal = 0;
+        var controlTotal = 0;
+
+        for (var i = 0; i < all.Count; i++)
+        {
+            var frame = all[i];
+            var projected = FrameViewProjector.Project(
+                in frame,
+                display,
+                filter,
+                out var raw,
+                out var escaped,
+                out var ctrl,
+                channelAAlias,
+                channelBAlias);
+            rawTotal += raw;
+            escapedTotal += escaped;
+            controlTotal += ctrl;
+            if (projected is not null)
+            {
+                outItems.Add(projected);
+            }
+        }
+
+        _lastRenderedSequenceId = all.Count > 0 ? all[^1].SequenceId : fallbackLatest;
+        _lastKnownStoreCount = all.Count > 0 ? all.Count : storeCount;
+        return new FrameBatchTickResult(WasReset: true, outItems.Count, rawTotal, escapedTotal, controlTotal);
     }
 }
