@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -5,12 +6,13 @@ using System.Text;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Mcp.Protocol;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.AspNetCore;
-using ModelContextProtocol.Server;
 
 namespace ChingSerials.App.Mcp.Http;
 
@@ -33,6 +35,8 @@ public sealed class McpHttpHost : IMcpHttpHost
     private readonly Func<McpOutputMode> _outputModeProvider;
     private readonly McpResourceSubscriptionHub? _subscriptionHub;
     private readonly Func<int>? _defaultMaxReadBytesProvider;
+    private readonly Action<string>? _onConnectionClosed;
+    private readonly IMcpAuditSink? _auditSink;
     private readonly Lock _gate = new();
     private readonly Queue<DateTimeOffset> _unauthorizedAttempts = new();
 
@@ -45,7 +49,9 @@ public sealed class McpHttpHost : IMcpHttpHost
         McpOperationCoordinator operationCoordinator,
         Func<McpOutputMode> outputModeProvider,
         McpResourceSubscriptionHub? subscriptionHub = null,
-        Func<int>? defaultMaxReadBytesProvider = null)
+        Func<int>? defaultMaxReadBytesProvider = null,
+        Action<string>? onConnectionClosed = null,
+        IMcpAuditSink? auditSink = null)
     {
         ArgumentNullException.ThrowIfNull(agentService);
         ArgumentNullException.ThrowIfNull(operationCoordinator);
@@ -56,6 +62,8 @@ public sealed class McpHttpHost : IMcpHttpHost
         _outputModeProvider = outputModeProvider;
         _subscriptionHub = subscriptionHub;
         _defaultMaxReadBytesProvider = defaultMaxReadBytesProvider;
+        _onConnectionClosed = onConnectionClosed;
+        _auditSink = auditSink;
     }
 
     public bool IsRunning
@@ -87,6 +95,17 @@ public sealed class McpHttpHost : IMcpHttpHost
             lock (_gate)
             {
                 return _lastError;
+            }
+        }
+    }
+
+    internal IServiceProvider? Services
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _app?.Services;
             }
         }
     }
@@ -199,15 +218,19 @@ public sealed class McpHttpHost : IMcpHttpHost
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
-            options.Listen(IPAddress.Loopback, port);
+            options.Listen(IPAddress.Loopback, port, ConfigureLoopbackEndpoint);
             if (includeIPv6)
             {
-                options.Listen(IPAddress.IPv6Loopback, port);
+                options.Listen(IPAddress.IPv6Loopback, port, ConfigureLoopbackEndpoint);
             }
         });
 
         builder.Services.AddHttpContextAccessor();
         IHttpContextAccessor? httpContextAccessor = null;
+        builder.Services.AddSingleton<ILoggerProvider>(
+            sp => new McpHttpDiagnosticLoggerProvider(
+                _auditSink,
+                () => ResolveCurrentConnectionId(sp.GetRequiredService<IHttpContextAccessor>())));
 
         var hostConfig = new McpServerHostConfig
         {
@@ -216,27 +239,15 @@ public sealed class McpHttpHost : IMcpHttpHost
             OutputModeProvider = _outputModeProvider,
             SubscriptionHub = _subscriptionHub,
             DefaultMaxReadBytesProvider = _defaultMaxReadBytesProvider,
-            RequestContextFactory = () =>
-            {
-                var httpContext = httpContextAccessor?.HttpContext;
-
-                // Key on the server-assigned transport connection, never on a client-supplied
-                // Mcp-Session-Id (spoofable/collidable) or a per-request TraceIdentifier.
-                var connectionId = !string.IsNullOrWhiteSpace(httpContext?.Connection.Id)
-                    ? $"{HttpConnectionIdPrefix}:{httpContext!.Connection.Id}"
-                    : HttpConnectionIdPrefix;
-
-                return new McpRequestContext(
-                    McpTransportKind.StreamableHttp,
-                    connectionId,
-                    ClientProcessId: null,
-                    IsHttp: true);
-            },
+            RequestContextFactory = () => new McpRequestContext(
+                McpTransportKind.StreamableHttp,
+                ResolveCurrentConnectionId(httpContextAccessor),
+                ClientProcessId: null,
+                IsHttp: true),
         };
 
-        var options = McpServerOptionsFactory.Create(_agentService, hostConfig);
         builder.Services
-            .AddMcpServer(configure => CopyServerOptions(options, configure))
+            .AddChingSerialsMcpServer(_agentService, hostConfig)
             .WithHttpTransport(transport =>
             {
                 transport.SessionMode = HttpServerSessionMode.StatefulForInitializeClients;
@@ -347,6 +358,44 @@ public sealed class McpHttpHost : IMcpHttpHost
         return token.Length > 0;
     }
 
+    private void ConfigureLoopbackEndpoint(ListenOptions listenOptions) =>
+        listenOptions.Use(next => async connection =>
+        {
+            try
+            {
+                await next(connection).ConfigureAwait(false);
+            }
+            finally
+            {
+                var transportId = connection.ConnectionId;
+                if (!string.IsNullOrWhiteSpace(transportId))
+                {
+                    var connectionId = $"{HttpConnectionIdPrefix}:{transportId}";
+                    _operationCoordinator.CancelConnection(connectionId);
+                    try
+                    {
+                        _onConnectionClosed?.Invoke(connectionId);
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.TraceWarning(
+                            $"[MCP.HTTP] Connection close callback threw for '{connectionId}': {ex.GetType().Name}");
+                    }
+                }
+            }
+        });
+
+    private static string ResolveCurrentConnectionId(IHttpContextAccessor? httpContextAccessor)
+    {
+        var httpContext = httpContextAccessor?.HttpContext;
+
+        // Key on the server-assigned transport connection, never on a client-supplied
+        // Mcp-Session-Id (spoofable/collidable) or a per-request TraceIdentifier.
+        return !string.IsNullOrWhiteSpace(httpContext?.Connection.Id)
+            ? $"{HttpConnectionIdPrefix}:{httpContext.Connection.Id}"
+            : HttpConnectionIdPrefix;
+    }
+
     private static HashSet<string> BuildAllowedHosts(int port) =>
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -354,14 +403,4 @@ public sealed class McpHttpHost : IMcpHttpHost
             $"localhost:{port}",
             $"[::1]:{port}",
         };
-
-    private static void CopyServerOptions(McpServerOptions source, McpServerOptions target)
-    {
-        target.ServerInfo = source.ServerInfo;
-        target.ServerInstructions = source.ServerInstructions;
-        target.Capabilities = source.Capabilities;
-        target.ToolCollection = source.ToolCollection;
-        target.Handlers = source.Handlers;
-        target.Filters = source.Filters;
-    }
 }

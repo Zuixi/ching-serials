@@ -45,7 +45,8 @@ public sealed class McpHostManager : IAsyncDisposable
         McpHostRoleProvider roleProvider,
         ISerialAgentService agentService,
         IStoragePaths storagePaths,
-        Func<IMcpHttpHost>? httpHostFactory = null)
+        Func<IMcpHttpHost>? httpHostFactory = null,
+        IMcpAuditSink? auditSink = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(operationCoordinator);
@@ -67,7 +68,9 @@ public sealed class McpHostManager : IAsyncDisposable
                 _operationCoordinator,
                 () => _settingsStore.Current.OutputMode,
                 _resourceHub,
-                () => _settingsStore.Current.DefaultMaxReadBytes));
+                () => _settingsStore.Current.DefaultMaxReadBytes,
+                OnHttpConnectionClosed,
+                auditSink));
     }
 
     public McpRuntimeStatus Status
@@ -462,6 +465,9 @@ public sealed class McpHostManager : IAsyncDisposable
         _resourceHub.RemoveSession(connectionId);
         _guiAgent?.OnConnectionClosed(connectionId);
     }
+
+    private void OnHttpConnectionClosed(string connectionId) =>
+        _guiAgent?.OnConnectionClosed(connectionId);
 
     private McpServerOptions BuildPipeOptions(McpConnectionContext connection) =>
         McpServerOptionsFactory.Create(
