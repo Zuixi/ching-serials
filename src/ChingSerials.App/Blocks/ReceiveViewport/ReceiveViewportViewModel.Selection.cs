@@ -12,23 +12,6 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport;
 
-public sealed class ContentAppendedEventArgs : EventArgs
-{
-    public static readonly ContentAppendedEventArgs TailOnly = new(layoutShiftExpected: false);
-
-    public static readonly ContentAppendedEventArgs WithLayoutShift = new(layoutShiftExpected: true);
-
-    private ContentAppendedEventArgs(bool layoutShiftExpected)
-    {
-        LayoutShiftExpected = layoutShiftExpected;
-    }
-
-    public bool LayoutShiftExpected { get; }
-
-    public static ContentAppendedEventArgs For(bool layoutShiftExpected) =>
-        layoutShiftExpected ? WithLayoutShift : TailOnly;
-}
-
 public sealed partial class ReceiveViewportViewModel
 {
     [ObservableProperty]
@@ -43,15 +26,21 @@ public sealed partial class ReceiveViewportViewModel
     [ObservableProperty]
     public partial string JumpToBottomText { get; set; }
 
-    public bool ShowJumpToBottomPill => (IsScrollPaused || IsAnchored) && Items.Count > 0;
+    public bool ShowJumpToBottomPill => (IsScrollPaused || IsAnchored) && !Frames.IsEmpty;
 
-    public event EventHandler<ContentAppendedEventArgs>? ScrollToBottomRequested;
+    public event EventHandler<(int AddedCount, int EvictedCount)>? FramesAppended;
 
-    public event EventHandler<ContentAppendedEventArgs>? PinToBottomRequested;
+    public event EventHandler<bool>? BufferReplaced;
+
+    public event EventHandler? BufferCleared;
+
+    public event EventHandler? JumpToBottomRequested;
 
     public event EventHandler<int>? ScrollToIndexRequested;
 
-    // Anchored state is owned by the view-layer AutoScrollController; it is the single writer.
+    public event EventHandler? SearchHighlightChanged;
+
+    // Anchored state is owned by LogCanvasControl's deterministic scroll engine.
     partial void OnIsAnchoredChanged(bool value)
     {
         if (!value)
@@ -63,65 +52,12 @@ public sealed partial class ReceiveViewportViewModel
         NotifyShowJumpToBottomPillIfChanged();
     }
 
-    public void ToggleRowSelection(RenderedFrameItem item, bool multiSelect)
+    public void CopyTextToClipboard(string text)
     {
-        if (!multiSelect)
+        if (!string.IsNullOrEmpty(text))
         {
-            foreach (var existing in Items)
-            {
-                if (existing.IsSelected && existing.SequenceId != item.SequenceId)
-                {
-                    existing.IsSelected = false;
-                }
-            }
-
-            _selectedSequenceIds.Clear();
+            _dialogService.CopyTextToClipboard(text);
         }
-
-        item.IsSelected = !item.IsSelected;
-        if (item.IsSelected)
-        {
-            _selectedSequenceIds.Add(item.SequenceId);
-        }
-        else
-        {
-            _selectedSequenceIds.Remove(item.SequenceId);
-        }
-    }
-
-    public bool CopySelectedRows()
-    {
-        if (_selectedSequenceIds.Count == 0)
-        {
-            return false;
-        }
-
-        var sb = new StringBuilder();
-        var first = true;
-        for (var i = 0; i < Items.Count; i++)
-        {
-            var item = Items[i];
-            if (!_selectedSequenceIds.Contains(item.SequenceId))
-            {
-                continue;
-            }
-
-            if (!first)
-            {
-                sb.AppendLine();
-            }
-
-            sb.Append(item.FormatForCopy(ShowTimestamps));
-            first = false;
-        }
-
-        if (sb.Length == 0)
-        {
-            return false;
-        }
-
-        _dialogService.CopyTextToClipboard(sb.ToString());
-        return true;
     }
 
     [RelayCommand]
@@ -133,7 +69,7 @@ public sealed partial class ReceiveViewportViewModel
             PendingNewCount = 0;
             EnsureBatchTimerRunning();
             PullDeltaFramesNow(notifyScroll: false);
-            PinToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
+            JumpToBottomRequested?.Invoke(this, EventArgs.Empty);
         }
 
         UpdateJumpToBottomText();
@@ -147,7 +83,7 @@ public sealed partial class ReceiveViewportViewModel
         PendingNewCount = 0;
         EnsureBatchTimerRunning();
         PullDeltaFramesNow(notifyScroll: false);
-        PinToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
+        JumpToBottomRequested?.Invoke(this, EventArgs.Empty);
         UpdateJumpToBottomText();
         NotifyShowJumpToBottomPillIfChanged();
     }
@@ -155,11 +91,11 @@ public sealed partial class ReceiveViewportViewModel
     [RelayCommand]
     public void ClearViewport()
     {
+        _projectionGeneration++;
         _workspace.ClearFrames();
-        Items.Clear();
-        _selectedSequenceIds.Clear();
-        _matchIndices.Clear();
-        _currentMatchIndex = -1;
+        Frames.Clear();
+        _matchSeqRing.Clear();
+        _activeMatchSequenceId = 0;
         PendingNewCount = 0;
         IsEmptyState = true;
         ShowGarbledHint = false;
@@ -169,9 +105,10 @@ public sealed partial class ReceiveViewportViewModel
         _garbledSampleControlBytes = 0;
         _pumpEngine.ResetCursor(_workspace.Frames.LatestSequenceId, 0);
         UpdateMatchCountText();
+        BufferCleared?.Invoke(this, EventArgs.Empty);
         if (!IsScrollPaused)
         {
-            PinToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
+            JumpToBottomRequested?.Invoke(this, EventArgs.Empty);
         }
 
         NotifyShowJumpToBottomPillIfChanged();
@@ -199,20 +136,20 @@ public sealed partial class ReceiveViewportViewModel
     [RelayCommand]
     public void CopyVisible()
     {
-        if (Items.Count == 0)
+        if (Frames.IsEmpty)
         {
             return;
         }
 
-        var sb = new StringBuilder(Items.Count * 48);
-        for (var i = 0; i < Items.Count; i++)
+        var sb = new StringBuilder(Frames.Count * 48);
+        for (var i = 0; i < Frames.Count; i++)
         {
             if (i > 0)
             {
                 sb.AppendLine();
             }
 
-            sb.Append(Items[i].FormatForCopy(ShowTimestamps));
+            sb.Append(Frames[i].FormatForCopy(ShowTimestamps));
         }
 
         _dialogService.CopyTextToClipboard(sb.ToString());

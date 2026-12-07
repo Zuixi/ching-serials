@@ -4,8 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ChingSerials.App.Controls"
-    xmlns:res="using:ChingSerials.App.Services"
-    xmlns:local="using:ChingSerials.App.Blocks.ReceiveViewport">
+    xmlns:rendering="using:ChingSerials.App.Blocks.ReceiveViewport.Rendering"
+    xmlns:res="using:ChingSerials.App.Services">
 
     <Grid>
         <Grid.RowDefinitions>
@@ -390,155 +390,9 @@
             Severity="Warning"
             Title="{x:Bind ViewModel.GarbledHintTitle, Mode=OneWay}" />
 
-        <!-- Virtualized Frame List + Overlays -->
-        <Grid Grid.Row="3" Background="{ThemeResource WorkbenchSurfaceBrush}" PreviewKeyDown="OnViewportPreviewKeyDown">
-            <ScrollView
-                x:Name="FramesScrollView"
-                ContentOrientation="{x:Bind ViewModel.ViewportContentOrientation, Mode=OneWay}"
-                HorizontalScrollBarVisibility="{x:Bind ViewModel.ViewportHorizontalScrollBar, Mode=OneWay}"
-                HorizontalScrollMode="{x:Bind ViewModel.ViewportHorizontalScrollMode, Mode=OneWay}"
-                PointerExited="OnScrollViewPointerExited"
-                VerticalScrollBarVisibility="Visible"
-                VerticalScrollMode="Auto"
-                ZoomMode="Disabled">
-                <ItemsRepeater
-                    x:Name="FramesRepeater"
-                    Margin="8,4,8,42"
-                    ElementClearing="OnFramesRepeaterElementClearing"
-                    ItemsSource="{x:Bind ViewModel.Items}">
-                    <ItemsRepeater.Layout>
-                        <StackLayout Orientation="Vertical" Spacing="0" />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="local:RenderedFrameItem">
-                            <Grid
-                                Background="Transparent"
-                                PointerEntered="OnRowPointerEntered"
-                                PointerExited="OnRowPointerExited"
-                                PointerPressed="OnRowPointerPressed">
-                                <!-- Row hover guide layer (theme-aware) -->
-                                <Border
-                                    Background="{ThemeResource SurfaceHoverBrush}"
-                                    CornerRadius="{StaticResource RadiusNone}"
-                                    IsHitTestVisible="False"
-                                    Visibility="{x:Bind IsHovered, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                <!-- Search match highlight layer (theme-aware) -->
-                                <Border
-                                    Background="{ThemeResource SearchMatchHighlightBrush}"
-                                    CornerRadius="{StaticResource RadiusNone}"
-                                    IsHitTestVisible="False"
-                                    Visibility="{x:Bind IsSearchMatch, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                <!-- Selected row highlight layer (theme-aware) -->
-                                <Border
-                                    Background="{ThemeResource SelectedRowBackgroundBrush}"
-                                    CornerRadius="{StaticResource RadiusNone}"
-                                    IsHitTestVisible="False"
-                                    Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                <!-- Directional selection rule: RX / TX / marker signal hues -->
-                                <Border
-                                    Width="2"
-                                    HorizontalAlignment="Left"
-                                    Background="{ThemeResource RxBadgeBrush}"
-                                    IsHitTestVisible="False"
-                                    Visibility="{x:Bind ShowRxSelectionRule, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                <Border
-                                    Width="2"
-                                    HorizontalAlignment="Left"
-                                    Background="{ThemeResource TxBadgeBrush}"
-                                    IsHitTestVisible="False"
-                                    Visibility="{x:Bind ShowTxSelectionRule, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                <Border
-                                    Width="2"
-                                    HorizontalAlignment="Left"
-                                    Background="{ThemeResource MarkerBadgeBrush}"
-                                    IsHitTestVisible="False"
-                                    Visibility="{x:Bind ShowMarkerSelectionRule, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                <Grid
-                                    Padding="6,1"
-                                    ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" MinWidth="34" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBlock
-                                        Grid.Column="0"
-                                        VerticalAlignment="Top"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind TimestampText}"
-                                        Visibility="{x:Bind ShowTimestamp, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                    <StackPanel
-                                        Grid.Column="1"
-                                        VerticalAlignment="Top"
-                                        Orientation="Horizontal"
-                                        Spacing="4">
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource RxBadgeBrush}"
-                                            Text="{x:Bind DirectionBadge}"
-                                            Visibility="{x:Bind IsRx, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource TxBadgeBrush}"
-                                            Text="{x:Bind DirectionBadge}"
-                                            Visibility="{x:Bind IsTx, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource MarkerBadgeBrush}"
-                                            Text="{x:Bind DirectionBadge}"
-                                            Visibility="{x:Bind IsMarker, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource ChannelABadgeBrush}"
-                                            Text="{x:Bind DirectionBadge}"
-                                            TextTrimming="CharacterEllipsis"
-                                            Visibility="{x:Bind IsChannelA, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource ChannelBBadgeBrush}"
-                                            Text="{x:Bind DirectionBadge}"
-                                            TextTrimming="CharacterEllipsis"
-                                            Visibility="{x:Bind IsChannelB, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource MarkerBadgeBrush}"
-                                            Text="[MCP]"
-                                            Visibility="{x:Bind ShowMcpBadge, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    </StackPanel>
-
-                                    <TextBlock
-                                        Grid.Column="2"
-                                        IsTextSelectionEnabled="True"
-                                        TextWrapping="{x:Bind WrapsPayload, Converter={StaticResource BoolToTextWrappingConverter}}"
-                                        local:AnsiTextBlockBehavior.FrameItem="{x:Bind}" />
-
-                                    <Button
-                                        res:Res.Key="ReceiveViewport_CopyRowButton"
-                                        Grid.Column="3"
-                                        VerticalAlignment="Top"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Click="OnCopyRowClicked"
-                                        Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
-                                        Padding="4,1"
-                                        Tag="{x:Bind}"
-                                        GotFocus="OnRowCopyGotFocus"
-                                        LostFocus="OnRowCopyLostFocus">
-                                        <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE8C8;" />
-                                    </Button>
-                                </Grid>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-            </ScrollView>
+        <!-- GPU Direct2D / DirectWrite Virtual Log Viewport + Overlays -->
+        <Grid Grid.Row="3" Background="{ThemeResource WorkbenchSurfaceBrush}">
+            <rendering:LogCanvasControl x:Name="LogCanvas" />
 
             <!-- Empty State -->
             <StackPanel

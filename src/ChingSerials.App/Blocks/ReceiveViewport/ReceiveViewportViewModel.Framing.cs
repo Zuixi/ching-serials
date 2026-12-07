@@ -171,9 +171,7 @@ public sealed partial class ReceiveViewportViewModel
         OnPropertyChanged(nameof(IsTextMode));
         OnPropertyChanged(nameof(IsHexMode));
         OnPropertyChanged(nameof(IsHexAsciiMode));
-        OnPropertyChanged(nameof(ViewportContentOrientation));
-        OnPropertyChanged(nameof(ViewportHorizontalScrollBar));
-        OnPropertyChanged(nameof(ViewportHorizontalScrollMode));
+        OnPropertyChanged(nameof(WrapsPayload));
 
         var enc = EncodingOptions.FirstOrDefault(o => o.Kind == options.Encoding);
         if (enc is not null)
@@ -208,18 +206,20 @@ public sealed partial class ReceiveViewportViewModel
                 CancelPendingZoomPersistCts();
             }
 
-            var needsReproject = ViewMode != options.ViewMode
+            var textRepresentationChanged = ViewMode != options.ViewMode
                 || SelectedEncoding.Kind != options.Encoding
+                || ParseAnsiColors != options.ParseAnsiColors;
+
+            var needsReproject = textRepresentationChanged
                 || ShowTimestamps != options.ShowTimestamps
                 || ShowTxFrames != options.ShowTxFrames
-                || ParseAnsiColors != options.ParseAnsiColors
                 || _lastBusChannelFilter != options.BusChannelFilter;
 
             SyncFromDisplayOptions(options);
 
             if (needsReproject)
             {
-                ReprojectAllInBackgroundAsync().Forget();
+                ReprojectAllInBackgroundAsync(clearSelection: textRepresentationChanged).Forget();
             }
         });
 }

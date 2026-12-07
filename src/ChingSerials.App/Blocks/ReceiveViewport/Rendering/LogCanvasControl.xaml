@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Blocks.ReceiveViewport.Rendering.LogCanvasControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml"
+    xmlns:res="using:ChingSerials.App.Services"
+    IsTabStop="True">
+
+    <Border
+        Background="{ThemeResource WorkbenchSurfaceBrush}"
+        CornerRadius="{StaticResource RadiusNone}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- GPU Log Surface + Transparent Pointer Surface + Pooled Hover Copy Action -->
+            <Grid
+                x:Name="SurfaceHost"
+                Grid.Row="0"
+                Grid.Column="0">
+                <canvas:CanvasSwapChainPanel
+                    x:Name="SwapChainPanel"
+                    IsHitTestVisible="False" />
+
+                <Border
+                    x:Name="InputSurface"
+                    Background="Transparent"
+                    PointerCanceled="OnSurfacePointerCanceled"
+                    PointerCaptureLost="OnSurfacePointerCaptureLost"
+                    PointerExited="OnSurfacePointerExited"
+                    PointerMoved="OnSurfacePointerMoved"
+                    PointerPressed="OnSurfacePointerPressed"
+                    PointerReleased="OnSurfacePointerReleased"
+                    PointerWheelChanged="OnSurfacePointerWheelChanged"
+                    RightTapped="OnSurfaceRightTapped">
+                    <Border.ContextFlyout>
+                        <MenuFlyout x:Name="ViewportContextMenu" Opening="OnContextMenuOpening">
+                            <MenuFlyoutItem
+                                x:Name="ContextCopyItem"
+                                res:Res.Key="ReceiveViewport_ContextCopy"
+                                Click="OnContextCopyClicked">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8C8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                x:Name="ContextCopyMetaItem"
+                                res:Res.Key="ReceiveViewport_ContextCopyWithMetadata"
+                                Click="OnContextCopyWithMetadataClicked">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8A5;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                x:Name="ContextSelectAllItem"
+                                res:Res.Key="ReceiveViewport_ContextSelectAll"
+                                Click="OnContextSelectAllClicked">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8B3;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
+                                x:Name="ContextClearItem"
+                                res:Res.Key="ReceiveViewport_ContextClear"
+                                Click="OnContextClearClicked">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Border.ContextFlyout>
+                </Border>
+
+                <!-- Single pooled focusable hover-copy button (zero per-row XAML buttons). -->
+                <Canvas x:Name="OverlayCanvas">
+                    <Button
+                        x:Name="HoverCopyButton"
+                        res:Res.Key="ReceiveViewport_CopyRowButton"
+                        Width="26"
+                        Height="22"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnHoverCopyClicked"
+                        GotFocus="OnHoverCopyGotFocus"
+                        LostFocus="OnHoverCopyLostFocus"
+                        Opacity="{x:Bind ShowRowActions, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}"
+                        Padding="4,1">
+                        <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE8C8;" />
+                    </Button>
+                </Canvas>
+            </Grid>
+
+            <ScrollBar
+                x:Name="VerticalScrollBar"
+                Grid.Row="0"
+                Grid.Column="1"
+                IndicatorMode="MouseIndicator"
+                LargeChange="240"
+                Maximum="0"
+                Minimum="0"
+                Orientation="Vertical"
+                Scroll="OnVerticalScrollBarScroll"
+                SmallChange="24"
+                Visibility="Visible" />
+
+            <ScrollBar
+                x:Name="HorizontalScrollBar"
+                Grid.Row="1"
+                Grid.Column="0"
+                IndicatorMode="MouseIndicator"
+                LargeChange="240"
+                Maximum="0"
+                Minimum="0"
+                Orientation="Horizontal"
+                Scroll="OnHorizontalScrollBarScroll"
+                SmallChange="24"
+                Visibility="Collapsed" />
+        </Grid>
+    </Border>
+</UserControl>

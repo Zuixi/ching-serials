@@ -28,6 +28,7 @@
     <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.2.250402" />
     <PackageVersion Include="ScottPlot" Version="5.1.59" />
     <PackageVersion Include="SkiaSharp" Version="3.119.0" />
+    <PackageVersion Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
 
     <!-- MCP SDK (Apache-2.0) & hosting primitives (MIT) -->
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />

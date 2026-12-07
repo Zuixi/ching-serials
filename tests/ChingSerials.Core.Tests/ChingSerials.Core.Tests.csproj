@@ -23,9 +23,15 @@
     <Compile Include="..\..\src\ChingSerials.App\Shell\DisplayOptions.cs" Link="Viewport\Linked\DisplayOptions.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\FrameViewProjector.cs" Link="Viewport\Linked\FrameViewProjector.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\FrameBatchPumpEngine.cs" Link="Viewport\Linked\FrameBatchPumpEngine.cs" />
-    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\BulkObservableCollection.cs" Link="Viewport\Linked\BulkObservableCollection.cs" />
-    <Compile Include="..\..\src\ChingSerials.App\Controls\AutoScrollStateMachine.cs" Link="Viewport\Linked\AutoScrollStateMachine.cs" />
-    <Compile Include="..\..\src\ChingSerials.App\Controls\AutoScrollStateMachine.Pin.cs" Link="Viewport\Linked\AutoScrollStateMachine.Pin.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogFrameBuffer.cs" Link="Viewport\Linked\LogFrameBuffer.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogRowHeightIndex.cs" Link="Viewport\Linked\LogRowHeightIndex.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogRowHeightIndex.Estimation.cs" Link="Viewport\Linked\LogRowHeightIndex.Estimation.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogViewportScrollState.cs" Link="Viewport\Linked\LogViewportScrollState.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogTextSelectionModel.cs" Link="Viewport\Linked\LogTextSelectionModel.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogColumnLayoutMetrics.cs" Link="Viewport\Linked\LogColumnLayoutMetrics.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogFontFamilyResolver.cs" Link="Viewport\Linked\LogFontFamilyResolver.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogMatchSequenceRing.cs" Link="Viewport\Linked\LogMatchSequenceRing.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogMaxWidthWindow.cs" Link="Viewport\Linked\LogMaxWidthWindow.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Services\CrashLogWriter.cs" Link="Diagnostics\Linked\CrashLogWriter.cs" />
   </ItemGroup>
 </Project>

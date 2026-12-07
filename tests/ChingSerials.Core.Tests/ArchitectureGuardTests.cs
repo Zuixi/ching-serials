@@ -20,6 +20,8 @@ public sealed class ArchitectureGuardTests
         "ScottPlot",
         "SkiaSharp",
         "HarfBuzzSharp",
+        "Microsoft.Graphics.Win2D",
+        "Microsoft.Graphics.Canvas",
         "ModelContextProtocol",
         "Microsoft.AspNetCore",
     ];
@@ -37,6 +39,8 @@ public sealed class ArchitectureGuardTests
         "ScottPlot",
         "SkiaSharp",
         "HarfBuzzSharp",
+        "Microsoft.Graphics.Win2D",
+        "Microsoft.Graphics.Canvas",
         "ModelContextProtocol",
         "Microsoft.AspNetCore",
     ];

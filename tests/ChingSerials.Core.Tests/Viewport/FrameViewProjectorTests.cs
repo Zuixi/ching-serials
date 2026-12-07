@@ -242,62 +242,19 @@ public sealed class FrameViewProjectorTests
     }
 
     [Fact]
-    public void RenderedFrameItem_RaisesPropertyChanged_ForSelectionAndSearchHighlight()
+    public void RenderedFrameItem_FormatsCopyAndTracksSearchMatchWithoutXamlOverhead()
     {
-        var item = new RenderedFrameItem { SequenceId = 1, PlainText = "hello" };
-        var raised = new List<string?>();
-        item.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        var item = new RenderedFrameItem
+        {
+            SequenceId = 1,
+            TimestampText = "10:15:01.024",
+            DirectionBadge = "RX",
+            PlainText = "hello",
+            IsSearchMatch = true,
+        };
 
-        item.IsSelected = true;
-        item.IsSelected = true; // no-op should not raise twice
-        item.IsSearchMatch = true;
-
-        Assert.Equal(
-            [
-                nameof(RenderedFrameItem.IsSelected),
-                nameof(RenderedFrameItem.ShowRowActions),
-                nameof(RenderedFrameItem.ShowRxSelectionRule),
-                nameof(RenderedFrameItem.ShowTxSelectionRule),
-                nameof(RenderedFrameItem.ShowMarkerSelectionRule),
-                nameof(RenderedFrameItem.IsSearchMatch),
-            ],
-            raised);
-    }
-
-    [Fact]
-    public void BulkObservableCollection_SmallBatch_EmitsIncrementalAddAndRemoveWithoutReset()
-    {
-        var collection = new BulkObservableCollection<int>();
-        var actions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
-        collection.CollectionChanged += (_, e) => actions.Add(e.Action);
-
-        var firstShifted = collection.AddRange([1, 2, 3], maxItems: 4);
-        var secondShifted = collection.AddRange([4, 5], maxItems: 4);
-
-        Assert.False(firstShifted);
-        Assert.True(secondShifted);
-
-        Assert.Equal([2, 3, 4, 5], collection.ToArray());
-        Assert.DoesNotContain(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, actions);
-        Assert.Equal(5, actions.Count(static a => a == System.Collections.Specialized.NotifyCollectionChangedAction.Add));
-        Assert.Equal(1, actions.Count(static a => a == System.Collections.Specialized.NotifyCollectionChangedAction.Remove));
-    }
-
-    [Fact]
-    public void BulkObservableCollection_LargeBurst_UsesSingleBatchedResetAndEnforcesCap()
-    {
-        var collection = new BulkObservableCollection<int>();
-        var actions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
-        collection.CollectionChanged += (_, e) => actions.Add(e.Action);
-
-        var burst = Enumerable.Range(1, 100).ToArray();
-        var shifted = collection.AddRange(burst, maxItems: 60);
-
-        Assert.True(shifted);
-
-        Assert.Equal(60, collection.Count);
-        Assert.Equal(41, collection[0]);
-        Assert.Equal(100, collection[^1]);
-        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Reset], actions);
+        Assert.True(item.IsSearchMatch);
+        Assert.Equal("hello", item.FormatForCopy(includeTimestamp: false));
+        Assert.Equal("[10:15:01.024] [RX] hello", item.FormatForCopy(includeTimestamp: true));
     }
 }

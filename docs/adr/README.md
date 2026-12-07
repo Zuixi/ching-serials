@@ -8,7 +8,7 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0002](0002-serialportstream-over-system-io-ports.md) | Use `SerialPortStream` Instead of `System.IO.Ports` | Accepted |
 | [ADR-0003](0003-cfgmgr32-over-wmi.md) | Use Win32 `CfgMgr32` / `SetupAPI` Instead of WMI for Discovery & Hot-Plug | Accepted |
 | [ADR-0004](0004-raw-first-frame-store-and-smart-framing.md) | Raw-First Bounded Frame Store, Smart Default Framing & Decoupled Disk Recording | Accepted |
-| [ADR-0005](0005-itemsrepeater-over-richeditbox.md) | Virtualized `ItemsRepeater` + 33 ms Batch Pump Over `RichEditBox` | Accepted |
+| [ADR-0005](0005-itemsrepeater-over-richeditbox.md) | Virtualized `ItemsRepeater` + 33 ms Batch Pump Over `RichEditBox` | Superseded by [ADR-0016](0016-win2d-directwrite-virtual-log-viewport.md) |
 | [ADR-0006](0006-live-localization-via-res-key.md) | Live Localization via `Res.Key` Attached Property Over `x:Uid` | Accepted |
 | [ADR-0007](0007-waveform-split-viewport-and-scottplot5.md) | Center Split-Pane Waveform Viewport & ScottPlot 5 Rendering Engine | Accepted (§2 amended by ADR-0012) |
 | [ADR-0008](0008-multi-tab-per-session-di-scope.md) | Title-Bar Multi-Tab Shell, Per-Tab DI Scope & Strictly-Passive Bus Monitor Tabs | Accepted |
@@ -19,3 +19,4 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0013](0013-cli-companion-exe-and-terminal-passthrough.md) | `cserial.exe` CLI Companion: Standalone Exe, Raw Terminal Passthrough, Core Reuse Without Core Changes | Accepted |
 | [ADR-0014](0014-auto-update-and-global-menu.md) | Static-Manifest Auto-Update Check, Verified In-App Download & Windows Terminal-Style Global Menu | Accepted (`Store` flavor added by ADR-0015) |
 | [ADR-0015](0015-microsoft-store-msix-packaging.md) | Microsoft Store MSIX Packaging, Store-Managed Updates & AppExecutionAlias Companion Exposure | Accepted |
+| [ADR-0016](0016-win2d-directwrite-virtual-log-viewport.md) | GPU-Accelerated Direct2D / DirectWrite Virtual Log Viewport (Win2D) | Accepted (supersedes ADR-0005) |

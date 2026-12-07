@@ -22,6 +22,7 @@ This file records third-party NuGet dependencies and open-source reference proje
 | `ScottPlot` | MIT | https://github.com/ScottPlot/ScottPlot |
 | `SkiaSharp` (and transitive `SkiaSharp.NativeAssets.Win32`) | MIT | https://github.com/mono/SkiaSharp |
 | `HarfBuzzSharp` (transitive via `ScottPlot` / `SkiaSharp.HarfBuzz`) | MIT | https://github.com/mono/SkiaSharp |
+| `Microsoft.Graphics.Win2D` | MIT | https://github.com/microsoft/Win2D |
 | `Microsoft.NET.Test.Sdk` | MIT | https://github.com/microsoft/vstest |
 | `xunit` & `xunit.runner.visualstudio` | Apache-2.0 | https://github.com/xunit/xunit |
 | `coverlet.collector` | MIT | https://github.com/coverlet-coverage/coverlet |

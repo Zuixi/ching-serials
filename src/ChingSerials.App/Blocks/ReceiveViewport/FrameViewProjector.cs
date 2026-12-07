@@ -1,7 +1,7 @@
-using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using ChingSerials.App.Blocks.ReceiveViewport.Engine;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
 using ChingSerials.Core.Processing;
@@ -14,23 +14,8 @@ public sealed record SearchFilterOptions(
     bool CaseSensitive = false,
     bool UseRegex = false);
 
-public sealed class RenderedFrameItem : INotifyPropertyChanged
+public sealed class RenderedFrameItem
 {
-    private static readonly PropertyChangedEventArgs _isSearchMatchChangedArgs = new(nameof(IsSearchMatch));
-    private static readonly PropertyChangedEventArgs _isSelectedChangedArgs = new(nameof(IsSelected));
-    private static readonly PropertyChangedEventArgs _isHoveredChangedArgs = new(nameof(IsHovered));
-    private static readonly PropertyChangedEventArgs _showRowActionsChangedArgs = new(nameof(ShowRowActions));
-    private static readonly PropertyChangedEventArgs _rxRuleChangedArgs = new(nameof(ShowRxSelectionRule));
-    private static readonly PropertyChangedEventArgs _txRuleChangedArgs = new(nameof(ShowTxSelectionRule));
-    private static readonly PropertyChangedEventArgs _markerRuleChangedArgs = new(nameof(ShowMarkerSelectionRule));
-
-    private bool _isSearchMatch;
-    private bool _isSelected;
-    private bool _isHovered;
-    private bool _isActionFocused;
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public long SequenceId { get; init; }
 
     public FrameDirection Direction { get; init; }
@@ -62,86 +47,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }
 
-    public bool ShowRowActions => _isHovered || _isSelected || _isActionFocused;
-
-    /// <summary>
-    /// Selection reads as "what direction", not "act": the 2 px rule takes the direction signal color.
-    /// </summary>
-    public bool ShowRxSelectionRule => _isSelected && Direction == FrameDirection.Rx;
-
-    public bool ShowTxSelectionRule => _isSelected && Direction == FrameDirection.Tx;
-
-    public bool ShowMarkerSelectionRule => _isSelected && Direction == FrameDirection.Marker;
-
-    public bool IsHovered
-    {
-        get => _isHovered;
-        set
-        {
-            if (_isHovered != value)
-            {
-                _isHovered = value;
-                PropertyChanged?.Invoke(this, _isHoveredChangedArgs);
-                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Tracked apart from <see cref="IsHovered"/> so losing keyboard focus never clears a row the
-    /// pointer is still inside.
-    /// </summary>
-    public bool IsActionFocused
-    {
-        get => _isActionFocused;
-        set
-        {
-            if (_isActionFocused != value)
-            {
-                _isActionFocused = value;
-                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
-            }
-        }
-    }
-
-    public bool IsSearchMatch
-    {
-        get => _isSearchMatch;
-        set
-        {
-            if (_isSearchMatch != value)
-            {
-                _isSearchMatch = value;
-                PropertyChanged?.Invoke(this, _isSearchMatchChangedArgs);
-            }
-        }
-    }
-
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set
-        {
-            if (_isSelected != value)
-            {
-                _isSelected = value;
-                PropertyChanged?.Invoke(this, _isSelectedChangedArgs);
-                PropertyChanged?.Invoke(this, _showRowActionsChangedArgs);
-                PropertyChanged?.Invoke(this, _rxRuleChangedArgs);
-                PropertyChanged?.Invoke(this, _txRuleChangedArgs);
-                PropertyChanged?.Invoke(this, _markerRuleChangedArgs);
-            }
-        }
-    }
-
-    // Serial frames carry ChannelId 0; bus frames are always Rx and get a channel badge instead.
-    public bool IsRx => Direction == FrameDirection.Rx && ChannelId == BusChannelIds.Default;
-
-    public bool IsTx => Direction == FrameDirection.Tx && ChannelId == BusChannelIds.Default;
-
-    public bool IsMarker => Direction == FrameDirection.Marker && ChannelId == BusChannelIds.Default;
-
-    public bool IsBusChannel => ChannelId != BusChannelIds.Default;
+    public bool IsSearchMatch { get; init; }
 
     public bool IsChannelA => ChannelId == BusChannelIds.ChannelA;
 
@@ -155,7 +61,7 @@ public sealed class RenderedFrameItem : INotifyPropertyChanged
 
 public sealed class CompiledSearchFilter
 {
-    private static readonly TimeSpan _regexMatchTimeout = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan _regexMatchTimeout = TimeSpan.FromMilliseconds(25);
 
     private readonly SearchFilterOptions _options;
     private readonly Regex? _regex;
@@ -230,6 +136,68 @@ public sealed class CompiledSearchFilter
 
         var comparison = _options.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         return text.Contains(_options.Query, comparison);
+    }
+
+    /// <summary>
+    /// Populates <paramref name="output"/> with all non-overlapping match spans in <paramref name="text"/>
+    /// for inline GPU keyword highlighting on realized viewport rows.
+    /// </summary>
+    public void FindMatchSpans(string text, List<TextSpan> output, int maxSpans = 64)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        output.Clear();
+        if (!HasQuery || !IsValid || string.IsNullOrEmpty(text) || maxSpans <= 0)
+        {
+            return;
+        }
+
+        if (_regex is not null)
+        {
+            try
+            {
+                var match = _regex.Match(text);
+                while (match.Success && output.Count < maxSpans)
+                {
+                    if (match.Length > 0)
+                    {
+                        output.Add(new TextSpan(match.Index, match.Length));
+                        match = match.NextMatch();
+                    }
+                    else
+                    {
+                        // Guard against zero-width regex patterns looping forever.
+                        var nextIndex = match.Index + 1;
+                        if (nextIndex > text.Length)
+                        {
+                            break;
+                        }
+
+                        match = _regex.Match(text, nextIndex);
+                    }
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // Keep any matches collected before the timeout.
+            }
+
+            return;
+        }
+
+        var query = _options.Query;
+        var comparison = _options.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var searchFrom = 0;
+        while (searchFrom <= text.Length - query.Length && output.Count < maxSpans)
+        {
+            var found = text.IndexOf(query, searchFrom, comparison);
+            if (found < 0)
+            {
+                break;
+            }
+
+            output.Add(new TextSpan(found, query.Length));
+            searchFrom = found + query.Length;
+        }
     }
 }
 
