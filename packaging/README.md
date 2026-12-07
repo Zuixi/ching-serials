@@ -22,8 +22,8 @@ Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`, pre-inst
 `windows-latest`). Build after a release publish:
 
 ```powershell
-pwsh scripts/verify.ps1 -Release -Version 0.0.6
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.6 packaging\inno\ChingSerials.iss
+pwsh scripts/verify.ps1 -Release -Version 0.0.7
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=0.0.7 packaging\inno\ChingSerials.iss
 ```
 
 Output: `dist/ChingSerials-<ver>-win-x64-setup.exe`. The installer is per-user by default
@@ -36,7 +36,7 @@ requiring unofficial `.isl` language packs.
 
 `cserial.exe` is staged beside the GUI and MCP executables, so both the portable ZIP and the
 installer contain it. Portable ZIP users run it by full path (for example
-`.\ChingSerials-0.0.6-win-x64\cserial.exe ls`) or add the extracted folder to `PATH` manually.
+`.\ChingSerials-0.0.7-win-x64\cserial.exe ls`) or add the extracted folder to `PATH` manually.
 
 The installer exposes an **unchecked** task, "Add cserial to PATH" (task name `addtopath`), under
 the "Command-line companion (cserial):" group. It is off by default and changes nothing unless the
@@ -61,10 +61,10 @@ For unattended installs, opt in explicitly; omitting the task leaves PATH untouc
 
 ```powershell
 # Fresh silent install with PATH opt-in
-ChingSerials-0.0.6-win-x64-setup.exe /SILENT /TASKS="addtopath"
+ChingSerials-0.0.7-win-x64-setup.exe /SILENT /TASKS="addtopath"
 
 # Upgrade or modify an existing install, merging the task with the user's earlier choices
-ChingSerials-0.0.6-win-x64-setup.exe /SILENT /MERGETASKS="addtopath"
+ChingSerials-0.0.7-win-x64-setup.exe /SILENT /MERGETASKS="addtopath"
 ```
 
 ## In-app silent upgrades (`/LAUNCHAFTERUPDATE`)
