@@ -296,6 +296,10 @@ jobs:
                       f"Prerelease flag mismatch for version {version!r}: flag={is_prerelease}, semver_pre={bool(new_sv[3])}"
                   )
 
+              dist_dir = os.path.join(artifacts_dir, "dist")
+              if os.path.isdir(dist_dir):
+                  artifacts_dir = dist_dir
+
               installer_name = f"ChingSerials-{version}-win-x64-setup.exe"
               portable_name = f"ChingSerials-{version}-win-x64-portable.zip"
               installer_path = os.path.join(artifacts_dir, installer_name)
