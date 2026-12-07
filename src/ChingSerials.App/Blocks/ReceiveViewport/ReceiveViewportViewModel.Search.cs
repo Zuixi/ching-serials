@@ -1,5 +1,6 @@
 using System.Globalization;
 using ChingSerials.App.Shell;
+using ChingSerials.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
@@ -204,11 +205,23 @@ public sealed partial class ReceiveViewportViewModel
         IsRegexError = false;
         RegexErrorTooltip = string.Empty;
         _compiledFilter = compiled;
-        ReprojectAllInBackgroundAsync(clearSelection: false).Forget();
+        StartBackgroundReproject(clearSelection: false, isWrapCatchUp: false);
     }
 
-    private async Task ReprojectAllInBackgroundAsync(bool clearSelection = false)
+    private void StartBackgroundReproject(bool clearSelection = false, bool isWrapCatchUp = false)
     {
+        var task = ReprojectAllInBackgroundAsync(clearSelection, isWrapCatchUp);
+        _activeReprojectTask = task;
+        task.Forget();
+    }
+
+    private async Task ReprojectAllInBackgroundAsync(bool clearSelection = false, bool isWrapCatchUp = false)
+    {
+        var requestId = Interlocked.Increment(ref _reprojectRequestSequence);
+        // Any user-initiated reproject supersedes an earlier wrap catch-up and refreshes the full
+        // buffer, so clear or assign _activeWrapReprojectId accordingly.
+        Volatile.Write(ref _activeWrapReprojectId, isWrapCatchUp ? requestId : 0);
+
         var previousCts = _reprojectCts;
         var nextCts = new CancellationTokenSource();
         _reprojectCts = nextCts;
@@ -228,68 +241,124 @@ public sealed partial class ReceiveViewportViewModel
         }
 
         var token = nextCts.Token;
+        var store = _workspace.Frames;
         var display = _workspace.DisplayOptions;
         var filter = _compiledFilter;
         var (channelAAlias, channelBAlias) = GetChannelAliases();
-        var snapshot = _workspace.Frames.SnapshotAll();
-        var latestSeq = snapshot.Count > 0 ? snapshot[^1].SequenceId : _workspace.Frames.LatestSequenceId;
+        var maxItemsSnapshot = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
 
+        var dispatchedToUi = false;
         try
         {
-            var projected = await Task.Run(
-                () => FrameViewProjector.ProjectAll(snapshot, display, filter, channelAAlias, channelBAlias, token),
+            var (projected, latestSeq, snapshotCount) = await Task.Run(
+                () =>
+                {
+                    // Run SnapshotAll() off the UI thread so copying 10k-100k frames never blocks UI.
+                    var snapshot = store.SnapshotAll();
+                    token.ThrowIfCancellationRequested();
+
+                    var seq = snapshot.Count > 0 ? snapshot[^1].SequenceId : store.LatestSequenceId;
+                    IReadOnlyList<DataFrame> toProject = snapshot;
+                    if (!filter.IsFilterMode && snapshot.Count > maxItemsSnapshot)
+                    {
+                        var tail = new DataFrame[maxItemsSnapshot];
+                        var start = snapshot.Count - maxItemsSnapshot;
+                        for (var i = 0; i < maxItemsSnapshot; i++)
+                        {
+                            tail[i] = snapshot[start + i];
+                        }
+
+                        toProject = tail;
+                    }
+
+                    var items = FrameViewProjector.ProjectAll(toProject, display, filter, channelAAlias, channelBAlias, token);
+                    return (items, seq, snapshot.Count);
+                },
                 token);
-            if (token.IsCancellationRequested)
+            if (token.IsCancellationRequested || _disposed)
             {
                 return;
             }
 
+            dispatchedToUi = true;
+            var rescheduleWrap = false;
             _dispatcher.Enqueue(() =>
             {
-                if (_disposed || token.IsCancellationRequested)
+                try
                 {
-                    return;
-                }
+                    if (_disposed || token.IsCancellationRequested || (isWrapCatchUp && IsScrollPaused))
+                    {
+                        return;
+                    }
 
-                // Invalidate any stale in-flight delta, replace with reprojected snapshot, then
-                // immediately catch up frames that arrived during Task.Run so the UI never flickers.
-                _projectionGeneration++;
-                Frames.ReplaceAll(projected);
-                _pumpEngine.ResetCursor(latestSeq, snapshot.Count);
-
-                var store = _workspace.Frames;
-                if (store.LatestSequenceId > latestSeq)
-                {
+                    // Invalidate any stale in-flight delta, replace with reprojected snapshot, then
+                    // catch up small incremental arrivals without ever running a synchronous wrap reset.
+                    _projectionGeneration++;
                     var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
-                    var catchUp = _pumpEngine.PullDelta(
-                        store,
-                        display,
-                        filter,
-                        _tickBuffer,
-                        FrameBatchPumpEngine.DefaultMaxPullPerTick,
-                        channelAAlias,
-                        channelBAlias);
-                    if (catchUp.WasReset)
+                    if (projected.Count > maxItems)
                     {
-                        Frames.ReplaceAll(_tickBuffer);
+                        projected.RemoveRange(0, projected.Count - maxItems);
                     }
-                    else if (_tickBuffer.Count > 0)
+
+                    Frames.ReplaceAll(projected);
+                    _pumpEngine.ResetCursor(latestSeq, snapshotCount);
+
+                    var currentStore = _workspace.Frames;
+                    if (currentStore.LatestSequenceId > latestSeq && currentStore.OldestSequenceId <= latestSeq + 1)
                     {
-                        Frames.AppendRange(_tickBuffer, maxItems);
+                        var catchUp = _pumpEngine.PullDelta(
+                            currentStore,
+                            display,
+                            filter,
+                            _tickBuffer,
+                            FrameBatchPumpEngine.DefaultMaxPullPerTick,
+                            channelAAlias,
+                            channelBAlias,
+                            allowSyncWrapReset: false);
+                        if (catchUp.WasReset)
+                        {
+                            // The ring wrapped again between our snapshot and this incremental
+                            // catch-up. Re-arm the background reprojector immediately (still
+                            // off-thread) instead of waiting for the next 33 ms tick.
+                            rescheduleWrap = true;
+                        }
+                        else if (_tickBuffer.Count > 0)
+                        {
+                            Frames.AppendRange(_tickBuffer, maxItems);
+                        }
+                    }
+
+                    IsEmptyState = Frames.IsEmpty;
+                    RebuildMatchIndices();
+
+                    BufferReplaced?.Invoke(this, clearSelection);
+                    SearchHighlightChanged?.Invoke(this, EventArgs.Empty);
+                    NotifyShowJumpToBottomPillIfChanged();
+                }
+                finally
+                {
+                    if (isWrapCatchUp)
+                    {
+                        Interlocked.CompareExchange(ref _activeWrapReprojectId, 0, requestId);
+                    }
+
+                    if (rescheduleWrap && !IsScrollPaused)
+                    {
+                        StartBackgroundReproject(clearSelection: false, isWrapCatchUp: true);
                     }
                 }
-
-                IsEmptyState = Frames.IsEmpty;
-                RebuildMatchIndices();
-
-                BufferReplaced?.Invoke(this, clearSelection);
-                SearchHighlightChanged?.Invoke(this, EventArgs.Empty);
-                NotifyShowJumpToBottomPillIfChanged();
             });
         }
         catch (OperationCanceledException)
         {
-            // Superseded by newer display/search update.
+            // Superseded by newer display/search update or clear.
+        }
+        finally
+        {
+            if (!dispatchedToUi && isWrapCatchUp)
+            {
+                Interlocked.CompareExchange(ref _activeWrapReprojectId, 0, requestId);
+            }
         }
     }
 

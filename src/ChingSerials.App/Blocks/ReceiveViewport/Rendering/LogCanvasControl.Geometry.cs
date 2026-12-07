@@ -50,11 +50,14 @@ public sealed partial class LogCanvasControl
             return;
         }
 
-        var isThumbTrack = e.ScrollEventType == ScrollEventType.ThumbTrack;
-        _scroll.OnUserScrollVerticalTo(e.NewValue, isDraggingThumb: isThumbTrack);
         if (e.ScrollEventType is ScrollEventType.EndScroll or ScrollEventType.ThumbPosition)
         {
-            _scroll.OnThumbDragEnded();
+            _scroll.OnThumbDragEnded(e.NewValue);
+        }
+        else
+        {
+            var isThumbTrack = e.ScrollEventType == ScrollEventType.ThumbTrack;
+            _scroll.OnUserScrollVerticalTo(e.NewValue, isDraggingThumb: isThumbTrack);
         }
 
         SyncScrollBars();
@@ -177,7 +180,7 @@ public sealed partial class LogCanvasControl
         {
             var newTop = _heights.GetRowTopY(restoredIdx);
             var newH = _heights.GetHeight(restoredIdx);
-            _scroll.OnUserScrollVerticalTo(newTop + (anchorFrac * newH), isDraggingThumb: false);
+            _scroll.SetVerticalOffsetPreservingState(newTop + (anchorFrac * newH));
         }
 
         SyncScrollBars();
@@ -464,7 +467,7 @@ public sealed partial class LogCanvasControl
         var restoredIdx = Math.Clamp(_buffer.FindLowerBoundIndex(anchorSeq), 0, _buffer.Count - 1);
         var newTop = _heights.GetRowTopY(restoredIdx);
         var sub = _buffer[restoredIdx].SequenceId == anchorSeq ? anchorSubOffset : 0.0;
-        _scroll.OnUserScrollVerticalTo(newTop + sub, isDraggingThumb: false);
+        _scroll.SetVerticalOffsetPreservingState(newTop + sub);
     }
 
     private double EstimateRowHeight(RenderedFrameItem item)

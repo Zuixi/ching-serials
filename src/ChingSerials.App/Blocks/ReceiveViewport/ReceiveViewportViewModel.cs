@@ -59,6 +59,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private DispatcherQueueTimer? _batchTimer;
     private DispatcherQueueTimer? _searchDebounceTimer;
     private CancellationTokenSource? _reprojectCts;
+    private Task _activeReprojectTask = Task.CompletedTask;
     private CancellationTokenSource? _zoomPersistCts;
     private Task _pendingZoomPersistTask = Task.CompletedTask;
     private double? _pendingZoomPersistSize;
@@ -71,6 +72,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private long _activeMatchSequenceId;
     private int _projectionGeneration;
     private int _backgroundDeltaInFlight;
+    private int _reprojectRequestSequence;
+    private int _activeWrapReprojectId;
     private int _idleDisconnectedTicks;
     private long _lastEvictedFrameCount = -1;
     private bool _lastShowJumpToBottomPill;
@@ -296,7 +299,13 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _searchDebounceTimer?.Stop();
     }
 
-    private void OnBatchTick(DispatcherQueueTimer sender, object args)
+    internal bool IsWrapReprojectInFlight => Volatile.Read(ref _activeWrapReprojectId) != 0;
+
+    internal Task ActiveReprojectTask => _activeReprojectTask;
+
+    private void OnBatchTick(DispatcherQueueTimer sender, object args) => ProcessBatchTick();
+
+    internal void ProcessBatchTick()
     {
         var store = _workspace.Frames;
         var evicted = store.EvictedFrameCount;
@@ -327,6 +336,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             return;
         }
 
+        // Only serialize live incremental deltas with each other; user search/display reprojects
+        // run concurrently and reconcile via _projectionGeneration so live streaming never stalls.
         if (Volatile.Read(ref _backgroundDeltaInFlight) != 0)
         {
             return;
@@ -365,7 +376,20 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         {
             if (needsSyncReset)
             {
-                return PullDeltaFramesNow();
+                if (storeCount == 0)
+                {
+                    // Store was cleared externally: fast O(1) empty reset on UI thread.
+                    return PullDeltaFramesNow();
+                }
+
+                // Ring buffer wrapped under extreme burst traffic: snapshot + project off the UI
+                // thread without cancelling an already-running wrap catch-up (and never spin while paused).
+                if (!IsScrollPaused && Volatile.Read(ref _activeWrapReprojectId) == 0)
+                {
+                    StartBackgroundReproject(clearSelection: false, isWrapCatchUp: true);
+                }
+
+                return true;
             }
 
             return false;
@@ -437,6 +461,19 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         var store = _workspace.Frames;
+        if (_pumpEngine.NeedsWrapReset(store))
+        {
+            // Never project a 10k-100k wrapped snapshot synchronously on the UI thread (including on
+            // JumpToBottom / TogglePauseScroll / tab resume); hand off to the background reprojector.
+            _idleDisconnectedTicks = 0;
+            if (!IsScrollPaused && Volatile.Read(ref _activeWrapReprojectId) == 0)
+            {
+                StartBackgroundReproject(clearSelection: false, isWrapCatchUp: true);
+            }
+
+            return true;
+        }
+
         var (channelAAlias, channelBAlias) = GetChannelAliases();
         var tickResult = _pumpEngine.PullDelta(
             store,
@@ -445,7 +482,21 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             _tickBuffer,
             FrameBatchPumpEngine.DefaultMaxPullPerTick,
             channelAAlias,
-            channelBAlias);
+            channelBAlias,
+            allowSyncWrapReset: false);
+
+        // If the ring wrapped between NeedsWrapReset and CopySince (TOCTOU), PullDelta signals
+        // WasReset without calling SnapshotAll(); route to background wrap reprojection instead.
+        if (tickResult.WasReset && store.Count > 0)
+        {
+            _idleDisconnectedTicks = 0;
+            if (!IsScrollPaused && Volatile.Read(ref _activeWrapReprojectId) == 0)
+            {
+                StartBackgroundReproject(clearSelection: false, isWrapCatchUp: true);
+            }
+
+            return true;
+        }
 
         if (tickResult.RawRxBytes > 0)
         {
@@ -597,21 +648,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             });
         }
 
-        if (_reprojectCts is not null)
-        {
-            try
-            {
-                _reprojectCts.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Ignore concurrent disposal.
-            }
-
-            _reprojectCts.Dispose();
-            _reprojectCts = null;
-        }
-
+        CancelPendingReproject();
         CancelPendingZoomPersistCts();
 
         _workspace.DisplayOptionsChanged -= OnWorkspaceDisplayOptionsChanged;
@@ -635,7 +672,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         {
             if (!_disposed && Frames.Count > settings.MaxBufferedFrames)
             {
-                ReprojectAllInBackgroundAsync(clearSelection: false).Forget();
+                StartBackgroundReproject(clearSelection: false, isWrapCatchUp: false);
             }
         });
 
@@ -670,6 +707,26 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _workspace is IBusMonitorWorkspace bus
             ? (bus.MonitorSession.AliasA, bus.MonitorSession.AliasB)
             : (null, null);
+
+    private void CancelPendingReproject()
+    {
+        Volatile.Write(ref _activeWrapReprojectId, 0);
+        var previous = _reprojectCts;
+        _reprojectCts = null;
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore concurrent disposal.
+            }
+
+            previous.Dispose();
+        }
+    }
 
     private void EnsureBatchTimerRunning()
     {

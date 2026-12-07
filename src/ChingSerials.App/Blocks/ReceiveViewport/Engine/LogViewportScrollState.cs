@@ -242,11 +242,51 @@ public sealed class LogViewportScrollState
         }
     }
 
-    public void OnThumbDragEnded()
+    /// <summary>
+    /// Programmatically repositions <see cref="VerticalOffset"/> (for example when restoring a
+    /// sequence-id anchor after zoom, resize, or reprojection) without altering <see cref="State"/>.
+    /// Keeps <see cref="LogScrollFollowState.Following"/> pinned to <see cref="MaxVerticalOffset"/>.
+    /// </summary>
+    public void SetVerticalOffsetPreservingState(double targetOffsetY)
+    {
+        if (_state == LogScrollFollowState.Following)
+        {
+            VerticalOffset = MaxVerticalOffset;
+            return;
+        }
+
+        VerticalOffset = ClampVertical(targetOffsetY);
+    }
+
+    public void OnThumbDragEnded(double? finalOffsetY = null)
     {
         if (!_isDraggingThumb)
         {
+            if (finalOffsetY is { } target)
+            {
+                var clamped = ClampVertical(target);
+                // Ignore trailing EndScroll echoes inside the sticky bottom zone after a preceding
+                // LargeIncrement/SmallIncrement/ThumbPosition already snapped Following to bottom.
+                if (_state == LogScrollFollowState.Following && IsWithinStickyBottom(clamped))
+                {
+                    return;
+                }
+
+                OnUserScrollVerticalTo(clamped, isDraggingThumb: false);
+            }
+
             return;
+        }
+
+        if (finalOffsetY is { } finalTarget)
+        {
+            var previous = VerticalOffset;
+            var clamped = ClampVertical(finalTarget);
+            VerticalOffset = clamped;
+            if (clamped < previous - BottomEpsilon && !IsWithinStickyBottom(clamped))
+            {
+                _relockArmedDuringDrag = false;
+            }
         }
 
         _isDraggingThumb = false;

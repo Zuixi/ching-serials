@@ -92,6 +92,7 @@ public sealed partial class ReceiveViewportViewModel
     public void ClearViewport()
     {
         _projectionGeneration++;
+        CancelPendingReproject();
         _workspace.ClearFrames();
         Frames.Clear();
         _matchSeqRing.Clear();
