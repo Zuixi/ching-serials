@@ -78,6 +78,28 @@ public sealed class UpdateStateAndEnvironmentTests : IDisposable
         // Extracted ZIP without portable.txt, no registry entry, no unins*.exe -> Portable.
         var extractedZipDetector = new InstallationFlavorDetector(() => [], _ => false);
         Assert.Equal(InstallationFlavor.Portable, extractedZipDetector.Detect(copiedDir, isPortableMode: false));
+
+        // MSIX / Microsoft Store package identity always wins over Portable or Inno registry entries.
+        var storeDetector = new InstallationFlavorDetector(
+            () => true,
+            () => [installDir],
+            _ => true);
+        Assert.Equal(InstallationFlavor.Store, storeDetector.Detect(installDir, isPortableMode: false));
+        Assert.Equal(InstallationFlavor.Store, storeDetector.Detect(installDir, isPortableMode: true));
+    }
+
+    [Fact]
+    public void UpdateHostPolicy_BuildStoreUpdatesUri_HandlesValidProductIdAndFallback()
+    {
+        Assert.Equal(
+            UpdateHostPolicy.StoreDownloadsAndUpdatesUri,
+            UpdateHostPolicy.BuildStoreUpdatesUri(null));
+        Assert.Equal(
+            UpdateHostPolicy.StoreDownloadsAndUpdatesUri,
+            UpdateHostPolicy.BuildStoreUpdatesUri("invalid/id?inject=1"));
+        Assert.Equal(
+            new Uri("ms-windows-store://pdp/?productid=9NBLGGH4NNS1"),
+            UpdateHostPolicy.BuildStoreUpdatesUri("9NBLGGH4NNS1"));
     }
 
     [Fact]

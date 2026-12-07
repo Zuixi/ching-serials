@@ -1,14 +1,14 @@
 # Spec 06: Storage, Export & Recording Block (`ChingSerials.Core.Storage`)
 
 - **Owned Directory**: `src/ChingSerials.Core/Storage/`
-- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md)
+- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0015](../adr/0015-microsoft-store-msix-packaging.md)
 
 ---
 
 ## 1. Scope & Non-Goals
 
 - **Owns**:
-  - **Portable Mode & Path Resolution** (`IStoragePaths`): detects `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`. App-layer crash diagnostics (`ChingSerials.App/Services/CrashLogWriter.cs`, consuming `IStoragePaths.DataDirectory`) also write exclusive append-only logs under `<DataDirectory>/logs/crash.log` (rotates around 512 KiB with a single `.1` backup and per-PID fallback under multi-instance contention; `%TEMP%\ChingSerials-crash.log` fallback), while unobserved task faults are isolated to `<DataDirectory>/logs/unobserved-tasks.log`.
+  - **Portable Mode, MSIX Package Identity & Path Resolution** (`IStoragePaths`, `WindowsPackageIdentity`): when running inside a Microsoft Store / MSIX package (detected via `kernel32.dll` `GetCurrentPackageFullName` / `GetCurrentPackageFamilyName`, zero WinRT dependency), Portable mode is disabled and `DataDirectory` resolves directly to the physical VFS backing folder `%LocalAppData%\Packages\<PFN>\LocalCache\Local\ChingSerials` so Explorer and companion executables (`ChingSerials.App.exe`, `ChingSerials.Mcp.exe`, `cserial.exe`) all share the exact same physical path. Unpackaged builds detect `portable.txt` (or `portable`) beside the executable -> `./data/`, else `%LocalAppData%\ChingSerials\`. App-layer crash diagnostics (`ChingSerials.App/Services/CrashLogWriter.cs`, consuming `IStoragePaths.DataDirectory`) also write exclusive append-only logs under `<DataDirectory>/logs/crash.log` (rotates around 512 KiB with a single `.1` backup and per-PID fallback under multi-instance contention; `%TEMP%\ChingSerials-crash.log` fallback), while unobserved task faults are isolated to `<DataDirectory>/logs/unobserved-tasks.log`.
   - **Multi-Instance Safe JSON Persistence** (`IAtomicJsonStore`): atomic write-to-temp + replace with bounded retry so multiple open Ching Serials windows never corrupt settings.
   - **App Settings & Per-Device Profiles** (`IAppSettingsStore`, `IDeviceProfileStore`): remembers `SerialConfig`, `ReceiveViewMode`, `TextEncodingKind`, and `FramingOptions` per `DeviceIdentity.Fingerprint`.
   - **Frame Exporters** (`IFrameExporter`): exports buffered `DataFrame` snapshots to `.txt`, `.csv`, and raw `.bin`.

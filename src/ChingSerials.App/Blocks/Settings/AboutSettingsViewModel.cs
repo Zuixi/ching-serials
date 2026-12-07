@@ -105,6 +105,9 @@ public sealed partial class AboutSettingsViewModel : ObservableObject, IDisposab
     [ObservableProperty]
     public partial bool IncludePreReleases { get; set; }
 
+    [ObservableProperty]
+    public partial bool ShowUpdatePreferences { get; set; } = true;
+
     public AboutSettingsViewModel(
         IUpdateCoordinator updateCoordinator,
         IAppSettingsStore settingsStore,
@@ -179,9 +182,18 @@ public sealed partial class AboutSettingsViewModel : ObservableObject, IDisposab
     [RelayCommand]
     public void OpenIssues() => _openExternalUri(UpdateHostPolicy.IssuesPageUri);
 
+    [RelayCommand]
+    public void OpenPrivacyPolicy() => _openExternalUri(UpdateHostPolicy.PrivacyPolicyUri);
+
     public async Task ExecutePrimaryActionAsync(XamlRoot? dialogHostRoot)
     {
         var state = _updateCoordinator.CurrentState;
+        if (state.Flavor == InstallationFlavor.Store)
+        {
+            _updateCoordinator.OpenStoreUpdatesPage();
+            return;
+        }
+
         if (state.Status == UpdateUiStatus.UpdateAvailable)
         {
             await _updateCoordinator.StartDownloadAsync();
@@ -276,9 +288,44 @@ public sealed partial class AboutSettingsViewModel : ObservableObject, IDisposab
     private void ApplyState(UpdateUiState state)
     {
         CurrentVersionBadgeText = $"v{state.CurrentVersion}";
-        FlavorBadgeText = state.Flavor == InstallationFlavor.Installed
-            ? _localization.GetString("About_FlavorInstalled")
-            : _localization.GetString("About_FlavorPortable");
+        FlavorBadgeText = state.Flavor switch
+        {
+            InstallationFlavor.Store => _localization.GetString("About_FlavorStore"),
+            InstallationFlavor.Installed => _localization.GetString("About_FlavorInstalled"),
+            _ => _localization.GetString("About_FlavorPortable"),
+        };
+
+        var isStore = state.Flavor == InstallationFlavor.Store;
+        ShowUpdatePreferences = !isStore;
+
+        if (isStore)
+        {
+            LastCheckedText = string.Empty;
+            ShowLastChecked = false;
+            IsChecking = false;
+            ShowErrorAccent = false;
+            ShowCancelDownloadButton = false;
+            IsProgressVisible = false;
+            IsProgressIndeterminate = false;
+            ProgressPercent = 0;
+            ProgressTelemetryText = string.Empty;
+            ShowPortableReadyHint = false;
+            PortableReadyHintText = string.Empty;
+            ShowReleaseNotes = false;
+            ReleaseNotesHeadingText = string.Empty;
+            ReleaseNotesText = string.Empty;
+
+            StatusTitleText = _localization.GetString("About_StatusStoreManagedTitle");
+            StatusDetailText = _localization.GetString("About_StatusStoreManagedDetail");
+            ShowPrimaryActionButton = true;
+            IsPrimaryActionEnabled = true;
+            PrimaryActionButtonText = _localization.GetString("About_ActionOpenStore");
+            ShowCheckButton = false;
+            IsCheckButtonEnabled = false;
+            ShowSkipButton = false;
+            ShowOpenReleasesButton = true;
+            return;
+        }
 
         if (state.LastCheckedUtc is { } lastChecked)
         {

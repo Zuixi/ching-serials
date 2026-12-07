@@ -4,6 +4,7 @@ public enum InstallationFlavor : byte
 {
     Portable = 0,
     Installed = 1,
+    Store = 2,
 }
 
 public enum UpdateCheckTrigger : byte

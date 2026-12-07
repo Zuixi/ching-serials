@@ -88,6 +88,8 @@ public interface IUpdateCoordinator : IAsyncDisposable
     void RevealDownloadedFile();
 
     void OpenReleasePageInBrowser();
+
+    void OpenStoreUpdatesPage();
 }
 
 /// <summary>
@@ -123,6 +125,7 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
     private readonly Func<string> _resolveInstalledCacheDirectory;
     private readonly Func<string> _resolvePortableDownloadDirectory;
     private readonly string _appBaseDirectory;
+    private readonly string? _storeProductId;
 
     private readonly Lock _stateLock = new();
     private readonly SemaphoreSlim _checkGate = new(1, 1);
@@ -170,7 +173,8 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
             OpenBrowserDefault,
             RevealInExplorerDefault,
             static () => UpdatePathHelper.EnsurePrivateUpdateCacheDirectory(),
-            () => UpdatePathHelper.ResolvePortableDownloadDirectory(storagePaths.DataDirectory))
+            () => UpdatePathHelper.ResolvePortableDownloadDirectory(storagePaths.DataDirectory),
+            ResolveStoreProductId())
     {
     }
 
@@ -191,7 +195,8 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
         Action<Uri> openBrowser,
         Action<string> revealInExplorer,
         Func<string> resolveInstalledCacheDirectory,
-        Func<string> resolvePortableDownloadDirectory)
+        Func<string> resolvePortableDownloadDirectory,
+        string? storeProductId = null)
     {
         ArgumentNullException.ThrowIfNull(updateService);
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -219,6 +224,7 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
         _revealInExplorer = revealInExplorer;
         _resolveInstalledCacheDirectory = resolveInstalledCacheDirectory;
         _resolvePortableDownloadDirectory = resolvePortableDownloadDirectory;
+        _storeProductId = storeProductId;
 
         _state = new UpdateUiState(
             UpdateUiStatus.Idle,
@@ -271,6 +277,12 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
         }
 
         await EnsureFlavorDetectedOffThreadAsync(ct).ConfigureAwait(false);
+
+        if (CurrentState.Flavor == InstallationFlavor.Store)
+        {
+            // Microsoft Store manages MSIX package updates; never query or download external manifests.
+            return;
+        }
 
         if (!TryAcquireGate(_checkGate, out var acquiredCheck))
         {
@@ -465,6 +477,11 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
             await EnsureFlavorDetectedOffThreadAsync(CancellationToken.None).ConfigureAwait(false);
 
             var current = CurrentState;
+            if (current.Flavor == InstallationFlavor.Store)
+            {
+                return;
+            }
+
             var release = current.AvailableRelease;
             if (release is null)
             {
@@ -796,6 +813,12 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
         _openBrowser(uri);
     }
 
+    public void OpenStoreUpdatesPage()
+    {
+        var uri = UpdateHostPolicy.BuildStoreUpdatesUri(_storeProductId);
+        _openBrowser(uri);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -854,6 +877,11 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
         try
         {
             await EnsureFlavorDetectedOffThreadAsync(ct).ConfigureAwait(false);
+
+            if (CurrentState.Flavor == InstallationFlavor.Store)
+            {
+                return;
+            }
 
             if (_startupDelay > TimeSpan.Zero)
             {
@@ -1058,6 +1086,21 @@ public sealed class UpdateCoordinator : IUpdateCoordinator
         return SemanticVersion.TryParseAssemblyVersion(infoVersion, assemblyVersion, out var parsed)
             ? parsed
             : new SemanticVersion(0, 0, 0);
+    }
+
+    internal static string? ResolveStoreProductId()
+    {
+        var assembly = typeof(UpdateCoordinator).Assembly;
+        foreach (var attr in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (string.Equals(attr.Key, "StoreProductId", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(attr.Value))
+            {
+                return attr.Value.Trim();
+            }
+        }
+
+        return null;
     }
 
     private static bool LaunchInstallerDefault(string installerPath, string arguments)

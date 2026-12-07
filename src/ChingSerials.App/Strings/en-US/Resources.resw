@@ -2791,5 +2791,23 @@ Please close them cleanly, then click Install &amp; Restart again.</value>
   <data name="About_LaunchCancelledBody" xml:space="preserve">
     <value>Installer elevation was cancelled. Your current session was kept open — click Install &amp; Restart whenever you are ready.</value>
   </data>
+  <data name="About_FlavorStore" xml:space="preserve">
+    <value>Microsoft Store</value>
+  </data>
+  <data name="About_StatusStoreManagedTitle" xml:space="preserve">
+    <value>Managed by Microsoft Store</value>
+  </data>
+  <data name="About_StatusStoreManagedDetail" xml:space="preserve">
+    <value>Updates for Ching Serials are delivered automatically through Microsoft Store.</value>
+  </data>
+  <data name="About_ActionOpenStore" xml:space="preserve">
+    <value>Open Microsoft Store</value>
+  </data>
+  <data name="About_LinkPrivacy.Content" xml:space="preserve">
+    <value>Privacy Policy</value>
+  </data>
+  <data name="MainWindow_StoreUpdatesMenuItem" xml:space="preserve">
+    <value>Microsoft Store Updates…</value>
+  </data>
 </root>
 

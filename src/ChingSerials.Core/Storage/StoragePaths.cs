@@ -8,16 +8,25 @@ public sealed class StoragePaths : IStoragePaths
     private const string PortableMarkerNoExt = "portable";
 
     public StoragePaths()
-        : this(AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
+        : this(
+            AppContext.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            WindowsPackageIdentity.Current.PackageFamilyName)
     {
     }
 
     public StoragePaths(string baseDirectory, string localAppDataDirectory)
+        : this(baseDirectory, localAppDataDirectory, packageFamilyName: null)
+    {
+    }
+
+    public StoragePaths(string baseDirectory, string localAppDataDirectory, string? packageFamilyName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(baseDirectory);
 
-        var hasPortableTxt = File.Exists(Path.Combine(baseDirectory, PortableMarkerTxt));
-        var hasPortableFile = File.Exists(Path.Combine(baseDirectory, PortableMarkerNoExt));
+        var isPackaged = !string.IsNullOrWhiteSpace(packageFamilyName);
+        var hasPortableTxt = !isPackaged && File.Exists(Path.Combine(baseDirectory, PortableMarkerTxt));
+        var hasPortableFile = !isPackaged && File.Exists(Path.Combine(baseDirectory, PortableMarkerNoExt));
         IsPortableMode = hasPortableTxt || hasPortableFile;
 
         if (IsPortableMode)
@@ -28,7 +37,10 @@ public sealed class StoragePaths : IStoragePaths
         {
             var root = string.IsNullOrWhiteSpace(localAppDataDirectory)
                 ? Path.Combine(baseDirectory, PortableDataFolderName)
-                : Path.Combine(localAppDataDirectory, AppFolderName);
+                : WindowsPackageIdentity.ResolvePhysicalLocalAppDataPath(
+                    localAppDataDirectory,
+                    AppFolderName,
+                    packageFamilyName);
             DataDirectory = root;
         }
 

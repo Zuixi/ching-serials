@@ -72,6 +72,10 @@
                             res:Res.Key="About_LinkIssues"
                             Command="{x:Bind ViewModel.OpenIssuesCommand}"
                             Style="{StaticResource ToolbarPillButtonStyle}" />
+                        <Button
+                            res:Res.Key="About_LinkPrivacy"
+                            Command="{x:Bind ViewModel.OpenPrivacyPolicyCommand}"
+                            Style="{StaticResource ToolbarPillButtonStyle}" />
                     </StackPanel>
                 </StackPanel>
             </Grid>
@@ -208,8 +212,9 @@
             </StackPanel>
         </Border>
 
-        <!-- Update Preferences -->
-        <StackPanel>
+        <!-- Update Preferences (hidden on Microsoft Store builds where Store manages updates) -->
+        <StackPanel
+            Visibility="{x:Bind ViewModel.ShowUpdatePreferences, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
             <Grid Padding="0,14" ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

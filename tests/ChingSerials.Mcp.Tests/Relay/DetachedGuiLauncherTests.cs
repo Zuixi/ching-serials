@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using ChingSerials.Core.Storage;
 using ChingSerials.Mcp.Relay;
 using ChingSerials.Mcp.Tests.Support;
 using Microsoft.Win32.SafeHandles;
@@ -107,6 +108,54 @@ public sealed class DetachedGuiLauncherTests
 
         Assert.False(outcome.Launched);
         Assert.Contains("--headless", outcome.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Packaged_explorer_fallback_prefers_app_execution_alias_and_validator_trusts_package_sibling()
+    {
+        var tempPkg = Path.Combine(Path.GetTempPath(), $"ching-msix-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempPkg);
+        try
+        {
+            var appExe = Path.Combine(tempPkg, "ChingSerials.App.exe");
+            var mcpExe = Path.Combine(tempPkg, "ChingSerials.Mcp.exe");
+            File.WriteAllText(appExe, "stub");
+            File.WriteAllText(mcpExe, "stub");
+
+            var validator = new GuiExecutableValidator(new GuiExecutableValidatorOptions
+            {
+                ExplicitPath = appExe,
+                SelfExecutablePath = mcpExe,
+                PackageIdentityProvider = () => new PackageIdentityInfo(
+                    "Zuixi.ChingSerials_2.3.0.0_x64__abc",
+                    "Zuixi.ChingSerials_abc",
+                    tempPkg),
+            });
+
+            var result = validator.Validate();
+            Assert.True(result.IsValid, result.Reason);
+            Assert.Equal(Path.GetFullPath(appExe), result.ResolvedPath);
+
+            var expectedAlias = @"C:\Users\dev\AppData\Local\Microsoft\WindowsApps\ching-serials.exe";
+            var resolvedTarget = DetachedGuiLauncher.ResolveExplorerLaunchTarget(
+                appExe,
+                isPackagedProvider: () => true,
+                aliasResolver: name => name == WindowsPackageIdentity.AppExecutionAliasName ? expectedAlias : null);
+            Assert.Equal(expectedAlias, resolvedTarget);
+
+            var unpackagedTarget = DetachedGuiLauncher.ResolveExplorerLaunchTarget(
+                appExe,
+                isPackagedProvider: () => false,
+                aliasResolver: _ => expectedAlias);
+            Assert.Equal(appExe, unpackagedTarget);
+        }
+        finally
+        {
+            if (Directory.Exists(tempPkg))
+            {
+                Directory.Delete(tempPkg, recursive: true);
+            }
+        }
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
