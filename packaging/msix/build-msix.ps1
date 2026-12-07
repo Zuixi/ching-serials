@@ -18,7 +18,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '0.0.6',
+    [string]$Version = '0.0.7',
     [int]$Revision = 0,
     [ValidateSet('x64')]
     [string]$Architecture = 'x64',

@@ -22,7 +22,7 @@ param(
     [switch]$Release,
     [ValidateSet('', 'M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13', 'M14')]
     [string]$Milestone = '',
-    [string]$Version = '0.0.6'
+    [string]$Version = '0.0.7'
 )
 
 Set-StrictMode -Version Latest
@@ -476,7 +476,7 @@ function Invoke-FullExtraGates {
         $publishDir = Join-Path $RepoRoot 'publish\win-x64'
         if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 
-        $numericVersion = if ($Version -match '^(\d+\.\d+\.\d+(?:\.\d+)?)') { $Matches[1] } else { '0.0.6' }
+        $numericVersion = if ($Version -match '^(\d+\.\d+\.\d+(?:\.\d+)?)') { $Matches[1] } else { '0.0.7' }
         & dotnet publish $AppProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $publishDir --nologo
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)." }
 
