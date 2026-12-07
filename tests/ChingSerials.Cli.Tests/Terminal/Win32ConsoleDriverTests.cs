@@ -13,60 +13,75 @@ namespace ChingSerials.Cli.Tests.Terminal;
 public sealed class Win32ConsoleDriverTests
 {
     [Fact]
-    public void ComputeRawInputMode_ClearsInteractiveFlagsAndEnablesVtInput()
+    public void RawInputMode_UsesExplicitMinimalAllowListWithoutMouseOrWindowFlags()
     {
-        var original = CONSOLE_MODE.ENABLE_PROCESSED_INPUT
-            | CONSOLE_MODE.ENABLE_LINE_INPUT
-            | CONSOLE_MODE.ENABLE_ECHO_INPUT
-            | CONSOLE_MODE.ENABLE_WINDOW_INPUT
-            | CONSOLE_MODE.ENABLE_MOUSE_INPUT
-            | CONSOLE_MODE.ENABLE_INSERT_MODE
-            | CONSOLE_MODE.ENABLE_QUICK_EDIT_MODE
-            | CONSOLE_MODE.ENABLE_AUTO_POSITION;
+        const CONSOLE_MODE raw = Win32ConsoleDriver.RawInputMode;
 
-        var raw = Win32ConsoleDriver.ComputeRawInputMode(original);
+        Assert.Equal(
+            CONSOLE_MODE.ENABLE_EXTENDED_FLAGS | CONSOLE_MODE.ENABLE_VIRTUAL_TERMINAL_INPUT,
+            raw);
 
         Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_LINE_INPUT));
         Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_ECHO_INPUT));
         Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_PROCESSED_INPUT));
         Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_QUICK_EDIT_MODE));
         Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_INSERT_MODE));
-
-        Assert.Equal(
-            CONSOLE_MODE.ENABLE_EXTENDED_FLAGS,
-            raw & CONSOLE_MODE.ENABLE_EXTENDED_FLAGS);
-        Assert.Equal(
-            CONSOLE_MODE.ENABLE_VIRTUAL_TERMINAL_INPUT,
-            raw & CONSOLE_MODE.ENABLE_VIRTUAL_TERMINAL_INPUT);
-
-        // Unrelated input flags are preserved.
-        Assert.Equal(
-            CONSOLE_MODE.ENABLE_WINDOW_INPUT,
-            raw & CONSOLE_MODE.ENABLE_WINDOW_INPUT);
-        Assert.Equal(
-            CONSOLE_MODE.ENABLE_MOUSE_INPUT,
-            raw & CONSOLE_MODE.ENABLE_MOUSE_INPUT);
-        Assert.Equal(
-            CONSOLE_MODE.ENABLE_AUTO_POSITION,
-            raw & CONSOLE_MODE.ENABLE_AUTO_POSITION);
+        Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_MOUSE_INPUT));
+        Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_WINDOW_INPUT));
+        Assert.Equal(0u, (uint)(raw & CONSOLE_MODE.ENABLE_AUTO_POSITION));
     }
 
     [Fact]
-    public void ComputeRawInputMode_FromZeroOnlyEnablesExtendedAndVtInput()
+    public void InteractiveStartupSequence_DisablesStaleMouseTrackingAndRequestsBracketedPaste()
     {
-        var raw = Win32ConsoleDriver.ComputeRawInputMode(default);
+        const string seq = Win32ConsoleDriver.InteractiveStartupSequence;
 
-        Assert.Equal(
-            CONSOLE_MODE.ENABLE_EXTENDED_FLAGS | CONSOLE_MODE.ENABLE_VIRTUAL_TERMINAL_INPUT,
-            raw);
+        Assert.Contains(
+            "\u001B[?9l\u001B[?1000l\u001B[?1002l\u001B[?1003l\u001B[?1005l\u001B[?1006l\u001B[?1015l\u001B[?1016l",
+            seq,
+            StringComparison.Ordinal);
+        Assert.EndsWith("\u001B[?2004h", seq, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001B[?1004l", seq, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ComputeRestoreInputMode_OrsExtendedFlagsAndPreservesQuickEditAndInsert()
+    public void InteractiveCleanupSequence_DisablesBracketedPasteFocusAndAllMouseModes()
     {
-        var saved = CONSOLE_MODE.ENABLE_LINE_INPUT
+        const string seq = Win32ConsoleDriver.InteractiveCleanupSequence;
+
+        Assert.Contains("\u001B[?2004l", seq, StringComparison.Ordinal);
+        Assert.Contains("\u001B[?1004l", seq, StringComparison.Ordinal);
+        Assert.Contains(
+            "\u001B[?9l\u001B[?1000l\u001B[?1002l\u001B[?1003l\u001B[?1005l\u001B[?1006l\u001B[?1015l\u001B[?1016l",
+            seq,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(true, false, 1)]
+    [InlineData(false, true, 2)]
+    [InlineData(false, false, 0)]
+    public void SelectInteractiveControlTarget_PrefersStdoutThenFallsBackToStderr(
+        bool stdoutVtReady,
+        bool stderrVtReady,
+        int expected)
+    {
+        Assert.Equal(
+            expected,
+            Win32ConsoleDriver.SelectInteractiveControlTarget(stdoutVtReady, stderrVtReady));
+    }
+
+    [Fact]
+    public void ComputeRestoreInputMode_OrsExtendedFlagsAndPreservesOriginalBits()
+    {
+        var saved = CONSOLE_MODE.ENABLE_PROCESSED_INPUT
+            | CONSOLE_MODE.ENABLE_LINE_INPUT
+            | CONSOLE_MODE.ENABLE_ECHO_INPUT
+            | CONSOLE_MODE.ENABLE_MOUSE_INPUT
             | CONSOLE_MODE.ENABLE_QUICK_EDIT_MODE
-            | CONSOLE_MODE.ENABLE_INSERT_MODE;
+            | CONSOLE_MODE.ENABLE_INSERT_MODE
+            | CONSOLE_MODE.ENABLE_AUTO_POSITION;
 
         var restored = Win32ConsoleDriver.ComputeRestoreInputMode(saved);
 
@@ -79,7 +94,10 @@ public sealed class Win32ConsoleDriverTests
         Assert.Equal(
             CONSOLE_MODE.ENABLE_INSERT_MODE,
             restored & CONSOLE_MODE.ENABLE_INSERT_MODE);
-        Assert.Equal(saved, restored & saved);
+        Assert.Equal(
+            CONSOLE_MODE.ENABLE_MOUSE_INPUT,
+            restored & CONSOLE_MODE.ENABLE_MOUSE_INPUT);
+        Assert.Equal(saved | CONSOLE_MODE.ENABLE_EXTENDED_FLAGS, restored);
     }
 
     [Fact]

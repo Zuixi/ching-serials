@@ -11,7 +11,8 @@ namespace ChingSerials.Cli.Cli.Text;
 /// <remarks>
 /// The filter is stateful and not thread-safe; a single <c>OutputPump</c> owns an instance.
 /// Surrogate pairs are carried across chunk boundaries so a decoded pair is never split
-/// between two output writes.
+/// between two output writes. Keep CSI/private-mode parsing conventions aligned with
+/// <see cref="RawVtStateTracker"/> (which observes <c>--vt raw</c> console output for exit teardown).
 /// </remarks>
 internal sealed class VtStreamFilter
 {
@@ -41,6 +42,7 @@ internal sealed class VtStreamFilter
     private double _queryTokens = QueryBurst;
     private long _lastQueryTimestamp;
     private long _rateLimitedDrops;
+    private bool _sawScrollRegion;
 
     public VtStreamFilter(
         VtPolicy policy,
@@ -55,6 +57,14 @@ internal sealed class VtStreamFilter
 
     /// <summary>Number of <c>CSI 5n</c>/<c>CSI 6n</c> queries dropped by the token bucket.</summary>
     public long RateLimitedDropCount => _rateLimitedDrops;
+
+    /// <summary>
+    /// <c>true</c> once <see cref="VtPolicy.Safe"/> has passed a <c>CSI ... r</c> (<c>DECSTBM</c>)
+    /// scroll-region sequence to stdout during this session. Intentionally sticky across
+    /// <see cref="Reset"/> because an RX drop resets only parser state, not margins already
+    /// applied on the host terminal.
+    /// </summary>
+    public bool SawScrollRegion => _sawScrollRegion;
 
     /// <summary>
     /// Filters one decoded UTF-16 chunk, appending accepted code units to <paramref name="output"/>.
@@ -540,6 +550,11 @@ internal sealed class VtStreamFilter
         if (final == 'n' && !TryConsumeQueryToken())
         {
             return;
+        }
+
+        if (final == 'r')
+        {
+            _sawScrollRegion = true;
         }
 
         buffer[count++] = '\u001B';

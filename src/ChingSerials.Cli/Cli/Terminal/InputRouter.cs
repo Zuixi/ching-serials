@@ -60,23 +60,33 @@ internal sealed class InputRouter
     private readonly char _escapeKey;
     private readonly char? _commandKey;
     private readonly TimeProvider _timeProvider;
+    private readonly bool _filterNonKeyboardReports;
+    private readonly Func<bool>? _forwardBracketedPasteDelimiters;
     private readonly StringBuilder _pending = new();
     private readonly List<RawPasteSegment> _rawPasteSegments = [];
 
     private DateTimeOffset? _pendingSinceUtc;
     private char? _carriedHighSurrogate;
     private bool _inBracketedPaste;
+    private bool _forwardCurrentPasteDelimiters;
     private DateTimeOffset _lastNonEscapeInputUtc;
     private bool _chordArmed;
     private DateTimeOffset _chordArmedAtUtc;
     private int _rawPasteWindowCount;
     private int _chunkNonVtCount;
 
-    public InputRouter(char escapeKey = '\x1D', char? commandKey = '\x1E', TimeProvider? timeProvider = null)
+    public InputRouter(
+        char escapeKey = '\x1D',
+        char? commandKey = '\x1E',
+        TimeProvider? timeProvider = null,
+        bool filterNonKeyboardReports = true,
+        Func<bool>? forwardBracketedPasteDelimiters = null)
     {
         _escapeKey = escapeKey;
         _commandKey = commandKey;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _filterNonKeyboardReports = filterNonKeyboardReports;
+        _forwardBracketedPasteDelimiters = forwardBracketedPasteDelimiters;
         _lastNonEscapeInputUtc = _timeProvider.GetUtcNow();
     }
 
@@ -104,6 +114,7 @@ internal sealed class InputRouter
             if (_inBracketedPaste && now - _lastNonEscapeInputUtc >= _pasteWatchdogTimeout)
             {
                 _inBracketedPaste = false;
+                _forwardCurrentPasteDelimiters = false;
             }
 
             var index = ReleaseCarriedSurrogate(chunk, text, actions, now);
@@ -113,7 +124,7 @@ internal sealed class InputRouter
 
                 if (_pending.Length > 0)
                 {
-                    var continuation = ContinuePending(current, text, actions, now);
+                    var continuation = ContinuePending(chunk, ref index, text, actions, now);
                     if (continuation == PendingContinuation.Stop)
                     {
                         return actions;
@@ -313,15 +324,16 @@ internal sealed class InputRouter
     }
 
     private PendingContinuation ContinuePending(
-        char current,
+        ReadOnlySpan<char> chunk,
+        ref int index,
         StringBuilder text,
         List<InputAction> actions,
         DateTimeOffset now)
     {
+        var current = chunk[index];
         if (!_inBracketedPaste && current == _escapeKey)
         {
-            _pending.Clear();
-            _pendingSinceUtc = null;
+            ClearPending();
             _chordArmed = false;
             FlushText(text, actions);
             actions.Add(_exitAction);
@@ -352,6 +364,26 @@ internal sealed class InputRouter
                 return PendingContinuation.Advanced;
 
             case PendingExtension.CompleteToken:
+                if (!_inBracketedPaste && _filterNonKeyboardReports)
+                {
+                    if (IsNonKeyboardReport(_pending))
+                    {
+                        // Drop terminal-generated mouse/focus reports without disarming an armed chord.
+                        ClearPending();
+                        return PendingContinuation.Advanced;
+                    }
+
+                    if (IsX10MousePrefix(_pending) && HasValidSameChunkX10Payload(chunk, index))
+                    {
+                        // X10 mouse reports arrive atomically as ESC[M followed by 3 code units >= 0x20.
+                        // Requiring all 3 payload code units in the same read chunk prevents swallowing
+                        // subsequent user keystrokes typed after a standalone ESC[M.
+                        ClearPending();
+                        index += 3;
+                        return PendingContinuation.Advanced;
+                    }
+                }
+
                 if (_chordArmed && !ExpireChordIfTimedOut(text, actions, now))
                 {
                     if (IsTerminalReply(_pending))
@@ -385,12 +417,36 @@ internal sealed class InputRouter
                     actions.Add(InputAction.ChordCancelled(null, timedOut));
                 }
 
-                _inBracketedPaste = !_inBracketedPaste;
+                if (_inBracketedPaste)
+                {
+                    // Anti-lockout: a second CSI 200~ without CSI 201~ returns to Ground.
+                    _inBracketedPaste = false;
+                    _forwardCurrentPasteDelimiters = false;
+                }
+                else
+                {
+                    _inBracketedPaste = true;
+                    _forwardCurrentPasteDelimiters = _forwardBracketedPasteDelimiters?.Invoke() == true;
+                    if (_forwardCurrentPasteDelimiters)
+                    {
+                        FlushText(text, actions);
+                        actions.Add(InputAction.Forward(_pending.ToString()));
+                    }
+                }
+
                 ClearPending();
                 return PendingContinuation.Advanced;
 
             case PendingExtension.CompletePasteLeave:
+                var shouldForwardLeave = _inBracketedPaste && _forwardCurrentPasteDelimiters;
                 _inBracketedPaste = false;
+                _forwardCurrentPasteDelimiters = false;
+                if (shouldForwardLeave)
+                {
+                    FlushText(text, actions);
+                    actions.Add(InputAction.Forward(_pending.ToString()));
+                }
+
                 ClearPending();
                 return PendingContinuation.Advanced;
 
@@ -466,6 +522,108 @@ internal sealed class InputRouter
         }
 
         return semicolonIndex > 2 && semicolonIndex < pending.Length - 2;
+    }
+
+    /// <summary>
+    /// Recognizes non-keyboard host-terminal reports (SGR mouse <c>ESC[&lt;b;x;yM/m</c>, urxvt
+    /// mouse <c>ESC[b;x;yM</c>, and focus events <c>ESC[I</c>/<c>ESC[O</c>) that must be dropped
+    /// in non-raw VT modes as defense-in-depth against stale host mouse/focus tracking.
+    /// </summary>
+    private static bool IsNonKeyboardReport(StringBuilder pending)
+    {
+        if (pending.Length < 3 || pending[0] != EscapeCharacter || pending[1] != '[')
+        {
+            return false;
+        }
+
+        var final = pending[^1];
+        if (pending.Length == 3 && final is 'I' or 'O')
+        {
+            return true;
+        }
+
+        if (pending[2] == '<' && final is 'M' or 'm')
+        {
+            return HasThreeDecimalParams(pending, startIndex: 3, endExclusive: pending.Length - 1);
+        }
+
+        if (final == 'M')
+        {
+            return HasThreeDecimalParams(pending, startIndex: 2, endExclusive: pending.Length - 1);
+        }
+
+        return false;
+    }
+
+    /// <summary>Recognizes the <c>ESC[M</c> prefix of an X10 mouse report (<c>ESC[M Cb Cx Cy</c>).</summary>
+    private static bool IsX10MousePrefix(StringBuilder pending) =>
+        pending.Length == 3
+        && pending[0] == EscapeCharacter
+        && pending[1] == '['
+        && pending[2] == 'M';
+
+    /// <summary>
+    /// Verifies that 3 valid X10 payload code units (<c>&gt;= 0x20</c>, non-surrogate so an
+    /// orphaned <c>ESC[M</c> before emoji never splits a UTF-16 pair) immediately follow <c>M</c>
+    /// within the same read chunk.
+    /// </summary>
+    private static bool HasValidSameChunkX10Payload(ReadOnlySpan<char> chunk, int mIndex)
+    {
+        if (mIndex + 3 >= chunk.Length)
+        {
+            return false;
+        }
+
+        for (var offset = 1; offset <= 3; offset++)
+        {
+            var ch = chunk[mIndex + offset];
+            if (ch < ' ' || char.IsSurrogate(ch))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasThreeDecimalParams(StringBuilder pending, int startIndex, int endExclusive)
+    {
+        if (startIndex >= endExclusive)
+        {
+            return false;
+        }
+
+        var parts = 1;
+        var currentDigits = 0;
+        for (var i = startIndex; i < endExclusive; i++)
+        {
+            var ch = pending[i];
+            if (ch == ';')
+            {
+                if (currentDigits == 0)
+                {
+                    return false;
+                }
+
+                parts++;
+                if (parts > 3)
+                {
+                    return false;
+                }
+
+                currentDigits = 0;
+            }
+            else if (ch is >= '0' and <= '9')
+            {
+                currentDigits++;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return parts == 3 && currentDigits > 0;
     }
 
     private PendingExtension ExtendPending(char current)

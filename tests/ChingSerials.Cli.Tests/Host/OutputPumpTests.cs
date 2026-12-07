@@ -17,14 +17,158 @@ public sealed class OutputPumpTests
     [InlineData("Strip")]
     public async Task ConsoleExit_WritesTerminalResetUnderEveryVtPolicy(string policyName)
     {
-        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: Enum.Parse<VtPolicy>(policyName));
+        var policy = Enum.Parse<VtPolicy>(policyName);
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: policy);
         await using var _pump = pump;
         pump.Start();
 
         tap.Complete();
         await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
 
-        Assert.EndsWith(OutputPump.TerminalResetSequence, console.StdoutText, StringComparison.Ordinal);
+        Assert.Equal(OutputPump.TerminalResetSequence, console.StdoutText);
+        Assert.DoesNotContain("\u001b[?1049l", console.StdoutText, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b[?6l", console.StdoutText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SafeMode_WithoutScrollRegion_OmitsDecstbmAndPreservesCursor()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Safe);
+        await using var _pump = pump;
+        pump.Start();
+        Feed(tap, "\u001b[31mlog line\r\n");
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal("\u001b[31mlog line\r\n" + OutputPump.TerminalResetSequence, console.StdoutText);
+        Assert.DoesNotContain("\u001b[r", OutputPump.TerminalResetSequence, StringComparison.Ordinal);
+        Assert.Contains("\u001b[?1004l", OutputPump.TerminalResetSequence, StringComparison.Ordinal);
+        Assert.Contains(
+            "\u001b[?9l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1005l\u001b[?1006l\u001b[?1015l\u001b[?1016l",
+            OutputPump.TerminalResetSequence,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RawMode_PlainLogsWithoutSpecialModes_OmitsAltScreenDecstbmAndCursorStyleButDisablesStaleFocus()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Raw);
+        await using var _pump = pump;
+        pump.Start();
+        Feed(tap, "\u001b[32mraw log\r\n");
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal("\u001b[32mraw log\r\n" + OutputPump.TerminalResetSequence, console.StdoutText);
+        Assert.Contains("\u001b[?1004l", console.StdoutText, StringComparison.Ordinal);
+        Assert.DoesNotContain(OutputPump.AltScreen1049ExitPrefix, console.StdoutText, StringComparison.Ordinal);
+        Assert.DoesNotContain(OutputPump.ScrollRegionResetPrefix, console.StdoutText, StringComparison.Ordinal);
+        Assert.DoesNotContain(OutputPump.CursorStyleResetSuffix, console.StdoutText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RawMode_InAltScreen1049WithScrollRegionAndCursorStyle_EmitsOrderedTeardown()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Raw);
+        await using var _pump = pump;
+        pump.Start();
+        const string tuiPayload = "\u001b[?1049h\u001b[1;24r\u001b[2 qTUI";
+        Feed(tap, tuiPayload);
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        var expected = tuiPayload
+            + OutputPump.AltScreen1049ExitPrefix
+            + OutputPump.ScrollRegionResetPrefix
+            + OutputPump.TerminalResetSequence
+            + OutputPump.CursorStyleResetSuffix;
+        Assert.Equal(expected, console.StdoutText);
+        Assert.DoesNotContain("\u001b[?6l", console.StdoutText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RawMode_InAltScreen1047_ExitsWith1047lWithout1049l()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Raw);
+        await using var _pump = pump;
+        pump.Start();
+        Feed(tap, "\u001b[?1047hTUI");
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(
+            "\u001b[?1047hTUI" + OutputPump.AltScreen1047ExitPrefix + OutputPump.TerminalResetSequence,
+            console.StdoutText);
+        Assert.DoesNotContain(OutputPump.AltScreen1049ExitPrefix, console.StdoutText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RawMode_WhenDeviceAlreadyExitedAltScreen_OmitsAltScreenExitOnTeardown()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Raw);
+        await using var _pump = pump;
+        pump.Start();
+        const string payload = "\u001b[?1049hTUI\u001b[?1049l";
+        Feed(tap, payload);
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(payload + OutputPump.TerminalResetSequence, console.StdoutText);
+    }
+
+    [Fact]
+    public async Task SafeMode_AfterScrollRegion_PrependsCursorPreservingDecstbmReset()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Safe);
+        await using var _pump = pump;
+        pump.Start();
+        Feed(tap, "\u001b[1;5rhello");
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal("\u001b[1;5rhello" + OutputPump.TerminalResetWithScrollRegionSequence, console.StdoutText);
+        Assert.StartsWith("\u001b7\u001b[r\u001b8\u001b[0m", OutputPump.TerminalResetWithScrollRegionSequence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SafeMode_AfterScrollRegionAndUpstreamDrop_StillResetsScrollRegion()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Safe);
+        await using var _pump = pump;
+        pump.Start();
+        Feed(tap, "\u001b[1;5r");
+        await TestWait.UntilAsync(() => pump.TotalRxBytes > 0, "scroll region chunk processed");
+
+        FeedMarker(tap, "marker:data_loss:4");
+        await TestWait.UntilAsync(
+            () => console.StderrText.Contains(CliMessages.RxOverrun(4), StringComparison.Ordinal),
+            "upstream drop must reset the filter parser");
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.EndsWith(OutputPump.TerminalResetWithScrollRegionSequence, console.StdoutText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StripMode_WithScrollRegionBytes_OmitsDecstbmOnExit()
+    {
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Strip);
+        await using var _pump = pump;
+        pump.Start();
+        Feed(tap, "\u001b[1;5rplain");
+
+        tap.Complete();
+        await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal("plain" + OutputPump.TerminalResetSequence, console.StdoutText);
+        Assert.DoesNotContain("\u001b[r", console.StdoutText, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -168,17 +312,18 @@ public sealed class OutputPumpTests
     }
 
     [Fact]
-    public async Task ConsoleExit_InHexMode_WritesTerminalReset()
+    public async Task ConsoleExit_InHexMode_WritesBaseTerminalResetWithoutDecstbm()
     {
-        var (pump, console, tap, _) = Create(stdoutIsConsole: true, hexMode: true);
+        var (pump, console, tap, _) = Create(stdoutIsConsole: true, policy: VtPolicy.Raw, hexMode: true);
         await using var _pump = pump;
         pump.Start();
-        FeedBytes(tap, [0x41]);
+        Feed(tap, "\u001b[1;5r");
 
         tap.Complete();
         await pump.DrainAndResetAsync(TimeSpan.FromSeconds(1));
 
         Assert.EndsWith(OutputPump.TerminalResetSequence, console.StdoutText, StringComparison.Ordinal);
+        Assert.DoesNotContain(OutputPump.ScrollRegionResetPrefix, console.StdoutText, StringComparison.Ordinal);
     }
 
     [Fact]
