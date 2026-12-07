@@ -71,7 +71,36 @@ internal sealed class CoalescedSignal
 /// </summary>
 internal sealed class OutputPump : IAsyncDisposable
 {
-    public const string TerminalResetSequence = "\u001b[0m\u001b[?25h\u001b[?7h\u001b[r\u001b[?2004l";
+    /// <summary>
+    /// Cursor-invariant base terminal reset (Spec 13 §1.1 C5): resets SGR attributes, shows the
+    /// cursor, re-enables autowrap, disables bracketed paste, disables stale focus reporting
+    /// (<c>CSI ?1004l</c>), and turns off xterm/X10/UTF-8/SGR/urxvt/pixel mouse tracking. None of
+    /// these sequences move the cursor.
+    /// </summary>
+    public const string TerminalResetSequence =
+        "\u001b[0m\u001b[?25h\u001b[?7h\u001b[?2004l\u001b[?1004l"
+        + "\u001b[?9l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1005l\u001b[?1006l\u001b[?1015l\u001b[?1016l";
+
+    /// <summary>
+    /// Cursor-preserving scroll-region reset (<c>DECSC</c> + <c>DECSTBM</c> + <c>DECRC</c>)
+    /// prepended before <see cref="TerminalResetSequence"/> only when device output actually set
+    /// scrolling margins. Placing <see cref="TerminalResetSequence"/> after <c>ESC 8</c> ensures
+    /// SGR and autowrap resets are not undone by <c>DECRC</c>.
+    /// </summary>
+    public const string ScrollRegionResetPrefix = "\u001b7\u001b[r\u001b8";
+
+    /// <summary>Leaves the <c>?1049h</c> alternate screen and restores the saved main-screen cursor.</summary>
+    public const string AltScreen1049ExitPrefix = "\u001b[?1049l";
+
+    /// <summary>Leaves a <c>?1047h</c>/<c>?47h</c> alternate screen without invoking <c>DECRC</c>.</summary>
+    public const string AltScreen1047ExitPrefix = "\u001b[?1047l\u001b[?47l";
+
+    /// <summary>Resets cursor shape (<c>DECSCUSR</c>) when a <c>--vt raw</c> device modified it.</summary>
+    public const string CursorStyleResetSuffix = "\u001b[0 q";
+
+    /// <summary>Complete console reset emitted when scrolling margins were modified on the main screen.</summary>
+    public const string TerminalResetWithScrollRegionSequence =
+        ScrollRegionResetPrefix + TerminalResetSequence;
 
     private static readonly TimeSpan _idleFlushDelay = TimeSpan.FromSeconds(2);
 
@@ -81,6 +110,7 @@ internal sealed class OutputPump : IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly RxTranscoder _transcoder;
     private readonly VtStreamFilter _filter;
+    private readonly RawVtStateTracker? _rawTracker;
     private readonly HexDumpFormatter _hexFormatter;
     private readonly VtPolicy _policy;
     private readonly TextEncodingKind _encoding;
@@ -134,10 +164,19 @@ internal sealed class OutputPump : IAsyncDisposable
                 "vt-rate-limit",
                 CliMessages.Notice(message),
                 TimeSpan.FromSeconds(1)));
+        _rawTracker = stdoutIsConsole && !hexMode && policy == VtPolicy.Raw
+            ? new RawVtStateTracker()
+            : null;
     }
 
     /// <summary>Total device bytes written to stdout (used by the 3 s USB DTR hint).</summary>
     public long TotalRxBytes => Interlocked.Read(ref _totalRxBytes);
+
+    /// <summary>
+    /// <c>true</c> while a <c>--vt raw</c> device has <c>CSI ?2004h</c> enabled on console output,
+    /// allowing <c>InputRouter</c> to forward bracketed-paste delimiters verbatim to remote TUIs.
+    /// </summary>
+    public bool DeviceBracketedPasteActive => _rawTracker?.DeviceBracketedPasteActive ?? false;
 
     /// <summary>UTC time of the last processed RX chunk, or <c>default</c> when none arrived yet.</summary>
     public DateTimeOffset LastRxTimestampUtc
@@ -211,6 +250,7 @@ internal sealed class OutputPump : IAsyncDisposable
             }
         }
 
+        string? resetSequence = null;
         lock (_decodeLock)
         {
             if (_hexMode)
@@ -225,12 +265,17 @@ internal sealed class OutputPump : IAsyncDisposable
                 _transcoder.FlushIdle(writer);
                 EmitFiltered(writer.WrittenSpan);
             }
+
+            if (_stdoutIsConsole)
+            {
+                resetSequence = BuildResetSequence();
+            }
         }
 
         _gate.FlushStdout();
-        if (_stdoutIsConsole)
+        if (resetSequence is not null)
         {
-            _gate.WriteText(TerminalResetSequence);
+            _gate.WriteText(resetSequence);
         }
     }
 
@@ -419,6 +464,7 @@ internal sealed class OutputPump : IAsyncDisposable
         {
             _transcoder.Reset();
             _filter.Reset();
+            _rawTracker?.ResetParser();
         }
     }
 
@@ -429,9 +475,63 @@ internal sealed class OutputPump : IAsyncDisposable
             return;
         }
 
+        if (_rawTracker is not null)
+        {
+            _rawTracker.Observe(chars);
+            WriteChars(chars);
+            return;
+        }
+
         var filtered = new ArrayBufferWriter<char>(chars.Length + 8);
         _filter.Write(chars, filtered);
         WriteChars(filtered.WrittenSpan);
+    }
+
+    private string BuildResetSequence()
+    {
+        if (_hexMode)
+        {
+            return TerminalResetSequence;
+        }
+
+        if (_rawTracker is null)
+        {
+            return _filter.SawScrollRegion
+                ? TerminalResetWithScrollRegionSequence
+                : TerminalResetSequence;
+        }
+
+        var hasAlt = _rawTracker.AltScreen != RawAltScreenMode.None;
+        var hasScroll = _rawTracker.SawScrollRegion;
+        var hasCursorStyle = _rawTracker.SawCursorStyle;
+        if (!hasAlt && !hasScroll && !hasCursorStyle)
+        {
+            return TerminalResetSequence;
+        }
+
+        var builder = new System.Text.StringBuilder(TerminalResetSequence.Length + 32);
+        if (_rawTracker.AltScreen == RawAltScreenMode.Mode1049)
+        {
+            builder.Append(AltScreen1049ExitPrefix);
+        }
+        else if (_rawTracker.AltScreen == RawAltScreenMode.Mode1047Or47)
+        {
+            builder.Append(AltScreen1047ExitPrefix);
+        }
+
+        if (hasScroll)
+        {
+            builder.Append(ScrollRegionResetPrefix);
+        }
+
+        builder.Append(TerminalResetSequence);
+
+        if (hasCursorStyle)
+        {
+            builder.Append(CursorStyleResetSuffix);
+        }
+
+        return builder.ToString();
     }
 
     private void WriteChars(ReadOnlySpan<char> chars)

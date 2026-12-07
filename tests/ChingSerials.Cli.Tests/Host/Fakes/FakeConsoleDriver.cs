@@ -45,6 +45,8 @@ internal sealed class FakeConsoleDriver : IConsoleDriver
 
     public bool SawBracketedPasteRequest { get; private set; }
 
+    public int StartupControlTarget { get; private set; }
+
     public bool LastEnableStdoutVt { get; private set; }
 
     public bool LastEnableStderrVt { get; private set; }
@@ -122,7 +124,8 @@ internal sealed class FakeConsoleDriver : IConsoleDriver
             return false;
         }
 
-        SawBracketedPasteRequest = enableStdoutVt;
+        StartupControlTarget = Win32ConsoleDriver.SelectInteractiveControlTarget(enableStdoutVt, enableStderrVt);
+        SawBracketedPasteRequest = StartupControlTarget != 0;
         errorMessage = null;
         return true;
     }

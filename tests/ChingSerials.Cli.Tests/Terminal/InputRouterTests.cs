@@ -570,6 +570,223 @@ public sealed class InputRouterTests
         Assert.Equal(InputAction.Forward("hello"), Assert.Single(actions));
     }
 
+    [Theory]
+    [InlineData(Esc + "[<65;83;28M")]    // SGR wheel down
+    [InlineData(Esc + "[<64;83;28M")]    // SGR wheel up
+    [InlineData(Esc + "[<35;65;28M")]    // SGR any-event motion
+    [InlineData(Esc + "[<0;1;1m")]       // SGR button release
+    [InlineData(Esc + "[35;10;20M")]     // urxvt mouse
+    [InlineData(Esc + "[M !#")]          // X10 mouse
+    [InlineData(Esc + "[M !\u007F")]     // X10 mouse at column 95 (0x7F)
+    [InlineData(Esc + "[I")]             // Focus in
+    [InlineData(Esc + "[O")]             // Focus out
+    public void NonKeyboardReport_WhenFilteringEnabled_IsDroppedWithoutAffectingSurroundingText(string report)
+    {
+        var router = CreateRouter();
+
+        var actions = router.ProcessChunk("ab" + report + "cd");
+
+        Assert.Equal("abcd", ForwardedText(actions));
+        Assert.False(router.HasPendingPrefix);
+    }
+
+    [Theory]
+    [InlineData(Esc + "[<35;65;28M")]
+    [InlineData(Esc + "[<0;1;1m")]
+    [InlineData(Esc + "[35;10;20M")]
+    [InlineData(Esc + "[I")]
+    [InlineData(Esc + "[O")]
+    public void NonKeyboardReport_SplitOneCharAtATime_IsDroppedCompletely(string report)
+    {
+        var router = CreateRouter();
+        var actions = new List<InputAction>();
+
+        foreach (var ch in "a" + report + "b")
+        {
+            actions.AddRange(router.ProcessChunk([ch]));
+        }
+
+        Assert.Equal("ab", ForwardedText(actions));
+        Assert.False(router.HasPendingPrefix);
+    }
+
+    [Theory]
+    [InlineData(Esc + "[M !#")]
+    [InlineData(Esc + "[M !\u007F")]
+    public void X10MouseReport_SplitBeforeM_WithPayloadInSameChunkAsM_IsDropped(string report)
+    {
+        var router = CreateRouter();
+        var actions = new List<InputAction>();
+
+        actions.AddRange(router.ProcessChunk("a" + Esc + "["));
+        actions.AddRange(router.ProcessChunk(report[2..] + "b"));
+
+        Assert.Equal("ab", ForwardedText(actions));
+        Assert.False(router.HasPendingPrefix);
+    }
+
+    [Fact]
+    public void StandaloneEscM_InSeparateChunkFromTypedChars_NeverSwallowsSubsequentInput()
+    {
+        var router = CreateRouter();
+
+        var first = router.ProcessChunk(Esc + "[M");
+        var second = router.ProcessChunk("abc");
+
+        Assert.Equal(Esc + "[M", ForwardedText(first));
+        Assert.Equal("abc", ForwardedText(second));
+        Assert.False(router.HasPendingPrefix);
+    }
+
+    [Theory]
+    [InlineData(Esc + "[<35;65;28M")]
+    [InlineData(Esc + "[35;10;20M")]
+    [InlineData(Esc + "[M !#")]
+    [InlineData(Esc + "[I")]
+    [InlineData(Esc + "[O")]
+    public void ArmedChord_FollowedByNonKeyboardReport_DropsReportAndKeepsChordArmed(string report)
+    {
+        var router = CreateRouter();
+
+        router.ProcessChunk(CommandKey.ToString());
+        var reportActions = router.ProcessChunk(report);
+
+        Assert.Empty(reportActions);
+        Assert.True(router.IsChordArmed);
+
+        var chordActions = router.ProcessChunk("b");
+        Assert.Equal(InputAction.Chord('b'), Assert.Single(chordActions));
+        Assert.False(router.IsChordArmed);
+    }
+
+    [Fact]
+    public void X10MousePrefix_WithTruncatedPayloadBeforeExitKey_StillExitsImmediately()
+    {
+        var router = CreateRouter();
+
+        var actions = router.ProcessChunk(Esc + "[M " + EscapeKey);
+
+        Assert.Equal(InputActionKind.Exit, actions[^1].Kind);
+        Assert.False(router.HasPendingPrefix);
+    }
+
+    [Fact]
+    public void X10MousePrefix_InterruptedByControlCharInSameChunk_ForwardsBothIntact()
+    {
+        var router = CreateRouter();
+
+        var actions = router.ProcessChunk(Esc + "[M\r");
+
+        Assert.Equal(Esc + "[M\r", ForwardedText(actions));
+        Assert.False(router.HasPendingPrefix);
+    }
+
+    [Fact]
+    public void NonKeyboardReport_InsideBracketedPaste_IsForwardedLiterally()
+    {
+        var router = CreateRouter();
+        const string inner = Esc + "[<35;65;28M" + Esc + "[I";
+
+        var actions = router.ProcessChunk(PasteEnter + inner + PasteLeave);
+
+        Assert.Equal(inner, ForwardedText(actions));
+        Assert.False(router.IsInBracketedPaste);
+    }
+
+    [Fact]
+    public void BracketedPaste_WhenDeviceRequestedPasteMode_ForwardsDelimitersWhileProtectingInnerExitKey()
+    {
+        var devicePasteEnabled = true;
+        var router = new InputRouter(
+            timeProvider: new FakeTimeProvider(),
+            filterNonKeyboardReports: false,
+            forwardBracketedPasteDelimiters: () => devicePasteEnabled);
+
+        const string inner = "ab\u001Dcd";
+        var first = router.ProcessChunk(PasteEnter + inner + PasteLeave);
+
+        Assert.Equal(PasteEnter + inner + PasteLeave, ForwardedText(first));
+        Assert.DoesNotContain(first, static action => action.Kind == InputActionKind.Exit);
+        Assert.False(router.IsInBracketedPaste);
+
+        // Once the device disables ?2004l, delimiters revert to being stripped.
+        devicePasteEnabled = false;
+        var second = router.ProcessChunk(PasteEnter + inner + PasteLeave);
+
+        Assert.Equal(inner, ForwardedText(second));
+        Assert.DoesNotContain(second, static action => action.Kind == InputActionKind.Exit);
+    }
+
+    [Fact]
+    public void BracketedPaste_PairsLeaveDelimiterWithEnterStateEvenIfDeviceTogglesMidPaste()
+    {
+        var devicePasteEnabled = true;
+        var router = new InputRouter(
+            timeProvider: new FakeTimeProvider(),
+            filterNonKeyboardReports: false,
+            forwardBracketedPasteDelimiters: () => devicePasteEnabled);
+
+        var enter = router.ProcessChunk(PasteEnter + "line1");
+        devicePasteEnabled = false;
+        var leave = router.ProcessChunk("line2" + PasteLeave);
+
+        Assert.Equal(PasteEnter + "line1", ForwardedText(enter));
+        Assert.Equal("line2" + PasteLeave, ForwardedText(leave));
+        Assert.False(router.IsInBracketedPaste);
+    }
+
+    [Theory]
+    [InlineData(Esc + "[<0;10;20M")]
+    [InlineData(Esc + "[35;10;20M")]
+    [InlineData(Esc + "[M !#")]
+    [InlineData(Esc + "[I")]
+    [InlineData(Esc + "[O")]
+    public void NonKeyboardReport_WhenFilteringDisabledForRawMode_IsForwardedVerbatim(string report)
+    {
+        var router = new InputRouter(
+            timeProvider: new FakeTimeProvider(),
+            filterNonKeyboardReports: false);
+
+        var actions = router.ProcessChunk(report);
+
+        Assert.Equal(report, ForwardedText(actions));
+    }
+
+    [Fact]
+    public void Ss3FunctionKeys_AreNeverMistakenForFocusEvents()
+    {
+        var router = CreateRouter();
+
+        var actions = router.ProcessChunk(Esc + "OP" + Esc + "OQ");
+
+        Assert.Equal(Esc + "OP" + Esc + "OQ", ForwardedText(actions));
+    }
+
+    [Theory]
+    [InlineData(Esc + "[<1;2M")]
+    [InlineData(Esc + "[<1;2;3;4M")]
+    [InlineData(Esc + "[1;2M")]
+    [InlineData(Esc + "[1;;3M")]
+    public void MalformedMouseLikeSequences_AreNotDroppedByThreeParamMatcher(string sequence)
+    {
+        var router = CreateRouter();
+
+        var actions = router.ProcessChunk(sequence);
+
+        Assert.Equal(sequence, ForwardedText(actions));
+    }
+
+    [Fact]
+    public void OrphanedX10Prefix_FollowedByEmoji_PreservesSurrogatePairIntact()
+    {
+        var router = CreateRouter();
+
+        var actions = router.ProcessChunk(Esc + "[M a😀");
+
+        Assert.Equal(Esc + "[M a😀", ForwardedText(actions));
+        Assert.False(router.HasPendingPrefix);
+    }
+
     private static InputRouter CreateRouter(TimeProvider? timeProvider = null) =>
         new(timeProvider: timeProvider ?? new FakeTimeProvider());
 

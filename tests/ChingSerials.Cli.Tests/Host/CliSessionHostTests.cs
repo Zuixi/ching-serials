@@ -756,6 +756,120 @@ public sealed class CliSessionHostTests
         Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
     }
 
+    [Fact]
+    public async Task InteractiveSafeMode_DropsStaleMouseAndFocusReportsBeforeTx()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        var run = harness.RunConnectAsync(HostTestHarness.Options());
+        var transport = await HostScenario.WaitForOpenAsync(harness);
+
+        harness.Console.EnqueueInput("hi\u001b[<65;83;28M\u001b[M !#\u001b[35;10;20M\u001b[I\u001b[O!");
+        await TestWait.UntilAsync(
+            () => Encoding.ASCII.GetString(transport.WrittenBytes) == "hi!",
+            "only real keyboard characters must reach TX in --vt safe mode");
+
+        Assert.Equal("hi!", Encoding.ASCII.GetString(transport.WrittenBytes));
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task InteractiveRawMode_ForwardsMouseReportsToRemoteTui()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        var run = harness.RunConnectAsync(HostTestHarness.Options() with { Vt = VtPolicy.Raw });
+        var transport = await HostScenario.WaitForOpenAsync(harness);
+
+        const string mouseClick = "\u001b[<0;10;20M";
+        harness.Console.EnqueueInput(mouseClick);
+        await TestWait.UntilAsync(
+            () => Encoding.ASCII.GetString(transport.WrittenBytes) == mouseClick,
+            "--vt raw must forward intentional TUI mouse reports unchanged");
+
+        Assert.Equal(mouseClick, Encoding.ASCII.GetString(transport.WrittenBytes));
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task InteractiveDiskRedirect_WithoutExplicitVtRaw_StillDropsMouseAndFocusReports()
+    {
+        using var harness = new HostTestHarness();
+        harness.Console.StdinKind = ConsoleHandleKind.Console;
+        harness.Console.StdoutKind = ConsoleHandleKind.Disk;
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+
+        // Implicit disk-redirect Raw applies only to output; input filtering must remain active.
+        var run = harness.RunConnectAsync(HostTestHarness.Options());
+        var transport = await HostScenario.WaitForOpenAsync(harness);
+
+        byte[] rxPayload = [0xFF, 0x00, 0x41];
+        transport.InjectRx(rxPayload);
+        harness.Console.EnqueueInput("\u001b[<65;83;28M\u001b[M !#\u001b[35;10;20M\u001b[I\u001b[Ook");
+
+        await TestWait.UntilAsync(
+            () => Encoding.ASCII.GetString(transport.WrittenBytes) == "ok"
+                  && harness.Console.StdoutBytes.Length == rxPayload.Length,
+            "mouse/focus reports must be dropped while raw RX bytes still pass through to disk");
+
+        Assert.Equal("ok", Encoding.ASCII.GetString(transport.WrittenBytes));
+        Assert.Equal(rxPayload, harness.Console.StdoutBytes);
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task InteractiveDiskRedirect_WithConsoleStderr_RoutesControlViaStderrAndKeepsDiskPure()
+    {
+        using var harness = new HostTestHarness();
+        harness.Console.StdinKind = ConsoleHandleKind.Console;
+        harness.Console.StdoutKind = ConsoleHandleKind.Disk;
+        harness.Console.StderrKind = ConsoleHandleKind.Console;
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+
+        var run = harness.RunConnectAsync(HostTestHarness.Options());
+        var transport = await HostScenario.WaitForOpenAsync(harness);
+
+        byte[] rxPayload = [0x01, 0x02, 0x03];
+        transport.InjectRx(rxPayload);
+        await TestWait.UntilAsync(
+            () => harness.Console.StdoutBytes.Length == rxPayload.Length,
+            "raw RX bytes must reach disk stdout");
+
+        Assert.True(harness.Console.SawBracketedPasteRequest);
+        Assert.Equal(2, harness.Console.StartupControlTarget);
+        Assert.Equal(rxPayload, harness.Console.StdoutBytes);
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
+    [Fact]
+    public async Task InteractiveRawMode_ForwardsBracketedPasteDelimitersOnlyWhenDeviceEnabled2004h()
+    {
+        using var harness = new HostTestHarness();
+        harness.Discovery.SetPorts([HostTestHarness.VirtualPort("COM5")]);
+        var run = harness.RunConnectAsync(HostTestHarness.Options() with { Vt = VtPolicy.Raw });
+        var transport = await HostScenario.WaitForOpenAsync(harness);
+
+        // Before the device requests ?2004h, delimiters are stripped (no 200~/201~ garbage).
+        harness.Console.EnqueueInput("\u001b[200~sh\u001d!\u001b[201~");
+        await TestWait.UntilAsync(
+            () => Encoding.ASCII.GetString(transport.WrittenBytes) == "sh\u001d!",
+            "plain --vt raw shell must receive stripped paste without exiting on inner Ctrl+]");
+
+        // Once a remote TUI enables ?2004h, delimiters forward verbatim while still protecting Ctrl+].
+        transport.InjectRx("\u001b[?2004h"u8);
+        await TestWait.UntilAsync(
+            () => harness.Console.StdoutText.Contains("\u001b[?2004h", StringComparison.Ordinal),
+            "device ?2004h must be observed by OutputPump");
+
+        const string tuiPaste = "\u001b[200~vim\u001d!\u001b[201~";
+        harness.Console.EnqueueInput(tuiPaste);
+        await TestWait.UntilAsync(
+            () => Encoding.ASCII.GetString(transport.WrittenBytes) == "sh\u001d!" + tuiPaste,
+            "remote TUI with ?2004h must receive verbatim paste delimiters without exiting");
+
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
+    }
+
     private static readonly string[] _expectedRecorderCalls = ["start", "stop", "dispose"];
 
     private static PortSession GetSession(CliSessionHost host)

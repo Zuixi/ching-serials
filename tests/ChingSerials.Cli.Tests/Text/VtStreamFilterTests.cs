@@ -379,6 +379,36 @@ public sealed class VtStreamFilterTests
         Assert.Equal("X", new string(writer.WrittenSpan));
     }
 
+    [Fact]
+    public void Safe_TracksSawScrollRegionOnlyWhenAllowedCsiRIsEmittedAndKeepsItAcrossReset()
+    {
+        var filter = new VtStreamFilter(VtPolicy.Safe);
+        Assert.False(filter.SawScrollRegion);
+
+        _ = filter.Process("hello \u001b[32mgreen\u001b[0m\u001b[2;1H");
+        Assert.False(filter.SawScrollRegion);
+
+        // Rejected private and intermediate-byte 'r' sequences must not mark scroll regions dirty.
+        _ = filter.Process("\u001b[?1;5r\u001b[1$r");
+        Assert.False(filter.SawScrollRegion);
+
+        _ = filter.Process("\u001b[1;5r");
+        Assert.True(filter.SawScrollRegion);
+
+        // Parser recovery after an RX drop must not clear the sticky host-terminal dirty flag.
+        filter.Reset();
+        Assert.True(filter.SawScrollRegion);
+    }
+
+    [Fact]
+    public void Strip_NeverMarksSawScrollRegion()
+    {
+        var filter = new VtStreamFilter(VtPolicy.Strip);
+        _ = filter.Process("\u001b[1;5rhello");
+
+        Assert.False(filter.SawScrollRegion);
+    }
+
     private static string ProcessChunked(VtPolicy policy, string input, int chunkSize)
     {
         var filter = new VtStreamFilter(policy);

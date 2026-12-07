@@ -24,7 +24,7 @@ internal sealed partial class CliSessionHost
             _gate!,
             _rxTap!,
             _notices!,
-            _options.Vt ?? (_console.StdoutKind == ConsoleHandleKind.Disk ? VtPolicy.Raw : VtPolicy.Safe),
+            EffectiveVtPolicy(),
             config.Encoding,
             _options.Hex,
             _console.StdoutKind == ConsoleHandleKind.Console,
@@ -172,10 +172,15 @@ internal sealed partial class CliSessionHost
             cancellationToken => _reconnectController!.TriggerManualReconnectAsync(cancellationToken),
             message => _notices!.WriteNotice(message));
 
+        // Input-side report filtering depends only on whether the user explicitly opted into
+        // --vt raw (not on implicit disk-redirection Raw, which is an output-only policy).
+        var filterNonKeyboardReports = _options.Hex || _options.Vt != VtPolicy.Raw;
         var router = new InputRouter(
             (char)_options.Escape.Value,
             _options.CommandKey is { } commandKey ? (char)commandKey.Value : null,
-            _timeProvider);
+            _timeProvider,
+            filterNonKeyboardReports,
+            filterNonKeyboardReports ? null : () => _outputPump?.DeviceBracketedPasteActive == true);
 
         if (_waitRouter is { } waitRouter)
         {
@@ -505,6 +510,9 @@ internal sealed partial class CliSessionHost
 
     private int EffectiveReconnectTimeoutMs() =>
         _options.ReconnectTimeoutMs ?? (_isInteractive ? 0 : 30_000);
+
+    private VtPolicy EffectiveVtPolicy() =>
+        _options.Vt ?? (_console.StdoutKind == ConsoleHandleKind.Disk ? VtPolicy.Raw : VtPolicy.Safe);
 
 
     private static string EncodingName(TextEncodingKind encoding) => encoding switch

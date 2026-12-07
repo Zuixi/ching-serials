@@ -23,7 +23,25 @@ internal sealed class Win32ConsoleDriver : IConsoleDriver, IDisposable
     private const uint CtrlLogoffEvent = 5;
     private const uint CtrlShutdownEvent = 6;
 
-    private const string RequestBracketedPaste = "\u001B[?2004h";
+    /// <summary>
+    /// Emitted when entering interactive raw mode on the active VT-capable console handle (stdout
+    /// when it is a console, else stderr when stdout is redirected): clears any stale mouse
+    /// tracking (X10/VT200/Button/Any-Event/UTF-8/SGR/urxvt/SGR-pixel) left by a previously
+    /// crashed program in the same terminal tab before requesting bracketed paste
+    /// (<c>CSI ?2004h</c>). Does not touch <c>CSI ?1004</c> at startup (ConPTY's internal focus
+    /// channel); stale focus reporting is cleared on exit.
+    /// </summary>
+    internal const string InteractiveStartupSequence =
+        "\u001B[?9l\u001B[?1000l\u001B[?1002l\u001B[?1003l\u001B[?1005l\u001B[?1006l\u001B[?1015l\u001B[?1016l\u001B[?2004h";
+
+    /// <summary>
+    /// Cursor-invariant teardown emitted on <see cref="Restore"/> to the same console handle that
+    /// received <see cref="InteractiveStartupSequence"/> so bracketed paste, stale mouse tracking,
+    /// and focus reporting are always cleaned up even when stdout is redirected to a file or
+    /// <c>--wait</c> is cancelled before <c>OutputPump</c> starts.
+    /// </summary>
+    internal const string InteractiveCleanupSequence =
+        "\u001B[?2004l\u001B[?1004l\u001B[?9l\u001B[?1000l\u001B[?1002l\u001B[?1003l\u001B[?1005l\u001B[?1006l\u001B[?1015l\u001B[?1016l";
 
     private static readonly UTF8Encoding _utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -37,6 +55,7 @@ internal sealed class Win32ConsoleDriver : IConsoleDriver, IDisposable
     private CONSOLE_MODE? _savedStdinMode;
     private CONSOLE_MODE? _savedStdoutMode;
     private CONSOLE_MODE? _savedStderrMode;
+    private HANDLE _interactiveControlHandle;
 
     private volatile bool _cancelRequested;
     private HANDLE _readerThreadHandle;
@@ -86,24 +105,28 @@ internal sealed class Win32ConsoleDriver : IConsoleDriver, IDisposable
         {
             _savedStdinMode ??= original;
 
-            if (!PInvoke.SetConsoleMode(_stdinHandle, ComputeRawInputMode(original)))
+            if (!PInvoke.SetConsoleMode(_stdinHandle, RawInputMode))
             {
                 _savedStdinMode = null;
                 errorMessage = CliMessages.UnsupportedConsole();
                 return false;
             }
 
-            if (enableStdoutVt && StdoutKind == ConsoleHandleKind.Console
-                && EnableOutputVt(_stdoutHandle, ref _savedStdoutMode))
-            {
-                // Ask the host terminal for bracketed paste so InputRouter's paste handling is live.
-                WriteText(RequestBracketedPaste);
-            }
+            var stdoutVtReady = enableStdoutVt
+                && StdoutKind == ConsoleHandleKind.Console
+                && EnableOutputVt(_stdoutHandle, ref _savedStdoutMode);
 
-            if (enableStderrVt && StderrKind == ConsoleHandleKind.Console)
+            var stderrVtReady = enableStderrVt
+                && StderrKind == ConsoleHandleKind.Console
+                && EnableOutputVt(_stderrHandle, ref _savedStderrMode);
+
+            // Emit startup mouse cleanup + bracketed-paste request on the first VT-capable console
+            // stream (stdout, or stderr when stdout is redirected to a file/pipe).
+            var controlHandle = SelectInteractiveControlHandle(stdoutVtReady, stderrVtReady);
+            if (!controlHandle.IsNull)
             {
-                // Best effort: an unsupported stderr VT mode must not abort interactive startup.
-                _ = EnableOutputVt(_stderrHandle, ref _savedStderrMode);
+                _interactiveControlHandle = controlHandle;
+                WriteConsoleCore(controlHandle, InteractiveStartupSequence);
             }
         }
 
@@ -127,6 +150,14 @@ internal sealed class Win32ConsoleDriver : IConsoleDriver, IDisposable
     {
         lock (_modeLock)
         {
+            if (!_interactiveControlHandle.IsNull)
+            {
+                // Emit matching cleanup before restoring output modes so ?2004h never leaks on
+                // stdout-redirected runs or cancelled --wait exits.
+                WriteConsoleCore(_interactiveControlHandle, InteractiveCleanupSequence);
+                _interactiveControlHandle = HANDLE.Null;
+            }
+
             RestoreMode(_stdinHandle, ref _savedStdinMode, extendFlags: true);
             RestoreMode(_stdoutHandle, ref _savedStdoutMode, extendFlags: false);
             RestoreMode(_stderrHandle, ref _savedStderrMode, extendFlags: false);
@@ -300,15 +331,15 @@ internal sealed class Win32ConsoleDriver : IConsoleDriver, IDisposable
 
     // ---- Pure mode / classification helpers (unit-tested directly) ---------------------------
 
-    /// <summary>Clears line/echo/processed/QuickEdit/Insert and enables extended + VT input (Spec 13 §5.1).</summary>
-    internal static CONSOLE_MODE ComputeRawInputMode(CONSOLE_MODE original) =>
-        (original & ~(CONSOLE_MODE.ENABLE_LINE_INPUT
-                      | CONSOLE_MODE.ENABLE_ECHO_INPUT
-                      | CONSOLE_MODE.ENABLE_PROCESSED_INPUT
-                      | CONSOLE_MODE.ENABLE_QUICK_EDIT_MODE
-                      | CONSOLE_MODE.ENABLE_INSERT_MODE))
-        | CONSOLE_MODE.ENABLE_EXTENDED_FLAGS
-        | CONSOLE_MODE.ENABLE_VIRTUAL_TERMINAL_INPUT;
+    /// <summary>
+    /// Minimal raw VT input mode via an explicit allow-list (Spec 13 §5.1). Setting only
+    /// <c>ENABLE_EXTENDED_FLAGS | ENABLE_VIRTUAL_TERMINAL_INPUT</c> clears line, echo, processed,
+    /// QuickEdit, Insert, window, and mouse input simultaneously so ConPTY never enables SGR mouse
+    /// tracking (<c>CSI ?1003;1006h</c>) when QuickEdit is cleared while <c>ENABLE_MOUSE_INPUT</c>
+    /// remains inherited from the parent shell.
+    /// </summary>
+    internal const CONSOLE_MODE RawInputMode =
+        CONSOLE_MODE.ENABLE_EXTENDED_FLAGS | CONSOLE_MODE.ENABLE_VIRTUAL_TERMINAL_INPUT;
 
     /// <summary>
     /// Restores a saved input mode. <c>ENABLE_EXTENDED_FLAGS</c> must be set or Windows silently
@@ -354,6 +385,21 @@ internal sealed class Win32ConsoleDriver : IConsoleDriver, IDisposable
         CtrlShutdownEvent => ConsoleCtrlSignal.Shutdown,
         _ => null,
     };
+
+    /// <summary>
+    /// Selects which console stream receives <see cref="InteractiveStartupSequence"/> and its
+    /// paired <see cref="InteractiveCleanupSequence"/> (stdout when VT-capable, else stderr).
+    /// </summary>
+    internal static int SelectInteractiveControlTarget(bool stdoutVtReady, bool stderrVtReady) =>
+        stdoutVtReady ? 1 : stderrVtReady ? 2 : 0;
+
+    private HANDLE SelectInteractiveControlHandle(bool stdoutVtReady, bool stderrVtReady) =>
+        SelectInteractiveControlTarget(stdoutVtReady, stderrVtReady) switch
+        {
+            1 => _stdoutHandle,
+            2 => _stderrHandle,
+            _ => HANDLE.Null,
+        };
 
     // ---- Win32 plumbing ----------------------------------------------------------------------
 

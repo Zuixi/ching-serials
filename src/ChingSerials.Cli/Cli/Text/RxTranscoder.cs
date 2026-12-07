@@ -42,7 +42,8 @@ internal sealed class RxTranscoder
 
     /// <summary>
     /// True only for the one combination where device bytes may be written verbatim:
-    /// explicit <c>--vt raw</c> with UTF-8 on redirected (non-console) stdout.
+    /// <see cref="VtPolicy.Raw"/> (either explicit <c>--vt raw</c> or implicit disk-file
+    /// redirection) with UTF-8 on redirected (non-console) stdout.
     /// </summary>
     public static bool IsRawBytePassthrough(VtPolicy policy, TextEncodingKind encoding, bool stdoutIsConsole) =>
         !stdoutIsConsole && policy == VtPolicy.Raw && encoding == TextEncodingKind.Utf8;
