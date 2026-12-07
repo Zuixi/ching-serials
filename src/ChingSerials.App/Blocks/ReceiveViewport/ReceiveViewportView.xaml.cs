@@ -1,6 +1,5 @@
 using System.ComponentModel;
-using ChingSerials.App.Controls;
-using ChingSerials.App.Services;
+using ChingSerials.App.Blocks.ReceiveViewport.Engine;
 using ChingSerials.App.Shell;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Input;
@@ -12,14 +11,11 @@ using Windows.UI.Core;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport;
 
-public sealed partial class ReceiveViewportView : UserControl
+public sealed partial class ReceiveViewportView : UserControl, IDisposable
 {
-    private const double StickyThresholdLineFactor = 2.5;
-
     private readonly IMessenger _messenger;
-    private readonly AutoScrollController _autoScroll;
-    private readonly PointerEventHandler _zoomWheelHandler;
-    private RenderedFrameItem? _hoveredItem;
+    private bool _handlersAttached;
+    private bool _disposed;
 
     public ReceiveViewportView(ReceiveViewportViewModel viewModel, IMessenger messenger)
     {
@@ -30,11 +26,8 @@ public sealed partial class ReceiveViewportView : UserControl
         _messenger = messenger;
         InitializeComponent();
 
-        // Lifetime is bound to this view: the controller only subscribes to FramesScrollView.
-        _autoScroll = new AutoScrollController(FramesScrollView);
-        _autoScroll.StateChanged += OnScrollFollowStateChanged;
-        _zoomWheelHandler = OnScrollViewPointerWheelChanged;
-        ApplyViewportMetrics(ViewModel.ViewportFontSize, ViewModel.ViewportFontFamily);
+        LogCanvas.BindBuffer(ViewModel.Frames);
+        SyncCanvasConfiguration();
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -42,18 +35,56 @@ public sealed partial class ReceiveViewportView : UserControl
 
     public ReceiveViewportViewModel ViewModel { get; }
 
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        DetachHandlers();
+
+        if (DispatcherQueue is null || DispatcherQueue.HasThreadAccess)
+        {
+            Loaded -= OnLoaded;
+            Unloaded -= OnUnloaded;
+        }
+
+        LogCanvas.Dispose();
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _autoScroll.Attach();
-        FramesScrollView.AddHandler(UIElement.PointerWheelChangedEvent, _zoomWheelHandler, handledEventsToo: true);
-        ViewModel.ScrollToBottomRequested += OnScrollToBottomRequested;
-        ViewModel.PinToBottomRequested += OnPinToBottomRequested;
-        ViewModel.ScrollToIndexRequested += OnScrollToIndexRequested;
-        ViewModel.FocusSearchBoxRequested += OnFocusSearchBoxRequested;
-        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        if (_disposed)
+        {
+            return;
+        }
 
-        _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
-        ViewModel.IsAnchored = _autoScroll.State == ScrollFollowState.Anchored;
+        if (!_handlersAttached)
+        {
+            _handlersAttached = true;
+            ViewModel.FramesAppended += OnFramesAppended;
+            ViewModel.BufferReplaced += OnBufferReplaced;
+            ViewModel.BufferCleared += OnBufferCleared;
+            ViewModel.JumpToBottomRequested += OnJumpToBottomRequested;
+            ViewModel.ScrollToIndexRequested += OnScrollToIndexRequested;
+            ViewModel.FocusSearchBoxRequested += OnFocusSearchBoxRequested;
+            ViewModel.SearchHighlightChanged += OnSearchHighlightChanged;
+            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+            LogCanvas.FollowStateChanged += OnCanvasFollowStateChanged;
+            LogCanvas.ZoomDeltaRequested += OnCanvasZoomDeltaRequested;
+            LogCanvas.ZoomResetRequested += OnCanvasZoomResetRequested;
+            LogCanvas.CopyTextRequested += OnCanvasCopyTextRequested;
+            LogCanvas.CopyRowRequested += OnCanvasCopyRowRequested;
+            LogCanvas.ClearRequested += OnCanvasClearRequested;
+        }
+
+        SyncCanvasConfiguration();
+        LogCanvas.SetFrozen(ViewModel.IsScrollPaused);
+        LogCanvas.UpdateSearchState(ViewModel.CompiledSearchFilter, ViewModel.ActiveMatchRowIndex);
+        ViewModel.IsAnchored = LogCanvas.FollowState == LogScrollFollowState.Anchored;
 
         if (DispatcherQueue is not null)
         {
@@ -61,59 +92,82 @@ public sealed partial class ReceiveViewportView : UserControl
         }
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void OnUnloaded(object sender, RoutedEventArgs e) => DetachHandlers();
+
+    private void DetachHandlers()
     {
         ViewModel.PauseBatchPump();
-        FramesScrollView.RemoveHandler(UIElement.PointerWheelChangedEvent, _zoomWheelHandler);
-        ViewModel.ScrollToBottomRequested -= OnScrollToBottomRequested;
-        ViewModel.PinToBottomRequested -= OnPinToBottomRequested;
-        ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
-        ViewModel.FocusSearchBoxRequested -= OnFocusSearchBoxRequested;
-        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _autoScroll.Detach();
-        ClearHoveredItem();
-    }
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(ReceiveViewportViewModel.ViewportFontSize) or nameof(ReceiveViewportViewModel.ViewportFontFamily))
-        {
-            ApplyViewportMetrics(ViewModel.ViewportFontSize, ViewModel.ViewportFontFamily);
-        }
-        else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
-        {
-            _autoScroll.SetFrozen(ViewModel.IsScrollPaused);
-        }
-    }
-
-    private void OnScrollToBottomRequested(object? sender, ContentAppendedEventArgs e)
-    {
-        _autoScroll.NotifyContentAppended(e.LayoutShiftExpected);
-    }
-
-    private void OnPinToBottomRequested(object? sender, ContentAppendedEventArgs e)
-    {
-        // Never call FramesRepeater.GetOrCreateElement(lastIndex) before scrolling: without an
-        // immediate StartBringIntoView(), ItemsRepeater pins the tail as RecommendedAnchorIndex
-        // while the ScrollView is still scrolled up, causing StackLayout to clear the visible
-        // range and realize backward across the entire gap (stalling the UI and drifting layout
-        // bounds so scrolling back up shows blank space). Let ScrollView.ScrollTo move the viewport
-        // first; EffectiveViewportChanged realizes the tail on demand and ScrollView.ExtentChanged
-        // re-pins if the measured extent adjusts.
-        _autoScroll.RequestPin(e.LayoutShiftExpected);
-    }
-
-    private void OnScrollToIndexRequested(object? sender, int index)
-    {
-        if (index < 0 || index >= ViewModel.Items.Count)
+        if (!_handlersAttached)
         {
             return;
         }
 
-        _autoScroll.Anchor();
-        var element = FramesRepeater.GetOrCreateElement(index);
-        element?.StartBringIntoView();
+        _handlersAttached = false;
+        ViewModel.FramesAppended -= OnFramesAppended;
+        ViewModel.BufferReplaced -= OnBufferReplaced;
+        ViewModel.BufferCleared -= OnBufferCleared;
+        ViewModel.JumpToBottomRequested -= OnJumpToBottomRequested;
+        ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
+        ViewModel.FocusSearchBoxRequested -= OnFocusSearchBoxRequested;
+        ViewModel.SearchHighlightChanged -= OnSearchHighlightChanged;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+
+        LogCanvas.FollowStateChanged -= OnCanvasFollowStateChanged;
+        LogCanvas.ZoomDeltaRequested -= OnCanvasZoomDeltaRequested;
+        LogCanvas.ZoomResetRequested -= OnCanvasZoomResetRequested;
+        LogCanvas.CopyTextRequested -= OnCanvasCopyTextRequested;
+        LogCanvas.CopyRowRequested -= OnCanvasCopyRowRequested;
+        LogCanvas.ClearRequested -= OnCanvasClearRequested;
     }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ReceiveViewportViewModel.ViewportFontSize)
+            or nameof(ReceiveViewportViewModel.ViewportFontFamily)
+            or nameof(ReceiveViewportViewModel.ShowTimestamps)
+            or nameof(ReceiveViewportViewModel.WrapsPayload))
+        {
+            SyncCanvasConfiguration();
+        }
+        else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
+        {
+            LogCanvas.SetFrozen(ViewModel.IsScrollPaused);
+        }
+    }
+
+    private void SyncCanvasConfiguration()
+    {
+        var (aliasA, aliasB) = ViewModel.GetChannelAliasesForRender();
+        LogCanvas.UpdateDisplayConfiguration(
+            fontSize: ViewModel.ViewportFontSize,
+            fontFamily: ViewModel.ViewportFontFamily,
+            showTimestamps: ViewModel.ShowTimestamps,
+            isBusMonitor: ViewModel.IsBusMonitor,
+            wrapsPayload: ViewModel.WrapsPayload,
+            channelAAlias: aliasA,
+            channelBAlias: aliasB);
+    }
+
+    private void OnFramesAppended(object? sender, (int AddedCount, int EvictedCount) delta) =>
+        LogCanvas.NotifyFramesAppended(delta.AddedCount, delta.EvictedCount);
+
+    private void OnBufferReplaced(object? sender, bool clearSelection)
+    {
+        SyncCanvasConfiguration();
+        LogCanvas.NotifyBufferReplaced(clearSelection);
+    }
+
+    private void OnBufferCleared(object? sender, EventArgs e) =>
+        LogCanvas.NotifyBufferCleared();
+
+    private void OnJumpToBottomRequested(object? sender, EventArgs e) =>
+        LogCanvas.JumpToBottom();
+
+    private void OnScrollToIndexRequested(object? sender, int index) =>
+        LogCanvas.ScrollToRowIndex(index);
+
+    private void OnSearchHighlightChanged(object? sender, EventArgs e) =>
+        LogCanvas.UpdateSearchState(ViewModel.CompiledSearchFilter, ViewModel.ActiveMatchRowIndex);
 
     private void OnFocusSearchBoxRequested(object? sender, EventArgs e)
     {
@@ -121,65 +175,28 @@ public sealed partial class ReceiveViewportView : UserControl
         SearchQueryBox.SelectAll();
     }
 
-    private void OnScrollFollowStateChanged(object? sender, EventArgs e) =>
-        ViewModel.IsAnchored = _autoScroll.State == ScrollFollowState.Anchored;
+    private void OnCanvasFollowStateChanged(object? sender, EventArgs e) =>
+        ViewModel.IsAnchored = LogCanvas.FollowState == LogScrollFollowState.Anchored;
 
-    private void ApplyViewportMetrics(double fontSize, string fontFamily)
-    {
-        FramesScrollView.FontSize = fontSize;
-        FramesScrollView.FontFamily = ViewportFontResolver.CreateFontFamily(fontFamily);
-        _autoScroll.StickyThreshold = fontSize * StickyThresholdLineFactor;
-    }
+    private void OnCanvasZoomDeltaRequested(object? sender, double delta) =>
+        _messenger.Send(new ZoomViewportMessage(delta));
+
+    private void OnCanvasZoomResetRequested(object? sender, EventArgs e) =>
+        _messenger.Send(new ZoomViewportMessage(0, Reset: true));
+
+    private void OnCanvasCopyTextRequested(object? sender, string text) =>
+        ViewModel.CopyTextToClipboard(text);
+
+    private void OnCanvasCopyRowRequested(object? sender, RenderedFrameItem item) =>
+        ViewModel.CopyRow(item);
+
+    private void OnCanvasClearRequested(object? sender, EventArgs e) =>
+        ViewModel.ClearViewport();
 
     private void OnOpenFontSettingsClicked(object sender, RoutedEventArgs e)
     {
         ViewportFontFlyout.Hide();
         ViewModel.OpenFontSettings();
-    }
-
-    private void OnScrollViewPointerWheelChanged(object sender, PointerRoutedEventArgs e)
-    {
-        var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (!ctrlDown)
-        {
-            return;
-        }
-
-        var delta = e.GetCurrentPoint(FramesScrollView).Properties.MouseWheelDelta;
-        if (delta != 0)
-        {
-            e.Handled = true;
-            _messenger.Send(new ZoomViewportMessage(delta > 0 ? 1.0 : -1.0));
-        }
-    }
-
-    private void OnViewportPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-        if (!ctrlDown)
-        {
-            return;
-        }
-
-        if (e.Key == VirtualKey.C && ViewModel.CopySelectedRows())
-        {
-            e.Handled = true;
-        }
-        else if (e.Key is VirtualKey.Add or (VirtualKey)187)
-        {
-            e.Handled = true;
-            _messenger.Send(new ZoomViewportMessage(1.0));
-        }
-        else if (e.Key is VirtualKey.Subtract or (VirtualKey)189)
-        {
-            e.Handled = true;
-            _messenger.Send(new ZoomViewportMessage(-1.0));
-        }
-        else if (e.Key is VirtualKey.Number0 or VirtualKey.NumberPad0)
-        {
-            e.Handled = true;
-            _messenger.Send(new ZoomViewportMessage(0, Reset: true));
-        }
     }
 
     private void OnSearchBoxKeyDown(object sender, KeyRoutedEventArgs e)
@@ -201,106 +218,6 @@ public sealed partial class ReceiveViewportView : UserControl
             {
                 ViewModel.FindNextMatch();
             }
-        }
-    }
-
-    private void OnRowPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
-        {
-            var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
-            ViewModel.ToggleRowSelection(item, multiSelect: ctrlDown);
-        }
-    }
-
-    private void OnRowPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: RenderedFrameItem item })
-        {
-            if (!ReferenceEquals(_hoveredItem, item))
-            {
-                ClearHoveredItem();
-                _hoveredItem = item;
-            }
-
-            item.IsHovered = true;
-        }
-    }
-
-    private void OnRowPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        // Exited also bubbles when moving onto a child (the copy button); keep the row hovered
-        // while the pointer is still inside its bounds.
-        if (sender is FrameworkElement { DataContext: RenderedFrameItem item } row)
-        {
-            var inside = IsPointerInside(row, e);
-            item.IsHovered = inside;
-            if (!inside && ReferenceEquals(_hoveredItem, item))
-            {
-                _hoveredItem = null;
-            }
-        }
-    }
-
-    private void OnScrollViewPointerExited(object sender, PointerRoutedEventArgs e) =>
-        ClearHoveredItem();
-
-    private void OnFramesRepeaterElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
-    {
-        if (args.Element is FrameworkElement { DataContext: RenderedFrameItem item })
-        {
-            item.IsHovered = false;
-            if (ReferenceEquals(_hoveredItem, item))
-            {
-                _hoveredItem = null;
-            }
-        }
-    }
-
-    private void ClearHoveredItem()
-    {
-        if (_hoveredItem is not null)
-        {
-            _hoveredItem.IsHovered = false;
-            _hoveredItem = null;
-        }
-    }
-
-    private void OnRowCopyGotFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
-        {
-            item.IsActionFocused = true;
-        }
-    }
-
-    private void OnRowCopyLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
-        {
-            item.IsActionFocused = false;
-        }
-    }
-
-    private static bool IsPointerInside(FrameworkElement element, RoutedEventArgs e)
-    {
-        if (e is not PointerRoutedEventArgs pointerArgs)
-        {
-            return false;
-        }
-
-        var position = pointerArgs.GetCurrentPoint(element).Position;
-        return position.X >= 0
-            && position.Y >= 0
-            && position.X <= element.ActualWidth
-            && position.Y <= element.ActualHeight;
-    }
-
-    private void OnCopyRowClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: RenderedFrameItem item })
-        {
-            ViewModel.CopyRow(item);
         }
     }
 }

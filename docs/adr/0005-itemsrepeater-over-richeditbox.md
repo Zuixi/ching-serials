@@ -1,6 +1,6 @@
 # ADR-0005: Virtualized `ItemsRepeater` + 33 ms Batch Pump Over `RichEditBox`
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR-0016](0016-win2d-directwrite-virtual-log-viewport.md)
 - **Date**: 2026-11-28
 
 ## Context

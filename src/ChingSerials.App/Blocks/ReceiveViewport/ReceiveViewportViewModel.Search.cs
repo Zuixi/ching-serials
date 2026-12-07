@@ -63,27 +63,65 @@ public sealed partial class ReceiveViewportViewModel
     [RelayCommand]
     public void FindNextMatch()
     {
-        if (_matchIndices.Count == 0)
+        if (_matchSeqRing.IsEmpty)
         {
             return;
         }
 
-        _currentMatchIndex = (_currentMatchIndex + 1) % _matchIndices.Count;
+        int nextIdx;
+        if (_activeMatchSequenceId <= 0)
+        {
+            nextIdx = 0;
+        }
+        else if (_matchSeqRing.TryFindIndex(_activeMatchSequenceId, out var currentIdx))
+        {
+            nextIdx = (currentIdx + 1) % _matchSeqRing.Count;
+        }
+        else
+        {
+            var lb = _matchSeqRing.FindLowerBoundIndex(_activeMatchSequenceId);
+            nextIdx = lb < _matchSeqRing.Count ? lb : 0;
+        }
+
+        _activeMatchSequenceId = _matchSeqRing[nextIdx];
         UpdateMatchCountText();
-        ScrollToIndexRequested?.Invoke(this, _matchIndices[_currentMatchIndex]);
+        SearchHighlightChanged?.Invoke(this, EventArgs.Empty);
+        if (Frames.TryFindIndexBySequenceId(_activeMatchSequenceId, out var rowIdx))
+        {
+            ScrollToIndexRequested?.Invoke(this, rowIdx);
+        }
     }
 
     [RelayCommand]
     public void FindPreviousMatch()
     {
-        if (_matchIndices.Count == 0)
+        if (_matchSeqRing.IsEmpty)
         {
             return;
         }
 
-        _currentMatchIndex = _currentMatchIndex <= 0 ? _matchIndices.Count - 1 : _currentMatchIndex - 1;
+        int prevIdx;
+        if (_activeMatchSequenceId <= 0)
+        {
+            prevIdx = _matchSeqRing.Count - 1;
+        }
+        else if (_matchSeqRing.TryFindIndex(_activeMatchSequenceId, out var currentIdx))
+        {
+            prevIdx = currentIdx <= 0 ? _matchSeqRing.Count - 1 : currentIdx - 1;
+        }
+        else
+        {
+            var lb = _matchSeqRing.FindLowerBoundIndex(_activeMatchSequenceId);
+            prevIdx = lb > 0 ? lb - 1 : _matchSeqRing.Count - 1;
+        }
+
+        _activeMatchSequenceId = _matchSeqRing[prevIdx];
         UpdateMatchCountText();
-        ScrollToIndexRequested?.Invoke(this, _matchIndices[_currentMatchIndex]);
+        SearchHighlightChanged?.Invoke(this, EventArgs.Empty);
+        if (Frames.TryFindIndexBySequenceId(_activeMatchSequenceId, out var rowIdx))
+        {
+            ScrollToIndexRequested?.Invoke(this, rowIdx);
+        }
     }
 
     public void Receive(FocusSearchMessage message) =>
@@ -166,10 +204,10 @@ public sealed partial class ReceiveViewportViewModel
         IsRegexError = false;
         RegexErrorTooltip = string.Empty;
         _compiledFilter = compiled;
-        ReprojectAllInBackgroundAsync().Forget();
+        ReprojectAllInBackgroundAsync(clearSelection: false).Forget();
     }
 
-    private async Task ReprojectAllInBackgroundAsync()
+    private async Task ReprojectAllInBackgroundAsync(bool clearSelection = false)
     {
         var previousCts = _reprojectCts;
         var nextCts = new CancellationTokenSource();
@@ -208,18 +246,44 @@ public sealed partial class ReceiveViewportViewModel
 
             _dispatcher.Enqueue(() =>
             {
-                if (token.IsCancellationRequested)
+                if (_disposed || token.IsCancellationRequested)
                 {
                     return;
                 }
 
-                Items.ReplaceAll(projected);
+                // Invalidate any stale in-flight delta, replace with reprojected snapshot, then
+                // immediately catch up frames that arrived during Task.Run so the UI never flickers.
+                _projectionGeneration++;
+                Frames.ReplaceAll(projected);
                 _pumpEngine.ResetCursor(latestSeq, snapshot.Count);
-                IsEmptyState = Items.Count == 0;
+
+                var store = _workspace.Frames;
+                if (store.LatestSequenceId > latestSeq)
+                {
+                    var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
+                    var catchUp = _pumpEngine.PullDelta(
+                        store,
+                        display,
+                        filter,
+                        _tickBuffer,
+                        FrameBatchPumpEngine.DefaultMaxPullPerTick,
+                        channelAAlias,
+                        channelBAlias);
+                    if (catchUp.WasReset)
+                    {
+                        Frames.ReplaceAll(_tickBuffer);
+                    }
+                    else if (_tickBuffer.Count > 0)
+                    {
+                        Frames.AppendRange(_tickBuffer, maxItems);
+                    }
+                }
+
+                IsEmptyState = Frames.IsEmpty;
                 RebuildMatchIndices();
 
-                ScrollToBottomRequested?.Invoke(this, ContentAppendedEventArgs.WithLayoutShift);
-
+                BufferReplaced?.Invoke(this, clearSelection);
+                SearchHighlightChanged?.Invoke(this, EventArgs.Empty);
                 NotifyShowJumpToBottomPillIfChanged();
             });
         }
@@ -229,28 +293,85 @@ public sealed partial class ReceiveViewportViewModel
         }
     }
 
+    private void UpdateMatchRingIncremental(List<RenderedFrameItem> appendedItems, int evictedCount)
+    {
+        if (!_compiledFilter.HasQuery || !_compiledFilter.IsValid)
+        {
+            if (!_matchSeqRing.IsEmpty)
+            {
+                _matchSeqRing.Clear();
+                _activeMatchSequenceId = 0;
+                UpdateMatchCountText();
+            }
+
+            return;
+        }
+
+        var changed = false;
+        if (evictedCount > 0)
+        {
+            if (Frames.IsEmpty)
+            {
+                if (!_matchSeqRing.IsEmpty)
+                {
+                    _matchSeqRing.Clear();
+                    changed = true;
+                }
+            }
+            else if (_matchSeqRing.EvictOlderThan(Frames.FirstSequenceId) > 0)
+            {
+                changed = true;
+            }
+        }
+
+        var firstRemaining = Frames.FirstSequenceId;
+        for (var i = 0; i < appendedItems.Count; i++)
+        {
+            var item = appendedItems[i];
+            if (item.IsSearchMatch && item.SequenceId >= firstRemaining)
+            {
+                _matchSeqRing.Append(item.SequenceId);
+                changed = true;
+            }
+        }
+
+        if (_matchSeqRing.IsEmpty)
+        {
+            _activeMatchSequenceId = 0;
+        }
+        else if (_activeMatchSequenceId <= 0 || _activeMatchSequenceId < _matchSeqRing[0])
+        {
+            _activeMatchSequenceId = _matchSeqRing[0];
+        }
+
+        if (changed)
+        {
+            UpdateMatchCountText();
+        }
+    }
+
     private void RebuildMatchIndices()
     {
-        var matches = new List<int>();
+        _matchSeqRing.Clear();
         if (_compiledFilter.HasQuery && _compiledFilter.IsValid)
         {
-            for (var i = 0; i < Items.Count; i++)
+            for (var i = 0; i < Frames.Count; i++)
             {
-                if (Items[i].IsSearchMatch)
+                var item = Frames[i];
+                if (item.IsSearchMatch)
                 {
-                    matches.Add(i);
+                    _matchSeqRing.Append(item.SequenceId);
                 }
             }
         }
 
-        _matchIndices = matches;
-        if (_matchIndices.Count == 0)
+        if (_matchSeqRing.IsEmpty)
         {
-            _currentMatchIndex = -1;
+            _activeMatchSequenceId = 0;
         }
-        else if (_currentMatchIndex < 0 || _currentMatchIndex >= _matchIndices.Count)
+        else if (_activeMatchSequenceId <= 0 || !_matchSeqRing.TryFindIndex(_activeMatchSequenceId, out _))
         {
-            _currentMatchIndex = 0;
+            _activeMatchSequenceId = _matchSeqRing[0];
         }
 
         UpdateMatchCountText();
@@ -264,8 +385,13 @@ public sealed partial class ReceiveViewportViewModel
             return;
         }
 
-        MatchCountText = _matchIndices.Count == 0
-            ? "0 / 0"
-            : string.Create(CultureInfo.InvariantCulture, $"{_currentMatchIndex + 1} / {_matchIndices.Count}");
+        if (_matchSeqRing.IsEmpty)
+        {
+            MatchCountText = "0 / 0";
+            return;
+        }
+
+        var displayIdx = _matchSeqRing.TryFindIndex(_activeMatchSequenceId, out var foundIdx) ? foundIdx + 1 : 1;
+        MatchCountText = string.Create(CultureInfo.InvariantCulture, $"{displayIdx} / {_matchSeqRing.Count}");
     }
 }

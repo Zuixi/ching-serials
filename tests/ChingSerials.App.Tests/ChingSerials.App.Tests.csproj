@@ -48,11 +48,18 @@
       <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.InteractiveExperiences.Projection.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <Reference Include="Microsoft.Graphics.Canvas">
+      <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Graphics.Canvas.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
     <!-- The self-contained Windows App SDK adds a module initializer to ChingSerials.App that
          loads the native runtime on the first type use; the test host needs those files too. -->
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Graphics.Canvas*.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
     <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.WindowsAppRuntime*.dll"
           CopyToOutputDirectory="PreserveNewest"
           Link="%(Filename)%(Extension)" />

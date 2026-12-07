@@ -270,6 +270,18 @@
   <data name="ReceiveViewport_CopyRowButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Copy frame</value>
   </data>
+  <data name="ReceiveViewport_ContextCopy.Text" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="ReceiveViewport_ContextCopyWithMetadata.Text" xml:space="preserve">
+    <value>Copy with timestamps</value>
+  </data>
+  <data name="ReceiveViewport_ContextSelectAll.Text" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="ReceiveViewport_ContextClear.Text" xml:space="preserve">
+    <value>Clear</value>
+  </data>
   <data name="ReceiveViewport_EmptyStateTitle.Text" xml:space="preserve">
     <value>Ready to inspect serial traffic</value>
   </data>
@@ -1804,7 +1816,10 @@ Ctrl+E	Focus the send box
 Ctrl+F	Search and filter
 Ctrl+L	Clear the log
 Ctrl+P	Pause / resume scrolling
-Ctrl+C	Copy selected frames (in receive viewport)
+Ctrl+C	Copy selected text (in receive viewport)
+Ctrl+Shift+C	Copy selected text with timestamps &amp; badges
+Ctrl+A	Select all visible log frames
+Alt+Drag	Column / block selection (ideal for HEX &amp; HEX+ASCII)
 Ctrl+= / - / 0	Zoom receive font size (also Ctrl+Wheel)
 Alt+C	Send Ctrl+C (0x03) interrupt
 Ctrl+1..9	Run a Quick Command slot

@@ -270,6 +270,18 @@
   <data name="ReceiveViewport_CopyRowButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>复制该帧</value>
   </data>
+  <data name="ReceiveViewport_ContextCopy.Text" xml:space="preserve">
+    <value>复制</value>
+  </data>
+  <data name="ReceiveViewport_ContextCopyWithMetadata.Text" xml:space="preserve">
+    <value>复制（含时间戳与方向）</value>
+  </data>
+  <data name="ReceiveViewport_ContextSelectAll.Text" xml:space="preserve">
+    <value>全选</value>
+  </data>
+  <data name="ReceiveViewport_ContextClear.Text" xml:space="preserve">
+    <value>清空</value>
+  </data>
   <data name="ReceiveViewport_EmptyStateTitle.Text" xml:space="preserve">
     <value>就绪 — 等待串口数据</value>
   </data>
@@ -1804,7 +1816,10 @@ Ctrl+E	聚焦发送框
 Ctrl+F	搜索与过滤
 Ctrl+L	清空日志
 Ctrl+P	暂停 / 继续滚动
-Ctrl+C	复制选中帧（接收区）
+Ctrl+C	复制选中文本（接收区）
+Ctrl+Shift+C	复制选中文本（含时间戳与方向）
+Ctrl+A	全选当前可见日志
+Alt+拖拽	矩形列块选择（适合 HEX 与 HEX+ASCII 模式）
 Ctrl+= / - / 0	缩放接收区字号（也支持 Ctrl+滚轮）
 Alt+C	发送 Ctrl+C (0x03) 中断
 Ctrl+1..9	运行快捷命令槽位

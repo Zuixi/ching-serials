@@ -1,3 +1,4 @@
+using ChingSerials.App.Blocks.ReceiveViewport.Engine;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core;
@@ -7,7 +8,6 @@ using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Controls;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport;
 
@@ -51,8 +51,11 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private readonly IMessenger _messenger;
     private readonly FrameBatchPumpEngine _pumpEngine = new();
     private readonly List<RenderedFrameItem> _tickBuffer = new(FrameBatchPumpEngine.DefaultMaxPullPerTick);
-    private readonly HashSet<long> _selectedSequenceIds = [];
+    private readonly List<DataFrame> _bgRawStaging = new(FrameBatchPumpEngine.DefaultMaxPullPerTick);
+    private readonly List<RenderedFrameItem> _bgProjectedStaging = new(FrameBatchPumpEngine.DefaultMaxPullPerTick);
+    private readonly LogMatchSequenceRing _matchSeqRing = new();
 
+    private DispatcherQueue? _dispatcherQueue;
     private DispatcherQueueTimer? _batchTimer;
     private DispatcherQueueTimer? _searchDebounceTimer;
     private CancellationTokenSource? _reprojectCts;
@@ -65,13 +68,14 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private long _garbledSampleEscapedBytes;
     private long _garbledSampleControlBytes;
     private byte _lastBusChannelFilter;
-    private int _currentMatchIndex = -1;
+    private long _activeMatchSequenceId;
+    private int _projectionGeneration;
+    private int _backgroundDeltaInFlight;
     private int _idleDisconnectedTicks;
     private long _lastEvictedFrameCount = -1;
     private bool _lastShowJumpToBottomPill;
     private bool _isBatchPumpActive;
     private bool _hasPendingSearchDebounce;
-    private List<int> _matchIndices = [];
     private bool _isInitializing;
     private bool _disposed;
 
@@ -149,7 +153,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _dispatcher = dispatcher;
         _messenger = messenger;
 
-        Items = new BulkObservableCollection<RenderedFrameItem>();
+        Frames = new LogFrameBuffer();
 
         EncodingOptions =
         [
@@ -215,7 +219,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         RefreshLocalizedStrings();
     }
 
-    public BulkObservableCollection<RenderedFrameItem> Items { get; }
+    public LogFrameBuffer Frames { get; }
 
     public EncodingOptionItem[] EncodingOptions { get; }
 
@@ -227,18 +231,17 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     public bool IsHexAsciiMode => ViewMode == ReceiveViewMode.HexAscii;
 
-    /// <summary>
-    /// Text mode constrains width to the viewport for line wrapping; HEX modes keep fixed byte
-    /// columns and scroll horizontally instead of wrapping.
-    /// </summary>
-    public ScrollingContentOrientation ViewportContentOrientation =>
-        ViewMode == ReceiveViewMode.Text ? ScrollingContentOrientation.Vertical : ScrollingContentOrientation.Both;
+    public bool WrapsPayload => ViewMode == ReceiveViewMode.Text;
 
-    public ScrollingScrollBarVisibility ViewportHorizontalScrollBar =>
-        ViewMode == ReceiveViewMode.Text ? ScrollingScrollBarVisibility.Hidden : ScrollingScrollBarVisibility.Visible;
+    public CompiledSearchFilter CompiledSearchFilter => _compiledFilter;
 
-    public ScrollingScrollMode ViewportHorizontalScrollMode =>
-        ViewMode == ReceiveViewMode.Text ? ScrollingScrollMode.Disabled : ScrollingScrollMode.Auto;
+    public int ActiveMatchRowIndex =>
+        _activeMatchSequenceId > 0 && Frames.TryFindIndexBySequenceId(_activeMatchSequenceId, out var rowIndex)
+            ? rowIndex
+            : -1;
+
+    public (string? ChannelAAlias, string? ChannelBAlias) GetChannelAliasesForRender() =>
+        GetChannelAliases();
 
     public bool IsDelimiterMode => SelectedFramingMode?.Mode == FramingMode.Delimiter;
 
@@ -254,6 +257,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         var resuming = _batchTimer is not null;
+        _dispatcherQueue = dispatcherQueue;
         _isBatchPumpActive = true;
         _idleDisconnectedTicks = 0;
 
@@ -323,28 +327,116 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             return;
         }
 
-        if (!PullDeltaFramesNow())
+        if (Volatile.Read(ref _backgroundDeltaInFlight) != 0)
         {
-            if (_workspace.IsTabIdle()
-                && store.LatestSequenceId == _pumpEngine.LastRenderedSequenceId)
+            return;
+        }
+
+        if (TryScheduleBackgroundDeltaPull())
+        {
+            _idleDisconnectedTicks = 0;
+            return;
+        }
+
+        if (_workspace.IsTabIdle()
+            && store.LatestSequenceId == _pumpEngine.LastRenderedSequenceId)
+        {
+            _idleDisconnectedTicks++;
+            if (_idleDisconnectedTicks >= IdleStopTickThreshold && _batchTimer is { IsRunning: true })
             {
-                _idleDisconnectedTicks++;
-                if (_idleDisconnectedTicks >= IdleStopTickThreshold && _batchTimer is { IsRunning: true })
-                {
-                    _batchTimer.Stop();
-                }
-            }
-            else
-            {
-                _idleDisconnectedTicks = 0;
+                _batchTimer.Stop();
             }
         }
+        else
+        {
+            _idleDisconnectedTicks = 0;
+        }
+    }
+
+    private bool TryScheduleBackgroundDeltaPull()
+    {
+        var store = _workspace.Frames;
+        if (!_pumpEngine.TryCopyIncrementalRawFrames(
+            store,
+            _bgRawStaging,
+            FrameBatchPumpEngine.DefaultMaxPullPerTick,
+            out var needsSyncReset,
+            out var storeCount))
+        {
+            if (needsSyncReset)
+            {
+                return PullDeltaFramesNow();
+            }
+
+            return false;
+        }
+
+        var generation = _projectionGeneration;
+        var display = _workspace.DisplayOptions;
+        var filter = _compiledFilter;
+        var (channelAAlias, channelBAlias) = GetChannelAliases();
+        var lastSeq = _bgRawStaging[^1].SequenceId;
+        var queue = _dispatcherQueue;
+        if (Interlocked.CompareExchange(ref _backgroundDeltaInFlight, 1, 0) != 0)
+        {
+            return true;
+        }
+
+        Task.Run(() =>
+        {
+            try
+            {
+                var tickResult = FrameBatchPumpEngine.ProjectRawBatch(
+                    _bgRawStaging,
+                    display,
+                    filter,
+                    _bgProjectedStaging,
+                    channelAAlias,
+                    channelBAlias);
+
+                void CompleteOnUi()
+                {
+                    Volatile.Write(ref _backgroundDeltaInFlight, 0);
+                    if (_disposed || generation != _projectionGeneration || IsScrollPaused)
+                    {
+                        return;
+                    }
+
+                    _pumpEngine.ResetCursor(lastSeq, storeCount);
+                    ApplyProjectedDeltaOnUiThread(tickResult, _bgProjectedStaging, notifyScroll: true);
+                }
+
+                if (queue is not null)
+                {
+                    if (!queue.TryEnqueue(CompleteOnUi))
+                    {
+                        Volatile.Write(ref _backgroundDeltaInFlight, 0);
+                    }
+                }
+                else
+                {
+                    _dispatcher.Enqueue(CompleteOnUi);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"[ChingSerials.App] Background frame projection failed: {ex.Message}");
+                Volatile.Write(ref _backgroundDeltaInFlight, 0);
+            }
+        }).Forget();
+
+        return true;
     }
 
     private bool PullDeltaFramesNow(bool notifyScroll = true)
     {
+        // Invalidate any in-flight background batch so synchronous pulls remain strictly ordered.
+        if (Volatile.Read(ref _backgroundDeltaInFlight) != 0)
+        {
+            _projectionGeneration++;
+        }
+
         var store = _workspace.Frames;
-        var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
         var (channelAAlias, channelBAlias) = GetChannelAliases();
         var tickResult = _pumpEngine.PullDelta(
             store,
@@ -354,31 +446,54 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             FrameBatchPumpEngine.DefaultMaxPullPerTick,
             channelAAlias,
             channelBAlias);
+
+        if (tickResult.RawRxBytes > 0)
+        {
+            UpdateGarbledDetection(tickResult.RawRxBytes, tickResult.EscapedRxBytes, tickResult.UnexpectedControlBytes);
+        }
+
         if (!tickResult.WasReset && tickResult.AddedCount == 0)
         {
             return false;
         }
 
         _idleDisconnectedTicks = 0;
+        ApplyProjectedDeltaOnUiThread(tickResult, _tickBuffer, notifyScroll, garbledAlreadyUpdated: true);
+        return true;
+    }
 
-        var layoutShiftExpected = false;
+    private void ApplyProjectedDeltaOnUiThread(
+        FrameBatchTickResult tickResult,
+        List<RenderedFrameItem> items,
+        bool notifyScroll,
+        bool garbledAlreadyUpdated = false)
+    {
+        if (!garbledAlreadyUpdated && tickResult.RawRxBytes > 0)
+        {
+            UpdateGarbledDetection(tickResult.RawRxBytes, tickResult.EscapedRxBytes, tickResult.UnexpectedControlBytes);
+        }
+
+        if (!tickResult.WasReset && items.Count == 0)
+        {
+            return;
+        }
+
+        var maxItems = Math.Max(500, _settingsStore.Current.MaxBufferedFrames);
+        var evictedCount = 0;
+        var addedCount = 0;
         if (tickResult.WasReset)
         {
-            Items.ReplaceAll(_tickBuffer);
-            layoutShiftExpected = true;
-        }
-        else if (_tickBuffer.Count > 0)
-        {
-            layoutShiftExpected = Items.AddRange(_tickBuffer, maxItems);
-        }
-
-        IsEmptyState = Items.Count == 0;
-        UpdateGarbledDetection(tickResult.RawRxBytes, tickResult.EscapedRxBytes, tickResult.UnexpectedControlBytes);
-
-        if (_compiledFilter.HasQuery && _compiledFilter.IsValid)
-        {
+            Frames.ReplaceAll(items);
             RebuildMatchIndices();
         }
+        else if (items.Count > 0)
+        {
+            evictedCount = Frames.AppendRange(items, maxItems);
+            addedCount = items.Count;
+            UpdateMatchRingIncremental(items, evictedCount);
+        }
+
+        IsEmptyState = Frames.IsEmpty;
 
         if (notifyScroll && IsAnchored)
         {
@@ -390,13 +505,16 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             PendingNewCount = 0;
         }
 
-        if (notifyScroll)
+        if (tickResult.WasReset)
         {
-            ScrollToBottomRequested?.Invoke(this, ContentAppendedEventArgs.For(layoutShiftExpected));
+            BufferReplaced?.Invoke(this, false);
+        }
+        else if (addedCount > 0 || evictedCount > 0)
+        {
+            FramesAppended?.Invoke(this, (addedCount, evictedCount));
         }
 
         NotifyShowJumpToBottomPillIfChanged();
-        return true;
     }
 
     private void NotifyShowJumpToBottomPillIfChanged()
@@ -462,23 +580,20 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
         var batchTimer = _batchTimer;
         _batchTimer = null;
-        if (batchTimer is not null)
-        {
-            _dispatcher.Enqueue(() =>
-            {
-                batchTimer.Stop();
-                batchTimer.Tick -= OnBatchTick;
-            });
-        }
-
         var searchTimer = _searchDebounceTimer;
         _searchDebounceTimer = null;
-        if (searchTimer is not null)
+
+        if (_dispatcherQueue is null || _dispatcherQueue.HasThreadAccess)
+        {
+            StopAndDetachTimer(batchTimer, OnBatchTick);
+            StopAndDetachTimer(searchTimer, OnSearchDebounceTick);
+        }
+        else
         {
             _dispatcher.Enqueue(() =>
             {
-                searchTimer.Stop();
-                searchTimer.Tick -= OnSearchDebounceTick;
+                StopAndDetachTimer(batchTimer, OnBatchTick);
+                StopAndDetachTimer(searchTimer, OnSearchDebounceTick);
             });
         }
 
@@ -518,9 +633,9 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private void OnAppSettingsChanged(object? sender, AppSettings settings) =>
         _dispatcher.Enqueue(() =>
         {
-            if (!_disposed && Items.Count > settings.MaxBufferedFrames)
+            if (!_disposed && Frames.Count > settings.MaxBufferedFrames)
             {
-                ReprojectAllInBackgroundAsync().Forget();
+                ReprojectAllInBackgroundAsync(clearSelection: false).Forget();
             }
         });
 
@@ -562,6 +677,17 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         if (_isBatchPumpActive && !_disposed && _batchTimer is { IsRunning: false })
         {
             _batchTimer.Start();
+        }
+    }
+
+    private static void StopAndDetachTimer(
+        DispatcherQueueTimer? timer,
+        Windows.Foundation.TypedEventHandler<DispatcherQueueTimer, object> handler)
+    {
+        if (timer is not null)
+        {
+            timer.Stop();
+            timer.Tick -= handler;
         }
     }
 }

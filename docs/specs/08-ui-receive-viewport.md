@@ -1,7 +1,7 @@
 # Spec 08: Receive Viewport Block (`ChingSerials.App/Blocks/ReceiveViewport`)
 
 - **Owned Directory**: `src/ChingSerials.App/Blocks/ReceiveViewport/`
-- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md), [ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md)
+- **Related ADR**: [ADR-0004](../adr/0004-raw-first-frame-store-and-smart-framing.md), [ADR-0008](../adr/0008-multi-tab-per-session-di-scope.md), [ADR-0016](../adr/0016-win2d-directwrite-virtual-log-viewport.md) (supersedes [ADR-0005](../adr/0005-itemsrepeater-over-richeditbox.md))
 
 ---
 
@@ -16,9 +16,9 @@
   - `FrameViewProjector`: pure C# projector (unit-testable!) converting `DataFrame` + `DisplayOptions` -> `RenderedFrameItem` (using `EncodingRegistry.DecodeWithHexEscape` so invalid bytes render as `\xHH`, never `U+FFFD`). In `Text` mode, strips at most **one** trailing line break (`\r\n`, `\n`, or `\r`, including across ANSI SGR run boundaries) from the rendered projection so WinUI `TextBlock` never adds a phantom blank line per frame and multi-row copy never doubles newlines — while keeping `RawFrameStore`, `HEX`, `HEX+ASCII`, export, and disk recording byte-exact. For `TX` frames only, non-printable C0/DEL control bytes (other than `\t`, `\r`, `\n`) are rendered as `\xHH` after line-break trimming so sent control keys (such as `Ctrl+C` / `0x03`) stay visible without altering RX rendering or `GarbledDataDetector` counters.
   - **TX Provenance Badge (`[MCP]`)**: TX rows and Marker rows (agent notes written via `serial_log(action="note")`, rendered as `[MCP] note: ...`) set `RenderedFrameItem.ShowMcpBadge` when `DataFrame.Origin == FrameOrigin.Mcp` (read directly from the frame, zero per-tab lookup tables). RX frames never show an origin badge; manual Quick Command clicks/hotkeys are `User` and never badged.
   - `UiFrameBatcher`: 33 ms `DispatcherQueueTimer` polling delta frames from `IRawFrameStore`.
-  - Virtualized `ItemsRepeater` + WinUI 3 `ScrollView` (`ScrollPresenter`) with smart sticky-bottom auto-scroll + a floating jump-to-latest control (32 px accent circle, icon only) when scrolled up; the unread count rides in its tooltip and accessible name so the data plane never grows a label. Timestamp, direction badge, and payload columns inherit `FramesScrollView.FontSize` and `FramesScrollView.FontFamily` directly so font size and family changes apply in `O(1)` without re-projecting frames or wrapping `ItemsRepeater`. Viewport zoom (`Ctrl+Wheel` / `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / Font flyout) updates the active tab immediately and debounces persistence to `AppSettings.ViewportFontSize` (200 ms) so sibling tabs stay synchronized and the size persists across restarts.
-  - Row wrapping policy: `Text` mode wraps prose payloads; `HEX` / `HEX+ASCII` keep fixed byte columns (`NoWrap`) and hand overflow to horizontal scrolling so columns never shift. `RenderedFrameItem.WrapsPayload` carries the decision (UI-free, unit-testable) and `BoolToTextWrappingConverter` maps it in XAML.
-   - Ergonomic copy support: per-row copy button revealed on row hover, row selection, or keyboard focus (quiet by default), multi-row selection + `Ctrl+C`, and "Copy Visible" action. The reveal is an opacity fade (`BoolToOpacityConverter`), never `Visibility`: collapsing the button would drop it out of the tab order and reflow the payload column on every hover. Enforced by `UiStyleGuardTests.AppXaml_HoverRevealedRowActionsStayFocusable`.
+  - GPU-accelerated Direct2D / DirectWrite virtual log surface (`Rendering/LogCanvasControl` + `Rendering/LogCanvasRenderer`, backed by `Microsoft.Graphics.Win2D` `CanvasSwapChainPanel` + `CanvasSwapChain` and native WinUI vertical/horizontal `ScrollBar`s) driven by UI-free pure C# engine primitives (`Engine/LogFrameBuffer`, `Engine/LogRowHeightIndex`, `Engine/LogMatchSequenceRing`, `Engine/LogMaxWidthWindow`, `Engine/LogViewportScrollState`, `Engine/LogTextSelectionModel`, `Engine/LogColumnLayoutMetrics`, `Engine/LogFontFamilyResolver`). Renders strictly on demand via dirty-flag single-flight coalescing (`0%` idle CPU/GPU; `< 1 ms` per 50-line GPU draw), projects live 33 ms deltas off the UI thread, and releases GPU VRAM when a tab is unloaded. Viewport zoom (`Ctrl+Wheel` / `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / Font flyout) scales non-wrapping buffers in `O(1)`, updates visible wrapped rows immediately while rebuilding large buffers off the UI thread, and debounces persistence to `AppSettings.ViewportFontSize` (200 ms).
+  - Row wrapping policy: `Text` mode wraps prose payloads via DirectWrite `CanvasWordWrapping.Wrap` with lazy exact-height refinement in a 256-row block-sum ring deque (`LogRowHeightIndex`); `HEX` / `HEX+ASCII` keep fixed byte columns (`NoWrap`) and hand overflow to the horizontal `ScrollBar` so columns never shift.
+  - First-class terminal/editor selection & copy support: arbitrary cross-row character drag selection, double-click word / triple-click line selection, `Shift+Click`, `Ctrl+A` select-all (`O(1)`), `Alt+Drag` rectangular column block selection (ideal for `HEX` and `HEX+ASCII` columns), gutter full-row selection, drag-edge auto-scrolling, right-click context menu, WYSIWYG `Ctrl+C` + metadata `Ctrl+Shift+C`, a single pooled keyboard-focusable hover-copy overlay button (`Opacity` via `BoolToOpacityConverter`, enforced by `UiStyleGuardTests.AppXaml_HoverRevealedRowActionsStayFocusable`), and "Copy Visible". Inline search match spans are highlighted directly on realized rows via DirectWrite `GetCharacterRegions`.
 - **Does NOT own**: Raw frame buffering (owned by `RawFrameStore` in Core) or disk recording (owned by `FileRecorderTap`).
 
 ---
@@ -45,9 +45,9 @@ public sealed class RenderedFrameItem
     public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS" (or custom AliasA / AliasB in Bus Monitor)
     public bool ShowMcpBadge { get; init; }                     // v2.1 (M11): (Direction is Tx or Marker) && DataFrame.Origin == FrameOrigin.Mcp
     public string PlainText { get; init; } = string.Empty;      // Used for render fast-path, copy & search matching (Text mode trims single trailing line break)
+    public bool WrapsPayload { get; init; } = true;
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }  // Non-null only in Text mode with ANSI
-    public bool IsSearchMatch { get; set; }
-    public bool IsSelected { get; set; }
+    public bool IsSearchMatch { get; init; }
 }
 ```
 
@@ -62,24 +62,22 @@ public sealed class RenderedFrameItem
    - If `store.Count == 0` or `store.OldestSequenceId > _lastRenderedSeq` -> session cleared or wrapped completely; reset viewport collection and rebuild from `store.SnapshotAll()`.
    - Otherwise -> pull up to `500` delta frames via `store.CopySince(_lastRenderedSeq, _scratchList, maxCount: 500)`.
 3. Project each delta frame via `FrameViewProjector.Project(frame, displayOptions, searchOptions)`.
-4. Append matching `RenderedFrameItem`s **strictly in `SequenceId` (host arrival) order** to `BulkObservableCollection`, and trim head items when count exceeds `MaxBufferedFrames` (e.g., 10,000). **Ordering invariant**: `ReceiveViewport` MUST NEVER sort or reorder items by `Timestamp` (in Dual-Port Bus Monitor tabs, Channel A and Channel B read completions may exhibit sub-millisecond `Timestamp` inversions while `SequenceId` stays strictly monotonic for `CopySince(_lastRenderedSeq)`).
+4. Append matching `RenderedFrameItem`s **strictly in `SequenceId` (host arrival) order** to `LogFrameBuffer`, and evict head items in `O(1)` when count exceeds `MaxBufferedFrames` (up to 100,000). **Ordering invariant**: `ReceiveViewport` MUST NEVER sort or reorder items by `Timestamp` (in Dual-Port Bus Monitor tabs, Channel A and Channel B read completions may exhibit sub-millisecond `Timestamp` inversions while `SequenceId` stays strictly monotonic for `CopySince(_lastRenderedSeq)`).
 5. **Auto-Scroll**:
-   - Owned by `Controls/AutoScrollController` (backed by the unit-tested, UI-free `Controls/AutoScrollStateMachine`), an **intent-driven** three-state machine over WinUI 3 `ScrollView`: `Following` (pinned to the newest frame), `Anchored` (user parked elsewhere, jump control visible), `Frozen` (explicit Pause). Distance-to-bottom geometry alone MUST NOT drive the state, because a batch append grows `ScrollableHeight` under a stationary viewport and would otherwise read as "the user scrolled up" — that race is what silently disabled auto-follow at high throughput.
-   - Ground-truth interaction intent comes directly from `ScrollView.State` (`Idle` / `Interaction` / `Inertia` / `Animation`), `IScrollController.IsScrollingWithMouseChanged` on `ScrollPresenter.VerticalScrollController` (mouse scrollbar thumb/track/button drags), `ScrollView.ScrollTo` `CorrelationId`s paired with `ScrollView.ScrollCompleted`, and `ScrollView.ExtentChanged` (plus `SizeChanged` for viewport resizes). `_lastObservedOffset` only records actual observed offsets (never future `ScrollTo` targets). Layout-induced offset shifts (ring-buffer head eviction paired with tail append, collection reset/reproject, or window shrink) are absorbed rather than mistaken for upward user scroll, while any upward user gesture immediately transitions `Following` -> `Anchored`.
-   - While `Anchored`, only a **downward** gesture returning within the sticky threshold of the bottom (`max(24, ViewportFontSize * 2.5)` DIPs) latches during `Interaction` / `IsScrollingWithMouse` / `Inertia` / `Animation` and transitions `Anchored` -> `Following` + pin when the gesture settles (or immediately on downward wheel / `End` when already clamped at the bottom), so a gentle upward scroll (< threshold) never snaps back down, pinning never fights an active scrollbar drag, and streaming growth before release does not defeat re-locking. Clicking the jump control cancels inertia and pins immediately.
-   - While `Following`, each 33 ms batch that appended frames pins to the bottom via `ScrollView.ScrollTo(..., ScrollingAnimationMode.Disabled)`, coalesced onto a `Low`-priority `DispatcherQueue` pass (no forced `UpdateLayout()` at 30 Hz), with a constant bottom inset on `FramesRepeater` so toggling the jump control never shifts the scrollbar track. Explicit user pins (`RequestPin` / resuming from `Frozen`) enqueue at `Normal` priority and arm bounded layout-mutation protection so `ItemsRepeater` `Reset` / head-eviction offset shifts under high-throughput floods cannot immediately revert `Following` back to `Anchored`, while real user upward gestures still cancel immediately.
-   - `Anchored` and `Frozen` both show the floating jump-to-latest control, whose tooltip and accessible name read `"Jump to latest (N new frames)"`; `Frozen` accumulates `N` without rendering new frames into view. Pause freezes UI only — capture and disk recording continue (see ADR-0005). Resuming Pause -> `Following` + pin.
+   - Owned by the deterministic, UI-free `Engine/LogViewportScrollState` (`Following` / `Anchored` / `Frozen`). Because the viewport owns its scroll offset directly, ring-buffer head eviction subtracts the exact evicted height from `VerticalOffset` atomically (zero jump, zero WinUI `ScrollPresenter` anchor contention), and above-viewport DirectWrite height refinements adjust `VerticalOffset` identically.
+   - Any upward wheel, scrollbar drag up, `PageUp`/`Home`, or **starting a drag text selection** immediately transitions `Following` -> `Anchored` so incoming serial streams never slide lines out from under the user's cursor. Scrolling back down within `StickyThreshold` (`max(24, ViewportFontSize * 2.5)` DIPs) re-locks `Following` cleanly on settle.
+   - `Anchored` and `Frozen` both show the floating jump-to-latest control, whose tooltip and accessible name read `"Jump to latest (N new frames)"`; `Frozen` accumulates `N` without rendering new frames into view. Pause freezes UI only — capture and disk recording continue. Resuming Pause or clicking Jump-to-latest snaps to bottom in `O(1)` and returns to `Following`.
 
 ### 3.2 Lossless Mode / Encoding / Filter Switch
 - Whenever `DisplayOptions` or `SearchFilterOptions` changes (debounced 150 ms for search typing):
   1. Take `store.SnapshotAll()`.
-  2. Re-project all frames on a background `Task.Run` (keeps UI snappy even with 10,000 frames!).
-  3. Swap into the virtualized `ItemsRepeater` items source on the UI thread and preserve scroll anchor / bottom lock.
-- Switching `Text <-> HEX` also calls `session.UpdateFraming(session.FramingOptions, newViewMode)` so **Smart Default Framing** adapts automatically when `FramingMode == Auto`!
+  2. Re-project all frames on a background `Task.Run` (keeps UI snappy even with 100,000 frames).
+  3. Swap into `LogFrameBuffer` on the UI thread, clear selection when the text representation (`ViewMode`/`Encoding`/`ParseAnsiColors`) changed, rebuild `LogRowHeightIndex`, and redraw on GPU.
+- Switching `Text <-> HEX` also calls `session.UpdateFraming(session.FramingOptions, newViewMode)` so **Smart Default Framing** adapts automatically when `FramingMode == Auto`.
 
-### 3.3 ANSI & Search Highlight Rendering
-- Use a lightweight attached behavior on the row's `TextBlock` (`Inlines`) that renders `AnsiTextRun`s + search highlight spans only when the item is realized by `ItemsRepeater` (and clears/reuses `Inlines` cleanly on element recycling!).
-- When `AnsiRuns == null` (HEX mode, HEX+ASCII mode, or plain ASCII lines with no `\x1b`), bind `Text="{x:Bind PlainText}"` directly with **zero `Run` allocations** — massive performance win for 95% of frames!
+### 3.3 GPU DirectWrite Rendering & Search/Selection Highlighting
+- `LogCanvasRenderer` caches 256–512 DirectWrite `CanvasTextLayout` objects in a viewport-scaled LRU pool (disposing evicted layouts immediately), pre-caches constant `RX`/`TX`/`SYS`/`[MCP]` badge layouts, and draws strictly visible rows on demand.
+- ANSI SGR styles (`SetColor`, `SetFontWeight`, `SetUnderline`) are applied once when a layout enters the LRU cache; inline search match highlights (`CompiledSearchFilter.FindMatchSpans`) and `SequenceId`-anchored stream/column/full-row selection rectangles are drawn via `CanvasTextLayout.GetCharacterRegions`.
 
 ---
 
@@ -89,7 +87,7 @@ public sealed class RenderedFrameItem
 |---|---|
 | **921600 baud continuous flood (thousands of frames/sec)** | Batcher caps pull at 500 frames per 33 ms tick; if `RawFrameStore` jumps ahead of `_lastRenderedSeq`, skips already-evicted frames cleanly so UI never falls behind permanently. |
 | **Invalid Regex typed into Search box** | Catch `RegexParseException`, highlight Search box border subtly with inline error tooltip, keep previous valid results without crashing. |
-| **Single huge frame (4096 bytes) in HEX+ASCII mode** | Renders cleanly with monospace 16-byte rows (`0000: 48 65 ... | He...`) without wrapping; the viewport scrolls horizontally and `ItemsRepeater` virtualizes height smoothly. |
+| **Single huge frame (4096 bytes) in HEX+ASCII mode** | Renders cleanly with monospace 16-byte rows (`0000: 48 65 ... | He...`) without wrapping; the viewport scrolls horizontally and `LogRowHeightIndex` virtualizes height smoothly. |
 | **Copying selected rows in Text vs HEX mode** | Copies `PlainText` (or `[Timestamp] [Dir] PlainText` when timestamps are enabled) joined by `Environment.NewLine`; strips ANSI escape sequences and single trailing line breaks on copy so multi-row copies never insert double blank lines. |
 | **NUL bytes (`0x00`) in Text mode** | `EncodingRegistry.DecodeWithHexEscape` replaces `0x00` with `\x00` so `TextBlock` never truncates the rest of the frame. |
 | **Clear viewport while File Recording is active** | Clears `RawFrameStore` and UI rows, displays a subtle toast/status hint confirming recording continues uninterrupted. |
@@ -99,7 +97,7 @@ public sealed class RenderedFrameItem
 ## 5. Threading & Performance Budget
 
 - **Frame rate**: Maintain `>= 30 FPS` interactive responsiveness under a sustained 921600 baud loopback flood.
-- **Memory**: Flat plateau after 10,000 buffered frames (zero leaked `TextBlock` `Run` references or event subscriptions on `ItemsRepeater` element recycling).
+- **Memory**: Flat plateau after the configured buffer limit (zero leaked `CanvasDevice.DeviceLost` subscriptions, GPU swap chains, or `CanvasTextLayout` objects across tab unload/reload/close).
 - **Zero per-frame UI dispatch**: Strictly pull-based on the 33 ms timer.
 
 ---

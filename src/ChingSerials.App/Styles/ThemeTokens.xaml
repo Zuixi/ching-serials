@@ -38,7 +38,9 @@
             <SolidColorBrush x:Key="LedActiveBrush" Color="#15803D" />
             <SolidColorBrush x:Key="LedInactiveBrush" Color="#CBD5E1" />
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#FEF08A" />
+            <SolidColorBrush x:Key="SearchMatchInlineHighlightBrush" Color="#FACC15" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#F0F1F2" />
+            <SolidColorBrush x:Key="LogSelectionFillBrush" Color="#440078D4" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#ECECEC" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#1A1A1B" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F6F6F6" />
@@ -68,7 +70,9 @@
             <SolidColorBrush x:Key="LedActiveBrush" Color="#4ADE80" />
             <SolidColorBrush x:Key="LedInactiveBrush" Color="#3F3F46" />
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="#362311" />
+            <SolidColorBrush x:Key="SearchMatchInlineHighlightBrush" Color="#854D0E" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="#292929" />
+            <SolidColorBrush x:Key="LogSelectionFillBrush" Color="#662674C8" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#343434" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#323232" />
@@ -97,7 +101,9 @@
             <SolidColorBrush x:Key="LedInactiveBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <!-- Keep row backdrops on ButtonFace so WindowText and signal badges stay readable over them. -->
             <SolidColorBrush x:Key="SearchMatchHighlightBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="SearchMatchInlineHighlightBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="SelectedRowBackgroundBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="LogSelectionFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />

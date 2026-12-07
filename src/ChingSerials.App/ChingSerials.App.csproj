@@ -46,6 +46,7 @@
     <PackageReference Include="CommunityToolkit.WinUI.Converters" />
     <PackageReference Include="ScottPlot" />
     <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 

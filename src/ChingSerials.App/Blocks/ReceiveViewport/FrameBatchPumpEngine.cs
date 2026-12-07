@@ -21,10 +21,99 @@ public sealed class FrameBatchPumpEngine
 
     public long LastRenderedSequenceId => _lastRenderedSequenceId;
 
+    public int LastKnownStoreCount => _lastKnownStoreCount;
+
     public void ResetCursor(long sequenceId, int storeCount)
     {
         _lastRenderedSequenceId = sequenceId;
         _lastKnownStoreCount = storeCount;
+    }
+
+    /// <summary>
+    /// Fast UI-thread peek that copies up to <paramref name="maxPullPerTick"/> raw frames for
+    /// off-UI-thread projection without advancing the cursor yet. Returns <c>false</c> when the
+    /// store is idle, cleared, or wrapped (caller handles reset/idle path directly).
+    /// </summary>
+    public bool TryCopyIncrementalRawFrames(
+        IRawFrameStore store,
+        List<DataFrame> outRawFrames,
+        int maxPullPerTick,
+        out bool needsSyncReset,
+        out int storeCount)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(outRawFrames);
+
+        outRawFrames.Clear();
+        needsSyncReset = false;
+
+        var latest = store.LatestSequenceId;
+        storeCount = store.Count;
+        var oldest = store.OldestSequenceId;
+
+        if (storeCount == 0)
+        {
+            needsSyncReset = _lastKnownStoreCount > 0;
+            return false;
+        }
+
+        if (latest == _lastRenderedSequenceId && _lastKnownStoreCount > 0)
+        {
+            return false;
+        }
+
+        if (_lastRenderedSequenceId > 0 && oldest > _lastRenderedSequenceId + 1)
+        {
+            needsSyncReset = true;
+            return false;
+        }
+
+        return store.CopySince(_lastRenderedSequenceId, outRawFrames, maxPullPerTick) > 0;
+    }
+
+    /// <summary>
+    /// Projects a previously copied raw batch on a background thread (pure, zero UI state).
+    /// </summary>
+    public static FrameBatchTickResult ProjectRawBatch(
+        IReadOnlyList<DataFrame> rawFrames,
+        DisplayOptions display,
+        CompiledSearchFilter filter,
+        List<RenderedFrameItem> outItems,
+        string? channelAAlias = null,
+        string? channelBAlias = null)
+    {
+        ArgumentNullException.ThrowIfNull(rawFrames);
+        ArgumentNullException.ThrowIfNull(display);
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(outItems);
+
+        outItems.Clear();
+        var rawBytes = 0;
+        var escapedBytes = 0;
+        var controlBytes = 0;
+
+        for (var i = 0; i < rawFrames.Count; i++)
+        {
+            var frame = rawFrames[i];
+            var projected = FrameViewProjector.Project(
+                in frame,
+                display,
+                filter,
+                out var raw,
+                out var escaped,
+                out var ctrl,
+                channelAAlias,
+                channelBAlias);
+            rawBytes += raw;
+            escapedBytes += escaped;
+            controlBytes += ctrl;
+            if (projected is not null)
+            {
+                outItems.Add(projected);
+            }
+        }
+
+        return new FrameBatchTickResult(WasReset: false, outItems.Count, rawBytes, escapedBytes, controlBytes);
     }
 
     public FrameBatchTickResult PullDelta(
