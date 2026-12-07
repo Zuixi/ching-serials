@@ -14,11 +14,15 @@ public static class McpHttpHostFactory
         McpOperationCoordinator operationCoordinator,
         Func<McpOutputMode> outputModeProvider,
         McpResourceSubscriptionHub? subscriptionHub = null,
-        Func<int>? defaultMaxReadBytesProvider = null) =>
+        Func<int>? defaultMaxReadBytesProvider = null,
+        Action<string>? onConnectionClosed = null,
+        IMcpAuditSink? auditSink = null) =>
         new McpHttpHost(
             agentService,
             operationCoordinator,
             outputModeProvider,
             subscriptionHub,
-            defaultMaxReadBytesProvider);
+            defaultMaxReadBytesProvider,
+            onConnectionClosed,
+            auditSink);
 }

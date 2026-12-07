@@ -15,8 +15,35 @@ namespace ChingSerials.Mcp.Protocol;
 /// </summary>
 public static class McpServerOptionsFactory
 {
+    private static readonly McpMessageFilter _catalogHashOutgoingFilter =
+        static next => async (context, cancellationToken) =>
+        {
+            if (context.JsonRpcMessage is JsonRpcResponse { Result: JsonObject result })
+            {
+                if (result["_meta"] is not JsonObject meta)
+                {
+                    meta = new JsonObject();
+                    result["_meta"] = meta;
+                }
+
+                meta[McpCatalog.CatalogHashMetaKey] = McpCatalog.Default.CatalogHash;
+            }
+
+            await next(context, cancellationToken).ConfigureAwait(false);
+        };
+
     /// <summary>Creates server options backed by <paramref name="agentService"/>.</summary>
     public static McpServerOptions Create(
+        ISerialAgentService agentService,
+        McpServerHostConfig? config = null)
+    {
+        var wiring = CreateWiring(agentService, config);
+        var options = new McpServerOptions();
+        wiring.Configure(options, populateTools: true);
+        return options;
+    }
+
+    internal static McpServerWiring CreateWiring(
         ISerialAgentService agentService,
         McpServerHostConfig? config = null)
     {
@@ -36,74 +63,91 @@ public static class McpServerOptionsFactory
             outputModeProvider,
             config.DefaultMaxReadBytesProvider);
         var fallbackSessionId = config.ConnectionId ?? $"mcp-session-{Guid.NewGuid():N}";
+        var serverVersion = config.ServerVersion ?? McpCatalog.ServerVersion;
 
-        var tools = new McpServerPrimitiveCollection<McpServerTool>();
-        foreach (var descriptor in McpCatalog.ToolDescriptors)
+        var tools = new McpServerTool[McpCatalog.ToolDescriptors.Count];
+        for (var i = 0; i < McpCatalog.ToolDescriptors.Count; i++)
         {
-            tools.Add(
-                McpServerTool.Create(
-                    descriptor.Method,
-                    _ => handlers,
-                    McpCatalog.CreateToolOptions(descriptor)));
+            var descriptor = McpCatalog.ToolDescriptors[i];
+            tools[i] = McpServerTool.Create(
+                descriptor.Method,
+                _ => handlers,
+                McpCatalog.CreateToolOptions(descriptor));
         }
 
-        var options = new McpServerOptions
+        return new McpServerWiring(
+            agentService,
+            subscriptionHub,
+            contextResolver,
+            fallbackSessionId,
+            serverVersion,
+            tools);
+    }
+
+    internal sealed class McpServerWiring(
+        ISerialAgentService agentService,
+        McpResourceSubscriptionHub subscriptionHub,
+        IMcpRequestContextResolver contextResolver,
+        string fallbackSessionId,
+        string serverVersion,
+        McpServerTool[] tools)
+    {
+        public IReadOnlyList<McpServerTool> Tools => tools;
+
+        /// <summary>
+        /// Configures a fresh <see cref="McpServerOptions"/> instance in place so every session or
+        /// stateless HTTP request owns isolated mutable <c>Filters</c>, <c>Handlers</c>,
+        /// <c>Capabilities</c>, and <c>ToolCollection</c> instances.
+        /// </summary>
+        public void Configure(McpServerOptions target, bool populateTools)
         {
-            ServerInfo = new Implementation
+            ArgumentNullException.ThrowIfNull(target);
+
+            target.ServerInfo = new Implementation
             {
                 Name = McpCatalog.ServerName,
-                Version = config.ServerVersion ?? McpCatalog.ServerVersion,
-            },
-            ServerInstructions = McpCatalog.ServerInstructions,
-            Capabilities = new ServerCapabilities
+                Version = serverVersion,
+            };
+            target.ServerInstructions = McpCatalog.ServerInstructions;
+            target.Capabilities = new ServerCapabilities
             {
                 Tools = new ToolsCapability { ListChanged = true },
                 Resources = new ResourcesCapability { Subscribe = true, ListChanged = false },
                 Prompts = new PromptsCapability { ListChanged = true },
                 Completions = new CompletionsCapability(),
-            },
-            ToolCollection = tools,
-            Handlers = new McpServerHandlers
-            {
-                ListResourcesHandler = (_, _) => ValueTask.FromResult(
-                    new ListResourcesResult { Resources = [.. McpCatalog.Resources] }),
-                ListResourceTemplatesHandler = (_, _) => ValueTask.FromResult(
-                    new ListResourceTemplatesResult { ResourceTemplates = [.. McpCatalog.ResourceTemplates] }),
-                ListPromptsHandler = (_, _) => ValueTask.FromResult(
-                    new ListPromptsResult { Prompts = [.. McpCatalog.Prompts] }),
-                ReadResourceHandler = (request, cancellationToken) =>
-                    ReadResourceAsync(agentService, contextResolver, request, cancellationToken),
-                GetPromptHandler = (request, cancellationToken) =>
-                    GetPromptAsync(agentService, contextResolver, request, cancellationToken),
-                SubscribeToResourcesHandler = (request, _) =>
-                    SubscribeAsync(subscriptionHub, fallbackSessionId, request),
-                UnsubscribeFromResourcesHandler = (request, _) =>
-                    UnsubscribeAsync(subscriptionHub, fallbackSessionId, request),
-                SubscriptionsListenHandler = (request, cancellationToken) =>
-                    ListenSubscriptionsAsync(subscriptionHub, request, cancellationToken),
-            },
-        };
+            };
 
-        var filters = new McpServerFilters();
-        filters.Message.OutgoingFilters.Add(
-            static next => async (context, cancellationToken) =>
+            if (populateTools)
             {
-                if (context.JsonRpcMessage is JsonRpcResponse { Result: JsonObject result })
+                var collection = new McpServerPrimitiveCollection<McpServerTool>();
+                foreach (var tool in tools)
                 {
-                    if (result["_meta"] is not JsonObject meta)
-                    {
-                        meta = new JsonObject();
-                        result["_meta"] = meta;
-                    }
-
-                    meta[McpCatalog.CatalogHashMetaKey] = McpCatalog.Default.CatalogHash;
+                    collection.Add(tool);
                 }
 
-                await next(context, cancellationToken).ConfigureAwait(false);
-            });
-        options.Filters = filters;
+                target.ToolCollection = collection;
+            }
 
-        return options;
+            var targetHandlers = target.Handlers;
+            targetHandlers.ListResourcesHandler = static (_, _) => ValueTask.FromResult(
+                new ListResourcesResult { Resources = [.. McpCatalog.Resources] });
+            targetHandlers.ListResourceTemplatesHandler = static (_, _) => ValueTask.FromResult(
+                new ListResourceTemplatesResult { ResourceTemplates = [.. McpCatalog.ResourceTemplates] });
+            targetHandlers.ListPromptsHandler = static (_, _) => ValueTask.FromResult(
+                new ListPromptsResult { Prompts = [.. McpCatalog.Prompts] });
+            targetHandlers.ReadResourceHandler = (request, cancellationToken) =>
+                ReadResourceAsync(agentService, contextResolver, request, cancellationToken);
+            targetHandlers.GetPromptHandler = (request, cancellationToken) =>
+                GetPromptAsync(agentService, contextResolver, request, cancellationToken);
+            targetHandlers.SubscribeToResourcesHandler = (request, _) =>
+                SubscribeAsync(subscriptionHub, fallbackSessionId, request);
+            targetHandlers.UnsubscribeFromResourcesHandler = (request, _) =>
+                UnsubscribeAsync(subscriptionHub, fallbackSessionId, request);
+            targetHandlers.SubscriptionsListenHandler = (request, cancellationToken) =>
+                ListenSubscriptionsAsync(subscriptionHub, request, cancellationToken);
+
+            target.Filters.Message.OutgoingFilters.Add(_catalogHashOutgoingFilter);
+        }
     }
 
     private static string ResolveSubscriptionSessionId(McpServer? server, string fallbackSessionId) =>

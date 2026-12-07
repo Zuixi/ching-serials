@@ -2,6 +2,7 @@ using ChingSerials.Core.Mcp;
 using ChingSerials.Mcp.Protocol;
 using ChingSerials.Mcp.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 using Xunit;
 
@@ -53,5 +54,51 @@ public sealed class McpProtocolServiceCollectionExtensionsTests
         Assert.Same(hub, provider.GetRequiredService<McpResourceSubscriptionHub>());
         Assert.Same(resolver, provider.GetRequiredService<IMcpRequestContextResolver>());
         Assert.Equal("di-connection", resolver.Resolve().ConnectionId);
+    }
+
+    [Fact]
+    public void AddChingSerialsMcpServer_ProducesIsolatedOptionsPerFactoryCall_WhileReusingTools()
+    {
+        var services = new ServiceCollection();
+        services.AddChingSerialsMcpServer(new FakeSerialAgentService());
+
+        using var provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredService<IOptionsFactory<McpServerOptions>>();
+
+        var first = factory.Create(Options.DefaultName);
+        var second = factory.Create(Options.DefaultName);
+
+        Assert.NotSame(first, second);
+        Assert.NotSame(first.Filters, second.Filters);
+        Assert.NotSame(first.Handlers, second.Handlers);
+        Assert.NotSame(first.Capabilities, second.Capabilities);
+        Assert.NotSame(first.ToolCollection, second.ToolCollection);
+
+        Assert.NotNull(first.ToolCollection);
+        Assert.NotNull(second.ToolCollection);
+        Assert.Equal(8, first.ToolCollection.Count);
+        Assert.Equal(
+            McpCatalog.Tools.Select(static tool => tool.Name),
+            first.ToolCollection.Select(static tool => tool.ProtocolTool.Name));
+        Assert.Equal(
+            first.ToolCollection.Select(static tool => tool.ProtocolTool.Name),
+            second.ToolCollection.Select(static tool => tool.ProtocolTool.Name));
+
+        // Immutable McpServerTool instances are shared across options without sharing mutable collections.
+        foreach (var (tool1, tool2) in first.ToolCollection.Zip(second.ToolCollection))
+        {
+            Assert.Same(tool1, tool2);
+        }
+
+        Assert.Single(first.Filters.Message.OutgoingFilters);
+        Assert.Single(second.Filters.Message.OutgoingFilters);
+
+#pragma warning disable MCPEXP002 // Verify isolation of the SDK's CallToolWithAlternateFilters list directly.
+        first.Filters.Request.CallToolWithAlternateFilters.Insert(
+            0,
+            static (ctx, next, ct) => next(ctx, ct));
+        Assert.Single(first.Filters.Request.CallToolWithAlternateFilters);
+        Assert.Empty(second.Filters.Request.CallToolWithAlternateFilters);
+#pragma warning restore MCPEXP002
     }
 }

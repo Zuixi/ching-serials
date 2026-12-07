@@ -56,4 +56,25 @@ public static class McpProtocolServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Registers the MCP server with DI using per-instance <see cref="McpServerOptions"/> configuration
+    /// and reusable immutable <see cref="McpServerTool"/> singletons. Every
+    /// <c>IOptionsFactory&lt;McpServerOptions&gt;.Create</c> call (such as per stateful HTTP session or
+    /// stateless <c>2026-07-28</c> request) receives isolated mutable <c>Filters</c>, <c>Handlers</c>,
+    /// <c>Capabilities</c>, and <c>ToolCollection</c> instances.
+    /// </summary>
+    public static IMcpServerBuilder AddChingSerialsMcpServer(
+        this IServiceCollection services,
+        ISerialAgentService agentService,
+        McpServerHostConfig? config = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(agentService);
+
+        var wiring = McpServerOptionsFactory.CreateWiring(agentService, config);
+        return services
+            .AddMcpServer(options => wiring.Configure(options, populateTools: false))
+            .WithTools(wiring.Tools);
+    }
 }
