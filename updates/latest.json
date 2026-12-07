@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-06T14:07:39Z",
+  "generatedAtUtc": "2026-12-07T12:23:30Z",
   "stable": {
-    "version": "0.0.6",
-    "tag": "v0.0.6",
-    "publishedAtUtc": "2026-12-06T14:07:39Z",
-    "releaseUrl": "https://github.com/Zuixi/ching-serials/releases/tag/v0.0.6",
-    "notes": "## What's Changed\n* feat(updates): add static-manifest auto-update and title-bar global menu (M14) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/20\n* chore(release): prepare v0.0.6 release metadata by @Zuixi in https://github.com/Zuixi/ching-serials/pull/21\n\n\n**Full Changelog**: https://github.com/Zuixi/ching-serials/compare/v0.0.5...v0.0.6",
+    "version": "0.0.7",
+    "tag": "v0.0.7",
+    "publishedAtUtc": "2026-12-07T12:23:30Z",
+    "releaseUrl": "https://github.com/Zuixi/ching-serials/releases/tag/v0.0.7",
+    "notes": "## What's Changed\n* feat(packaging): add Microsoft Store MSIX packaging, Store-managed updates, and visual assets by @Zuixi in https://github.com/Zuixi/ching-serials/pull/22\n* feat(ui): replace ItemsRepeater log viewport with Win2D DirectWrite virtual viewport by @Zuixi in https://github.com/Zuixi/ching-serials/pull/26\n* fix(cli): stop mouse/focus reports reaching serial and reset terminal safely on exit (#23) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/27\n* fix(ui): serialize SendComposer sends and coalesce repeated history writes by @Zuixi in https://github.com/Zuixi/ching-serials/pull/28\n* fix(ui): keep receive viewport following latest output and remove trailing line-break duplication (#24) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/29\n* fix(mcp): isolate per-session HTTP McpServerOptions, clean up TCP disconnects, and audit unhandled tool errors by @Zuixi in https://github.com/Zuixi/ching-serials/pull/30\n* chore(release): prepare v0.0.7 release metadata by @Zuixi in https://github.com/Zuixi/ching-serials/pull/31\n\n\n**Full Changelog**: https://github.com/Zuixi/ching-serials/compare/v0.0.6...v0.0.7",
     "installer": {
-      "fileName": "ChingSerials-0.0.6-win-x64-setup.exe",
-      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.6/ChingSerials-0.0.6-win-x64-setup.exe",
-      "sha256": "1fcd6f5f50304a3c40f7f09e8e4ed930075d586ceb4175d8f5960e2b219878ce",
-      "sizeBytes": 65418833
+      "fileName": "ChingSerials-0.0.7-win-x64-setup.exe",
+      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.7/ChingSerials-0.0.7-win-x64-setup.exe",
+      "sha256": "775cb77da373bacf74bd7580a041bf8f0c2ca72502a6dbcad280bc7b91729dc9",
+      "sizeBytes": 66080054
     },
     "portable": {
-      "fileName": "ChingSerials-0.0.6-win-x64-portable.zip",
-      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.6/ChingSerials-0.0.6-win-x64-portable.zip",
-      "sha256": "0efc7c56450392e17099c0aabbbbcbb5b3a8abd1667ffc56a6bec06b0e51425b",
-      "sizeBytes": 98039651
+      "fileName": "ChingSerials-0.0.7-win-x64-portable.zip",
+      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.7/ChingSerials-0.0.7-win-x64-portable.zip",
+      "sha256": "2f55e9035c7d7dcd01a961e8e9e29dc6bc21c864e9e4224b78d9276bce12bd43",
+      "sizeBytes": 99082945
     }
   },
   "prerelease": null
