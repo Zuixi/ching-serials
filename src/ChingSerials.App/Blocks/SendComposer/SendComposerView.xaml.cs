@@ -169,9 +169,9 @@ public sealed partial class SendComposerView : UserControl, IRecipient<FocusSend
             if (shouldSend)
             {
                 e.Handled = true;
-                if (ViewModel.CanSend)
+                if (ViewModel.CanSend && !ViewModel.IsSendInFlight)
                 {
-                    ViewModel.SendCommand.ExecuteAsync(null).Forget();
+                    ViewModel.SendAsync().Forget();
                 }
             }
 

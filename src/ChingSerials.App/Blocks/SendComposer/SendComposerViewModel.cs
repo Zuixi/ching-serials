@@ -68,6 +68,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     private IReadOnlyList<SendHistoryEntry> _allHistory = [];
     private int _historyCursor = -1;
+    private int _sendInFlight;
     private readonly bool _isInitializing;
 
     [ObservableProperty]
@@ -209,6 +210,8 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public bool CanSend => IsConnected && IsInputValid && !IsManualTxBlocked && (!string.IsNullOrEmpty(InputText) || CanSendEmptyLineEnding);
 
+    internal bool IsSendInFlight => Volatile.Read(ref _sendInFlight) != 0;
+
     public bool CanSaveQuickCommand => IsInputValid && !string.IsNullOrWhiteSpace(InputText);
 
     public bool IsLineEndingActive => SelectedFormat != PayloadFormat.Hex;
@@ -246,10 +249,17 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _messenger.Send(new SaveToQuickCommandMessage(BuildSendRequest()));
     }
 
-    [RelayCommand]
+    // AllowConcurrentExecutions keeps SendButton from flickering Disabled/Normal at 30 Hz on Enter key-repeat;
+    // _sendInFlight enforces strict single-flight serialization so slow ports never pile up stale writes.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task SendAsync()
     {
         if (!CanSend)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _sendInFlight, 1, 0) != 0)
         {
             return;
         }
@@ -259,9 +269,9 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         {
             await _workspace.Session.SendAsync(request);
             _historyCursor = -1;
-            if (!string.IsNullOrEmpty(request.RawInput))
+            if (!string.IsNullOrWhiteSpace(request.RawInput))
             {
-                RecordHistorySafeAsync(request).Forget();
+                TryRecordHistoryIfNeeded(request);
             }
         }
         catch (SerialTransportException ex)
@@ -271,6 +281,10 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         catch (InvalidOperationException)
         {
             ShowNotConnectedWarning();
+        }
+        finally
+        {
+            Volatile.Write(ref _sendInFlight, 0);
         }
     }
 

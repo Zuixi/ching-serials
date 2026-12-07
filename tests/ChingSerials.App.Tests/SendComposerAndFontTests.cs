@@ -6,7 +6,9 @@ using ChingSerials.App.Shell;
 using ChingSerials.App.Tests.Support;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Transport;
 using CommunityToolkit.Mvvm.Messaging;
 using Xunit;
 
@@ -320,6 +322,193 @@ public sealed class SendComposerAndFontTests
         Assert.Equal(18.0, env.SettingsStore.Current.ViewportFontSize);
     }
 
+    [Fact]
+    public async Task SendAsync_WhileSendInFlight_DropsOverlappingRepeatsWithoutDisablingCommand()
+    {
+        await using var env = new TestEnvironment();
+        var gatedTransport = new GatedWriteSerialTransport();
+        var session = new PortSession(new SingleInstanceTransportFactory(gatedTransport), env.Discovery, env.Checksums);
+        await using var workspace = new SessionWorkspace(
+            session,
+            new FileRecorderTap(),
+            new PeriodicSender(env.Checksums),
+            new QuickCommandSequenceRunner(),
+            new AutoReplyTap(),
+            new FakeInteractiveSequenceRunner(),
+            new FakeForwarderEngine(),
+            new Core.Waveform.WaveformTap(),
+            env.TransportFactory,
+            env.Leases,
+            env.ProfileStore,
+            env.SettingsStore,
+            env.Localization,
+            env.Messenger,
+            env.Coordinator,
+            env.Discovery,
+            env.McpSettings);
+
+        await session.ConnectAsync(env.DemoPort, new SerialConfig());
+
+        using var history = new SendHistoryStore(env.Paths, env.JsonStore);
+        var dispatcher = new WinUiDispatcher();
+        using var vm = new SendComposerViewModel(
+            workspace,
+            env.Checksums,
+            history,
+            env.Localization,
+            dispatcher,
+            env.Messenger,
+            env.Coordinator);
+
+        vm.InputText = "AT";
+        Assert.True(vm.CanSend);
+        Assert.False(vm.IsSendInFlight);
+
+        // Hold the first write open to simulate a slow serial port during continuous Enter key-repeat.
+        var firstSendTask = vm.SendAsync();
+        await gatedTransport.WriteEntered.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.IsSendInFlight);
+        Assert.True(vm.SendCommand.CanExecute(null));
+
+        // Overlapping sends (e.g. 30 Hz key-repeat) must return immediately without queueing writes.
+        for (var i = 0; i < 5; i++)
+        {
+            await vm.SendAsync();
+        }
+
+        Assert.Equal(1, gatedTransport.WriteCallCount);
+
+        gatedTransport.ReleaseWrite();
+        await firstSendTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(vm.IsSendInFlight);
+
+        // A failed send must also clear the in-flight guard cleanly.
+        gatedTransport.FailNextWrite = true;
+        await vm.SendAsync();
+        Assert.False(vm.IsSendInFlight);
+        Assert.Equal(2, gatedTransport.WriteCallCount);
+
+        // Subsequent send succeeds once the transport recovers.
+        gatedTransport.FailNextWrite = false;
+        gatedTransport.AutoCompleteWrites = true;
+        await vm.SendAsync();
+        Assert.False(vm.IsSendInFlight);
+        Assert.Equal(3, gatedTransport.WriteCallCount);
+    }
+
+    [Fact]
+    public async Task SendAsync_RepeatedIdenticalCommand_CoalescesHistoryWritesUntilMetadataOrOrderChanges()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.IsDemoMode = true;
+        workspace.SelectedPort = env.DemoPort;
+        await workspace.ConnectSelectedAsync();
+
+        using var innerHistory = new SendHistoryStore(env.Paths, env.JsonStore);
+        var history = new CountingSendHistoryStore(innerHistory);
+        var dispatcher = new WinUiDispatcher();
+        using var vm = new SendComposerViewModel(
+            workspace,
+            env.Checksums,
+            history,
+            env.Localization,
+            dispatcher,
+            env.Messenger,
+            env.Coordinator);
+
+        // Holding Enter on "AT" sends 8 frames on the wire, but persists send history only once.
+        vm.InputText = "AT";
+        for (var i = 0; i < 8; i++)
+        {
+            await vm.SendAsync();
+            await history.WaitForIdleAsync();
+        }
+
+        Assert.Equal(1, history.RecordCallCount);
+        Assert.Equal(8, workspace.Frames.SnapshotAll().Count(static f => f.Direction == FrameDirection.Tx));
+
+        // Changing line ending changes wire framing -> must persist updated metadata.
+        vm.SelectedLineEnding = vm.LineEndingOptions.First(static o => o.Kind == LineEndingKind.Lf);
+        await vm.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(2, history.RecordCallCount);
+
+        // Sending a different command moves it to the top of unpinned history.
+        vm.InputText = "AT+GMR";
+        await vm.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(3, history.RecordCallCount);
+
+        // Sending "AT" again must re-record so it bubbles back to the top.
+        vm.InputText = "AT";
+        await vm.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(4, history.RecordCallCount);
+        Assert.Equal("AT", history.GetAll()[0].Payload);
+
+        // Repeating "AT" again now stays coalesced.
+        for (var i = 0; i < 4; i++)
+        {
+            await vm.SendAsync();
+            await history.WaitForIdleAsync();
+        }
+
+        Assert.Equal(4, history.RecordCallCount);
+
+        // After clearing unpinned history, sending "AT" records it again immediately.
+        await vm.ClearUnpinnedHistoryAsync();
+        await vm.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(5, history.RecordCallCount);
+
+        // Pinning "AT" keeps it at the top of the pinned partition; sending another unpinned command
+        // and then repeating "AT" with identical metadata avoids redundant writes.
+        var atEntry = history.GetAll().Single(static e => e.Payload == "AT");
+        await history.TogglePinAsync(atEntry.Id);
+        vm.InputText = "AT+RST";
+        await vm.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(6, history.RecordCallCount);
+
+        vm.InputText = "AT";
+        for (var i = 0; i < 3; i++)
+        {
+            await vm.SendAsync();
+            await history.WaitForIdleAsync();
+        }
+
+        Assert.Equal(6, history.RecordCallCount);
+
+        // Even when another tab updates the store before this tab's UI dispatcher processes Changed,
+        // reading the store directly ensures "AT" (or an unpinned command) never hits a stale cache.
+        var deferredDispatcher = new DeferredUiDispatcher();
+        using var vmDeferred = new SendComposerViewModel(
+            workspace,
+            env.Checksums,
+            history,
+            env.Localization,
+            deferredDispatcher,
+            env.Messenger,
+            env.Coordinator);
+
+        vmDeferred.SelectedLineEnding = vmDeferred.LineEndingOptions.First(static o => o.Kind == LineEndingKind.Lf);
+        vmDeferred.InputText = "AT+RST";
+        await vmDeferred.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(6, history.RecordCallCount);
+
+        // External write moves "AT+VER" to the top of unpinned history while vmDeferred's dispatcher is queued.
+        await innerHistory.RecordAsync(new SendRequest("AT+VER", PayloadFormat.Text, LineEnding: LineEndingKind.Lf));
+        Assert.True(deferredDispatcher.PendingCount > 0);
+
+        await vmDeferred.SendAsync();
+        await history.WaitForIdleAsync();
+        Assert.Equal(7, history.RecordCallCount);
+        Assert.Equal("AT+RST", history.GetAll()[1].Payload);
+    }
+
     private sealed class FormatEchoLocalization : ILocalizationService
     {
         public string CurrentLanguage => "en-US";
@@ -398,5 +587,157 @@ public sealed class SendComposerAndFontTests
         public bool ActivateTab(Guid tabId) => false;
 
         public Task<bool> RequestCloseTabAsync(Guid tabId) => Task.FromResult(false);
+    }
+
+    private sealed class SingleInstanceTransportFactory(ISerialTransport transport) : ISerialTransportFactory
+    {
+        public ISerialTransport Create() => transport;
+    }
+
+    private sealed class GatedWriteSerialTransport : ISerialTransport
+    {
+        private readonly TaskCompletionSource _writeEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _writeCallCount;
+
+        public bool IsOpen { get; private set; }
+
+        public string? PortName { get; private set; }
+
+        public PinSignals CurrentPins { get; private set; }
+
+        public bool FailNextWrite { get; set; }
+
+        public bool AutoCompleteWrites { get; set; }
+
+        public int WriteCallCount => Volatile.Read(ref _writeCallCount);
+
+        public Task WriteEntered => _writeEntered.Task;
+
+        public event EventHandler<PinSignals>? PinChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public void ReleaseWrite() => _releaseWrite.TrySetResult();
+
+        public Task OpenAsync(string portName, SerialConfig config, CancellationToken ct = default)
+        {
+            PortName = portName;
+            IsOpen = true;
+            CurrentPins = new PinSignals(config.InitialDtr, config.InitialRts, false, false, false, false);
+            return Task.CompletedTask;
+        }
+
+        public Task CloseAsync(CancellationToken ct = default)
+        {
+            IsOpen = false;
+            _closed.TrySetResult();
+            return Task.CompletedTask;
+        }
+
+        public async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            using var reg = ct.Register(static state => ((TaskCompletionSource)state!).TrySetCanceled(), _closed);
+            await _closed.Task.ConfigureAwait(false);
+            return 0;
+        }
+
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref _writeCallCount);
+            if (FailNextWrite)
+            {
+                throw new SerialTransportException(SerialErrorKind.WriteFailed, "Simulated write failure.");
+            }
+
+            if (AutoCompleteWrites)
+            {
+                return;
+            }
+
+            _writeEntered.TrySetResult();
+            await _releaseWrite.Task.WaitAsync(ct).ConfigureAwait(false);
+        }
+
+        public void SetDtr(bool enabled) => CurrentPins = CurrentPins with { Dtr = enabled };
+
+        public void SetRts(bool enabled) => CurrentPins = CurrentPins with { Rts = enabled };
+
+        public Task SendBreakAsync(int durationMs = 250, CancellationToken ct = default) => Task.CompletedTask;
+
+        public void FlushBuffers()
+        {
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            IsOpen = false;
+            _closed.TrySetResult();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class CountingSendHistoryStore(ISendHistoryStore inner) : ISendHistoryStore
+    {
+        private int _recordCallCount;
+        private Task _lastRecordTask = Task.CompletedTask;
+
+        public int RecordCallCount => Volatile.Read(ref _recordCallCount);
+
+        public event EventHandler? Changed
+        {
+            add => inner.Changed += value;
+            remove => inner.Changed -= value;
+        }
+
+        public IReadOnlyList<SendHistoryEntry> GetAll() => inner.GetAll();
+
+        public Task LoadAsync(CancellationToken ct = default) => inner.LoadAsync(ct);
+
+        public Task RecordAsync(SendRequest request, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref _recordCallCount);
+            var task = inner.RecordAsync(request, ct);
+            Volatile.Write(ref _lastRecordTask, task);
+            return task;
+        }
+
+        public Task TogglePinAsync(string id, CancellationToken ct = default) => inner.TogglePinAsync(id, ct);
+
+        public Task DeleteAsync(string id, CancellationToken ct = default) => inner.DeleteAsync(id, ct);
+
+        public Task ClearUnpinnedAsync(CancellationToken ct = default) => inner.ClearUnpinnedAsync(ct);
+
+        public Task WaitForIdleAsync() => Volatile.Read(ref _lastRecordTask);
+    }
+
+    private sealed class DeferredUiDispatcher : IUiDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+
+        public int PendingCount => _pending.Count;
+
+        public bool HasThreadAccess => true;
+
+        public void Initialize(Microsoft.UI.Dispatching.DispatcherQueue dispatcherQueue)
+        {
+        }
+
+        public void Enqueue(Action action) => _pending.Enqueue(action);
+
+        public bool TryEnqueueLowPriority(Action action)
+        {
+            _pending.Enqueue(action);
+            return true;
+        }
+
+        public Task EnqueueAsync(Func<Task> action)
+        {
+            _pending.Enqueue(() => action().Forget());
+            return Task.CompletedTask;
+        }
     }
 }

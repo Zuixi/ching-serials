@@ -8,6 +8,16 @@ namespace ChingSerials.App.Blocks.SendComposer;
 
 public sealed partial class SendComposerViewModel
 {
+    private readonly Lock _historyRecordLock = new();
+    private RecordedHistoryKey? _inFlightHistoryKey;
+    private long _historyRecordGeneration;
+
+    private readonly record struct RecordedHistoryKey(
+        PayloadFormat Format,
+        string Payload,
+        LineEndingKind LineEnding,
+        string? ChecksumProviderId);
+
     [RelayCommand]
     public void SelectHistoryItem(SendHistoryItemViewModel? item)
     {
@@ -94,7 +104,30 @@ public sealed partial class SendComposerViewModel
         }
     }
 
-    private async Task RecordHistorySafeAsync(SendRequest request)
+    private void TryRecordHistoryIfNeeded(SendRequest request)
+    {
+        var key = CreateHistoryKey(request);
+        if (IsAlreadyTopOfHistoryPartition(key))
+        {
+            return;
+        }
+
+        long generation;
+        lock (_historyRecordLock)
+        {
+            if (_inFlightHistoryKey == key)
+            {
+                return;
+            }
+
+            _inFlightHistoryKey = key;
+            generation = ++_historyRecordGeneration;
+        }
+
+        RecordHistorySafeAsync(request, generation).Forget();
+    }
+
+    private async Task RecordHistorySafeAsync(SendRequest request, long generation)
     {
         try
         {
@@ -104,7 +137,60 @@ public sealed partial class SendComposerViewModel
         {
             Trace.TraceWarning($"[ChingSerials.App] Failed persisting send history: {ex.Message}");
         }
+        finally
+        {
+            lock (_historyRecordLock)
+            {
+                if (_historyRecordGeneration == generation)
+                {
+                    _inFlightHistoryKey = null;
+                }
+            }
+        }
     }
+
+    private bool IsAlreadyTopOfHistoryPartition(RecordedHistoryKey key)
+    {
+        // Read directly from the store snapshot instead of the dispatcher-delayed _allHistory copy
+        // so cross-tab writes or clears can never leave a stale cache window.
+        var history = _historyStore.GetAll();
+        if (history.Count == 0)
+        {
+            return false;
+        }
+
+        // SendHistoryStore deduplicates on (Format, Payload) and sorts (IsPinned DESC, LastUsedUtc DESC).
+        // If this exact command with identical wire options is already first among pinned entries or
+        // first among unpinned entries, re-recording would neither change ordering nor any visible field.
+        if (history[0].IsPinned && EntryMatchesKey(history[0], key))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < history.Count; i++)
+        {
+            var entry = history[i];
+            if (!entry.IsPinned)
+            {
+                return EntryMatchesKey(entry, key);
+            }
+        }
+
+        return false;
+    }
+
+    private static RecordedHistoryKey CreateHistoryKey(SendRequest request) =>
+        new(
+            request.Format,
+            request.RawInput,
+            request.Format == PayloadFormat.Hex ? LineEndingKind.None : request.LineEnding,
+            string.IsNullOrWhiteSpace(request.ChecksumProviderId) ? null : request.ChecksumProviderId.Trim());
+
+    private static bool EntryMatchesKey(SendHistoryEntry entry, RecordedHistoryKey key) =>
+        entry.Format == key.Format
+        && entry.LineEnding == key.LineEnding
+        && string.Equals(entry.Payload, key.Payload, StringComparison.Ordinal)
+        && string.Equals(entry.ChecksumProviderId, key.ChecksumProviderId, StringComparison.Ordinal);
 
     private void ApplyHistoryEntry(SendHistoryEntry entry)
     {
