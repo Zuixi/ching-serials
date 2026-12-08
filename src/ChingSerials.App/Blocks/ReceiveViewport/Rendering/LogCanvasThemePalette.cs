@@ -1,5 +1,4 @@
 using ChingSerials.Core.Processing;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -30,7 +29,7 @@ internal sealed class LogCanvasThemePalette
         [AnsiStandardColor.BrightBlue] = Color.FromArgb(255, 147, 197, 253),
         [AnsiStandardColor.BrightMagenta] = Color.FromArgb(255, 240, 171, 252),
         [AnsiStandardColor.BrightCyan] = Color.FromArgb(255, 103, 232, 249),
-        [AnsiStandardColor.BrightWhite] = Colors.White,
+        [AnsiStandardColor.BrightWhite] = Color.FromArgb(255, 255, 255, 255),
     };
 
     private static readonly Dictionary<AnsiStandardColor, Color> _lightAnsi = new()
