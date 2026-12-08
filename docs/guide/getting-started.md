@@ -70,7 +70,7 @@ Want to explore the interface before plugging in a board?
 
 > **Tip for firmware flashing:** Press **`F5`** to release the COM port before running `esptool`, `idf.py flash`, `STM32CubeProgrammer`, or Arduino upload, then press **`F5`** again right after flashing finishes. Your scrollback and settings stay intact.
 
-Every device's port configuration, receive view mode, encoding, and framing preference are automatically remembered by USB device fingerprint in `device-profiles.json`.
+Every device's port configuration, receive view mode, encoding, framing, and explicit send line ending preference are automatically remembered by USB device fingerprint in `device-profiles.json`.
 
 ---
 
@@ -79,7 +79,7 @@ Every device's port configuration, receive view mode, encoding, and framing pref
 Ching Serials stores **raw bytes first** in a bounded ring buffer and renders them on demand. That means you can change display settings retroactively without losing a single byte of history:
 
 - **View Modes (`Text` / `HEX` / `HEX+ASCII`)**: Switch back and forth at any time to re-render existing frames as readable text, pure hex bytes, or side-by-side hex + ASCII.
-- **Encoding (`UTF-8` / `GBK` / `GB18030` / `ASCII`)**: Invalid byte sequences are shown cleanly as `\xNN` escapes instead of breaking layout or truncating lines at embedded `NUL` (`0x00`) bytes.
+- **Encoding (`UTF-8` / `GBK` / `GB18030` / `ASCII`)**: Pick the text encoding in the receive toolbar dropdown. Because raw bytes are stored losslessly, switching encoding re-decodes existing buffered logs immediately and also controls how outgoing `Text` / `MIX` commands are encoded. Invalid byte sequences render cleanly as `\xNN` escapes (never garbled `U+FFFD`) and embedded `NUL` (`0x00`) bytes never truncate lines. Your encoding choice is remembered per device in `device-profiles.json`.
 - **Smart Packet Framing (`Auto`)**:
   - In **Text** mode, `Auto` splits frames on `\n` with an idle-timeout fallback so prompts without newlines still appear promptly.
   - In **HEX** / **HEX+ASCII** mode, `Auto` groups bursts by a 20 ms idle gap.
@@ -100,7 +100,10 @@ Focus the bottom send bar with `Ctrl+E`:
   - **`MIX`** — text combined with C-style byte escapes:
     - `\r` (`0x0D`), `\n` (`0x0A`), `\t` (`0x09`), `\0` (`0x00`), `\\` (literal backslash), and `\xNN` / `\XNN` (arbitrary hex byte).
     - Example: `AT+RAW=\xAA\x55\x01\r\n`
-- **Line Ending**: Append `\r\n`, `\n`, `\r`, or `None` automatically in `Text` / `MIX` modes (disabled in pure `HEX` mode so binary frames are never corrupted).
+- **Line Ending (`None` / `\n` / `\r` / `\r\n`)**: Always visible beside the input box in `Text` / `MIX` modes (disabled in pure `HEX` mode so binary frames are never corrupted).
+  - New devices default to **`\r`** (matching `cserial.exe` and standard terminals), which works out of the box on Linux / OpenHarmony / Android / U-Boot / RTOS shells and ITU-T V.250 AT modems without triggering duplicate prompts.
+  - If your firmware strictly requires `\r\n` (such as **ESP-AT** or `\r\n`-delimited MCU firmware) or `\n`, switch the dropdown once — Ching Serials remembers it per USB device fingerprint. You can also change the global default for new devices in **Settings (`Ctrl+,`) → Interaction → Default line ending**.
+  - Recalling Send History (`Up` / `Down`) or loading a Quick Command into the composer preserves the connected device's active line ending.
 - **Automatic Checksum Append**: Pick any of the 9 built-in checksums (`CRC-16/MODBUS`, `CRC-16/CCITT`, `CRC-32/ISO-HDLC`, `CRC-8/SMBUS`, `XOR-8`, `SUM-8`, `LRC-8`, `Fletcher-16`, `Adler-32`) — Ching Serials computes and appends the bytes automatically on send.
 - **Send Keys & History**: Press `Enter` to send (`Shift+Enter` inserts a newline; customizable in **Settings → Interaction**). Press `Up` / `Down` or click the History icon to browse and search persisted send history. Click the star icon to save the current command into **Quick Commands**.
 

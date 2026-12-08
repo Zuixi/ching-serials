@@ -240,6 +240,18 @@
   <data name="ReceiveViewport_GarbledHintMessage" xml:space="preserve">
     <value>Check baud rate, try UTF-8/GBK/GB18030, or switch to HEX+ASCII.</value>
   </data>
+  <data name="ReceiveViewport_LineEndingHintTitle" xml:space="preserve">
+    <value>Duplicate prompt detected after sending \r\n</value>
+  </data>
+  <data name="ReceiveViewport_LineEndingHintMessage" xml:space="preserve">
+    <value>Linux and embedded shells often treat \r\n as two Enters. Switch this device to \r to stop duplicate prompts.</value>
+  </data>
+  <data name="ReceiveViewport_LineEndingHintMessageExternal" xml:space="preserve">
+    <value>A command sent with \r\n triggered a duplicate shell prompt. Check the line ending of the Quick Command, Periodic Send, Sequence, or MCP call that sent it.</value>
+  </data>
+  <data name="ReceiveViewport_LineEndingHintSwitchCr.Content" xml:space="preserve">
+    <value>Switch to \r</value>
+  </data>
   <data name="ReceiveViewport_TrimmedPillFormat" xml:space="preserve">
     <value>Older frames trimmed ({0}) — disk recording stays lossless</value>
   </data>
@@ -725,6 +737,12 @@
   </data>
   <data name="Settings_EnterSendsDesc.Text" xml:space="preserve">
     <value>Enter sends immediately; Shift+Enter inserts a newline.</value>
+  </data>
+  <data name="Settings_DefaultLineEndingTitle.Text" xml:space="preserve">
+    <value>Default line ending</value>
+  </data>
+  <data name="Settings_DefaultLineEndingDesc.Text" xml:space="preserve">
+    <value>Used for new devices. Each device remembers its own selection (\r matches Linux/embedded shells; \r\n fits AT modules).</value>
   </data>
   <data name="Settings_AutoReconnectTitle.Text" xml:space="preserve">
     <value>Auto-reconnect on USB replug</value>

@@ -15,7 +15,6 @@ public sealed partial class SendComposerViewModel
     private readonly record struct RecordedHistoryKey(
         PayloadFormat Format,
         string Payload,
-        LineEndingKind LineEnding,
         string? ChecksumProviderId);
 
     [RelayCommand]
@@ -183,28 +182,19 @@ public sealed partial class SendComposerViewModel
         new(
             request.Format,
             request.RawInput,
-            request.Format == PayloadFormat.Hex ? LineEndingKind.None : request.LineEnding,
             string.IsNullOrWhiteSpace(request.ChecksumProviderId) ? null : request.ChecksumProviderId.Trim());
 
     private static bool EntryMatchesKey(SendHistoryEntry entry, RecordedHistoryKey key) =>
         entry.Format == key.Format
-        && entry.LineEnding == key.LineEnding
         && string.Equals(entry.Payload, key.Payload, StringComparison.Ordinal)
         && string.Equals(entry.ChecksumProviderId, key.ChecksumProviderId, StringComparison.Ordinal);
 
     private void ApplyHistoryEntry(SendHistoryEntry entry)
     {
+        // Line ending is a property of the connected device/protocol (DeviceProfile), not of an
+        // individual historical text command; recalling history must never silently flip it back.
         SelectedFormat = entry.Format;
         InputText = entry.Payload;
-
-        if (entry.Format != PayloadFormat.Hex)
-        {
-            var lineEndingMatch = LineEndingOptions.FirstOrDefault(o => o.Kind == entry.LineEnding);
-            if (lineEndingMatch is not null)
-            {
-                SelectedLineEnding = lineEndingMatch;
-            }
-        }
 
         var checksumId = string.IsNullOrWhiteSpace(entry.ChecksumProviderId) ? "none" : entry.ChecksumProviderId;
         var checksumMatch = ChecksumOptions.FirstOrDefault(c => c.Id.Equals(checksumId, StringComparison.OrdinalIgnoreCase));

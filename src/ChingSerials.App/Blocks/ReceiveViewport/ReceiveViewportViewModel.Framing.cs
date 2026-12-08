@@ -265,6 +265,7 @@ public sealed partial class ReceiveViewportViewModel
             if (next.ViewMode != ReceiveViewMode.Text)
             {
                 ShowGarbledHint = false;
+                HideLineEndingHintProgrammatically();
             }
         }
 

@@ -107,6 +107,8 @@ public sealed partial class SessionWorkspace
                 break;
 
             case SessionState.Disconnected:
+                ApplyPendingDefaultSendLineEndingOnDisconnect();
+
                 if (IsReleasedForFlash)
                 {
                     // ADR-0011 §6.3: a tab released to an external flasher keeps its port lease so no

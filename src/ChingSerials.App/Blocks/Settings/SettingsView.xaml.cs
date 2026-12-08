@@ -102,6 +102,14 @@ public sealed partial class SettingsView : UserControl
         }
     }
 
+    private void OnDefaultLineEndingOptionClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SettingsOptionItem item })
+        {
+            ViewModel.SelectDefaultLineEnding(item.Key);
+        }
+    }
+
     private void OnSettingsSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var roundedWidth = Math.Floor(e.NewSize.Width);

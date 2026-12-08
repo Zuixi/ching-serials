@@ -24,7 +24,6 @@
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="LineEndingDropdown.Visibility" Value="Collapsed" />
                         <Setter Target="ChecksumDropdown.Visibility" Value="Collapsed" />
                         <Setter Target="ComposerOptionsButton.Visibility" Value="Visible" />
                     </VisualState.Setters>
@@ -34,7 +33,6 @@
                         <AdaptiveTrigger MinWindowWidth="900" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="LineEndingDropdown.Visibility" Value="Visible" />
                         <Setter Target="ChecksumDropdown.Visibility" Value="Visible" />
                         <Setter Target="ComposerOptionsButton.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
@@ -170,18 +168,6 @@
                             <TextBlock
                                 res:Res.Key="SendComposer_OptionsHeader"
                                 Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                            <StackPanel Spacing="{StaticResource Space2}">
-                                <TextBlock
-                                    res:Res.Key="SendComposer_LineEndingLabel"
-                                    FontSize="{StaticResource FontBody}" />
-                                <controls:StableDropdown
-                                    FontSize="{StaticResource FontBody}"
-                                    HorizontalAlignment="Stretch"
-                                    IsEnabled="{x:Bind ViewModel.IsLineEndingActive, Mode=OneWay}"
-                                    ItemsSource="{x:Bind ViewModel.LineEndingOptions}"
-                                    Placement="TopEdgeAlignedLeft"
-                                    SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
-                            </StackPanel>
                             <StackPanel Spacing="{StaticResource Space2}">
                                 <TextBlock
                                     res:Res.Key="SendComposer_ChecksumLabel"

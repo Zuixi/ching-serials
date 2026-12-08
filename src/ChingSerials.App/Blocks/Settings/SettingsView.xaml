@@ -214,6 +214,76 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
                                 <TextBlock
+                                    res:Res.Key="Settings_DefaultLineEndingTitle"
+                                    FontSize="{StaticResource FontTitle}"
+                                    FontWeight="SemiBold" />
+                                <TextBlock
+                                    res:Res.Key="Settings_DefaultLineEndingDesc"
+                                    FontSize="{StaticResource FontBody}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Border
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Padding="3"
+                                Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource RadiusCard}">
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.DefaultLineEndingOptions, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="2" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="local:SettingsOptionItem">
+                                            <Grid>
+                                                <Border
+                                                    Background="{ThemeResource SurfaceToggleOnBrush}"
+                                                    CornerRadius="{StaticResource RadiusControl}"
+                                                    IsHitTestVisible="False"
+                                                    Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                <Button
+                                                    AutomationProperties.Name="{x:Bind Label, Mode=OneWay}"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Click="OnDefaultLineEndingOptionClicked"
+                                                    CornerRadius="{StaticResource RadiusControl}"
+                                                    Padding="10,6"
+                                                    Tag="{x:Bind}">
+                                                    <Grid>
+                                                        <TextBlock
+                                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                                            FontSize="{StaticResource FontBody}"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                            Text="{x:Bind Label, Mode=OneWay}"
+                                                            Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                                                        <TextBlock
+                                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                                            FontSize="{StaticResource FontBody}"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{ThemeResource SurfaceToggleOnForegroundBrush}"
+                                                            Text="{x:Bind Label, Mode=OneWay}"
+                                                            Visibility="{x:Bind IsSelected, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                    </Grid>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </Border>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="0,18" ColumnSpacing="24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                                <TextBlock
                                     res:Res.Key="Settings_AutoReconnectTitle"
                                     FontSize="{StaticResource FontTitle}"
                                     FontWeight="SemiBold" />

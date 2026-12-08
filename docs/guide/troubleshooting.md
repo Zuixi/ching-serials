@@ -29,8 +29,15 @@ Windows grants exclusive access to one process at a time per COM port.
 ### Received text looks garbled or full of `\xNN` escapes
 
 - **Baud rate mismatch (most common)**: Check `115200` vs `9600` vs `921600` vs `74880` (ESP8266 ROM boot). Ching Serials also detects high invalid-byte ratios and hints at baud mismatch.
-- **Wrong text encoding**: Chinese firmware often outputs **GBK / GB18030** instead of **UTF-8**. Switch the encoding dropdown in the receive toolbar — existing buffered frames re-decode losslessly without reconnecting.
+- **Wrong text encoding**: Chinese or legacy embedded firmware often outputs **GBK / GB18030** instead of **UTF-8**. Switch the encoding dropdown in the receive toolbar — existing buffered frames re-decode losslessly without reconnecting, outgoing `Text` / `MIX` payloads follow the same encoding, and the choice is remembered per USB device in `device-profiles.json`.
 - **Binary protocol in Text mode**: Switch the receive toolbar to **`HEX`** or **`HEX+ASCII`**.
+
+### Shell prints duplicate `#` / `$` prompts after sending a command, or ESP-AT / MCU ignores my command
+
+Serial devices disagree on command line endings:
+
+- **Duplicate prompts (`#` printed twice after `ls`)**: Linux, OpenHarmony, Android, U-Boot, and many RTOS serial shells treat **`\r\n`** as **two Enters** (`\r` runs the command, leftover `\n` submits an empty line at the next prompt). Switch the send bar's line-ending dropdown to **`\r`** (default for new devices) or **`\n`**. When Ching Serials detects a duplicated shell prompt after a `\r\n` send, it also surfaces an inline hint bar with a one-click **Switch to `\r`** button.
+- **No response from ESP-AT or bare-metal MCU firmware**: Some firmwares (notably **ESP-AT** and MCU loops checking `'\n'` or `"\r\n"`) ignore a bare `\r`. Switch the send bar's line-ending dropdown to **`\r\n`** (or **`\n`**) — the selection is remembered automatically for that USB device. If most of your boards need `\r\n`, change the global default in **Settings (`Ctrl+,`) → Interaction → Default line ending**.
 
 ### My ESP32 / Arduino resets whenever I connect
 

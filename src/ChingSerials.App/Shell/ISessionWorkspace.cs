@@ -70,6 +70,24 @@ public interface ISessionWorkspace : ITabWorkspaceBase
 
     bool EnterSends { get; set; }
 
+    LineEndingKind SendLineEnding { get; }
+
+    event EventHandler<LineEndingKind>? SendLineEndingChanged;
+
+    /// <summary>
+    /// Sets the active tab's send line ending from an explicit user action (composer dropdown or
+    /// viewport hint), pinning it for the current device and persisting via the workspace's single
+    /// profile-persistence owner.
+    /// </summary>
+    void SetUserSendLineEnding(LineEndingKind lineEnding, bool persistImmediately = false);
+
+    /// <summary>
+    /// Applies a saved <see cref="Core.Storage.DeviceProfile.SendLineEnding"/> (or resets to
+    /// <c>AppSettings.DefaultSendLineEnding</c> when <paramref name="profileLineEnding"/> is null)
+    /// without persisting or locking the tab out of future global default updates.
+    /// </summary>
+    void ApplyProfileSendLineEnding(LineEndingKind? profileLineEnding);
+
     bool IsDemoMode { get; set; }
 
     bool IsLoopbackFloodRunning { get; }

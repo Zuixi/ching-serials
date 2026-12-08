@@ -124,18 +124,19 @@ public sealed class SendComposerAndFontTests
             env.Messenger,
             env.Coordinator);
 
-        // Default Text + \r\n + None checksum -> empty input can send 2-byte CRLF.
+        // Default Text + \r (LineEndingKind.Cr) + None checksum -> empty input can send 1-byte CR.
         Assert.Equal(string.Empty, vm.InputText);
+        Assert.Equal(LineEndingKind.Cr, vm.SelectedLineEnding.Kind);
         Assert.True(vm.CanSend);
         Assert.False(vm.CanSaveQuickCommand);
-        Assert.Equal("SendComposer_ByteCountFormat:2", vm.ByteCountBadge);
+        Assert.Equal("SendComposer_ByteCountFormat:1", vm.ByteCountBadge);
 
         await vm.SendAsync();
         var txFrames = workspace.Frames.SnapshotAll()
             .Where(static f => f.Direction == FrameDirection.Tx)
             .ToArray();
         Assert.Single(txFrames);
-        Assert.Equal(new byte[] { (byte)'\r', (byte)'\n' }, txFrames[0].Payload.ToArray());
+        Assert.Equal(new byte[] { (byte)'\r' }, txFrames[0].Payload.ToArray());
         Assert.Empty(history.GetAll());
 
         // Switching LineEnding to None disables empty send and reports 0 bytes.
@@ -429,11 +430,18 @@ public sealed class SendComposerAndFontTests
         Assert.Equal(1, history.RecordCallCount);
         Assert.Equal(8, workspace.Frames.SnapshotAll().Count(static f => f.Direction == FrameDirection.Tx));
 
-        // Changing line ending changes wire framing -> must persist updated metadata.
+        // Changing line ending alone does not duplicate history (line ending belongs to the device, not history).
         vm.SelectedLineEnding = vm.LineEndingOptions.First(static o => o.Kind == LineEndingKind.Lf);
         await vm.SendAsync();
         await history.WaitForIdleAsync();
+        Assert.Equal(1, history.RecordCallCount);
+
+        // Changing checksum changes command framing metadata -> must persist updated metadata.
+        vm.SelectedChecksum = vm.ChecksumOptions.First(static c => !string.Equals(c.Id, "none", StringComparison.OrdinalIgnoreCase));
+        await vm.SendAsync();
+        await history.WaitForIdleAsync();
         Assert.Equal(2, history.RecordCallCount);
+        vm.SelectedChecksum = vm.ChecksumOptions[0];
 
         // Sending a different command moves it to the top of unpinned history.
         vm.InputText = "AT+GMR";

@@ -4,7 +4,8 @@ namespace ChingSerials.Core.Automation;
 
 /// <summary>
 /// A persisted outbound command recorded by <see cref="ISendHistoryStore"/>.
-/// Preserves format, line ending, and checksum so re-selecting restores exact wire framing.
+/// Preserves format and checksum for recall; <see cref="LineEnding"/> is retained for legacy
+/// JSON compatibility (active line ending is owned per device by <c>DeviceProfile.SendLineEnding</c>).
 /// </summary>
 public sealed record SendHistoryEntry(
     string Id,
