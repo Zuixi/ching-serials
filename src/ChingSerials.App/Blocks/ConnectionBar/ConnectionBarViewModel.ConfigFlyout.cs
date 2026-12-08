@@ -130,6 +130,7 @@ public sealed partial class ConnectionBarViewModel
             InitialRts = profile.SerialConfig.InitialRts;
 
             _workspace.PendingConfig = profile.SerialConfig;
+            _workspace.ApplyProfileSendLineEnding(profile.SendLineEnding);
             _workspace.UpdateDisplayOptions(d => d with
             {
                 ViewMode = profile.ViewMode,

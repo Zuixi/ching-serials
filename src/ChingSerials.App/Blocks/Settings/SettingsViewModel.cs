@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
+using ChingSerials.Core;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -140,6 +141,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new FontFamilyOptionItem { Key = string.Empty },
         ];
 
+        DefaultLineEndingOptions =
+        [
+            new SettingsOptionItem { Key = nameof(LineEndingKind.None) },
+            new SettingsOptionItem { Key = nameof(LineEndingKind.Lf), Label = "\\n" },
+            new SettingsOptionItem { Key = nameof(LineEndingKind.Cr), Label = "\\r" },
+            new SettingsOptionItem { Key = nameof(LineEndingKind.CrLf), Label = "\\r\\n" },
+        ];
+
         PreviewFontFamilySource = ViewportFontResolver.DefaultFallbackStack;
 
         _tabCoordinator.ActiveTabChanged += OnActiveTabChanged;
@@ -163,6 +172,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public ObservableCollection<SettingsOptionItem> FontSizePresets { get; }
 
     public ObservableCollection<FontFamilyOptionItem> FontFamilyOptions { get; }
+
+    public ObservableCollection<SettingsOptionItem> DefaultLineEndingOptions { get; }
 
     public bool IsAppearanceSection => ActiveSection == SettingsSectionKind.Appearance;
 
@@ -207,6 +218,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
             var targetLimit = NormalizeHistoryLimit(current.MaxBufferedFrames).ToString(CultureInfo.InvariantCulture);
             SyncSelection(HistoryLimitOptions, targetLimit);
+            SyncSelection(DefaultLineEndingOptions, current.DefaultSendLineEnding.ToString());
 
             UpdateDynamicLabels();
         }
@@ -256,6 +268,25 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         PersistSettingsAsync(s => s with { MaxBufferedFrames = normalized }).Forget();
+    }
+
+    public void SelectDefaultLineEnding(string lineEndingKey)
+    {
+        if (!Enum.TryParse<LineEndingKind>(lineEndingKey, ignoreCase: true, out var parsed)
+            || !Enum.IsDefined(parsed))
+        {
+            return;
+        }
+
+        var normalizedKey = parsed.ToString();
+        if (_settingsStore.Current.DefaultSendLineEnding == parsed)
+        {
+            SyncSelection(DefaultLineEndingOptions, normalizedKey);
+            return;
+        }
+
+        SyncSelection(DefaultLineEndingOptions, normalizedKey);
+        PersistSettingsAsync(s => s with { DefaultSendLineEnding = parsed }).Forget();
     }
 
     [RelayCommand]
@@ -397,6 +428,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ThemeOptions[2].Label = _localization.GetString("Settings_ThemeDark");
 
         LanguageOptions[0].Label = _localization.GetString("Settings_LanguageSystem");
+        DefaultLineEndingOptions[0].Label = _localization.GetString("SendComposer_LineEndingNone");
         SavedFeedbackText = _localization.GetString("Settings_SavedBadge");
 
         UpdateAppearanceLocalizedLabels();
@@ -540,6 +572,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 AutoReconnect = settings.AutoReconnect;
                 var targetLimit = NormalizeHistoryLimit(settings.MaxBufferedFrames).ToString(CultureInfo.InvariantCulture);
                 SyncSelection(HistoryLimitOptions, targetLimit);
+                SyncSelection(DefaultLineEndingOptions, settings.DefaultSendLineEnding.ToString());
                 var clampedFont = Math.Clamp(Math.Round(settings.ViewportFontSize), 10.0, 24.0);
                 if (Math.Abs(clampedFont - FontSize) >= 0.05)
                 {

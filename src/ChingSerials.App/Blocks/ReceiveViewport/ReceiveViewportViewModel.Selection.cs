@@ -104,6 +104,7 @@ public sealed partial class ReceiveViewportViewModel
         _garbledSampleRawBytes = 0;
         _garbledSampleEscapedBytes = 0;
         _garbledSampleControlBytes = 0;
+        ResetLineEndingHintState(resetWatermark: true);
         _pumpEngine.ResetCursor(_workspace.Frames.LatestSequenceId, 0);
         UpdateMatchCountText();
         BufferCleared?.Invoke(this, EventArgs.Empty);

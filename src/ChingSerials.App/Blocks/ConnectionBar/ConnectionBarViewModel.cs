@@ -368,6 +368,10 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         {
             ApplyDeviceProfile(profile);
         }
+        else
+        {
+            _workspace.ApplyProfileSendLineEnding(null);
+        }
     }
 
     private void SurfaceStorageError(StorageException ex) =>

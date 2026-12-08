@@ -25,7 +25,8 @@ public sealed partial class SequenceStepEditDialog : ContentDialog
         SequenceStep? existing,
         IChecksumRegistry checksumRegistry,
         ILocalizationService localization,
-        TextEncodingKind defaultEncoding)
+        TextEncodingKind defaultEncoding,
+        LineEndingKind defaultLineEnding = LineEndingKind.Cr)
     {
         ArgumentNullException.ThrowIfNull(checksumRegistry);
         ArgumentNullException.ThrowIfNull(localization);
@@ -73,7 +74,7 @@ public sealed partial class SequenceStepEditDialog : ContentDialog
                 new KeyValuePair<LineEndingKind, string>(LineEndingKind.Cr, "\\r"),
                 new KeyValuePair<LineEndingKind, string>(LineEndingKind.CrLf, "\\r\\n"),
             };
-            LineEndingCombo.SelectedValue = existing?.LineEnding ?? LineEndingKind.CrLf;
+            LineEndingCombo.SelectedValue = existing?.LineEnding ?? defaultLineEnding;
 
             ChecksumCombo.Header = localization.GetString("SequenceStep_ChecksumLabel");
             ChecksumCombo.ItemsSource = checksumRegistry.All

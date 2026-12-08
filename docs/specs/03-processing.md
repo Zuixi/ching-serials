@@ -9,7 +9,7 @@
 
 - **Owns**: Pure, deterministic, 100% unit-testable byte transformation building blocks:
   1. **Framing** (`IPacketFramer`, `PacketFramerFactory`): Smart default framing (`Auto`), `IdleTimeout`, `Delimiter`, `Immediate`.
-  2. **Codecs** (`HexCodec`, `TextCodec`, `LineEndingHelper`): Forgiving Hex parsing/formatting, `HEX+ASCII` Wireshark-style dump formatting, lossless UTF-8 / GBK / GB18030 / ASCII decoding with escaped `\xHH` fallback for un-decodable bytes (never ugly `U+FFFD`), plus a baud-mismatch / garbled-data heuristic detector.
+  2. **Codecs** (`HexCodec`, `TextCodec`, `LineEndingHelper`): Forgiving Hex parsing/formatting, `HEX+ASCII` Wireshark-style dump formatting, lossless UTF-8 / GBK / GB18030 / ASCII decoding with escaped `\xHH` fallback for un-decodable bytes (never ugly `U+FFFD`), plus a baud-mismatch / garbled-data heuristic detector (`GarbledDataDetector`) and an allocation-free `O(1)` CRLF double-prompt detector (`LineEndingMismatchDetector`).
   3. **Checksums** (`IChecksumProvider`, `ChecksumRegistry`): `None`, `CRC-16/MODBUS` (LE), `CRC-16/CCITT-FALSE` (BE), `XOR-8`, `Sum-8`, `CRC-32/ISO-HDLC` (LE, 4 bytes), `CRC-8/SMBUS`, `LRC-8`, `Fletcher-16` (BE, 2 bytes), `Adler-32` (BE, 4 bytes). All CRC providers use static 256-entry lookup tables and Fletcher-16 / Adler-32 use deferred block reductions for high throughput; multi-byte display names state byte order (`LE`/`BE`) explicitly.
   4. **ANSI SGR Parser** (`AnsiSgrParser`): Parses standard 16-color/bright SGR codes (`\x1b[...m`) into styled text spans and supports strip mode.
 - **Does NOT own**: I/O, timers (timers live in `Session` which calls `Framer.Flush()`), WinUI brushes (returns abstract `AnsiColor` enum/RGB values, not `Windows.UI.Color`).

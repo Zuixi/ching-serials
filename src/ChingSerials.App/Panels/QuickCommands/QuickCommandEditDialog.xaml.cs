@@ -26,7 +26,8 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
         ILocalizationService localization,
         TextEncodingKind encoding,
         string? defaultGroupId = null,
-        SendRequest? prefillDraft = null)
+        SendRequest? prefillDraft = null,
+        LineEndingKind defaultLineEnding = LineEndingKind.Cr)
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(checksumRegistry);
@@ -85,7 +86,7 @@ public sealed partial class QuickCommandEditDialog : ContentDialog
                 new KeyValuePair<LineEndingKind, string>(LineEndingKind.Cr, "\\r"),
                 new KeyValuePair<LineEndingKind, string>(LineEndingKind.CrLf, "\\r\\n"),
             };
-            EolCombo.SelectedValue = existing?.LineEnding ?? prefillDraft?.LineEnding ?? LineEndingKind.CrLf;
+            EolCombo.SelectedValue = existing?.LineEnding ?? prefillDraft?.LineEnding ?? defaultLineEnding;
 
             ChecksumCombo.ItemsSource = checksumRegistry.All
                 .Select(p => new KeyValuePair<string, string>(p.Id, localization.GetString(p.DisplayNameKey)))

@@ -175,7 +175,11 @@ public sealed class AppSettingsStore : IAppSettingsStore, IDisposable
                 ? Math.Clamp(settings.ToolShelfWidth, 240.0, 560.0)
                 : 320.0,
             ViewportFontFamily = SanitizeFontFamily(settings.ViewportFontFamily),
+            DefaultSendLineEnding = SanitizeLineEnding(settings.DefaultSendLineEnding),
         };
+
+    private static LineEndingKind SanitizeLineEnding(LineEndingKind kind) =>
+        Enum.IsDefined(kind) ? kind : LineEndingKind.Cr;
 
     private static string SanitizeFontFamily(string? fontFamily)
     {
@@ -295,6 +299,7 @@ public sealed class DeviceProfileStore : IDeviceProfileStore, IDisposable
         {
             DeviceFingerprint = profile.DeviceFingerprint.Trim(),
             LastUsedUtc = profile.LastUsedUtc == default ? DateTimeOffset.UtcNow : profile.LastUsedUtc,
+            SendLineEnding = profile.SendLineEnding is { } eol && Enum.IsDefined(eol) ? eol : null,
         };
 
         await _ioLock.WaitAsync(ct);
@@ -352,7 +357,8 @@ public sealed class DeviceProfileStore : IDeviceProfileStore, IDisposable
             var key = item.DeviceFingerprint.Trim();
             if (!dict.TryGetValue(key, out var existing) || item.LastUsedUtc >= existing.LastUsedUtc)
             {
-                dict[key] = item with { DeviceFingerprint = key };
+                var sanitizedEol = item.SendLineEnding is { } eol && Enum.IsDefined(eol) ? eol : (LineEndingKind?)null;
+                dict[key] = item with { DeviceFingerprint = key, SendLineEnding = sanitizedEol };
             }
         }
 

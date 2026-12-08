@@ -238,6 +238,44 @@ public sealed class SettingsAndProfileStoreTests : IDisposable
         Assert.False(reloaded.Current.AutoCheckUpdates);
         Assert.True(reloaded.Current.IncludePreReleases);
         Assert.Equal("dark", reloaded.Current.Theme);
+        Assert.Equal(LineEndingKind.Cr, reloaded.Current.DefaultSendLineEnding);
+    }
+
+    [Fact]
+    public async Task AppSettingsAndDeviceProfile_PersistAndSanitizeSendLineEnding()
+    {
+        using var settingsStore = new AppSettingsStore(_paths, _jsonStore);
+        await settingsStore.LoadAsync();
+        Assert.Equal(LineEndingKind.Cr, settingsStore.Current.DefaultSendLineEnding);
+
+        await settingsStore.SaveAsync(settingsStore.Current with { DefaultSendLineEnding = (LineEndingKind)250 });
+        Assert.Equal(LineEndingKind.Cr, settingsStore.Current.DefaultSendLineEnding);
+
+        await settingsStore.SaveAsync(settingsStore.Current with { DefaultSendLineEnding = LineEndingKind.CrLf });
+        using var reloadedSettings = new AppSettingsStore(_paths, _jsonStore);
+        await reloadedSettings.LoadAsync();
+        Assert.Equal(LineEndingKind.CrLf, reloadedSettings.Current.DefaultSendLineEnding);
+
+        using var profiles = new DeviceProfileStore(_paths, _jsonStore);
+        var profileWithEol = new DeviceProfile(
+            DeviceFingerprint: "vid:1a86|pid:7523|sn:EOL",
+            LastPortName: "COM7",
+            LastFriendlyName: "USB-SERIAL",
+            SerialConfig: new SerialConfig(BaudRate: 115200),
+            SendLineEnding: LineEndingKind.Lf);
+        var legacyProfile = new DeviceProfile(
+            DeviceFingerprint: "vid:10c4|pid:ea60|sn:LEGACY",
+            LastPortName: "COM8",
+            LastFriendlyName: "CP2102",
+            SerialConfig: new SerialConfig(BaudRate: 115200));
+
+        await profiles.SaveProfileAsync(profileWithEol);
+        await profiles.SaveProfileAsync(legacyProfile);
+
+        using var reloadedProfiles = new DeviceProfileStore(_paths, _jsonStore);
+        await reloadedProfiles.LoadAsync();
+        Assert.Equal(LineEndingKind.Lf, reloadedProfiles.FindByFingerprint(profileWithEol.DeviceFingerprint)?.SendLineEnding);
+        Assert.Null(reloadedProfiles.FindByFingerprint(legacyProfile.DeviceFingerprint)?.SendLineEnding);
     }
 
     public void Dispose()

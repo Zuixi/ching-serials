@@ -95,6 +95,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         var initialSettings = _settingsStore.Current;
         _lastAppliedSettings = initialSettings;
         _enterSends = initialSettings.EnterSends;
+        _sendLineEnding = initialSettings.DefaultSendLineEnding;
         _displayOptions = new DisplayOptions(
             ShowTimestamps: initialSettings.ShowTimestamps,
             ParseAnsiColors: initialSettings.ParseAnsiColors,
@@ -480,7 +481,9 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
     public async Task PersistActiveProfileAsync(CancellationToken ct = default)
     {
-        var port = Session.CurrentPort ?? SelectedPort;
+        var port = Session.State == SessionState.Disconnected
+            ? SelectedPort ?? Session.CurrentPort
+            : Session.CurrentPort ?? SelectedPort;
         if (port is null || string.IsNullOrWhiteSpace(port.Identity.Fingerprint))
         {
             return;
@@ -500,7 +503,8 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             ViewMode: display.ViewMode,
             Encoding: display.Encoding,
             Framing: Session.FramingOptions,
-            LastUsedUtc: DateTimeOffset.UtcNow);
+            LastUsedUtc: DateTimeOffset.UtcNow,
+            SendLineEnding: GetPersistedSendLineEndingSnapshot());
 
         await _profileStore.SaveProfileAsync(profile, ct);
     }
@@ -520,6 +524,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         }
 
         Session.ReconnectPortClaimer = null;
+        CancelPendingProfilePersist();
         _settingsStore.Changed -= OnAppSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         Session.StateChanged -= OnSessionStateChanged;
@@ -559,6 +564,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         var applyAutoReconnect = false;
         var applyFontSize = false;
         var applyFontFamily = false;
+        LineEndingKind? updatedDefaultLineEnding = null;
 
         lock (_stateLock)
         {
@@ -574,6 +580,8 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             {
                 _enterSends = settings.EnterSends;
             }
+
+            updatedDefaultLineEnding = HandleDefaultSendLineEndingChangedLocked(previous, settings);
 
             if (settings.AutoReconnect != previous.AutoReconnect)
             {
@@ -596,6 +604,11 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         if (applyAutoReconnect)
         {
             Session.AutoReconnectEnabled = settings.AutoReconnect;
+        }
+
+        if (updatedDefaultLineEnding is { } lineEnding)
+        {
+            SendLineEndingChanged?.Invoke(this, lineEnding);
         }
 
         if (applyFontSize || applyFontFamily)

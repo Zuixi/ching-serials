@@ -381,7 +381,8 @@ public sealed partial class QuickCommandsViewModel
             _localization,
             _workspace.DisplayOptions.Encoding,
             defaultGroupId,
-            prefillDraft);
+            prefillDraft,
+            _workspace.SendLineEnding);
 
         var result = await _dialogService.ShowContentDialogAsync(dialog);
         if (result != ContentDialogResult.Primary)

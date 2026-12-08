@@ -194,6 +194,7 @@ public sealed partial class ReceiveViewportViewModel
         if (options.ViewMode != ReceiveViewMode.Text)
         {
             ShowGarbledHint = false;
+            HideLineEndingHintProgrammatically();
         }
     }
 

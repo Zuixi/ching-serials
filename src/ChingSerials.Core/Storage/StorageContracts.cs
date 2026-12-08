@@ -94,7 +94,8 @@ public sealed record AppSettings(
     double ToolShelfWidth = 320.0,
     string ViewportFontFamily = "",
     bool AutoCheckUpdates = true,
-    bool IncludePreReleases = false);
+    bool IncludePreReleases = false,
+    LineEndingKind DefaultSendLineEnding = LineEndingKind.Cr);
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,
@@ -104,7 +105,8 @@ public sealed record DeviceProfile(
     ReceiveViewMode ViewMode = ReceiveViewMode.Text,
     TextEncodingKind Encoding = TextEncodingKind.Utf8,
     FramingOptions? Framing = null,
-    DateTimeOffset LastUsedUtc = default);
+    DateTimeOffset LastUsedUtc = default,
+    LineEndingKind? SendLineEnding = null);
 
 public interface IAppSettingsStore
 {

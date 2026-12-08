@@ -70,6 +70,8 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     private int _historyCursor = -1;
     private int _sendInFlight;
     private readonly bool _isInitializing;
+    private bool _isSyncingLineEnding;
+    private bool _disposed;
 
     [ObservableProperty]
     public partial string InputText { get; set; }
@@ -162,7 +164,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             SequenceLockText = string.Empty;
             McpLockText = string.Empty;
             InputFontFamilySource = ViewportFontResolver.BuildFontFamilySource(_workspace.DisplayOptions.FontFamily);
-            RebuildLineEndingOptions(LineEndingKind.CrLf);
+            RebuildLineEndingOptions(_workspace.SendLineEnding);
             RebuildChecksumOptions();
             SelectedChecksum = ChecksumOptions[0];
         }
@@ -174,6 +176,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         _workspace.Session.StateChanged += OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged += OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged += OnDisplayOptionsChanged;
+        _workspace.SendLineEndingChanged += OnWorkspaceSendLineEndingChanged;
         _workspace.ManualTxBlockedChanged += OnManualTxBlockedChanged;
         _historyStore.Changed += OnHistoryStoreChanged;
         _localization.LanguageChanged += OnLanguageChanged;
@@ -301,7 +304,7 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         var checksumId = IsNoneChecksum ? null : SelectedChecksum.Id;
         var lineEnding = SelectedFormat == PayloadFormat.Hex
             ? LineEndingKind.None
-            : (SelectedLineEnding?.Kind ?? LineEndingKind.CrLf);
+            : (SelectedLineEnding?.Kind ?? _workspace.SendLineEnding);
 
         return new SendRequest(
             RawInput: InputText,
@@ -314,14 +317,10 @@ public sealed partial class SendComposerViewModel : ObservableObject,
     public void Receive(PopulateSendComposerMessage message) =>
         _dispatcher.Enqueue(() =>
         {
+            // Preserve the connected device's active SendLineEnding (DeviceProfile) when loading a
+            // command into the composer; line ending is owned by the device link, not by a draft.
             SelectedFormat = message.Format;
             InputText = message.Payload;
-
-            var lineEndingMatch = LineEndingOptions.FirstOrDefault(o => o.Kind == message.LineEnding);
-            if (lineEndingMatch is not null)
-            {
-                SelectedLineEnding = lineEndingMatch;
-            }
 
             var checksumId = string.IsNullOrWhiteSpace(message.ChecksumProviderId) ? "none" : message.ChecksumProviderId;
             var checksumMatch = ChecksumOptions.FirstOrDefault(c => c.Id.Equals(checksumId, StringComparison.OrdinalIgnoreCase));
@@ -356,7 +355,15 @@ public sealed partial class SendComposerViewModel : ObservableObject,
         ValidateAndComputePreview();
     }
 
-    partial void OnSelectedLineEndingChanged(LineEndingOptionItem value) => ValidateAndComputePreview();
+    partial void OnSelectedLineEndingChanged(LineEndingOptionItem value)
+    {
+        if (!_isInitializing && !_isSyncingLineEnding && value is not null && _workspace.SendLineEnding != value.Kind)
+        {
+            _workspace.SetUserSendLineEnding(value.Kind);
+        }
+
+        ValidateAndComputePreview();
+    }
 
     partial void OnSelectedChecksumChanged(ChecksumOptionItem value) => ValidateAndComputePreview();
 
@@ -501,14 +508,23 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     private void RebuildLineEndingOptions(LineEndingKind? preserveKind = null)
     {
-        var targetKind = preserveKind ?? SelectedLineEnding?.Kind ?? LineEndingKind.CrLf;
+        var targetKind = preserveKind ?? SelectedLineEnding?.Kind ?? _workspace.SendLineEnding;
         LineEndingOptions.Clear();
         LineEndingOptions.Add(new LineEndingOptionItem { Kind = LineEndingKind.None, Label = _localization.GetString("SendComposer_LineEndingNone") });
         LineEndingOptions.Add(new LineEndingOptionItem { Kind = LineEndingKind.Lf, Label = "\\n" });
         LineEndingOptions.Add(new LineEndingOptionItem { Kind = LineEndingKind.Cr, Label = "\\r" });
         LineEndingOptions.Add(new LineEndingOptionItem { Kind = LineEndingKind.CrLf, Label = "\\r\\n" });
 
-        SelectedLineEnding = LineEndingOptions.FirstOrDefault(o => o.Kind == targetKind) ?? LineEndingOptions[3];
+        var prevSync = _isSyncingLineEnding;
+        _isSyncingLineEnding = true;
+        try
+        {
+            SelectedLineEnding = LineEndingOptions.FirstOrDefault(o => o.Kind == targetKind) ?? LineEndingOptions[2];
+        }
+        finally
+        {
+            _isSyncingLineEnding = prevSync;
+        }
     }
 
     private void RebuildChecksumOptions()
@@ -548,6 +564,32 @@ public sealed partial class SendComposerViewModel : ObservableObject,
             ValidateAndComputePreview();
         });
 
+    private void OnWorkspaceSendLineEndingChanged(object? sender, LineEndingKind kind) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var match = LineEndingOptions.FirstOrDefault(o => o.Kind == kind);
+            if (match is null || ReferenceEquals(SelectedLineEnding, match))
+            {
+                return;
+            }
+
+            var prevSync = _isSyncingLineEnding;
+            _isSyncingLineEnding = true;
+            try
+            {
+                SelectedLineEnding = match;
+            }
+            finally
+            {
+                _isSyncingLineEnding = prevSync;
+            }
+        });
+
     private void OnLanguageChanged(object? sender, string e) =>
         _dispatcher.Enqueue(() =>
         {
@@ -561,9 +603,16 @@ public sealed partial class SendComposerViewModel : ObservableObject,
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _workspace.Session.StateChanged -= OnSessionStateChanged;
         _workspace.PeriodicSender.StatusChanged -= OnPeriodicStatusChanged;
         _workspace.DisplayOptionsChanged -= OnDisplayOptionsChanged;
+        _workspace.SendLineEndingChanged -= OnWorkspaceSendLineEndingChanged;
         _workspace.ManualTxBlockedChanged -= OnManualTxBlockedChanged;
         _historyStore.Changed -= OnHistoryStoreChanged;
         _localization.LanguageChanged -= OnLanguageChanged;

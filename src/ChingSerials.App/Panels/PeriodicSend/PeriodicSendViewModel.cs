@@ -78,7 +78,7 @@ public sealed partial class PeriodicSendViewModel : ObservableObject, IDisposabl
 
         PayloadText = string.Empty;
         SelectedFormat = PayloadFormat.Text;
-        SelectedLineEnding = LineEndingKind.CrLf;
+        SelectedLineEnding = _workspace.SendLineEnding;
         IntervalMs = 1000;
         ToggleButtonLabel = string.Empty;
         SentCountText = string.Empty;

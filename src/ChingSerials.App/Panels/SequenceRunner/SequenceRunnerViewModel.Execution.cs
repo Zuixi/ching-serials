@@ -152,7 +152,8 @@ public sealed partial class SequenceRunnerViewModel
             existing?.Step,
             _checksumRegistry,
             _localization,
-            _workspace.DisplayOptions.Encoding);
+            _workspace.DisplayOptions.Encoding,
+            _workspace.SendLineEnding);
         var result = await _dialogService.ShowContentDialogAsync(dialog);
         if (result != ContentDialogResult.Primary || dialog.Result is not { } step)
         {

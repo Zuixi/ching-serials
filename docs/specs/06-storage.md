@@ -88,11 +88,12 @@ public sealed record AppSettings(
     double ToolShelfWidth = 320.0,           // clamped to 240–560 DIP
     string ViewportFontFamily = "",          // empty = default "Cascadia Mono, Consolas, Courier New"; sanitized to <= 128 non-control chars
     bool AutoCheckUpdates = true,            // v2.3 (M14, Spec 14): background static-manifest update check after settings/state load + 5 s delay
-    bool IncludePreReleases = false);        // v2.3 (M14, Spec 14): opt-in prerelease update channel
+    bool IncludePreReleases = false,         // v2.3 (M14, Spec 14): opt-in prerelease update channel
                                              // v2.3 (M14, Spec 14): runtime check timestamp & skipped version live in update-state.json
                                              // (IUpdateStateStore) so background checks never fire AppSettingsStore.Changed across open tabs.
                                              // v2.1 (M11, ADR-0010): NO MCP property here. MCP settings + DPAPI token live in
                                              // mcp.json (IMcpSettingsStore, Spec 12 §2.1) so no AppSettings save can roll them back.
+    LineEndingKind DefaultSendLineEnding = LineEndingKind.Cr); // Seed send line ending for new/unpinned devices (matches cserial.exe & standard terminals; explicit per-device overrides live in DeviceProfile.SendLineEnding)
 
 public sealed record DeviceProfile(
     string DeviceFingerprint,
@@ -102,7 +103,8 @@ public sealed record DeviceProfile(
     ReceiveViewMode ViewMode = ReceiveViewMode.Text,
     TextEncodingKind Encoding = TextEncodingKind.Utf8,
     FramingOptions? Framing = null,
-    DateTimeOffset LastUsedUtc = default);
+    DateTimeOffset LastUsedUtc = default,
+    LineEndingKind? SendLineEnding = null);  // null = inherit AppSettings.DefaultSendLineEnding (preserved until user explicitly selects a line ending for this device)
 
 public interface IAppSettingsStore
 {

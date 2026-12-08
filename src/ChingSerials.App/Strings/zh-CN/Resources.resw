@@ -240,6 +240,18 @@
   <data name="ReceiveViewport_GarbledHintMessage" xml:space="preserve">
     <value>请检查波特率、尝试切换 UTF-8/GBK/GB18030，或切换到 HEX+ASCII 模式。</value>
   </data>
+  <data name="ReceiveViewport_LineEndingHintTitle" xml:space="preserve">
+    <value>发送 \r\n 后检测到重复提示符</value>
+  </data>
+  <data name="ReceiveViewport_LineEndingHintMessage" xml:space="preserve">
+    <value>Linux 与嵌入式串口 Shell 通常会将 \r\n 识别为两次回车。点击右侧按钮即可将当前设备切换为 \r。</value>
+  </data>
+  <data name="ReceiveViewport_LineEndingHintMessageExternal" xml:space="preserve">
+    <value>某条以 \r\n 发送的指令触发了重复提示符。请检查发送该指令的快捷指令、定时发送、序列步骤或 MCP 调用中的行尾设置。</value>
+  </data>
+  <data name="ReceiveViewport_LineEndingHintSwitchCr.Content" xml:space="preserve">
+    <value>切换为 \r</value>
+  </data>
   <data name="ReceiveViewport_TrimmedPillFormat" xml:space="preserve">
     <value>已自动裁剪 {0} 条旧帧 — 磁盘录制不受影响</value>
   </data>
@@ -725,6 +737,12 @@
   </data>
   <data name="Settings_EnterSendsDesc.Text" xml:space="preserve">
     <value>Enter 立即发送，Shift+Enter 换行</value>
+  </data>
+  <data name="Settings_DefaultLineEndingTitle.Text" xml:space="preserve">
+    <value>默认发送行尾</value>
+  </data>
+  <data name="Settings_DefaultLineEndingDesc.Text" xml:space="preserve">
+    <value>用于新接入的设备，每个设备会按指纹独立记忆（\r 适配 Linux/嵌入式 Shell；\r\n 适配 AT 模组）</value>
   </data>
   <data name="Settings_AutoReconnectTitle.Text" xml:space="preserve">
     <value>重插设备自动重连</value>

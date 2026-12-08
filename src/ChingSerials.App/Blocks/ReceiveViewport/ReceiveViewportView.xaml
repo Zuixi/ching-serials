@@ -381,14 +381,29 @@
             </StackPanel>
         </Border>
 
-        <!-- Proactive Garbled-Data Hint -->
-        <InfoBar
-            Grid.Row="2"
-            IsClosable="True"
-            IsOpen="{x:Bind ViewModel.ShowGarbledHint, Mode=TwoWay}"
-            Message="{x:Bind ViewModel.GarbledHintMessage, Mode=OneWay}"
-            Severity="Warning"
-            Title="{x:Bind ViewModel.GarbledHintTitle, Mode=OneWay}" />
+        <!-- Proactive Inline Hints (Garbled Data + CRLF Double-Prompt) -->
+        <StackPanel Grid.Row="2">
+            <InfoBar
+                IsClosable="True"
+                IsOpen="{x:Bind ViewModel.ShowGarbledHint, Mode=TwoWay}"
+                Message="{x:Bind ViewModel.GarbledHintMessage, Mode=OneWay}"
+                Severity="Warning"
+                Title="{x:Bind ViewModel.GarbledHintTitle, Mode=OneWay}" />
+            <InfoBar
+                IsClosable="True"
+                IsOpen="{x:Bind ViewModel.ShowLineEndingHint, Mode=TwoWay}"
+                Message="{x:Bind ViewModel.LineEndingHintMessage, Mode=OneWay}"
+                Severity="Informational"
+                Title="{x:Bind ViewModel.LineEndingHintTitle, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button
+                        res:Res.Key="ReceiveViewport_LineEndingHintSwitchCr"
+                        Command="{x:Bind ViewModel.SwitchLineEndingToCrCommand}"
+                        Style="{StaticResource ToolbarPillButtonStyle}"
+                        Visibility="{x:Bind ViewModel.CanSwitchLineEndingToCr, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
 
         <!-- GPU Direct2D / DirectWrite Virtual Log Viewport + Overlays -->
         <Grid Grid.Row="3" Background="{ThemeResource WorkbenchSurfaceBrush}">

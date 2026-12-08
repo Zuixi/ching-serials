@@ -23,6 +23,8 @@ public sealed class FrameBatchPumpEngine
 
     public int LastKnownStoreCount => _lastKnownStoreCount;
 
+    internal IReadOnlyList<DataFrame> LastPulledRawFrames => _scratch;
+
     public void ResetCursor(long sequenceId, int storeCount)
     {
         _lastRenderedSequenceId = sequenceId;
@@ -160,6 +162,7 @@ public sealed class FrameBatchPumpEngine
         ArgumentNullException.ThrowIfNull(outItems);
 
         outItems.Clear();
+        _scratch.Clear();
 
         var latest = store.LatestSequenceId;
         var count = store.Count;
@@ -199,6 +202,7 @@ public sealed class FrameBatchPumpEngine
         // Catch a TOCTOU ring wrap between reading OldestSequenceId and CopySince.
         if (_lastRenderedSequenceId > 0 && _scratch[0].SequenceId > _lastRenderedSequenceId + 1)
         {
+            _scratch.Clear();
             if (!allowSyncWrapReset)
             {
                 return new FrameBatchTickResult(WasReset: true, 0, 0, 0, 0);

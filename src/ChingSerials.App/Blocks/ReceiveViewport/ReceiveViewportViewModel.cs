@@ -189,6 +189,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             MatchCountText = string.Empty;
             GarbledHintTitle = string.Empty;
             GarbledHintMessage = string.Empty;
+            LineEndingHintTitle = string.Empty;
+            LineEndingHintMessage = string.Empty;
             TrimmedPillText = string.Empty;
             IsEmptyState = true;
         }
@@ -202,6 +204,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         {
             serial.Session.StateChanged += OnSessionStateChanged;
             serial.LoopbackFloodChanged += OnLoopbackFloodChanged;
+            serial.SendLineEndingChanged += OnSessionSendLineEndingChanged;
         }
         else if (_workspace is IBusMonitorWorkspace bus)
         {
@@ -420,14 +423,16 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
                 void CompleteOnUi()
                 {
-                    Volatile.Write(ref _backgroundDeltaInFlight, 0);
                     if (_disposed || generation != _projectionGeneration || IsScrollPaused)
                     {
+                        Volatile.Write(ref _backgroundDeltaInFlight, 0);
                         return;
                     }
 
+                    ObserveLineEndingFrames(_bgRawStaging);
                     _pumpEngine.ResetCursor(lastSeq, storeCount);
                     ApplyProjectedDeltaOnUiThread(tickResult, _bgProjectedStaging, notifyScroll: true);
+                    Volatile.Write(ref _backgroundDeltaInFlight, 0);
                 }
 
                 if (queue is not null)
@@ -501,6 +506,11 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         if (tickResult.RawRxBytes > 0)
         {
             UpdateGarbledDetection(tickResult.RawRxBytes, tickResult.EscapedRxBytes, tickResult.UnexpectedControlBytes);
+        }
+
+        if (!tickResult.WasReset && _pumpEngine.LastPulledRawFrames.Count > 0)
+        {
+            ObserveLineEndingFrames(_pumpEngine.LastPulledRawFrames);
         }
 
         if (!tickResult.WasReset && tickResult.AddedCount == 0)
@@ -585,6 +595,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     {
         GarbledHintTitle = _localization.GetString("ReceiveViewport_GarbledHintTitle");
         GarbledHintMessage = _localization.GetString("ReceiveViewport_GarbledHintMessage");
+        RefreshLineEndingHintText();
         _lastEvictedFrameCount = -1;
         if (_workspace.Frames.EvictedFrameCount is > 0 and var evicted)
         {
@@ -656,6 +667,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         {
             serial.Session.StateChanged -= OnSessionStateChanged;
             serial.LoopbackFloodChanged -= OnLoopbackFloodChanged;
+            serial.SendLineEndingChanged -= OnSessionSendLineEndingChanged;
         }
         else if (_workspace is IBusMonitorWorkspace bus)
         {
@@ -681,6 +693,11 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         {
             if (!_disposed)
             {
+                if (e.NewState == SessionState.Connected)
+                {
+                    ResetLineEndingHintState(resetWatermark: false);
+                }
+
                 EnsureBatchTimerRunning();
             }
         });
