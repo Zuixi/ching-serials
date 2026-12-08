@@ -1,7 +1,8 @@
 using ChingSerials.App.Blocks.ReceiveViewport.Engine;
+using ChingSerials.Core.Processing;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
-using Microsoft.UI.Text;
+using Windows.UI.Text;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport.Rendering;
 
@@ -10,6 +11,8 @@ namespace ChingSerials.App.Blocks.ReceiveViewport.Rendering;
 /// <see cref="RenderedFrameItem.SequenceId"/> (256–512 entries scaled to viewport row count so
 /// 4K/high-density screens never experience LRU thrashing). Applies ANSI SGR formatting once on
 /// cache insertion and deterministically disposes evicted layouts so GPU memory stays flat.
+/// Callers must call <see cref="Invalidate"/> when typography or theme palette changes; text,
+/// ANSI run, and wrap-width changes are validated per entry on lookup.
 /// </summary>
 internal sealed class CanvasTextLayoutCache : IDisposable
 {
@@ -17,6 +20,7 @@ internal sealed class CanvasTextLayoutCache : IDisposable
     private const int MaxCapacity = 512;
     private const float MaxUnwrappedLayoutWidth = 1_000_000f;
     private const float MaxLayoutHeight = 1_000_000f;
+    private static readonly FontWeight _semiBoldWeight = new() { Weight = 600 };
 
     private readonly Dictionary<long, LayoutCacheEntry> _entries = new(MinCapacity);
     private readonly LinkedList<long> _lruOrder = new();
@@ -43,11 +47,20 @@ internal sealed class CanvasTextLayoutCache : IDisposable
         LogColumnLayoutMetrics metrics,
         LogCanvasThemePalette palette)
     {
+        var maxWidth = item.WrapsPayload
+            ? Math.Max(40f, (float)(metrics.PayloadWrapWidth - (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0)))
+            : MaxUnwrappedLayoutWidth;
+
         if (_entries.TryGetValue(item.SequenceId, out var existing))
         {
+            // Keep per-entry wrap-width tolerance tight (0.05 DIP) to stay well below
+            // MeasuredHeightEpsilon (0.25 DIP); full height-index rebuilds intentionally use a
+            // wider 1.0 DIP threshold (LogHeightRebuildPolicy.WrapWidthChangeThresholdDip).
             if (existing.Generation == _generation
                 && existing.Wraps == item.WrapsPayload
-                && ReferenceEquals(existing.PlainText, item.PlainText))
+                && (!item.WrapsPayload || Math.Abs(existing.MaxWidth - maxWidth) < 0.05f)
+                && ReferenceEquals(existing.PlainText, item.PlainText)
+                && ReferenceEquals(existing.AnsiRuns, item.AnsiRuns))
             {
                 _lruOrder.Remove(existing.LruNode);
                 _lruOrder.AddFirst(existing.LruNode);
@@ -60,9 +73,6 @@ internal sealed class CanvasTextLayoutCache : IDisposable
         }
 
         var format = item.WrapsPayload ? typography.PayloadWrapFormat! : typography.PayloadNoWrapFormat!;
-        var maxWidth = item.WrapsPayload
-            ? Math.Max(40f, (float)(metrics.PayloadWrapWidth - (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0)))
-            : MaxUnwrappedLayoutWidth;
 
         CanvasTextLayout? layout = new CanvasTextLayout(device, item.PlainText, format, maxWidth, MaxLayoutHeight);
         try
@@ -70,7 +80,7 @@ internal sealed class CanvasTextLayoutCache : IDisposable
             ApplyAnsiRuns(layout, item, palette);
 
             var node = _lruOrder.AddFirst(item.SequenceId);
-            var entry = new LayoutCacheEntry(layout, _generation, item.WrapsPayload, item.PlainText, node);
+            var entry = new LayoutCacheEntry(layout, _generation, item.WrapsPayload, maxWidth, item.PlainText, item.AnsiRuns, node);
             _entries[item.SequenceId] = entry;
             layout = null;
         }
@@ -135,7 +145,7 @@ internal sealed class CanvasTextLayoutCache : IDisposable
 
             if (run.IsBold)
             {
-                layout.SetFontWeight(cursor, len, FontWeights.SemiBold);
+                layout.SetFontWeight(cursor, len, _semiBoldWeight);
             }
 
             if (run.IsUnderline)
@@ -164,6 +174,8 @@ internal sealed class CanvasTextLayoutCache : IDisposable
         CanvasTextLayout Layout,
         int Generation,
         bool Wraps,
+        float MaxWidth,
         string PlainText,
+        IReadOnlyList<AnsiTextRun>? AnsiRuns,
         LinkedListNode<long> LruNode);
 }

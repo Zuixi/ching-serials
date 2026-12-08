@@ -48,8 +48,8 @@
       <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.InteractiveExperiences.Projection.dll</HintPath>
       <Private>true</Private>
     </Reference>
-    <Reference Include="Microsoft.Graphics.Canvas">
-      <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Graphics.Canvas.dll</HintPath>
+    <Reference Include="Microsoft.Graphics.Canvas.Interop">
+      <HintPath>..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Graphics.Canvas.Interop.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
@@ -60,6 +60,9 @@
     <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.Graphics.Canvas*.dll"
           CopyToOutputDirectory="PreserveNewest"
           Link="%(Filename)%(Extension)" />
+    <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\runtimes\win-x64\native\Microsoft.Graphics.Canvas.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="Microsoft.Graphics.Canvas.dll" />
     <None Include="..\..\src\ChingSerials.App\bin\$(Platform)\$(Configuration)\net11.0-windows10.0.19041.0\Microsoft.WindowsAppRuntime*.dll"
           CopyToOutputDirectory="PreserveNewest"
           Link="%(Filename)%(Extension)" />

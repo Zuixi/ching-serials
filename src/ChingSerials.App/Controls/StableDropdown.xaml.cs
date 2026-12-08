@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -48,6 +49,12 @@ public sealed partial class StableDropdown : UserControl
         typeof(StableDropdown),
         new PropertyMetadata(320.0));
 
+    public static readonly DependencyProperty ItemSelectedCommandProperty = DependencyProperty.Register(
+        nameof(ItemSelectedCommand),
+        typeof(ICommand),
+        typeof(StableDropdown),
+        new PropertyMetadata(null));
+
     public StableDropdown()
     {
         InitializeComponent();
@@ -88,6 +95,16 @@ public sealed partial class StableDropdown : UserControl
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
         set => SetValue(MaxDropDownHeightProperty, value);
+    }
+
+    /// <summary>
+    /// Optional command executed with the clicked option instead of mutating <see cref="SelectedItem"/>
+    /// via a TwoWay binding, enabling pure unidirectional data flow (<c>Mode=OneWay</c> + command).
+    /// </summary>
+    public ICommand? ItemSelectedCommand
+    {
+        get => (ICommand?)GetValue(ItemSelectedCommandProperty);
+        set => SetValue(ItemSelectedCommandProperty, value);
     }
 
     private static void OnHeaderChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -184,7 +201,17 @@ public sealed partial class StableDropdown : UserControl
     {
         if (IsEnabled && e.ClickedItem is { } clicked)
         {
-            SelectedItem = clicked;
+            if (ItemSelectedCommand is { } command)
+            {
+                if (command.CanExecute(clicked))
+                {
+                    command.Execute(clicked);
+                }
+            }
+            else
+            {
+                SelectedItem = clicked;
+            }
         }
 
         DropdownFlyout.Hide();

@@ -29,7 +29,6 @@ internal sealed partial class LogCanvasRenderer : IDisposable
     private float _dpi = 96f;
     private float _swapChainWidthDip;
     private float _swapChainHeightDip;
-    private float _lastWrapWidthDip = -1f;
     private bool _attached;
     private bool _loggedHeightMismatch;
     private bool _disposed;
@@ -145,11 +144,11 @@ internal sealed partial class LogCanvasRenderer : IDisposable
         long hoveredSequenceId,
         int activeMatchRowIndex,
         out long maxObservedRowSequenceId,
-        out double maxObservedRowWidth,
+        out double maxObservedPayloadWidth,
         out bool needsFollowUpRender)
     {
         maxObservedRowSequenceId = 0;
-        maxObservedRowWidth = 0.0;
+        maxObservedPayloadWidth = 0.0;
         needsFollowUpRender = false;
         if (_disposed || _swapChain is null || _device is null)
         {
@@ -158,13 +157,6 @@ internal sealed partial class LogCanvasRenderer : IDisposable
 
         _typography.EnsureFormats(_device);
         _layoutCache.UpdateCapacityForViewport(_swapChainHeightDip, _typography.LineHeight);
-
-        var wrapWidthDip = (float)metrics.PayloadWrapWidth;
-        if (Math.Abs(wrapWidthDip - _lastWrapWidthDip) >= 0.5f)
-        {
-            _lastWrapWidthDip = wrapWidthDip;
-            _layoutCache.Invalidate();
-        }
 
         var anyHeightRefined = false;
 
@@ -200,7 +192,7 @@ internal sealed partial class LogCanvasRenderer : IDisposable
                             hoveredSequenceId,
                             activeMatchRowIndex,
                             out maxObservedRowSequenceId,
-                            out maxObservedRowWidth,
+                            out maxObservedPayloadWidth,
                             out needsFollowUpRender);
                     }
                 }
@@ -248,11 +240,11 @@ internal sealed partial class LogCanvasRenderer : IDisposable
         long hoveredSequenceId,
         int activeMatchRowIndex,
         out long maxObservedRowSequenceId,
-        out double maxObservedRowWidth,
+        out double maxObservedPayloadWidth,
         out bool needsFollowUpRender)
     {
         maxObservedRowSequenceId = 0;
-        maxObservedRowWidth = 0.0;
+        maxObservedPayloadWidth = 0.0;
         needsFollowUpRender = false;
         var anyHeightRefined = false;
         var viewportWidth = _swapChainWidthDip;
@@ -308,14 +300,11 @@ internal sealed partial class LogCanvasRenderer : IDisposable
 
             if (!item.WrapsPayload)
             {
-                var rowTotalWidth = metrics.PayloadX
-                    + (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0)
-                    + payloadLayout.LayoutBounds.Width
-                    + metrics.RightPadding
-                    + metrics.CopyButtonWidth;
-                if (rowTotalWidth > maxObservedRowWidth)
+                var payloadWidth = (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0)
+                    + payloadLayout.LayoutBounds.Width;
+                if (payloadWidth > maxObservedPayloadWidth)
                 {
-                    maxObservedRowWidth = rowTotalWidth;
+                    maxObservedPayloadWidth = payloadWidth;
                     maxObservedRowSequenceId = item.SequenceId;
                 }
             }
@@ -407,7 +396,7 @@ internal sealed partial class LogCanvasRenderer : IDisposable
 
         DrawSelectionForRow(ds, item, payloadLayout, payloadOriginX, textTopY, screenTopY, rowHeight, viewportWidth, metrics, palette, selection);
 
-        if (item.ShowTimestamp && !string.IsNullOrEmpty(item.TimestampText))
+        if (metrics.ShowTimestamps && !string.IsNullOrEmpty(item.TimestampText))
         {
             ds.DrawText(
                 item.TimestampText,

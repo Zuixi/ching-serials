@@ -71,6 +71,7 @@ public sealed partial class ReceiveViewportView : UserControl, IDisposable
             ViewModel.ScrollToIndexRequested += OnScrollToIndexRequested;
             ViewModel.FocusSearchBoxRequested += OnFocusSearchBoxRequested;
             ViewModel.SearchHighlightChanged += OnSearchHighlightChanged;
+            ViewModel.DisplayConfigurationChanged += OnDisplayConfigurationChanged;
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
             LogCanvas.FollowStateChanged += OnCanvasFollowStateChanged;
@@ -110,6 +111,7 @@ public sealed partial class ReceiveViewportView : UserControl, IDisposable
         ViewModel.ScrollToIndexRequested -= OnScrollToIndexRequested;
         ViewModel.FocusSearchBoxRequested -= OnFocusSearchBoxRequested;
         ViewModel.SearchHighlightChanged -= OnSearchHighlightChanged;
+        ViewModel.DisplayConfigurationChanged -= OnDisplayConfigurationChanged;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
         LogCanvas.FollowStateChanged -= OnCanvasFollowStateChanged;
@@ -120,16 +122,12 @@ public sealed partial class ReceiveViewportView : UserControl, IDisposable
         LogCanvas.ClearRequested -= OnCanvasClearRequested;
     }
 
+    private void OnDisplayConfigurationChanged(object? sender, EventArgs e) =>
+        SyncCanvasConfiguration();
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ReceiveViewportViewModel.ViewportFontSize)
-            or nameof(ReceiveViewportViewModel.ViewportFontFamily)
-            or nameof(ReceiveViewportViewModel.ShowTimestamps)
-            or nameof(ReceiveViewportViewModel.WrapsPayload))
-        {
-            SyncCanvasConfiguration();
-        }
-        else if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
+        if (e.PropertyName == nameof(ReceiveViewportViewModel.IsScrollPaused))
         {
             LogCanvas.SetFrozen(ViewModel.IsScrollPaused);
         }

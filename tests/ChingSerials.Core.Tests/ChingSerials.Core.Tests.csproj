@@ -29,6 +29,7 @@
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogViewportScrollState.cs" Link="Viewport\Linked\LogViewportScrollState.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogTextSelectionModel.cs" Link="Viewport\Linked\LogTextSelectionModel.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogColumnLayoutMetrics.cs" Link="Viewport\Linked\LogColumnLayoutMetrics.cs" />
+    <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogHeightRebuildPolicy.cs" Link="Viewport\Linked\LogHeightRebuildPolicy.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogFontFamilyResolver.cs" Link="Viewport\Linked\LogFontFamilyResolver.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogMatchSequenceRing.cs" Link="Viewport\Linked\LogMatchSequenceRing.cs" />
     <Compile Include="..\..\src\ChingSerials.App\Blocks\ReceiveViewport\Engine\LogMaxWidthWindow.cs" Link="Viewport\Linked\LogMaxWidthWindow.cs" />
