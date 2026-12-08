@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-07T12:23:30Z",
+  "generatedAtUtc": "2026-12-08T06:45:56Z",
   "stable": {
-    "version": "0.0.7",
-    "tag": "v0.0.7",
-    "publishedAtUtc": "2026-12-07T12:23:30Z",
-    "releaseUrl": "https://github.com/Zuixi/ching-serials/releases/tag/v0.0.7",
-    "notes": "## What's Changed\n* feat(packaging): add Microsoft Store MSIX packaging, Store-managed updates, and visual assets by @Zuixi in https://github.com/Zuixi/ching-serials/pull/22\n* feat(ui): replace ItemsRepeater log viewport with Win2D DirectWrite virtual viewport by @Zuixi in https://github.com/Zuixi/ching-serials/pull/26\n* fix(cli): stop mouse/focus reports reaching serial and reset terminal safely on exit (#23) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/27\n* fix(ui): serialize SendComposer sends and coalesce repeated history writes by @Zuixi in https://github.com/Zuixi/ching-serials/pull/28\n* fix(ui): keep receive viewport following latest output and remove trailing line-break duplication (#24) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/29\n* fix(mcp): isolate per-session HTTP McpServerOptions, clean up TCP disconnects, and audit unhandled tool errors by @Zuixi in https://github.com/Zuixi/ching-serials/pull/30\n* chore(release): prepare v0.0.7 release metadata by @Zuixi in https://github.com/Zuixi/ching-serials/pull/31\n\n\n**Full Changelog**: https://github.com/Zuixi/ching-serials/compare/v0.0.6...v0.0.7",
+    "version": "0.0.8",
+    "tag": "v0.0.8",
+    "publishedAtUtc": "2026-12-08T06:45:56Z",
+    "releaseUrl": "https://github.com/Zuixi/ching-serials/releases/tag/v0.0.8",
+    "notes": "## What's Changed\n* fix(ci): resolve dist/ subdirectory in publish-update-manifest artifact layout by @Zuixi in https://github.com/Zuixi/ching-serials/pull/32\n* feat(viewport): tiered display-option dispatch with zero re-projection and O(1) HEX geometry by @Zuixi in https://github.com/Zuixi/ching-serials/pull/36\n* fix(ui): detect CRLF duplicate prompts and persist per-device send line endings by @Zuixi in https://github.com/Zuixi/ching-serials/pull/37\n* chore(release): prepare v0.0.8 release metadata by @Zuixi in https://github.com/Zuixi/ching-serials/pull/38\n* test(viewport): make canvas cache tests activation-free for CI by @Zuixi in https://github.com/Zuixi/ching-serials/pull/40\n\n\n**Full Changelog**: https://github.com/Zuixi/ching-serials/compare/v0.0.7...v0.0.8",
     "installer": {
-      "fileName": "ChingSerials-0.0.7-win-x64-setup.exe",
-      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.7/ChingSerials-0.0.7-win-x64-setup.exe",
-      "sha256": "775cb77da373bacf74bd7580a041bf8f0c2ca72502a6dbcad280bc7b91729dc9",
-      "sizeBytes": 66080054
+      "fileName": "ChingSerials-0.0.8-win-x64-setup.exe",
+      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.8/ChingSerials-0.0.8-win-x64-setup.exe",
+      "sha256": "f5b90e1b5830651fd17bb25ab7d35d41490c49d69bd5a1350f6a542552790097",
+      "sizeBytes": 66091405
     },
     "portable": {
-      "fileName": "ChingSerials-0.0.7-win-x64-portable.zip",
-      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.7/ChingSerials-0.0.7-win-x64-portable.zip",
-      "sha256": "2f55e9035c7d7dcd01a961e8e9e29dc6bc21c864e9e4224b78d9276bce12bd43",
-      "sizeBytes": 99082945
+      "fileName": "ChingSerials-0.0.8-win-x64-portable.zip",
+      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.8/ChingSerials-0.0.8-win-x64-portable.zip",
+      "sha256": "b1c5962e4884ed45a7c41342b4222b7659ac75820ff86aea01428cc333f3df45",
+      "sizeBytes": 99098366
     }
   },
   "prerelease": null
