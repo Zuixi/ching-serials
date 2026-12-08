@@ -37,15 +37,15 @@ public sealed partial class ReceiveViewportViewModel : IRecipient<BusChannelAlia
 
     public bool IsBusFilterAll =>
         _workspace.Kind == TabKind.BusMonitor
-        && _workspace.DisplayOptions.BusChannelFilter == BusChannelIds.Default;
+        && _appliedDisplayOptions.BusChannelFilter == BusChannelIds.Default;
 
     public bool IsBusFilterA =>
         _workspace.Kind == TabKind.BusMonitor
-        && _workspace.DisplayOptions.BusChannelFilter == BusChannelIds.ChannelA;
+        && _appliedDisplayOptions.BusChannelFilter == BusChannelIds.ChannelA;
 
     public bool IsBusFilterB =>
         _workspace.Kind == TabKind.BusMonitor
-        && _workspace.DisplayOptions.BusChannelFilter == BusChannelIds.ChannelB;
+        && _appliedDisplayOptions.BusChannelFilter == BusChannelIds.ChannelB;
 
     [RelayCommand]
     public void SetBusFilterAll() => SetBusChannelFilter(BusChannelIds.Default);

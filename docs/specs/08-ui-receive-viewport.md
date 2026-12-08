@@ -40,8 +40,7 @@ public sealed class RenderedFrameItem
     public long SequenceId { get; init; }
     public FrameDirection Direction { get; init; }
     public byte ChannelId { get; init; }                        // v2.0 (M9): 0 = Default, 1 = Channel A, 2 = Channel B
-    public string TimestampText { get; init; } = string.Empty;  // "10:15:01.024"
-    public bool ShowTimestamp { get; init; } = true;
+    public string TimestampText { get; init; } = string.Empty;  // "10:15:01.024" (visibility owned by LogColumnLayoutMetrics.ShowTimestamps)
     public string DirectionBadge { get; init; } = string.Empty; // "RX" / "TX" / "SYS" (or custom AliasA / AliasB in Bus Monitor)
     public bool ShowMcpBadge { get; init; }                     // v2.1 (M11): (Direction is Tx or Marker) && DataFrame.Origin == FrameOrigin.Mcp
     public string PlainText { get; init; } = string.Empty;      // Used for render fast-path, copy & search matching (Text mode trims single trailing line break)
@@ -49,6 +48,10 @@ public sealed class RenderedFrameItem
     public IReadOnlyList<AnsiTextRun>? AnsiRuns { get; init; }  // Non-null only in Text mode with ANSI
     public bool IsSearchMatch { get; init; }
 }
+
+// Engine/LogColumnLayoutMetrics:
+//   public bool ShowTimestamps => TimestampWidth > 0.0;
+//   Single source of truth for both column geometry and timestamp drawing in LogCanvasRenderer.
 ```
 
 ---
@@ -70,11 +73,14 @@ public sealed class RenderedFrameItem
    - Any upward wheel, scrollbar drag up, `PageUp`/`Home`, or **starting a drag text selection** immediately transitions `Following` -> `Anchored` so incoming serial streams never slide lines out from under the user's cursor. Scrolling back down within `StickyThreshold` (`max(24, ViewportFontSize * 2.5)` DIPs) re-locks `Following` cleanly on settle.
    - `Anchored` and `Frozen` both show the floating jump-to-latest control, whose tooltip and accessible name read `"Jump to latest (N new frames)"`; `Frozen` accumulates `N` without rendering new frames into view. Pause freezes UI only — capture and disk recording continue. Resuming Pause or clicking Jump-to-latest snaps to bottom in `O(1)` and returns to `Following`.
 
-### 3.2 Lossless Mode / Encoding / Filter Switch
-- Whenever `DisplayOptions` or `SearchFilterOptions` changes (debounced 150 ms for search typing):
-  1. Take `store.SnapshotAll()`.
-  2. Re-project all frames on a background `Task.Run` (keeps UI snappy even with 100,000 frames).
-  3. Swap into `LogFrameBuffer` on the UI thread, clear selection when the text representation (`ViewMode`/`Encoding`/`ParseAnsiColors`) changed, rebuild `LogRowHeightIndex`, and redraw on GPU.
+### 3.2 Lossless Mode / Encoding / Filter Switch & 3-Tier `DisplayOptions` Dispatch
+- `ReceiveViewportViewModel` follows strict unidirectional data flow over a single `_appliedDisplayOptions` snapshot (every display-option property reads `_appliedDisplayOptions` in `O(1)`; all `DisplayOptions`-backed toolbar controls — `ViewMode`, `Encoding` via `StableDropdown.ItemSelectedCommand`, `ShowTimestamps`, `ShowTxFrames`, `ParseAnsiColors`, and `BusChannelFilter` — use `Command` + `Mode=OneWay`, and programmatic setters only forward intent to `_workspace.UpdateDisplayOptions`, never mutating local state ahead of workspace confirmation). Incoming `DisplayOptionsChanged` events diff `_appliedDisplayOptions` against the latest `_workspace.DisplayOptions` and dispatch to the minimum cost tier:
+  - **Tier 0 — Pure presentation (`ShowTimestamps`, `FontSize`, `FontFamily`)**: **zero** `RawFrameStore.SnapshotAll()` or buffer reprojection. Emits one `DisplayConfigurationChanged` event per multi-field `UpdateDisplayOptions` call (and coalesces multiple queued background-thread updates before UI drain) to `LogCanvasControl`:
+    - `HEX`/`HEX+ASCII` (non-wrapping) updates in strict `O(1)` via payload-relative `LogMaxWidthWindow` and affine height scaling, with **100% DirectWrite layout cache hit** on gutter toggles (`ShowTimestamps` / bus alias widths).
+    - `Text` (wrapping) guards height work on `typographyChanged || |Delta(PayloadWrapWidth)| >= 1.0`: `<= 2,000` rows perform a synchronous estimated height pass without flushing the DirectWrite layout cache; `> 2,000` rows schedule a deferred async height rebuild off the UI thread (with reload convergence if the tab unloads mid-rebuild). In both cases, visible rows re-wrap lazily on the next GPU frame via per-entry `MaxWidth` validation in `CanvasTextLayoutCache`.
+  - **Tier 1 — Row filtering (`ShowTxFrames`, `BusChannelFilter`)**: background `Task.Run` reprojection preserving selection (`clearSelection: false`).
+  - **Tier 2 — Text representation (`ViewMode`, `Encoding`, `ParseAnsiColors`)**: background `Task.Run` reprojection clearing selection (`clearSelection: true`). When `ViewMode` flips wrapping (`Text <-> HEX/HEX+ASCII`), `LogHeightRebuildPolicy` selects `ModeTransitionPendingReproject` and skips any pre-reproject synchronous height rebuild on the soon-to-be-replaced rows; heights are rebuilt once by the subsequent `NotifyBufferReplaced`.
+- Whenever `SearchFilterOptions` changes (debounced 150 ms for search typing), re-projects on a background `Task.Run` (preserving selection) and swaps into `LogFrameBuffer` on the UI thread.
 - Switching `Text <-> HEX` also calls `session.UpdateFraming(session.FramingOptions, newViewMode)` so **Smart Default Framing** adapts automatically when `FramingMode == Auto`.
 
 ### 3.3 GPU DirectWrite Rendering & Search/Selection Highlighting

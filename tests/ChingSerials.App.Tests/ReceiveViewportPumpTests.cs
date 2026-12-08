@@ -294,6 +294,260 @@ public sealed class ReceiveViewportPumpTests
         Assert.Equal(10, pump.LastRenderedSequenceId);
     }
 
+    [Fact]
+    public async Task ShowTimestampsToggle_UpdatesCanvasConfigurationWithoutReprojectingExistingFrames()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+
+        var dispatcher = new QueuedUiDispatcher();
+        using var dialogService = new WinUiDialogService();
+        using var vm = new ReceiveViewportViewModel(
+            workspace,
+            env.SettingsStore,
+            new SettingsWindowService(null!),
+            env.Localization,
+            dialogService,
+            dispatcher,
+            env.Messenger);
+
+        AppendSyntheticFrames(workspace.Frames, startSeq: 1, count: 10);
+        vm.ProcessBatchTick();
+        await WaitForConditionAsync(() => dispatcher.PendingCount > 0);
+        dispatcher.DrainAll();
+        Assert.Equal(10, vm.Frames.Count);
+
+        var displayConfigCount = 0;
+        var bufferReplacedCount = 0;
+        vm.DisplayConfigurationChanged += (_, _) => displayConfigCount++;
+        vm.BufferReplaced += (_, _) => bufferReplacedCount++;
+
+        var initialTask = vm.ActiveReprojectTask;
+        var firstItemBefore = vm.Frames[0];
+
+        // Toolbar command path (Command + Mode=OneWay) turns timestamps off.
+        vm.ToggleShowTimestamps();
+        dispatcher.DrainAll();
+
+        Assert.False(vm.ShowTimestamps);
+        Assert.False(workspace.DisplayOptions.ShowTimestamps);
+        Assert.Equal(1, displayConfigCount);
+        Assert.Equal(0, bufferReplacedCount);
+        Assert.Same(initialTask, vm.ActiveReprojectTask);
+        Assert.Same(firstItemBefore, vm.Frames[0]);
+
+        // Programmatic setter path also routes through UDF with zero reprojection.
+        vm.ShowTimestamps = true;
+        dispatcher.DrainAll();
+
+        Assert.True(vm.ShowTimestamps);
+        Assert.True(workspace.DisplayOptions.ShowTimestamps);
+        Assert.Equal(2, displayConfigCount);
+        Assert.Equal(0, bufferReplacedCount);
+        Assert.Same(initialTask, vm.ActiveReprojectTask);
+        Assert.Same(firstItemBefore, vm.Frames[0]);
+    }
+
+    [Fact]
+    public async Task DisplayOptionCommandsAndSetters_ReprojectExistingFramesByTier()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+
+        var dispatcher = new QueuedUiDispatcher();
+        using var dialogService = new WinUiDialogService();
+        using var vm = new ReceiveViewportViewModel(
+            workspace,
+            env.SettingsStore,
+            new SettingsWindowService(null!),
+            env.Localization,
+            dialogService,
+            dispatcher,
+            env.Messenger);
+
+        var now = DateTimeOffset.UtcNow;
+        var gbkBytes = Encoding.GetEncoding(936).GetBytes("测试\r\n");
+        var ansiBytes = Encoding.UTF8.GetBytes("\x1b[32mOK\x1b[0m\r\n");
+        var txBytes = Encoding.UTF8.GetBytes("AT\r\n");
+
+        var f1 = new DataFrame(1, now, FrameDirection.Rx, gbkBytes);
+        var f2 = new DataFrame(2, now, FrameDirection.Rx, ansiBytes);
+        var f3 = new DataFrame(3, now, FrameDirection.Tx, txBytes);
+        workspace.Frames.Append(in f1);
+        workspace.Frames.Append(in f2);
+        workspace.Frames.Append(in f3);
+
+        vm.ProcessBatchTick();
+        await WaitForConditionAsync(() => dispatcher.PendingCount > 0);
+        dispatcher.DrainAll();
+        Assert.Equal(3, vm.Frames.Count);
+        Assert.NotNull(vm.Frames[1].AnsiRuns);
+        Assert.NotEqual("测试", vm.Frames[0].PlainText);
+
+        var clearSelectionHistory = new List<bool>();
+        vm.BufferReplaced += (_, clearSelection) => clearSelectionHistory.Add(clearSelection);
+
+        // Tier 1: ShowTxFrames hides/restores existing TX frames without clearing selection.
+        vm.ToggleShowTxFrames();
+        dispatcher.DrainAll();
+        await vm.ActiveReprojectTask;
+        dispatcher.DrainAll();
+
+        Assert.False(vm.ShowTxFrames);
+        Assert.Equal(2, vm.Frames.Count);
+        Assert.False(clearSelectionHistory[^1]);
+
+        vm.ShowTxFrames = true;
+        dispatcher.DrainAll();
+        await vm.ActiveReprojectTask;
+        dispatcher.DrainAll();
+
+        Assert.True(vm.ShowTxFrames);
+        Assert.Equal(3, vm.Frames.Count);
+        Assert.False(clearSelectionHistory[^1]);
+
+        // Tier 2: ParseAnsiColors strips and restores AnsiRuns on existing frames.
+        vm.ToggleParseAnsiColors();
+        dispatcher.DrainAll();
+        await vm.ActiveReprojectTask;
+        dispatcher.DrainAll();
+
+        Assert.False(vm.ParseAnsiColors);
+        Assert.Null(vm.Frames[1].AnsiRuns);
+        Assert.Equal("OK", vm.Frames[1].PlainText);
+        Assert.True(clearSelectionHistory[^1]);
+
+        vm.ParseAnsiColors = true;
+        dispatcher.DrainAll();
+        await vm.ActiveReprojectTask;
+        dispatcher.DrainAll();
+
+        Assert.True(vm.ParseAnsiColors);
+        Assert.NotNull(vm.Frames[1].AnsiRuns);
+        Assert.True(clearSelectionHistory[^1]);
+
+        // Tier 2: SelectEncoding command re-decodes existing frames losslessly as GBK.
+        var gbkOption = vm.EncodingOptions.Single(o => o.Kind == TextEncodingKind.Gbk);
+        vm.SelectEncoding(gbkOption);
+        dispatcher.DrainAll();
+        await vm.ActiveReprojectTask;
+        dispatcher.DrainAll();
+
+        Assert.Equal(TextEncodingKind.Gbk, vm.SelectedEncoding.Kind);
+        Assert.Equal("测试", vm.Frames[0].PlainText);
+        Assert.True(clearSelectionHistory[^1]);
+    }
+
+    [Fact]
+    public async Task Tier0TimestampToggle_DuringInFlightReproject_DoesNotCancelReproject()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+
+        var dispatcher = new QueuedUiDispatcher();
+        using var dialogService = new WinUiDialogService();
+        using var vm = new ReceiveViewportViewModel(
+            workspace,
+            env.SettingsStore,
+            new SettingsWindowService(null!),
+            env.Localization,
+            dialogService,
+            dispatcher,
+            env.Messenger);
+
+        AppendSyntheticFrames(workspace.Frames, startSeq: 1, count: 25);
+        vm.ProcessBatchTick();
+        await WaitForConditionAsync(() => dispatcher.PendingCount > 0);
+        dispatcher.DrainAll();
+        Assert.Equal(25, vm.Frames.Count);
+
+        // Start a Tier 2 reproject (Text -> HEX).
+        vm.SetHexMode();
+        dispatcher.DrainAll();
+        var hexReprojectTask = vm.ActiveReprojectTask;
+        Assert.Equal(ReceiveViewMode.Hex, vm.ViewMode);
+
+        // Toggle ShowTimestamps while the HEX reproject is still pending UI commit.
+        vm.ShowTimestamps = false;
+        dispatcher.DrainAll();
+
+        Assert.False(vm.ShowTimestamps);
+        Assert.Same(hexReprojectTask, vm.ActiveReprojectTask);
+
+        await hexReprojectTask;
+        dispatcher.DrainAll();
+
+        Assert.Equal(25, vm.Frames.Count);
+        Assert.False(vm.Frames[0].WrapsPayload);
+    }
+
+    [Fact]
+    public async Task MultiFieldDisplayOptionsUpdate_EmitsSingleCanvasSyncInline_AndCoalescesQueuedCrossThreadBursts()
+    {
+        await using var env = new TestEnvironment();
+
+        // 1) Inline dispatcher (matches production WinUiDispatcher on UI thread where HasThreadAccess == true).
+        await using (var inlineWorkspace = env.CreateSerialWorkspace())
+        {
+            using var inlineDialog = new WinUiDialogService();
+            using var inlineVm = new ReceiveViewportViewModel(
+                inlineWorkspace,
+                env.SettingsStore,
+                new SettingsWindowService(null!),
+                env.Localization,
+                inlineDialog,
+                new WinUiDispatcher(),
+                env.Messenger);
+
+            var inlineConfigCount = 0;
+            inlineVm.DisplayConfigurationChanged += (_, _) => inlineConfigCount++;
+            var inlineInitialTask = inlineVm.ActiveReprojectTask;
+
+            // A single multi-field UpdateDisplayOptions call must emit exactly 1 DisplayConfigurationChanged (not 3).
+            inlineWorkspace.UpdateDisplayOptions(d => d with { ShowTimestamps = false, FontSize = 15.0, FontFamily = "Consolas" });
+            Assert.Equal(1, inlineConfigCount);
+            Assert.False(inlineVm.ShowTimestamps);
+            Assert.Equal(15.0, inlineVm.ViewportFontSize);
+            Assert.Equal("Consolas", inlineVm.ViewportFontFamily);
+
+            // A second separate synchronous UI-thread update runs inline and fires a second sync (zero reprojection).
+            inlineVm.ToggleShowTimestamps();
+            Assert.Equal(2, inlineConfigCount);
+            Assert.True(inlineVm.ShowTimestamps);
+            Assert.Same(inlineInitialTask, inlineVm.ActiveReprojectTask);
+        }
+
+        // 2) Queued dispatcher (simulates multiple cross-thread updates arriving before the UI thread drains).
+        await using (var queuedWorkspace = env.CreateSerialWorkspace())
+        {
+            var queuedDispatcher = new QueuedUiDispatcher();
+            using var queuedDialog = new WinUiDialogService();
+            using var queuedVm = new ReceiveViewportViewModel(
+                queuedWorkspace,
+                env.SettingsStore,
+                new SettingsWindowService(null!),
+                env.Localization,
+                queuedDialog,
+                queuedDispatcher,
+                env.Messenger);
+
+            var queuedConfigCount = 0;
+            queuedVm.DisplayConfigurationChanged += (_, _) => queuedConfigCount++;
+            var queuedInitialTask = queuedVm.ActiveReprojectTask;
+
+            queuedWorkspace.UpdateDisplayOptions(d => d with { ShowTimestamps = false, FontSize = 16.0 });
+            queuedWorkspace.UpdateDisplayOptions(d => d with { FontSize = 18.0 });
+
+            queuedDispatcher.DrainAll();
+
+            Assert.Equal(1, queuedConfigCount);
+            Assert.False(queuedVm.ShowTimestamps);
+            Assert.Equal(18.0, queuedVm.ViewportFontSize);
+            Assert.Same(queuedInitialTask, queuedVm.ActiveReprojectTask);
+        }
+    }
+
     private static void AppendSyntheticFrames(IRawFrameStore store, long startSeq, int count)
     {
         var now = DateTimeOffset.UtcNow;

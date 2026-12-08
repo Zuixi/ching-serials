@@ -68,7 +68,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private long _garbledSampleRawBytes;
     private long _garbledSampleEscapedBytes;
     private long _garbledSampleControlBytes;
-    private byte _lastBusChannelFilter;
+    private DisplayOptions _appliedDisplayOptions;
+    private EncodingOptionItem _selectedEncoding;
     private long _activeMatchSequenceId;
     private int _projectionGeneration;
     private int _backgroundDeltaInFlight;
@@ -83,12 +84,6 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
     private bool _disposed;
 
     [ObservableProperty]
-    public partial ReceiveViewMode ViewMode { get; set; }
-
-    [ObservableProperty]
-    public partial EncodingOptionItem SelectedEncoding { get; set; }
-
-    [ObservableProperty]
     public partial FramingModeOptionItem SelectedFramingMode { get; set; }
 
     [ObservableProperty]
@@ -99,21 +94,6 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
 
     [ObservableProperty]
     public partial string FramingDelimiterError { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowTimestamps { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowTxFrames { get; set; }
-
-    [ObservableProperty]
-    public partial bool ParseAnsiColors { get; set; }
-
-    [ObservableProperty]
-    public partial double ViewportFontSize { get; set; }
-
-    [ObservableProperty]
-    public partial string ViewportFontFamily { get; set; }
 
     [ObservableProperty]
     public partial string ViewportFontSizeText { get; set; }
@@ -167,20 +147,16 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         ];
         FramingModeOptions = BuildFramingModeOptions();
 
+        _appliedDisplayOptions = _workspace.DisplayOptions;
+        _selectedEncoding = ResolveEncodingOption(_appliedDisplayOptions.Encoding);
+
         _isInitializing = true;
         try
         {
-            ViewMode = ReceiveViewMode.Text;
-            SelectedEncoding = EncodingOptions[0];
             SelectedFramingMode = FramingModeOptions[0];
             FramingTimeoutMs = 20.0;
             FramingDelimiterText = DelimiterParser.FormatDelimiterByte(_workspace.GetFramingOptions().DelimiterByte);
             FramingDelimiterError = string.Empty;
-            ShowTimestamps = true;
-            ShowTxFrames = true;
-            ParseAnsiColors = true;
-            ViewportFontSize = 13.0;
-            ViewportFontFamily = string.Empty;
             ViewportFontSizeText = "13 pt";
             ViewportFontFamilyLabel = string.Empty;
             JumpToBottomText = string.Empty;
@@ -218,7 +194,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         _messenger.Register<SyncFramingOptionsMessage>(this);
         _messenger.Register<BusChannelAliasesChangedMessage>(this);
 
-        SyncFromDisplayOptions(_workspace.DisplayOptions);
+        ApplyLatestDisplayOptions(triggerReproject: false);
         RefreshLocalizedStrings();
     }
 

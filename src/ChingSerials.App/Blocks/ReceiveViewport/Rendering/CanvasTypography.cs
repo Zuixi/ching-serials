@@ -2,7 +2,7 @@ using System.Diagnostics;
 using ChingSerials.App.Blocks.ReceiveViewport.Engine;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
-using Microsoft.UI.Text;
+using Windows.UI.Text;
 
 namespace ChingSerials.App.Blocks.ReceiveViewport.Rendering;
 
@@ -13,6 +13,8 @@ namespace ChingSerials.App.Blocks.ReceiveViewport.Rendering;
 /// </summary>
 internal sealed class CanvasTypography : IDisposable
 {
+    private static readonly FontWeight _semiBoldWeight = new() { Weight = 600 };
+
     private readonly string[] _installedFontFamilies;
 
     private CanvasTextFormat? _payloadWrapFormat;
@@ -164,7 +166,7 @@ internal sealed class CanvasTypography : IDisposable
         {
             FontFamily = _resolvedFontFamily,
             FontSize = size,
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = _semiBoldWeight,
             WordWrapping = CanvasWordWrapping.NoWrap,
             TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
             TrimmingSign = CanvasTrimmingSign.Ellipsis,

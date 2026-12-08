@@ -553,6 +553,199 @@ public sealed class LogViewportEngineTests
         Assert.Equal("Consolas", LogFontFamilyResolver.ResolveDirectWriteFamily(string.Empty, installed));
     }
 
+    [Fact]
+    public void LogColumnLayoutMetrics_ShowTimestampsMatchesColumnGeometry()
+    {
+        var withTs = LogColumnLayoutMetrics.Compute(
+            viewportWidth: 800.0,
+            showTimestamps: true,
+            isBusMonitor: false,
+            charAdvance: 8.0,
+            lineHeight: 18.0);
+        var withoutTs = LogColumnLayoutMetrics.Compute(
+            viewportWidth: 800.0,
+            showTimestamps: false,
+            isBusMonitor: false,
+            charAdvance: 8.0,
+            lineHeight: 18.0);
+
+        Assert.True(withTs.ShowTimestamps);
+        Assert.True(withTs.TimestampWidth > 0.0);
+        Assert.True(withTs.BadgeX >= withTs.TimestampX + withTs.TimestampWidth + withTs.ColumnGap);
+        Assert.True(withTs.PayloadX > withTs.BadgeX + withTs.BadgeWidth);
+
+        Assert.False(withoutTs.ShowTimestamps);
+        Assert.Equal(0.0, withoutTs.TimestampWidth);
+        Assert.Equal(withoutTs.LeftPadding, withoutTs.BadgeX);
+        Assert.True(withoutTs.PayloadX < withTs.PayloadX);
+        Assert.True(withoutTs.PayloadWrapWidth > withTs.PayloadWrapWidth);
+    }
+
+    [Fact]
+    public void LogHeightRebuildPolicy_PlansAllDisplayConfigurationBranchesAndTracksCumulativeWrapDrift()
+    {
+        var policy = new LogHeightRebuildPolicy();
+        policy.RecordHeightsBuilt(wrapWidth: 600.0);
+
+        // Non-wrapping gutter toggle -> O(1) gutter-only path (no height rebuild, no cache flush).
+        Assert.Equal(
+            LogLayoutUpdateAction.NonWrappingGutterOnly,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: false,
+                wrapsPayload: false,
+                typographyChanged: false,
+                heightsSynced: true,
+                bufferCount: 50_000,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 690.0,
+                isLoaded: true));
+
+        // Non-wrapping typography change -> O(1) affine zoom path.
+        Assert.Equal(
+            LogLayoutUpdateAction.NonWrappingAffineZoom,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: false,
+                wrapsPayload: false,
+                typographyChanged: true,
+                heightsSynced: true,
+                bufferCount: 50_000,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 690.0,
+                isLoaded: true));
+
+        // Wrapping short-alias change (wrap width unchanged within 1 DIP) -> no height rebuild.
+        Assert.Equal(
+            LogLayoutUpdateAction.WrappingNoHeightChange,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: true,
+                wrapsPayload: true,
+                typographyChanged: false,
+                heightsSynced: true,
+                bufferCount: 50_000,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 600.6,
+                isLoaded: true));
+
+        // Cumulative sub-pixel drift (600.0 -> 600.6 -> 601.2) exceeds 1.0 DIP relative to last built width.
+        Assert.Equal(
+            LogLayoutUpdateAction.WrappingDeferredAsync,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: true,
+                wrapsPayload: true,
+                typographyChanged: false,
+                heightsSynced: true,
+                bufferCount: 50_000,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 601.2,
+                isLoaded: true));
+
+        // Same large buffer while unloaded defers rebuild until reload.
+        Assert.Equal(
+            LogLayoutUpdateAction.WrappingDeferUntilLoad,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: true,
+                wrapsPayload: true,
+                typographyChanged: false,
+                heightsSynced: true,
+                bufferCount: 50_000,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 690.0,
+                isLoaded: false));
+
+        // Small wrapping buffer (<= 2,000 rows) rebuilds synchronously without flushing layout cache.
+        Assert.Equal(
+            LogLayoutUpdateAction.RebuildSyncKeepLayouts,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: true,
+                wrapsPayload: true,
+                typographyChanged: false,
+                heightsSynced: true,
+                bufferCount: 500,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 690.0,
+                isLoaded: true));
+
+        // Wrapping mode flip (Text <-> HEX) defers height work to the pending NotifyBufferReplaced.
+        Assert.Equal(
+            LogLayoutUpdateAction.ModeTransitionPendingReproject,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: true,
+                wrapsPayload: false,
+                typographyChanged: false,
+                heightsSynced: true,
+                bufferCount: 50_000,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 690.0,
+                isLoaded: true));
+
+        // Desynced heights always fall back to synchronous rebuild + layout invalidation.
+        Assert.Equal(
+            LogLayoutUpdateAction.RebuildSyncInvalidateLayouts,
+            policy.PlanDisplayConfigurationChange(
+                wasWrapping: true,
+                wrapsPayload: true,
+                typographyChanged: false,
+                heightsSynced: false,
+                bufferCount: 500,
+                deferredThreshold: 2_000,
+                currentWrapWidth: 690.0,
+                isLoaded: true));
+    }
+
+    [Fact]
+    public void LogHeightRebuildPolicy_UnloadReloadConvergence_PreservesPendingAndInFlightRebuilds()
+    {
+        var policy = new LogHeightRebuildPolicy();
+        policy.RecordHeightsBuilt(600.0);
+
+        // Case 1: Unload during 45 ms deferred settle timer -> reload must rebuild.
+        policy.MarkDeferredTimerArmed();
+        Assert.False(policy.OnUnloaded(hasRows: true));
+        Assert.True(policy.NeedsRebuildOnLoad);
+        Assert.True(policy.ConsumeRebuildNeededOnLoad(hasRows: true));
+        Assert.False(policy.ConsumeRebuildNeededOnLoad(hasRows: true));
+
+        // Case 2: Unload while async Task.Run rebuild is in flight -> cancels generation and reloads rebuild.
+        var gen1 = policy.BeginAsyncRebuild();
+        Assert.True(policy.OnUnloaded(hasRows: true));
+        Assert.False(policy.TryCompleteAsyncRebuild(gen1, isDisposed: false, isLoaded: false, hasRows: true));
+        Assert.True(policy.NeedsRebuildOnLoad);
+        Assert.True(policy.ConsumeRebuildNeededOnLoad(hasRows: true));
+
+        // Case 3: Async rebuild callback arrives after unload without explicit cancel -> still marks rebuild on load.
+        var gen2 = policy.BeginAsyncRebuild();
+        Assert.False(policy.TryCompleteAsyncRebuild(gen2, isDisposed: false, isLoaded: false, hasRows: true));
+        Assert.True(policy.NeedsRebuildOnLoad);
+
+        // If SyncSurfaceGeometry already rebuilt on load, RecordHeightsBuilt clears NeedsRebuildOnLoad (no double rebuild).
+        policy.RecordHeightsBuilt(690.0);
+        Assert.False(policy.ConsumeRebuildNeededOnLoad(hasRows: true));
+
+        // Case 4: Normal completion followed by unload does NOT trigger a redundant rebuild on reload.
+        var gen3 = policy.BeginAsyncRebuild();
+        Assert.True(policy.TryCompleteAsyncRebuild(gen3, isDisposed: false, isLoaded: true, hasRows: true));
+        policy.RecordHeightsBuilt(690.0);
+        Assert.False(policy.OnUnloaded(hasRows: true));
+        Assert.False(policy.NeedsRebuildOnLoad);
+
+        // Case 5: Enqueue failure aborts only the matching generation and clears HasInFlightAsync.
+        var gen4 = policy.BeginAsyncRebuild();
+        Assert.True(policy.HasInFlightAsync);
+        policy.AbortAsyncRebuild(gen4 - 1);
+        Assert.True(policy.HasInFlightAsync);
+        policy.AbortAsyncRebuild(gen4);
+        Assert.False(policy.HasInFlightAsync);
+
+        // Case 6: Empty/cleared buffer restores double.NaN sentinel; seeding on first append avoids redundant rebuilds.
+        policy.RecordEmptyOrCleared();
+        Assert.True(double.IsNaN(policy.LastRebuiltWrapWidth));
+        Assert.True(policy.HasWrapWidthChanged(690.0));
+        policy.RecordWrapWidthIfUnset(690.0);
+        Assert.False(policy.HasWrapWidthChanged(690.0));
+        policy.RecordWrapWidthIfUnset(500.0);
+        Assert.Equal(690.0, policy.LastRebuiltWrapWidth);
+    }
+
     private static RenderedFrameItem MakeFrame(
         long seq,
         string text,
@@ -563,7 +756,6 @@ public sealed class LogViewportEngineTests
             SequenceId = seq,
             Direction = badge == "TX" ? FrameDirection.Tx : FrameDirection.Rx,
             TimestampText = timestamp,
-            ShowTimestamp = true,
             DirectionBadge = badge,
             PlainText = text,
             WrapsPayload = true,

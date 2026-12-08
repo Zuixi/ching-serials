@@ -24,8 +24,6 @@ public sealed class RenderedFrameItem
 
     public string TimestampText { get; init; } = string.Empty;
 
-    public bool ShowTimestamp { get; init; } = true;
-
     /// <summary>Agent-written note markers surface as <c>note: &lt;text&gt;</c> beside the [MCP] badge.</summary>
     public const string AgentNoteMarkerPrefix = "marker:agent_note:";
 
@@ -319,7 +317,6 @@ public static class FrameViewProjector
             Direction = frame.Direction,
             ChannelId = frame.ChannelId,
             TimestampText = frame.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
-            ShowTimestamp = display.ShowTimestamps,
             DirectionBadge = badge,
             PlainText = plainText,
             ShowMcpBadge = frame.Origin == FrameOrigin.Mcp

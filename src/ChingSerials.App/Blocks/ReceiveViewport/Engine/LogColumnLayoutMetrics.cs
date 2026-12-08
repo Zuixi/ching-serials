@@ -28,6 +28,8 @@ public readonly record struct LogColumnLayoutMetrics(
     public const double DefaultCopyButtonHeight = 22.0;
     public const double DefaultRowVerticalPadding = 2.0;
 
+    public bool ShowTimestamps => TimestampWidth > 0.0;
+
     public bool IsInGutter(double viewportX) => viewportX < PayloadX;
 
     public double ToPayloadLocalX(double viewportX, double horizontalScrollOffset) =>
