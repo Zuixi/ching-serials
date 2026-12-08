@@ -4,7 +4,7 @@ using ChingSerials.App.Blocks.ReceiveViewport.Rendering;
 using ChingSerials.Core;
 using ChingSerials.Core.Processing;
 using Microsoft.Graphics.Canvas;
-using Microsoft.UI;
+using Windows.UI;
 using Xunit;
 
 namespace ChingSerials.App.Tests;
@@ -144,26 +144,28 @@ public sealed class CanvasTextLayoutCacheTests
         Assert.NotSame(plainLayout, afterInvalidate);
     }
 
+    // WinRT static helpers such as Microsoft.UI.Colors require an activation-factory registration
+    // that is absent on headless CI runners; the projected Windows.UI.Color struct is activation-free.
     private static LogCanvasThemePalette CreateTestPalette() =>
         new()
         {
-            Surface = Colors.Black,
-            PrimaryText = Colors.White,
-            TimestampText = Colors.Gray,
-            RxBadge = Colors.LightBlue,
-            TxBadge = Colors.LightGreen,
-            MarkerBadge = Colors.Yellow,
-            ChannelABadge = Colors.Cyan,
-            ChannelBBadge = Colors.Magenta,
-            HoverRow = Colors.DimGray,
-            SelectedRow = Colors.DarkSlateBlue,
-            SelectionFill = Colors.RoyalBlue,
-            SearchRowHighlight = Colors.DarkGoldenrod,
-            SearchInlineHighlight = Colors.Gold,
+            Surface = Color.FromArgb(255, 0, 0, 0),
+            PrimaryText = Color.FromArgb(255, 255, 255, 255),
+            TimestampText = Color.FromArgb(255, 128, 128, 128),
+            RxBadge = Color.FromArgb(255, 173, 216, 230),
+            TxBadge = Color.FromArgb(255, 144, 238, 144),
+            MarkerBadge = Color.FromArgb(255, 255, 255, 0),
+            ChannelABadge = Color.FromArgb(255, 0, 255, 255),
+            ChannelBBadge = Color.FromArgb(255, 255, 0, 255),
+            HoverRow = Color.FromArgb(255, 105, 105, 105),
+            SelectedRow = Color.FromArgb(255, 72, 61, 139),
+            SelectionFill = Color.FromArgb(255, 65, 105, 225),
+            SearchRowHighlight = Color.FromArgb(255, 184, 134, 11),
+            SearchInlineHighlight = Color.FromArgb(255, 255, 215, 0),
             IsHighContrast = false,
             AnsiColors = new Dictionary<AnsiStandardColor, Windows.UI.Color>
             {
-                [AnsiStandardColor.Green] = Colors.LimeGreen,
+                [AnsiStandardColor.Green] = Color.FromArgb(255, 50, 205, 50),
             },
         };
 }
