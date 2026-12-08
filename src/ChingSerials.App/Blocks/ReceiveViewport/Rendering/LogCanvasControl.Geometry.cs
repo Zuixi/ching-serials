@@ -26,19 +26,19 @@ public sealed partial class LogCanvasControl
 
     private void OnResizeSettleTimerTick(DispatcherQueueTimer sender, object args)
     {
-        if (!_isLoaded || _isDisposed || !_hasPendingWrappedHeightRebuild)
+        if (!_isLoaded || _isDisposed || !_rebuildPolicy.HasPendingDeferredTimer)
         {
             return;
         }
 
-        _hasPendingWrappedHeightRebuild = false;
+        _rebuildPolicy.MarkDeferredTimerFired();
         if (_buffer.Count > DeferredWrapRebuildThreshold)
         {
             StartAsyncHeightRebuild();
         }
         else
         {
-            RebuildAllRowHeights(preserveAnchor: true);
+            RebuildAllRowHeights(preserveAnchor: true, invalidateLayouts: false);
             RequestRender();
         }
     }
@@ -93,11 +93,10 @@ public sealed partial class LogCanvasControl
             }
         }
 
-        var previousWrapWidth = _metrics.PayloadWrapWidth;
         _scroll.SetViewportSize(width, height);
         RecomputeColumnMetrics();
 
-        if (_wrapsPayload && Math.Abs(_metrics.PayloadWrapWidth - previousWrapWidth) >= 1.0)
+        if (_wrapsPayload && !_buffer.IsEmpty && _rebuildPolicy.HasWrapWidthChanged(_metrics.PayloadWrapWidth))
         {
             if (deferWrappedRebuild && _resizeSettleTimer is not null)
             {
@@ -105,8 +104,7 @@ public sealed partial class LogCanvasControl
             }
             else
             {
-                _hasPendingWrappedHeightRebuild = false;
-                RebuildAllRowHeights(preserveAnchor: true);
+                RebuildAllRowHeights(preserveAnchor: true, invalidateLayouts: false);
             }
         }
 
@@ -137,7 +135,7 @@ public sealed partial class LogCanvasControl
     {
         if (_resizeSettleTimer is not null)
         {
-            _hasPendingWrappedHeightRebuild = true;
+            _rebuildPolicy.MarkDeferredTimerArmed();
             _resizeSettleTimer.Start();
         }
         else
@@ -171,7 +169,7 @@ public sealed partial class LogCanvasControl
         {
             var widthScale = _renderer.CharAdvance / previousCharAdvance;
             _maxWidthWindow.ScaleAll(widthScale);
-            _scroll.SetMaxContentWidth(_maxWidthWindow.CurrentMaxWidth);
+            _scroll.SetMaxContentWidth(ComputeMaxContentWidth());
         }
 
         _scroll.OnContentChanged(_heights.TotalHeight);
@@ -195,9 +193,11 @@ public sealed partial class LogCanvasControl
             return;
         }
 
-        var generation = ++_heightRebuildGeneration;
+        var generation = _rebuildPolicy.BeginAsyncRebuild();
         var cts = new CancellationTokenSource();
-        _heightRebuildCts = cts;
+        // CancelPendingHeightRebuild above normally cleared _heightRebuildCts; exchange defensively.
+        Interlocked.Exchange(ref _heightRebuildCts, cts)?.Dispose();
+
         var token = cts.Token;
 
         var count = _buffer.Count;
@@ -212,6 +212,7 @@ public sealed partial class LogCanvasControl
         var dispatcher = DispatcherQueue;
         if (dispatcher is null)
         {
+            ReleaseCtsIfCurrent(cts);
             RebuildAllRowHeights(
                 preserveAnchor: true,
                 explicitAnchorSeq: explicitAnchorSeq,
@@ -222,57 +223,80 @@ public sealed partial class LogCanvasControl
         Task.Run(
             () =>
             {
-                var heights = new double[snapshot.Length];
-                var widths = wraps ? null : new double[snapshot.Length];
-                for (var i = 0; i < snapshot.Length; i++)
+                var enqueued = false;
+                try
                 {
-                    if ((i & 1023) == 0 && token.IsCancellationRequested)
+                    var heights = new double[snapshot.Length];
+                    var widths = wraps ? null : new double[snapshot.Length];
+                    for (var i = 0; i < snapshot.Length; i++)
+                    {
+                        if ((i & 1023) == 0 && token.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
+                        var item = snapshot[i];
+                        var wrapWidth = Math.Max(40.0, metrics.PayloadWrapWidth - (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0));
+                        heights[i] = LogRowHeightIndex.EstimateRowHeight(
+                            item.PlainText,
+                            item.WrapsPayload,
+                            wrapWidth,
+                            metrics.CharAdvance,
+                            metrics.LineHeight,
+                            metrics.RowVerticalPadding);
+
+                        if (widths is not null && !item.WrapsPayload)
+                        {
+                            widths[i] = (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0)
+                                + LogRowHeightIndex.EstimateUnwrappedWidth(item.PlainText, metrics.CharAdvance);
+                        }
+                    }
+
+                    if (token.IsCancellationRequested)
                     {
                         return;
                     }
 
-                    var item = snapshot[i];
-                    var wrapWidth = Math.Max(40.0, metrics.PayloadWrapWidth - (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0));
-                    heights[i] = LogRowHeightIndex.EstimateRowHeight(
-                        item.PlainText,
-                        item.WrapsPayload,
-                        wrapWidth,
-                        metrics.CharAdvance,
-                        metrics.LineHeight,
-                        metrics.RowVerticalPadding);
-
-                    if (widths is not null && !item.WrapsPayload)
+                    enqueued = dispatcher.TryEnqueue(() =>
                     {
-                        widths[i] = metrics.PayloadX
-                            + (item.ShowMcpBadge ? metrics.McpBadgeWidth : 0.0)
-                            + LogRowHeightIndex.EstimateUnwrappedWidth(item.PlainText, metrics.CharAdvance)
-                            + metrics.RightPadding
-                            + metrics.CopyButtonWidth;
+                        var cancelled = token.IsCancellationRequested;
+                        ReleaseCtsIfCurrent(cts);
+                        if (cancelled
+                            || !_rebuildPolicy.TryCompleteAsyncRebuild(
+                                generation,
+                                _isDisposed,
+                                _isLoaded,
+                                hasRows: !_buffer.IsEmpty))
+                        {
+                            return;
+                        }
+
+                        ApplyAsyncComputedHeights(
+                            snapshot,
+                            heights,
+                            widths,
+                            metrics.PayloadWrapWidth,
+                            explicitAnchorSeq,
+                            explicitAnchorSubOffset);
+                    });
+                }
+                finally
+                {
+                    if (!enqueued)
+                    {
+                        ReleaseCtsIfCurrent(cts);
+                        _rebuildPolicy.AbortAsyncRebuild(generation);
                     }
                 }
-
-                if (token.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                dispatcher.TryEnqueue(() =>
-                {
-                    if (_isDisposed || !_isLoaded || generation != _heightRebuildGeneration || token.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    ApplyAsyncComputedHeights(snapshot, heights, widths, explicitAnchorSeq, explicitAnchorSubOffset);
-                });
             },
-            token).Forget();
+            CancellationToken.None).Forget();
     }
 
     private void ApplyAsyncComputedHeights(
         RenderedFrameItem[] snapshot,
         double[] computedHeights,
         double[]? computedWidths,
+        double builtWrapWidth,
         long explicitAnchorSeq,
         double explicitAnchorSubOffset)
     {
@@ -280,6 +304,7 @@ public sealed partial class LogCanvasControl
         {
             _heights.Clear();
             _maxWidthWindow.Clear();
+            _rebuildPolicy.RecordEmptyOrCleared();
             return;
         }
 
@@ -312,7 +337,7 @@ public sealed partial class LogCanvasControl
                     merged[i] = computedHeights[idx];
                     if (!_wrapsPayload && !item.WrapsPayload)
                     {
-                        var w = computedWidths is not null ? computedWidths[idx] : EstimateTotalRowWidth(item);
+                        var w = computedWidths is not null ? computedWidths[idx] : EstimatePayloadWidth(item);
                         _maxWidthWindow.Push(item.SequenceId, w);
                     }
 
@@ -323,13 +348,13 @@ public sealed partial class LogCanvasControl
             merged[i] = EstimateRowHeight(item);
             if (!_wrapsPayload && !item.WrapsPayload)
             {
-                _maxWidthWindow.Push(item.SequenceId, EstimateTotalRowWidth(item));
+                _maxWidthWindow.Push(item.SequenceId, EstimatePayloadWidth(item));
             }
         }
 
+        _rebuildPolicy.RecordHeightsBuilt(builtWrapWidth);
         _heights.ReplaceAllFromHeights(merged);
-        _renderer.InvalidateLayouts();
-        _scroll.SetMaxContentWidth(_wrapsPayload ? 0.0 : _maxWidthWindow.CurrentMaxWidth);
+        _scroll.SetMaxContentWidth(ComputeMaxContentWidth());
         _scroll.OnContentChanged(_heights.TotalHeight);
 
         if (!_scroll.IsFollowing && anchorSeq > 0)
@@ -376,9 +401,13 @@ public sealed partial class LogCanvasControl
 
     private void CancelPendingHeightRebuild()
     {
-        _heightRebuildGeneration++;
-        var previous = _heightRebuildCts;
-        _heightRebuildCts = null;
+        _rebuildPolicy.CancelInFlight();
+        CancelHeightRebuildCts();
+    }
+
+    private void CancelHeightRebuildCts()
+    {
+        var previous = Interlocked.Exchange(ref _heightRebuildCts, null);
         if (previous is not null)
         {
             try
@@ -394,12 +423,40 @@ public sealed partial class LogCanvasControl
         }
     }
 
+    private void ReleaseCtsIfCurrent(CancellationTokenSource cts)
+    {
+        if (ReferenceEquals(Interlocked.CompareExchange(ref _heightRebuildCts, null, cts), cts))
+        {
+            cts.Dispose();
+        }
+    }
+
     private void RebuildAllRowHeights(
         bool preserveAnchor,
         long explicitAnchorSeq = 0,
-        double explicitAnchorSubOffset = 0.0)
+        double explicitAnchorSubOffset = 0.0,
+        bool invalidateLayouts = true)
     {
         CancelPendingHeightRebuild();
+        if (_buffer.IsEmpty)
+        {
+            _rebuildPolicy.RecordEmptyOrCleared();
+            _heights.Clear();
+            _maxWidthWindow.Clear();
+            if (invalidateLayouts)
+            {
+                _renderer.InvalidateLayouts();
+            }
+
+            _scroll.SetMaxContentWidth(0.0);
+            _scroll.OnContentChanged(0.0);
+            CaptureViewportAnchor();
+            SyncScrollBars();
+            UpdateHoverCopyOverlay();
+            return;
+        }
+
+        _rebuildPolicy.RecordHeightsBuilt(_metrics.PayloadWrapWidth);
         var anchorSeq = explicitAnchorSeq;
         var anchorSubOffset = explicitAnchorSubOffset;
         var shouldRestoreAnchor = preserveAnchor && !_scroll.IsFollowing && _buffer.Count > 0;
@@ -415,7 +472,10 @@ public sealed partial class LogCanvasControl
 
         _heights.Clear();
         _maxWidthWindow.Clear();
-        _renderer.InvalidateLayouts();
+        if (invalidateLayouts)
+        {
+            _renderer.InvalidateLayouts();
+        }
 
         for (var i = 0; i < _buffer.Count; i++)
         {
@@ -423,11 +483,11 @@ public sealed partial class LogCanvasControl
             _heights.Append(EstimateRowHeight(item));
             if (!_wrapsPayload && !item.WrapsPayload)
             {
-                _maxWidthWindow.Push(item.SequenceId, EstimateTotalRowWidth(item));
+                _maxWidthWindow.Push(item.SequenceId, EstimatePayloadWidth(item));
             }
         }
 
-        _scroll.SetMaxContentWidth(_wrapsPayload ? 0.0 : _maxWidthWindow.CurrentMaxWidth);
+        _scroll.SetMaxContentWidth(ComputeMaxContentWidth());
         _scroll.OnContentChanged(_heights.TotalHeight);
 
         if (shouldRestoreAnchor && anchorSeq > 0)
@@ -482,12 +542,14 @@ public sealed partial class LogCanvasControl
             _metrics.RowVerticalPadding);
     }
 
-    private double EstimateTotalRowWidth(RenderedFrameItem item) =>
-        _metrics.PayloadX
-        + (item.ShowMcpBadge ? _metrics.McpBadgeWidth : 0.0)
-        + LogRowHeightIndex.EstimateUnwrappedWidth(item.PlainText, _metrics.CharAdvance)
-        + _metrics.RightPadding
-        + _metrics.CopyButtonWidth;
+    private double EstimatePayloadWidth(RenderedFrameItem item) =>
+        (item.ShowMcpBadge ? _metrics.McpBadgeWidth : 0.0)
+        + LogRowHeightIndex.EstimateUnwrappedWidth(item.PlainText, _metrics.CharAdvance);
+
+    private double ComputeMaxContentWidth() =>
+        _wrapsPayload || _maxWidthWindow.CurrentMaxWidth <= 0.0
+            ? 0.0
+            : _metrics.PayloadX + _maxWidthWindow.CurrentMaxWidth + _metrics.RightPadding + _metrics.CopyButtonWidth;
 
     private void SyncScrollBars()
     {

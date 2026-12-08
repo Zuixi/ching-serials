@@ -27,6 +27,7 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
     private readonly LogMaxWidthWindow _maxWidthWindow = new();
     private readonly LogViewportScrollState _scroll = new();
     private readonly LogTextSelectionModel _selection = new();
+    private readonly LogHeightRebuildPolicy _rebuildPolicy = new();
     private readonly InputSystemCursor _iBeamCursor = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
 
     private LogFrameBuffer _buffer = new();
@@ -37,7 +38,6 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
     private DispatcherQueueTimer? _dragScrollTimer;
     private DispatcherQueueTimer? _resizeSettleTimer;
     private CancellationTokenSource? _heightRebuildCts;
-    private int _heightRebuildGeneration;
 
     private double _fontSize = 13.0;
     private string _fontFamily = string.Empty;
@@ -61,7 +61,6 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
     private bool _wasFollowingBeforePointerPress;
     // Tracks user-initiated drag-edge vertical scrolling only (never set by head-eviction adjustments).
     private bool _pointerPressDidDragScroll;
-    private bool _hasPendingWrappedHeightRebuild;
     private Point _lastDragPoint;
     private long _lastClickTimestampMs;
     private Point _lastClickPoint;
@@ -130,74 +129,6 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
         RequestRender();
     }
 
-    public void UpdateDisplayConfiguration(
-        double fontSize,
-        string fontFamily,
-        bool showTimestamps,
-        bool isBusMonitor,
-        bool wrapsPayload,
-        string? channelAAlias,
-        string? channelBAlias)
-    {
-        var previousLineHeight = _renderer.LineHeight;
-        var previousCharAdvance = _renderer.CharAdvance;
-        var onlyTypographyChanged = _showTimestamps == showTimestamps
-            && _isBusMonitor == isBusMonitor
-            && _wrapsPayload == wrapsPayload
-            && string.Equals(_channelAAlias, channelAAlias, StringComparison.Ordinal)
-            && string.Equals(_channelBAlias, channelBAlias, StringComparison.Ordinal);
-
-        var typographyChanged = _renderer.UpdateTypography(fontSize, fontFamily);
-        var layoutChanged = typographyChanged || !onlyTypographyChanged;
-
-        _fontSize = fontSize;
-        _fontFamily = fontFamily;
-        _showTimestamps = showTimestamps;
-        _isBusMonitor = isBusMonitor;
-        _wrapsPayload = wrapsPayload;
-        _channelAAlias = channelAAlias;
-        _channelBAlias = channelBAlias;
-        _scroll.StickyThreshold = Math.Max(24.0, fontSize * StickyThresholdLineFactor);
-
-        HorizontalScrollBar.Visibility = wrapsPayload ? Visibility.Collapsed : Visibility.Visible;
-        if (wrapsPayload)
-        {
-            _maxWidthWindow.Clear();
-            _scroll.SetMaxContentWidth(0.0);
-        }
-
-        if (!layoutChanged)
-        {
-            return;
-        }
-
-        RecomputeColumnMetrics();
-
-        // Non-wrapping modes (HEX / HEX+ASCII) never change line counts on zoom:
-        // scale all 100,000+ rows in strict O(1) via the height index's affine transform.
-        if (!wrapsPayload && onlyTypographyChanged && typographyChanged && _heights.Count == _buffer.Count)
-        {
-            ApplyInstantAffineZoomScale(previousLineHeight, previousCharAdvance);
-            RequestRender();
-            return;
-        }
-
-        if (wrapsPayload && _buffer.Count > DeferredWrapRebuildThreshold && _heights.Count == _buffer.Count)
-        {
-            if (typographyChanged)
-            {
-                ApplyInstantAffineZoomScale(previousLineHeight, previousCharAdvance);
-            }
-
-            ScheduleDeferredHeightRebuild();
-            RequestRender();
-            return;
-        }
-
-        RebuildAllRowHeights(preserveAnchor: true);
-        RequestRender();
-    }
-
     public void UpdateSearchState(CompiledSearchFilter filter, int activeMatchRowIndex)
     {
         _searchFilter = filter ?? CompiledSearchFilter.Empty;
@@ -258,6 +189,11 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
 
         if (expectedNewRows > 0 && startIdx <= _buffer.Count)
         {
+            if (startIdx == 0)
+            {
+                _rebuildPolicy.RecordWrapWidthIfUnset(_metrics.PayloadWrapWidth);
+            }
+
             for (var i = startIdx; i < _buffer.Count; i++)
             {
                 var item = _buffer[i];
@@ -265,7 +201,7 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
 
                 if (!item.WrapsPayload)
                 {
-                    _maxWidthWindow.Push(item.SequenceId, EstimateTotalRowWidth(item));
+                    _maxWidthWindow.Push(item.SequenceId, EstimatePayloadWidth(item));
                 }
             }
         }
@@ -286,7 +222,7 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
 
         if (!_wrapsPayload)
         {
-            _scroll.SetMaxContentWidth(_maxWidthWindow.CurrentMaxWidth);
+            _scroll.SetMaxContentWidth(ComputeMaxContentWidth());
         }
 
         _scroll.OnContentChanged(_heights.TotalHeight, evictedHeight);
@@ -316,6 +252,7 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
         if (_buffer.IsEmpty)
         {
             CancelPendingHeightRebuild();
+            _rebuildPolicy.RecordEmptyOrCleared();
             _heights.Clear();
             _maxWidthWindow.Clear();
             _renderer.InvalidateLayouts();
@@ -358,6 +295,7 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
     public void NotifyBufferCleared()
     {
         CancelPendingHeightRebuild();
+        _rebuildPolicy.RecordEmptyOrCleared();
         _selection.Clear();
         _hoveredSequenceId = 0;
         _focusedActionSequenceId = 0;
@@ -476,6 +414,18 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
         EnsureTimers();
 
         SyncSurfaceGeometry(immediateSwapChain: true, deferWrappedRebuild: false);
+        if (_rebuildPolicy.ConsumeRebuildNeededOnLoad(hasRows: !_buffer.IsEmpty))
+        {
+            if (_buffer.Count > DeferredWrapRebuildThreshold)
+            {
+                StartAsyncHeightRebuild();
+            }
+            else
+            {
+                RebuildAllRowHeights(preserveAnchor: true, invalidateLayouts: false);
+            }
+        }
+
         RequestRender();
     }
 
@@ -485,9 +435,12 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
         _isPointerSelecting = false;
         _wasFollowingBeforePointerPress = false;
         _pointerPressDidDragScroll = false;
-        _hasPendingWrappedHeightRebuild = false;
         _renderScheduled = false;
-        CancelPendingHeightRebuild();
+        if (_rebuildPolicy.OnUnloaded(hasRows: !_buffer.IsEmpty))
+        {
+            CancelHeightRebuildCts();
+        }
+
         StopTimers();
         DetachXamlRoot();
         ClearHoverState();
@@ -626,16 +579,16 @@ public sealed partial class LogCanvasControl : UserControl, INotifyPropertyChang
             _hoveredSequenceId,
             _activeMatchRowIndex,
             out var maxObservedRowSeq,
-            out var maxObservedWidth,
+            out var maxObservedPayloadWidth,
             out var needsFollowUpRender);
 
         CaptureViewportAnchor();
 
         var scrollBarsNeedSync = false;
-        if (!_wrapsPayload && maxObservedRowSeq > 0 && maxObservedWidth > _maxWidthWindow.CurrentMaxWidth)
+        if (!_wrapsPayload && maxObservedRowSeq > 0 && maxObservedPayloadWidth > _maxWidthWindow.CurrentMaxWidth)
         {
-            _maxWidthWindow.PromoteMeasuredWidth(maxObservedRowSeq, maxObservedWidth);
-            _scroll.SetMaxContentWidth(_maxWidthWindow.CurrentMaxWidth);
+            _maxWidthWindow.PromoteMeasuredWidth(maxObservedRowSeq, maxObservedPayloadWidth);
+            _scroll.SetMaxContentWidth(ComputeMaxContentWidth());
             scrollBarsNeedSync = true;
         }
 

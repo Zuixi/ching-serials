@@ -7,6 +7,62 @@ namespace ChingSerials.App.Blocks.ReceiveViewport;
 
 public sealed partial class ReceiveViewportViewModel
 {
+    public event EventHandler? DisplayConfigurationChanged;
+
+    public ReceiveViewMode ViewMode => _appliedDisplayOptions.ViewMode;
+
+    public EncodingOptionItem SelectedEncoding
+    {
+        get => _selectedEncoding;
+        set
+        {
+            if (value is not null && _workspace.DisplayOptions.Encoding != value.Kind)
+            {
+                _workspace.UpdateDisplayOptions(d => d with { Encoding = value.Kind });
+            }
+        }
+    }
+
+    public bool ShowTimestamps
+    {
+        get => _appliedDisplayOptions.ShowTimestamps;
+        set
+        {
+            if (_workspace.DisplayOptions.ShowTimestamps != value)
+            {
+                _workspace.UpdateDisplayOptions(d => d with { ShowTimestamps = value });
+            }
+        }
+    }
+
+    public bool ShowTxFrames
+    {
+        get => _appliedDisplayOptions.ShowTxFrames;
+        set
+        {
+            if (_workspace.DisplayOptions.ShowTxFrames != value)
+            {
+                _workspace.UpdateDisplayOptions(d => d with { ShowTxFrames = value });
+            }
+        }
+    }
+
+    public bool ParseAnsiColors
+    {
+        get => _appliedDisplayOptions.ParseAnsiColors;
+        set
+        {
+            if (_workspace.DisplayOptions.ParseAnsiColors != value)
+            {
+                _workspace.UpdateDisplayOptions(d => d with { ParseAnsiColors = value });
+            }
+        }
+    }
+
+    public double ViewportFontSize => _appliedDisplayOptions.FontSize;
+
+    public string ViewportFontFamily => _appliedDisplayOptions.FontFamily;
+
     [RelayCommand]
     public void SetTextMode() => _workspace.UpdateDisplayOptions(d => d with { ViewMode = ReceiveViewMode.Text });
 
@@ -15,6 +71,24 @@ public sealed partial class ReceiveViewportViewModel
 
     [RelayCommand]
     public void SetHexAsciiMode() => _workspace.UpdateDisplayOptions(d => d with { ViewMode = ReceiveViewMode.HexAscii });
+
+    [RelayCommand]
+    public void SelectEncoding(EncodingOptionItem? option)
+    {
+        if (option is not null && _workspace.DisplayOptions.Encoding != option.Kind)
+        {
+            _workspace.UpdateDisplayOptions(d => d with { Encoding = option.Kind });
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleShowTimestamps() => _workspace.UpdateDisplayOptions(d => d with { ShowTimestamps = !d.ShowTimestamps });
+
+    [RelayCommand]
+    public void ToggleShowTxFrames() => _workspace.UpdateDisplayOptions(d => d with { ShowTxFrames = !d.ShowTxFrames });
+
+    [RelayCommand]
+    public void ToggleParseAnsiColors() => _workspace.UpdateDisplayOptions(d => d with { ParseAnsiColors = !d.ParseAnsiColors });
 
     [RelayCommand]
     public void SetDelimiterPreset(string? preset)
@@ -27,14 +101,6 @@ public sealed partial class ReceiveViewportViewModel
 
     public void Receive(SyncFramingOptionsMessage message) =>
         _dispatcher.Enqueue(SyncFromSessionFraming);
-
-    partial void OnSelectedEncodingChanged(EncodingOptionItem value)
-    {
-        if (!_isInitializing && value is not null && _workspace.DisplayOptions.Encoding != value.Kind)
-        {
-            _workspace.UpdateDisplayOptions(d => d with { Encoding = value.Kind });
-        }
-    }
 
     partial void OnSelectedFramingModeChanged(FramingModeOptionItem value)
     {
@@ -86,30 +152,6 @@ public sealed partial class ReceiveViewportViewModel
         {
             FramingDelimiterError = _localization.GetString("ReceiveViewport_InvalidDelimiterError");
             OnPropertyChanged(nameof(HasFramingDelimiterError));
-        }
-    }
-
-    partial void OnShowTimestampsChanged(bool value)
-    {
-        if (!_isInitializing && _workspace.DisplayOptions.ShowTimestamps != value)
-        {
-            _workspace.UpdateDisplayOptions(d => d with { ShowTimestamps = value });
-        }
-    }
-
-    partial void OnShowTxFramesChanged(bool value)
-    {
-        if (!_isInitializing && _workspace.DisplayOptions.ShowTxFrames != value)
-        {
-            _workspace.UpdateDisplayOptions(d => d with { ShowTxFrames = value });
-        }
-    }
-
-    partial void OnParseAnsiColorsChanged(bool value)
-    {
-        if (!_isInitializing && _workspace.DisplayOptions.ParseAnsiColors != value)
-        {
-            _workspace.UpdateDisplayOptions(d => d with { ParseAnsiColors = value });
         }
     }
 
@@ -165,62 +207,128 @@ public sealed partial class ReceiveViewportViewModel
         OnPropertyChanged(nameof(HasFramingDelimiterError));
     }
 
-    private void SyncFromDisplayOptions(DisplayOptions options)
+    private EncodingOptionItem ResolveEncodingOption(TextEncodingKind kind)
     {
-        ViewMode = options.ViewMode;
-        OnPropertyChanged(nameof(IsTextMode));
-        OnPropertyChanged(nameof(IsHexMode));
-        OnPropertyChanged(nameof(IsHexAsciiMode));
-        OnPropertyChanged(nameof(WrapsPayload));
-
-        var enc = EncodingOptions.FirstOrDefault(o => o.Kind == options.Encoding);
-        if (enc is not null)
+        for (var i = 0; i < EncodingOptions.Length; i++)
         {
-            SelectedEncoding = enc;
+            if (EncodingOptions[i].Kind == kind)
+            {
+                return EncodingOptions[i];
+            }
         }
 
-        ShowTimestamps = options.ShowTimestamps;
-        ShowTxFrames = options.ShowTxFrames;
-        ParseAnsiColors = options.ParseAnsiColors;
-        ViewportFontSize = options.FontSize;
-        ViewportFontFamily = options.FontFamily;
-        UpdateFontReadouts();
-        _lastBusChannelFilter = options.BusChannelFilter;
-
-        OnPropertyChanged(nameof(IsBusFilterAll));
-        OnPropertyChanged(nameof(IsBusFilterA));
-        OnPropertyChanged(nameof(IsBusFilterB));
-
-        if (options.ViewMode != ReceiveViewMode.Text)
-        {
-            ShowGarbledHint = false;
-            HideLineEndingHintProgrammatically();
-        }
+        return EncodingOptions[0];
     }
 
     private void OnWorkspaceDisplayOptionsChanged(object? sender, DisplayOptions options) =>
-        _dispatcher.Enqueue(() =>
+        _dispatcher.Enqueue(() => ApplyLatestDisplayOptions(triggerReproject: true));
+
+    private void ApplyLatestDisplayOptions(bool triggerReproject)
+    {
+        if (_disposed)
         {
-            if (_pendingZoomPersistSize is { } pendingSize
-                && Math.Abs(options.FontSize - pendingSize) >= 0.05)
+            return;
+        }
+
+        var prev = _appliedDisplayOptions;
+        var next = _workspace.DisplayOptions;
+        if (next == prev)
+        {
+            return;
+        }
+
+        if (_pendingZoomPersistSize is { } pendingSize
+            && Math.Abs(next.FontSize - pendingSize) >= 0.05)
+        {
+            CancelPendingZoomPersistCts();
+        }
+
+        _appliedDisplayOptions = next;
+
+        var viewModeChanged = prev.ViewMode != next.ViewMode;
+        var encodingChanged = prev.Encoding != next.Encoding;
+        var timestampsChanged = prev.ShowTimestamps != next.ShowTimestamps;
+        var showTxChanged = prev.ShowTxFrames != next.ShowTxFrames;
+        var ansiChanged = prev.ParseAnsiColors != next.ParseAnsiColors;
+        var fontSizeChanged = Math.Abs(prev.FontSize - next.FontSize) >= 1e-6;
+        var fontFamilyChanged = !string.Equals(prev.FontFamily, next.FontFamily, StringComparison.Ordinal);
+        var busFilterChanged = prev.BusChannelFilter != next.BusChannelFilter;
+        var wrappingChanged = (prev.ViewMode == ReceiveViewMode.Text) != (next.ViewMode == ReceiveViewMode.Text);
+
+        if (viewModeChanged)
+        {
+            OnPropertyChanged(nameof(ViewMode));
+            OnPropertyChanged(nameof(IsTextMode));
+            OnPropertyChanged(nameof(IsHexMode));
+            OnPropertyChanged(nameof(IsHexAsciiMode));
+            OnPropertyChanged(nameof(WrapsPayload));
+            if (next.ViewMode != ReceiveViewMode.Text)
             {
-                CancelPendingZoomPersistCts();
+                ShowGarbledHint = false;
+                HideLineEndingHintProgrammatically();
             }
+        }
 
-            var textRepresentationChanged = ViewMode != options.ViewMode
-                || SelectedEncoding.Kind != options.Encoding
-                || ParseAnsiColors != options.ParseAnsiColors;
+        if (encodingChanged)
+        {
+            _selectedEncoding = ResolveEncodingOption(next.Encoding);
+            OnPropertyChanged(nameof(SelectedEncoding));
+        }
 
-            var needsReproject = textRepresentationChanged
-                || ShowTimestamps != options.ShowTimestamps
-                || ShowTxFrames != options.ShowTxFrames
-                || _lastBusChannelFilter != options.BusChannelFilter;
+        if (timestampsChanged)
+        {
+            OnPropertyChanged(nameof(ShowTimestamps));
+        }
 
-            SyncFromDisplayOptions(options);
+        if (showTxChanged)
+        {
+            OnPropertyChanged(nameof(ShowTxFrames));
+        }
 
-            if (needsReproject)
-            {
-                StartBackgroundReproject(clearSelection: textRepresentationChanged, isWrapCatchUp: false);
-            }
-        });
+        if (ansiChanged)
+        {
+            OnPropertyChanged(nameof(ParseAnsiColors));
+        }
+
+        if (fontSizeChanged)
+        {
+            OnPropertyChanged(nameof(ViewportFontSize));
+        }
+
+        if (fontFamilyChanged)
+        {
+            OnPropertyChanged(nameof(ViewportFontFamily));
+        }
+
+        if (fontSizeChanged || fontFamilyChanged)
+        {
+            UpdateFontReadouts();
+        }
+
+        if (busFilterChanged)
+        {
+            OnPropertyChanged(nameof(IsBusFilterAll));
+            OnPropertyChanged(nameof(IsBusFilterA));
+            OnPropertyChanged(nameof(IsBusFilterB));
+        }
+
+        // Tier 0 (pure presentation): notify the canvas once; zero frame reprojection.
+        if (timestampsChanged || fontSizeChanged || fontFamilyChanged || wrappingChanged)
+        {
+            DisplayConfigurationChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (!triggerReproject)
+        {
+            return;
+        }
+
+        // Tier 2 (text representation) clears selection; Tier 1 (row filtering) preserves selection.
+        var textRepresentationChanged = viewModeChanged || encodingChanged || ansiChanged;
+        var rowFilterChanged = showTxChanged || busFilterChanged;
+        if (textRepresentationChanged || rowFilterChanged)
+        {
+            StartBackgroundReproject(clearSelection: textRepresentationChanged, isWrapCatchUp: false);
+        }
+    }
 }

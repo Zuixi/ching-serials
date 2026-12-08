@@ -50,8 +50,9 @@
                     Grid.Column="1"
                     MinWidth="96"
                     FontSize="{StaticResource FontBody}"
+                    ItemSelectedCommand="{x:Bind ViewModel.SelectEncodingCommand}"
                     ItemsSource="{x:Bind ViewModel.EncodingOptions}"
-                    SelectedItem="{x:Bind ViewModel.SelectedEncoding, Mode=TwoWay}" />
+                    SelectedItem="{x:Bind ViewModel.SelectedEncoding, Mode=OneWay}" />
 
                 <Button
                     Grid.Column="2"
@@ -177,20 +178,23 @@
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource Space2}">
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_TimestampsButton"
-                        IsChecked="{x:Bind ViewModel.ShowTimestamps, Mode=TwoWay}"
+                        Command="{x:Bind ViewModel.ToggleShowTimestampsCommand}"
+                        IsChecked="{x:Bind ViewModel.ShowTimestamps, Mode=OneWay}"
                         Style="{StaticResource ToolbarIconToggleButtonStyle}">
                         <FontIcon Glyph="&#xE823;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </ToggleButton>
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_ShowTxButton"
-                        IsChecked="{x:Bind ViewModel.ShowTxFrames, Mode=TwoWay}"
+                        Command="{x:Bind ViewModel.ToggleShowTxFramesCommand}"
+                        IsChecked="{x:Bind ViewModel.ShowTxFrames, Mode=OneWay}"
                         Style="{StaticResource ToolbarIconToggleButtonStyle}"
                         Visibility="{x:Bind ViewModel.IsSerialTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <FontIcon Glyph="&#xE724;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </ToggleButton>
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_AnsiButton"
-                        IsChecked="{x:Bind ViewModel.ParseAnsiColors, Mode=TwoWay}"
+                        Command="{x:Bind ViewModel.ToggleParseAnsiColorsCommand}"
+                        IsChecked="{x:Bind ViewModel.ParseAnsiColors, Mode=OneWay}"
                         Style="{StaticResource ToolbarIconToggleButtonStyle}">
                         <FontIcon Glyph="&#xE790;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </ToggleButton>
