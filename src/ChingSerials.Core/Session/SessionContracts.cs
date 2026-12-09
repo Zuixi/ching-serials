@@ -11,6 +11,30 @@ public interface ISessionTap
     void OnFrame(in DataFrame frame);
 }
 
+/// <summary>
+/// Pre-framing raw byte chunk observed directly from the serial read/write pipeline before
+/// display-oriented framing (newline/idle-timeout) is applied.
+/// </summary>
+public readonly record struct RawByteChunk(
+    DateTimeOffset Timestamp,
+    FrameDirection Direction,
+    ReadOnlyMemory<byte> Bytes,
+    int BaudRate,
+    byte ChannelId = BusChannelIds.Default);
+
+/// <summary>
+/// Protocol-level tap that receives raw RX/TX byte chunks prior to session display framing so
+/// binary protocols (e.g. Modbus RTU t3.5) stay completely decoupled from Text/HEX viewport modes.
+/// </summary>
+public interface ISessionByteTap
+{
+    string Id { get; }
+
+    bool IsEnabled { get; }
+
+    void OnBytes(in RawByteChunk chunk);
+}
+
 public interface IRawFrameStore
 {
     int Count { get; }
@@ -152,6 +176,10 @@ public interface IPortSession : IAsyncDisposable
     void AttachTap(ISessionTap tap);
 
     void DetachTap(string tapId);
+
+    void AttachByteTap(ISessionByteTap tap) { }
+
+    void DetachByteTap(string tapId) { }
 }
 
 public readonly record struct PortLeaseEntry(

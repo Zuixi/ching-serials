@@ -51,6 +51,7 @@ public sealed class PortSession : IPortSession
     private Func<PortDescriptor, bool>? _reconnectPortClaimer;
     private long _sequenceId;
     private ISessionTap[] _taps = [];
+    private ISessionByteTap[] _byteTaps = [];
     private volatile bool _disposed;
 
     public PortSession(
@@ -427,6 +428,8 @@ public sealed class PortSession : IPortSession
         var shouldDrain = false;
         var abortMarker = false;
         long sequenceId = 0;
+        var txTimestamp = DateTimeOffset.Now;
+        var txBaudRate = CurrentConfig.BaudRate;
 
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -440,10 +443,11 @@ public sealed class PortSession : IPortSession
 
                 // Commit while the write lock still orders this frame against concurrent writers;
                 // tap fan-out is deferred until after the lock is released (Z4).
+                txTimestamp = DateTimeOffset.Now;
                 shouldDrain = CommitFrame(
                     FrameDirection.Tx,
                     ownedBytes,
-                    DateTimeOffset.Now,
+                    txTimestamp,
                     origin,
                     out sequenceId);
             }
@@ -498,6 +502,8 @@ public sealed class PortSession : IPortSession
         {
             DrainTaps();
         }
+
+        DeliverByteTaps(new RawByteChunk(txTimestamp, FrameDirection.Tx, ownedBytes, txBaudRate));
 
         return new SendOutcome(sequenceId, ownedBytes.Length);
     }
@@ -629,6 +635,85 @@ public sealed class PortSession : IPortSession
             }
 
             Volatile.Write(ref _taps, [.. updated]);
+        }
+    }
+
+    public void AttachByteTap(ISessionByteTap tap)
+    {
+        ArgumentNullException.ThrowIfNull(tap);
+
+        lock (_stateLock)
+        {
+            var current = _byteTaps;
+            var updated = new List<ISessionByteTap>(current.Length + 1);
+            foreach (var existing in current)
+            {
+                if (!existing.Id.Equals(tap.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated.Add(existing);
+                }
+            }
+
+            updated.Add(tap);
+            Volatile.Write(ref _byteTaps, [.. updated]);
+        }
+    }
+
+    public void DetachByteTap(string tapId)
+    {
+        if (string.IsNullOrWhiteSpace(tapId))
+        {
+            return;
+        }
+
+        lock (_stateLock)
+        {
+            var current = _byteTaps;
+            if (current.Length == 0)
+            {
+                return;
+            }
+
+            var updated = new List<ISessionByteTap>(current.Length);
+            foreach (var existing in current)
+            {
+                if (!existing.Id.Equals(tapId, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated.Add(existing);
+                }
+            }
+
+            Volatile.Write(ref _byteTaps, [.. updated]);
+        }
+    }
+
+    private void DeliverByteTaps(in RawByteChunk chunk)
+    {
+        var taps = Volatile.Read(ref _byteTaps);
+        if (taps.Length == 0 || chunk.Bytes.IsEmpty)
+        {
+            return;
+        }
+
+        foreach (var tap in taps)
+        {
+            if (!tap.IsEnabled)
+            {
+                continue;
+            }
+
+            try
+            {
+                tap.OnBytes(in chunk);
+            }
+            catch (Exception ex)
+            {
+                ErrorOccurred?.Invoke(
+                    this,
+                    new SessionErrorEventArgs(
+                        SerialErrorKind.Unknown,
+                        $"Byte tap '{tap.Id}' failed: {ex.Message}"));
+            }
         }
     }
 
@@ -820,6 +905,7 @@ public sealed class PortSession : IPortSession
             lastChunkSeq = chunk.ChunkSeq;
             lastEndByteOffset = chunk.EndByteOffset;
 
+            DeliverByteTaps(new RawByteChunk(chunk.Timestamp, FrameDirection.Rx, chunk.Bytes, CurrentConfig.BaudRate));
             framer.Feed(chunk.Bytes, chunk.Timestamp, EmitRx);
         }
 

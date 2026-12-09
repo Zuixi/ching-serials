@@ -49,38 +49,97 @@
                 HorizontalContentAlignment="Stretch" />
         </StackPanel>
 
-        <!-- Region 2: ReceiveViewport + optional split WaveformViewport -->
-        <Grid x:Name="CenterPane" Grid.Row="2">
-            <Grid.RowDefinitions>
-                <RowDefinition x:Name="LogRow" Height="*" MinHeight="120" />
-                <RowDefinition x:Name="SplitterRow" Height="Auto" />
-                <RowDefinition x:Name="PlotRow" Height="0" />
-            </Grid.RowDefinitions>
+        <!-- Region 2: ReceiveViewport + optional split WaveformViewport + optional passive Modbus Decoder drawer -->
+        <Grid x:Name="WorkspaceRow" Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="320" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="ModbusColumn" Width="0" />
+            </Grid.ColumnDefinitions>
 
-            <ContentPresenter
-                x:Name="ReceiveViewportSlot"
-                Grid.Row="0"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch" />
+            <Grid x:Name="CenterPane" Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition x:Name="LogRow" Height="*" MinHeight="120" />
+                    <RowDefinition x:Name="SplitterRow" Height="Auto" />
+                    <RowDefinition x:Name="PlotRow" Height="0" />
+                </Grid.RowDefinitions>
+
+                <ContentPresenter
+                    x:Name="ReceiveViewportSlot"
+                    Grid.Row="0"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch" />
+
+                <sizers:GridSplitter
+                    x:Name="WaveformSplitter"
+                    res:Res.Key="Waveform_ResizeHandle"
+                    Grid.Row="1"
+                    ResizeBehavior="PreviousAndNext"
+                    ResizeDirection="Rows"
+                    Style="{StaticResource WaveformSplitterStyle}"
+                    Visibility="Collapsed" />
+
+                <Border
+                    x:Name="WaveformContainer"
+                    Grid.Row="2"
+                    MinHeight="0"
+                    Visibility="Collapsed">
+                    <ContentPresenter
+                        x:Name="WaveformSlot"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" />
+                </Border>
+            </Grid>
 
             <sizers:GridSplitter
-                x:Name="WaveformSplitter"
-                res:Res.Key="Waveform_ResizeHandle"
-                Grid.Row="1"
+                x:Name="ModbusSplitter"
+                res:Res.Key="BusMonitor_ModbusResizeHandle"
+                Grid.Column="1"
                 ResizeBehavior="PreviousAndNext"
-                ResizeDirection="Rows"
-                Style="{StaticResource WaveformSplitterStyle}"
+                ResizeDirection="Columns"
+                Style="{StaticResource ToolShelfSplitterStyle}"
                 Visibility="Collapsed" />
 
             <Border
-                x:Name="WaveformContainer"
-                Grid.Row="2"
-                MinHeight="0"
+                x:Name="ModbusDrawerBorder"
+                Grid.Column="2"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="1,0,0,0"
                 Visibility="Collapsed">
-                <ContentPresenter
-                    x:Name="WaveformSlot"
-                    HorizontalContentAlignment="Stretch"
-                    VerticalContentAlignment="Stretch" />
+                <Grid Padding="{StaticResource PaddingPanelRoot}" RowSpacing="{StaticResource Space3}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            res:Res.Key="BusMonitor_ModbusDrawerTitle"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource FontSubhead}"
+                            FontWeight="SemiBold"
+                            TextTrimming="CharacterEllipsis" />
+                        <Button
+                            res:Res.Key="BusMonitor_CloseModbusButton"
+                            Grid.Column="1"
+                            Command="{x:Bind ViewModel.CloseModbusDecoderCommand}"
+                            Style="{StaticResource ToolbarIconButtonStyle}">
+                            <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE711;" />
+                        </Button>
+                    </Grid>
+
+                    <ContentPresenter
+                        x:Name="ModbusDecoderSlot"
+                        Grid.Row="1"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" />
+                </Grid>
             </Border>
         </Grid>
 

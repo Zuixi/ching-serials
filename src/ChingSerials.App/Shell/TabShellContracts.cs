@@ -1,6 +1,7 @@
 using ChingSerials.Core;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -39,6 +40,9 @@ public interface ITabWorkspaceBase : IAsyncDisposable
 
     // --- Added in M8.3 (Live Waveform) ---
     IWaveformEngine Waveform { get; }
+
+    /// <summary>Strictly passive Modbus RTU frame decoder tap shared across Serial and Bus Monitor tabs.</summary>
+    IModbusDecoderTap ModbusDecoder { get; }
 
     CenterLayoutMode CenterLayout { get; }
 

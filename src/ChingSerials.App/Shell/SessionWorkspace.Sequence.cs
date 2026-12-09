@@ -1,5 +1,7 @@
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
+using ChingSerials.Core.Session;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.UI.Xaml.Controls;
 
@@ -91,6 +93,54 @@ public sealed partial class SessionWorkspace
         PeriodicSender.Start(Session, options);
     }
 
+    public async Task StartModbusPollingAsync(
+        byte slaveId,
+        ModbusFunctionCode functionCode,
+        ushort startAddress,
+        ushort quantity,
+        int intervalMs,
+        int timeoutMs,
+        CancellationToken ct = default)
+    {
+        using var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false);
+        if (lease is null)
+        {
+            return;
+        }
+
+        await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await CancelActiveMcpOperationForUserAsync("user_modbus").ConfigureAwait(false);
+        lease.Token.ThrowIfCancellationRequested();
+        Modbus.StartPolling(Session, slaveId, functionCode, startAddress, quantity, intervalMs, timeoutMs);
+    }
+
+    public async Task<ModbusTransactionResult?> ExecuteModbusTransactionAsync(
+        Func<IPortSession, CancellationToken, Task<ModbusTransactionResult>> operation,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        using var opCts = _txGate.TryCreateLinkedSource(ct);
+        if (opCts is null)
+        {
+            return null;
+        }
+
+        using (var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false))
+        {
+            if (lease is null)
+            {
+                return null;
+            }
+
+            await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+            await CancelActiveMcpOperationForUserAsync("user_modbus").ConfigureAwait(false);
+        }
+
+        opCts.Token.ThrowIfCancellationRequested();
+        return await operation(Session, opCts.Token).ConfigureAwait(false);
+    }
+
     public async Task StartQuickSequenceAsync(
         IReadOnlyList<QuickCommand> commands,
         int delayMs,
@@ -137,6 +187,7 @@ public sealed partial class SessionWorkspace
         PeriodicSender.StatusChanged += OnPeriodicSenderStatusChanged;
         SequenceRunner.StatusChanged += OnQuickCommandSequenceStatusChanged;
         AutoReply.StatusChanged += OnAutoReplyStatusChanged;
+        Modbus.StatusChanged += OnModbusStatusChanged;
 
         Interlocked.Exchange(
             ref _manualTxBlocked,
@@ -159,6 +210,7 @@ public sealed partial class SessionWorkspace
         PeriodicSender.StatusChanged -= OnPeriodicSenderStatusChanged;
         SequenceRunner.StatusChanged -= OnQuickCommandSequenceStatusChanged;
         AutoReply.StatusChanged -= OnAutoReplyStatusChanged;
+        Modbus.StatusChanged -= OnModbusStatusChanged;
 
         // Cancels waiters and drains any in-flight transition so no background caller touches
         // PeriodicSender, SequenceRunner, InteractiveSequenceRunner, or AutoReply afterwards.
@@ -169,7 +221,7 @@ public sealed partial class SessionWorkspace
         RecomputeManualTxBlocked();
 
         if (status.Mode != SequenceRunMode.Idle
-            && (PeriodicSender.Status.IsRunning || SequenceRunner.Status.IsRunning || AutoReply.Status.IsEnabled))
+            && (PeriodicSender.Status.IsRunning || SequenceRunner.Status.IsRunning || AutoReply.Status.IsEnabled || Modbus.Status.IsPolling))
         {
             // Safety net only when a direct caller bypassed StartInteractiveSequenceAsync /
             // StepInteractiveSequenceAsync while another TX source was still active.
@@ -206,6 +258,18 @@ public sealed partial class SessionWorkspace
         if (status.IsEnabled)
         {
             CancelActiveMcpOperationForUser("user_auto_reply");
+            if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
+            {
+                StopInteractiveForReverseExclusionAsync().Forget();
+            }
+        }
+    }
+
+    private void OnModbusStatusChanged(object? sender, ModbusMasterStatus status)
+    {
+        if (status.IsPolling)
+        {
+            CancelActiveMcpOperationForUser("user_modbus");
             if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
             {
                 StopInteractiveForReverseExclusionAsync().Forget();
@@ -256,6 +320,7 @@ public sealed partial class SessionWorkspace
 
         await PeriodicSender.StopAsync().ConfigureAwait(false);
         await SequenceRunner.StopAsync().ConfigureAwait(false);
+        await Modbus.StopPollingAsync().ConfigureAwait(false);
 
         // Binding safety rule: Auto-Reply always ends up disarmed and is NEVER re-armed by the
         // sequence runner. The info notice is shown only when we actually changed state.

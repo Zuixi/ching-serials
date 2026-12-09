@@ -5,6 +5,7 @@ using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -54,7 +55,8 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         IMessenger messenger,
         McpOperationCoordinator mcpOperationCoordinator,
         IPortDiscoveryService portDiscovery,
-        IMcpSettingsStore mcpSettingsStore)
+        IMcpSettingsStore mcpSettingsStore,
+        IModbusMasterEngine? modbus = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(recorder);
@@ -82,6 +84,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         InteractiveSequenceRunner = interactiveSequenceRunner;
         Forwarder = forwarder;
         Waveform = waveform;
+        Modbus = modbus ?? new ModbusMasterEngine();
         _transportFactory = transportFactory;
         _leaseRegistry = leaseRegistry;
         _profileStore = profileStore;
@@ -113,6 +116,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         Session.AttachTap(InteractiveSequenceRunner);
         Session.AttachTap(Waveform);
         Session.AttachTap(Forwarder);
+        Session.AttachByteTap(Modbus);
         AutoReply.Attach(session);
         Forwarder.Attach(Session);
 
@@ -162,6 +166,10 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
 
     public IPortForwarderEngine Forwarder { get; }
 
+    public IModbusMasterEngine Modbus { get; }
+
+    public IModbusDecoderTap ModbusDecoder => Modbus;
+
     public bool HasActiveWorkForCloseConfirmation =>
         Recorder.IsRecording
         || PeriodicSender.Status.IsRunning
@@ -169,6 +177,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         || AutoReply.Status.IsEnabled
         || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle
         || Forwarder.IsRunning
+        || Modbus.Status.IsPolling
         || IsMcpOperationActive
         || IsReleasedForFlash;
 
@@ -551,6 +560,8 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
             DisposeForwardingArbitration();
             Session.DetachTap(Forwarder.Id);
             await Forwarder.DisposeAsync();
+            Session.DetachByteTap(Modbus.Id);
+            await Modbus.DisposeAsync();
             await Session.DisposeAsync();
         }
         finally

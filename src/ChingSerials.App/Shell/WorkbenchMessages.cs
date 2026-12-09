@@ -18,6 +18,10 @@ public sealed record ToggleConnectMessage;
 
 public sealed record ToggleBusMonitorMessage;
 
+public sealed record ToggleBusModbusDecoderMessage;
+
+public sealed record BusModbusDecoderStateChangedMessage(bool IsOpen);
+
 public sealed record OpenToolPanelMessage(string PanelId);
 
 public sealed record ZoomViewportMessage(double DeltaPoints, bool Reset = false);

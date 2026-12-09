@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Panels.Modbus.ModbusDecoderView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:ChingSerials.App.Services"
+    xmlns:local="using:ChingSerials.App.Panels.Modbus">
+
+    <Grid RowSpacing="{StaticResource Space3}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Filter & Clear bar -->
+        <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space1}">
+                <ToggleButton
+                    res:Res.Key="Modbus_FilterAllButton"
+                    Command="{x:Bind ViewModel.SetFilterAllCommand}"
+                    IsChecked="{x:Bind ViewModel.IsFilterAll, Mode=OneWay}"
+                    Style="{StaticResource SegmentedChipToggleStyle}" />
+                <ToggleButton
+                    res:Res.Key="Modbus_FilterValidButton"
+                    Command="{x:Bind ViewModel.SetFilterValidCommand}"
+                    IsChecked="{x:Bind ViewModel.IsFilterValid, Mode=OneWay}"
+                    Style="{StaticResource SegmentedChipToggleStyle}" />
+                <ToggleButton
+                    res:Res.Key="Modbus_FilterErrorsButton"
+                    Command="{x:Bind ViewModel.SetFilterErrorsCommand}"
+                    IsChecked="{x:Bind ViewModel.IsFilterErrors, Mode=OneWay}"
+                    Style="{StaticResource SegmentedChipToggleStyle}" />
+            </StackPanel>
+
+            <TextBlock
+                Grid.Column="1"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.CountSummaryText, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis" />
+
+            <Button
+                res:Res.Key="Modbus_ClearDecoderButton"
+                Grid.Column="2"
+                Command="{x:Bind ViewModel.ClearCommand}"
+                Style="{StaticResource ToolbarIconButtonStyle}">
+                <FontIcon FontSize="{StaticResource IconSizeToolbar}" Glyph="&#xE74D;" />
+            </Button>
+        </Grid>
+
+        <!-- Decoded frames stream -->
+        <Grid Grid.Row="1">
+            <ScrollViewer
+                VerticalScrollBarVisibility="Auto"
+                Visibility="{x:Bind ViewModel.HasItems, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Items}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="{StaticResource Space2}" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="local:ModbusDecodedItemViewModel">
+                            <Border
+                                Padding="{StaticResource PaddingCard}"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource RadiusCard}">
+                                <StackPanel Spacing="{StaticResource Space1}">
+                                    <Grid ColumnSpacing="{StaticResource Space2}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="{StaticResource FontMicro}"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind TimestampText}" />
+
+                                        <Border
+                                            Grid.Column="1"
+                                            Padding="{StaticResource PaddingChip}"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="{StaticResource RadiusChip}">
+                                            <TextBlock
+                                                FontFamily="{StaticResource MonospaceFontFamily}"
+                                                FontSize="{StaticResource FontMicro}"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind DirectionBadge}" />
+                                        </Border>
+
+                                        <Border
+                                            Grid.Column="2"
+                                            Padding="{StaticResource PaddingChip}"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="{StaticResource RadiusChip}">
+                                            <TextBlock
+                                                FontFamily="{StaticResource MonospaceFontFamily}"
+                                                FontSize="{StaticResource FontMicro}"
+                                                Text="{x:Bind SlaveBadge}" />
+                                        </Border>
+
+                                        <Border
+                                            Grid.Column="3"
+                                            Padding="{StaticResource PaddingChip}"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="{StaticResource RadiusChip}">
+                                            <TextBlock
+                                                FontFamily="{StaticResource MonospaceFontFamily}"
+                                                FontSize="{StaticResource FontMicro}"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind FunctionBadge}" />
+                                        </Border>
+
+                                        <TextBlock
+                                            Grid.Column="4"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            FontFamily="{StaticResource MonospaceFontFamily}"
+                                            FontSize="{StaticResource FontMicro}"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind CrcBadge}" />
+
+                                        <Button
+                                            res:Res.Key="Modbus_CopyHexButton"
+                                            Grid.Column="5"
+                                            Click="OnCopyHexClick"
+                                            Style="{StaticResource ToolbarIconButtonStyle}"
+                                            Tag="{x:Bind}">
+                                            <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE8C8;" />
+                                        </Button>
+                                    </Grid>
+
+                                    <TextBlock
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontBody}"
+                                        Text="{x:Bind Summary}"
+                                        TextWrapping="Wrap" />
+
+                                    <TextBlock
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontMicro}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind RawHex}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="{StaticResource Space2}"
+                Visibility="{x:Bind ViewModel.HasItems, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                <FontIcon
+                    FontSize="{StaticResource IconSizeEmptyState}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Glyph="&#xE9D9;" />
+                <TextBlock
+                    res:Res.Key="Modbus_DecoderEmptyState"
+                    HorizontalAlignment="Center"
+                    FontSize="{StaticResource FontBody}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

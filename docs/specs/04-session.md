@@ -31,6 +31,21 @@ public interface ISessionTap
     void OnFrame(in DataFrame frame);
 }
 
+// ADR-0017: pre-framing raw byte chunk & tap for binary protocol framers (e.g. Modbus RTU t3.5).
+public readonly record struct RawByteChunk(
+    DateTimeOffset Timestamp,
+    FrameDirection Direction,
+    ReadOnlyMemory<byte> Bytes,
+    int BaudRate,
+    byte ChannelId = BusChannelIds.Default);
+
+public interface ISessionByteTap
+{
+    string Id { get; }
+    bool IsEnabled { get; }
+    void OnBytes(in RawByteChunk chunk);
+}
+
 public interface IRawFrameStore
 {
     int Count { get; }

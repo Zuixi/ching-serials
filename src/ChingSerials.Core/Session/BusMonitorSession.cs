@@ -36,6 +36,7 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
     private readonly CancellationTokenSource _disposeCts = new();
 
     private ISessionTap[] _taps = [];
+    private ISessionByteTap[] _byteTaps = [];
     private bool _isDeliveringTapFrames;
     private long _mergedSequenceId;
 
@@ -100,6 +101,8 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
 
         _sessionA.AttachTap(new ChannelForwarderTap(this, BusChannelIds.ChannelA));
         _sessionB.AttachTap(new ChannelForwarderTap(this, BusChannelIds.ChannelB));
+        _sessionA.AttachByteTap(new ChannelByteForwarderTap(this, BusChannelIds.ChannelA));
+        _sessionB.AttachByteTap(new ChannelByteForwarderTap(this, BusChannelIds.ChannelB));
 
         _discovery.PortsChanged += OnPortsChanged;
     }
@@ -501,6 +504,55 @@ public sealed partial class BusMonitorSession : IBusMonitorSession
             }
 
             Volatile.Write(ref _taps, [.. updated]);
+        }
+    }
+
+    public void AttachByteTap(ISessionByteTap tap)
+    {
+        ArgumentNullException.ThrowIfNull(tap);
+
+        lock (_stateLock)
+        {
+            var current = _byteTaps;
+            var updated = new List<ISessionByteTap>(current.Length + 1);
+            foreach (var existing in current)
+            {
+                if (!existing.Id.Equals(tap.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated.Add(existing);
+                }
+            }
+
+            updated.Add(tap);
+            Volatile.Write(ref _byteTaps, [.. updated]);
+        }
+    }
+
+    public void DetachByteTap(string tapId)
+    {
+        if (string.IsNullOrWhiteSpace(tapId))
+        {
+            return;
+        }
+
+        lock (_stateLock)
+        {
+            var current = _byteTaps;
+            if (current.Length == 0)
+            {
+                return;
+            }
+
+            var updated = new List<ISessionByteTap>(current.Length);
+            foreach (var existing in current)
+            {
+                if (!existing.Id.Equals(tapId, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated.Add(existing);
+                }
+            }
+
+            Volatile.Write(ref _byteTaps, [.. updated]);
         }
     }
 

@@ -54,6 +54,7 @@ public sealed class StoragePaths : IStoragePaths
         McpSettingsFilePath = Path.Combine(DataDirectory, "mcp.json");
         CapturesDirectory = Path.Combine(DataDirectory, "captures");
         UpdateStateFilePath = Path.Combine(DataDirectory, "update-state.json");
+        ModbusConfigFilePath = Path.Combine(DataDirectory, "modbus-config.json");
     }
 
     public bool IsPortableMode { get; }
@@ -79,4 +80,6 @@ public sealed class StoragePaths : IStoragePaths
     public string CapturesDirectory { get; }
 
     public string UpdateStateFilePath { get; }
+
+    public string ModbusConfigFilePath { get; }
 }

@@ -3,6 +3,7 @@ using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Session;
 
 namespace ChingSerials.App.Shell;
@@ -23,6 +24,27 @@ public interface ISessionWorkspace : ITabWorkspaceBase
     // --- Added in M12.2 (Serial-to-Network Forwarding) ---
     /// <summary>The tab's single forwarding engine; never resolve another instance from DI.</summary>
     IPortForwarderEngine Forwarder { get; }
+
+    /// <summary>The tab's Modbus RTU master engine and passive frame decoder tap.</summary>
+    IModbusMasterEngine Modbus { get; }
+
+    /// <summary>Workspace-coordinated start for Modbus RTU polling (stops conflicting interactive sequences).</summary>
+    Task StartModbusPollingAsync(
+        byte slaveId,
+        ModbusFunctionCode functionCode,
+        ushort startAddress,
+        ushort quantity,
+        int intervalMs,
+        int timeoutMs,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Workspace-coordinated manual Modbus RTU transaction (enters the TX arbitration gate, stops
+    /// conflicting interactive sequences / MCP ops, then runs the transaction against the session).
+    /// </summary>
+    Task<ModbusTransactionResult?> ExecuteModbusTransactionAsync(
+        Func<IPortSession, CancellationToken, Task<ModbusTransactionResult>> operation,
+        CancellationToken ct = default);
 
     /// <summary>Starts one forwarding rule against the attached tab session.</summary>
     Task StartForwardingAsync(ForwardRule rule, CancellationToken ct = default);

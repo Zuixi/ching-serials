@@ -58,6 +58,9 @@ public interface IStoragePaths
 
     /// <summary><c>&lt;DataDirectory&gt;/update-state.json</c>; owned exclusively by <c>IUpdateStateStore</c>.</summary>
     string UpdateStateFilePath => Path.Combine(DataDirectory, "update-state.json");
+
+    /// <summary><c>&lt;DataDirectory&gt;/modbus-config.json</c>; owned exclusively by <c>IModbusConfigStore</c>.</summary>
+    string ModbusConfigFilePath => Path.Combine(DataDirectory, "modbus-config.json");
 }
 
 public interface IAtomicJsonStore
