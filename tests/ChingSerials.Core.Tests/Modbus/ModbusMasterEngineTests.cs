@@ -159,6 +159,116 @@ public sealed class ModbusMasterEngineTests
     }
 
     [Fact]
+    public async Task ReadOnceAsync_IgnoresStaleLateReplyWithEarlierTimestamp()
+    {
+        var session = new FakePortSession();
+        await using var engine = new ModbusMasterEngine();
+        session.AttachByteTap(engine);
+
+        var staleReply = new byte[] { 0x01, 0x03, 0x02, 0x99, 0x99, 0x00, 0x00 };
+        AppendCrc(staleReply);
+        var freshReply = new byte[] { 0x01, 0x03, 0x02, 0x00, 0x42, 0x00, 0x00 };
+        AppendCrc(freshReply);
+
+        session.OnSendRaw = _ =>
+        {
+            // Deliver a stale response timestamped 200 ms BEFORE the request was sent, followed by the real reply.
+            session.EmitRxBytes(staleReply, DateTimeOffset.UtcNow.AddMilliseconds(-200));
+            session.EmitRxBytes(freshReply, DateTimeOffset.UtcNow.AddMilliseconds(5));
+        };
+
+        var result = await engine.ReadOnceAsync(session, 1, ModbusFunctionCode.ReadHoldingRegisters, 0x0100, 1, timeoutMs: 250);
+        Assert.True(result.Succeeded);
+        Assert.Equal([(ushort)0x0042], result.Registers);
+    }
+
+    [Fact]
+    public async Task ReadOnceAsync_FlushesStalePartialRxBytesVisiblyWithoutCorruptingNextRead()
+    {
+        var session = new FakePortSession();
+        await using var engine = new ModbusMasterEngine();
+        session.AttachByteTap(engine);
+
+        // Hold an active decoder observer and feed truncated/noisy partial bytes from an earlier exchange.
+        using var observer = engine.AcquireConsumer();
+        session.EmitRxBytes([0x01, 0x03, 0x02, 0xAB], DateTimeOffset.UtcNow.AddMilliseconds(-50));
+
+        var validReply = new byte[] { 0x01, 0x03, 0x02, 0x00, 0x77, 0x00, 0x00 };
+        AppendCrc(validReply);
+        session.OnSendRaw = _ => session.EmitRxBytes(validReply, DateTimeOffset.UtcNow.AddMilliseconds(1));
+
+        var result = await engine.ReadOnceAsync(session, 1, ModbusFunctionCode.ReadHoldingRegisters, 0, 1, timeoutMs: 250);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([(ushort)0x0077], result.Registers);
+        // The truncated fragment was flushed visibly into decoder history as InvalidCrc (R4).
+        Assert.Contains(engine.GetFrames(), f => f.Kind == ModbusFrameKind.InvalidCrc);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_WhileTransactionInFlight_ReturnsCancelledNotTimeout()
+    {
+        var session = new FakePortSession();
+        var engine = new ModbusMasterEngine();
+        session.AttachByteTap(engine);
+
+        var inFlight = engine.ReadOnceAsync(session, 1, ModbusFunctionCode.ReadHoldingRegisters, 0, 1, timeoutMs: 5000);
+        await Task.Delay(25);
+        await engine.DisposeAsync();
+
+        var result = await inFlight;
+        Assert.False(result.Succeeded);
+        Assert.Equal(ModbusErrorKind.Cancelled, result.ErrorKind);
+    }
+
+    [Fact]
+    public async Task Engine_RejectsInvalidSlaveIdAbove247OnReadsAndWrites()
+    {
+        var session = new FakePortSession();
+        await using var engine = new ModbusMasterEngine();
+        session.AttachByteTap(engine);
+
+        var singleCoil = new[] { true };
+        var singleReg = new ushort[] { 1 };
+        var r = await engine.ReadOnceAsync(session, 248, ModbusFunctionCode.ReadHoldingRegisters, 0, 1);
+        var w05 = await engine.WriteSingleCoilAsync(session, 248, 0, true);
+        var w06 = await engine.WriteSingleRegisterAsync(session, 248, 0, 1);
+        var w0F = await engine.WriteMultipleCoilsAsync(session, 248, 0, singleCoil);
+        var w10 = await engine.WriteMultipleRegistersAsync(session, 248, 0, singleReg);
+
+        Assert.Equal(ModbusErrorKind.InvalidRequest, r.ErrorKind);
+        Assert.Equal(ModbusErrorKind.InvalidRequest, w05.ErrorKind);
+        Assert.Equal(ModbusErrorKind.InvalidRequest, w06.ErrorKind);
+        Assert.Equal(ModbusErrorKind.InvalidRequest, w0F.ErrorKind);
+        Assert.Equal(ModbusErrorKind.InvalidRequest, w10.ErrorKind);
+    }
+
+    [Fact]
+    public void DecoderTap_BackfillAfterLiveFrames_DeduplicatesAndPreservesOrder()
+    {
+        var req1 = ModbusRtuCodec.BuildReadRequest(1, ModbusFunctionCode.ReadHoldingRegisters, 0, 1);
+        var req2 = ModbusRtuCodec.BuildReadRequest(2, ModbusFunctionCode.ReadHoldingRegisters, 0, 1);
+        var tOld = DateTimeOffset.UtcNow.AddSeconds(-5);
+        var tLive = DateTimeOffset.UtcNow;
+
+        using var tap = new ModbusDecoderTap();
+        using var lease = tap.AcquireConsumer();
+
+        // Live frame arrives first.
+        tap.OnBytes(new RawByteChunk(tLive, FrameDirection.Tx, req2, 115200));
+        // Backfill contains both the older historical frame and the already-captured live frame.
+        tap.Backfill([
+            new DataFrame(1, tOld, FrameDirection.Tx, req1),
+            new DataFrame(2, tLive, FrameDirection.Tx, req2),
+        ]);
+
+        var frames = tap.GetFrames();
+        Assert.Equal(2, frames.Count);
+        Assert.Equal((byte)1, frames[0].SlaveId);
+        Assert.Equal((byte)2, frames[1].SlaveId);
+    }
+
+    [Fact]
     public async Task ModbusConfigStore_PersistsAndSanitizesAcrossReload()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "ching-modbus-tests-" + Guid.NewGuid().ToString("N"));
@@ -278,9 +388,9 @@ public sealed class ModbusMasterEngineTests
             StateChanged?.Invoke(this, new SessionStateChangedEventArgs(prev, next, null));
         }
 
-        public void EmitRxBytes(byte[] bytes)
+        public void EmitRxBytes(byte[] bytes, DateTimeOffset? timestamp = null)
         {
-            var chunk = new RawByteChunk(DateTimeOffset.UtcNow, FrameDirection.Rx, bytes, CurrentConfig.BaudRate);
+            var chunk = new RawByteChunk(timestamp ?? DateTimeOffset.UtcNow, FrameDirection.Rx, bytes, CurrentConfig.BaudRate);
             foreach (var tap in _byteTaps)
             {
                 if (tap.IsEnabled)

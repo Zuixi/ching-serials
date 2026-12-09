@@ -22,7 +22,13 @@ public sealed record ModbusPointRowViewModel(
     string ValueText,
     bool IsCoil,
     bool CoilState,
-    bool CanWrite);
+    bool CanWrite,
+    ushort RawWord0 = 0,
+    ushort RawWord1 = 0,
+    bool HasSecondWord = false,
+    ModbusDataFormat DataFormat = ModbusDataFormat.UInt16,
+    ModbusByteOrder ByteOrder = ModbusByteOrder.Abcd,
+    bool HexAddress = false);
 
 /// <summary>
 /// Serial-tab Modbus RTU workbench ViewModel (core state, lifecycle, and config persistence).
@@ -435,7 +441,7 @@ public sealed partial class ModbusViewModel : ObservableObject, IDisposable
             }
 
             RebuildLocalizedOptions();
-            UpdatePointRows();
+            UpdatePointRows(forceRefreshLabels: true);
             OnPropertyChanged(nameof(PollButtonLabel));
         });
 

@@ -177,7 +177,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         || AutoReply.Status.IsEnabled
         || InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle
         || Forwarder.IsRunning
-        || Modbus.Status.IsPolling
+        || IsModbusActive
         || IsMcpOperationActive
         || IsReleasedForFlash;
 
@@ -408,6 +408,7 @@ public sealed partial class SessionWorkspace : ISessionWorkspace
         await StopLoopbackFloodAsync();
         await PeriodicSender.StopAsync();
         await SequenceRunner.StopAsync();
+        await StopModbusAndDrainInFlightAsync();
         await Session.DisconnectAsync(ct);
     }
 

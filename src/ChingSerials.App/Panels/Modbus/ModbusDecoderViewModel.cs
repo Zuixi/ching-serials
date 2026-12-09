@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Globalization;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
@@ -19,33 +21,88 @@ public enum ModbusDecoderFilter : byte
     ErrorsOnly = 2,
 }
 
-public sealed record ModbusDecodedItemViewModel(
-    long SequenceId,
-    string TimestampText,
-    string DirectionBadge,
-    string SlaveBadge,
-    string FunctionBadge,
-    string CrcBadge,
-    bool IsError,
-    string Summary,
-    string RawHex);
+public sealed class ModbusDecodedItemViewModel(
+    long sequenceId,
+    string timestampText,
+    string directionBadge,
+    string slaveBadge,
+    string functionBadge,
+    string crcBadge,
+    bool isError,
+    string summary,
+    byte[] rawBytes)
+{
+    private readonly byte[] _rawBytes = rawBytes;
+    private string? _rawHex;
+
+    public long SequenceId { get; } = sequenceId;
+
+    public string TimestampText { get; } = timestampText;
+
+    public string DirectionBadge { get; } = directionBadge;
+
+    public string SlaveBadge { get; } = slaveBadge;
+
+    public string FunctionBadge { get; } = functionBadge;
+
+    public string CrcBadge { get; } = crcBadge;
+
+    public bool IsError { get; } = isError;
+
+    public string Summary { get; } = summary;
+
+    /// <summary>
+    /// Lazily formatted in a single pass from <see cref="_rawBytes"/> when a virtualized row is
+    /// realized or copied, avoiding double hex allocations and off-screen string churn.
+    /// </summary>
+    public string RawHex => _rawHex ??= FormatSpacedHex(_rawBytes);
+
+    private static string FormatSpacedHex(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return string.Create((bytes.Length * 3) - 1, bytes, static (span, src) =>
+        {
+            const string Hex = "0123456789ABCDEF";
+            var dst = 0;
+            for (var i = 0; i < src.Length; i++)
+            {
+                if (i > 0)
+                {
+                    span[dst++] = ' ';
+                }
+
+                var b = src[i];
+                span[dst++] = Hex[b >> 4];
+                span[dst++] = Hex[b & 0x0F];
+            }
+        });
+    }
+}
 
 /// <summary>
 /// Shared passive Modbus RTU frame decoder ViewModel used by both the Serial-tab Modbus panel
 /// and the strictly-passive Bus Monitor Modbus decoder drawer. Holds a consumer lease only while
-/// visible so closed/hidden views incur zero decoding overhead, and appends new frames incrementally.
+/// visible so closed/hidden views incur zero decoding overhead, runs historical backfill off the
+/// UI thread, and drains live frames in bounded per-tick batches.
 /// </summary>
 public sealed partial class ModbusDecoderViewModel : ObservableObject,
     IRecipient<BusChannelAliasesChangedMessage>,
     IDisposable
 {
     private const int MaxDisplayedRows = 300;
+    private const int MaxFramesPerTick = 64;
 
     private readonly ITabWorkspaceBase _workspace;
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly IMessenger _messenger;
     private readonly ConcurrentQueue<ModbusDecodedFrame> _pendingFrames = new();
+    private readonly List<ModbusDecodedItemViewModel> _drainBatch = new(MaxFramesPerTick);
+    private readonly BatchObservableCollection<ModbusDecodedItemViewModel> _items = [];
 
     private IDisposable? _consumerLease;
     private int _drainScheduled;
@@ -82,14 +139,13 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
         _dispatcher = dispatcher;
         _messenger = messenger;
 
-        Items = new ObservableCollection<ModbusDecodedItemViewModel>();
         _workspace.ModbusDecoder.FrameDecoded += OnFrameDecoded;
         _workspace.ModbusDecoder.Cleared += OnDecoderCleared;
         _localization.LanguageChanged += OnLanguageChanged;
         _messenger.Register<BusChannelAliasesChangedMessage>(this);
     }
 
-    public ObservableCollection<ModbusDecodedItemViewModel> Items { get; }
+    public ObservableCollection<ModbusDecodedItemViewModel> Items => _items;
 
     public bool IsFilterAll => ActiveFilter == ModbusDecoderFilter.All;
 
@@ -104,16 +160,26 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
             return;
         }
 
+        // Acquire live consumer FIRST so no frame arriving mid-activation is ever missed (N4);
+        // Backfill deduplicates against _firstLiveTimestamp and runs off the UI thread (P7).
         _consumerLease ??= _workspace.ModbusDecoder.AcquireConsumer();
 
+        List<DataFrame>? snapshot = null;
         if (!_backfilled)
         {
             _backfilled = true;
             var recent = new List<DataFrame>(ModbusDecoderTap.DefaultCapacity);
             if (_workspace.Frames.CopyLatest(recent, ModbusDecoderTap.DefaultCapacity) > 0)
             {
-                _workspace.ModbusDecoder.Backfill(recent, ResolveActiveBaudRate());
+                snapshot = recent;
             }
+        }
+
+        if (snapshot is not null)
+        {
+            var baudRate = ResolveActiveBaudRate();
+            RunBackfillAsync(snapshot, baudRate).Forget();
+            return;
         }
 
         DrainPendingQueueDiscard();
@@ -193,6 +259,32 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
         _messenger.UnregisterAll(this);
     }
 
+    private async Task RunBackfillAsync(List<DataFrame> snapshot, int baudRate)
+    {
+        try
+        {
+            await Task.Run(() => _workspace.ModbusDecoder.Backfill(snapshot, baudRate)).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Enqueue(() =>
+        {
+            if (!_disposed && _consumerLease is not null)
+            {
+                DrainPendingQueueDiscard();
+                RebuildVisibleItems();
+            }
+        });
+    }
+
     private void OnFrameDecoded(object? sender, ModbusDecodedFrame frame)
     {
         if (_disposed || _consumerLease is null)
@@ -214,7 +306,7 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
                 return;
             }
 
-            Items.Clear();
+            _items.Clear();
             _totalCount = 0;
             _errorCount = 0;
             HasItems = false;
@@ -250,9 +342,12 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
 
     private void DrainPendingIncrementally()
     {
-        var addedAny = false;
-        while (_pendingFrames.TryDequeue(out var frame))
+        _drainBatch.Clear();
+        var processed = 0;
+
+        while (processed < MaxFramesPerTick && _pendingFrames.TryDequeue(out var frame))
         {
+            processed++;
             var isErr = IsFrameError(frame);
             _totalCount = Math.Min(_totalCount + 1, ModbusDecoderTap.DefaultCapacity);
             if (isErr)
@@ -262,20 +357,27 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
 
             if (MatchesFilter(isErr))
             {
-                Items.Insert(0, Project(frame, isErr));
-                while (Items.Count > MaxDisplayedRows)
-                {
-                    Items.RemoveAt(Items.Count - 1);
-                }
+                _drainBatch.Add(Project(frame, isErr));
             }
-
-            addedAny = true;
         }
 
-        if (addedAny)
+        if (_drainBatch.Count > 0)
         {
-            HasItems = Items.Count > 0;
+            // _drainBatch is oldest-to-newest; reverse in place so newest is at index 0.
+            _drainBatch.Reverse();
+            _items.PrependBatch(_drainBatch, MaxDisplayedRows);
+        }
+
+        if (processed > 0)
+        {
+            HasItems = _items.Count > 0;
             CountSummaryText = _localization.Format("Modbus_DecoderCountFormat", _totalCount, _errorCount);
+        }
+
+        // Yield between bounded batches if more frames queued while we were draining.
+        if (!_pendingFrames.IsEmpty && !_disposed)
+        {
+            ScheduleIncrementalDrain();
         }
     }
 
@@ -307,15 +409,10 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
             }
         }
 
-        Items.Clear();
-        for (var i = 0; i < filtered.Count; i++)
-        {
-            Items.Add(filtered[i]);
-        }
-
+        _items.ReplaceAll(filtered);
         _totalCount = all.Count;
         _errorCount = errorCount;
-        HasItems = Items.Count > 0;
+        HasItems = _items.Count > 0;
         CountSummaryText = _localization.Format("Modbus_DecoderCountFormat", _totalCount, _errorCount);
     }
 
@@ -339,17 +436,7 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
         var crcBadge = frame.IsCrcValid
             ? _localization.GetString("Modbus_CrcOk")
             : _localization.GetString("Modbus_CrcErr");
-        var kindTag = frame.Kind switch
-        {
-            ModbusFrameKind.Request => _localization.GetString("Modbus_KindReq"),
-            ModbusFrameKind.Response => _localization.GetString("Modbus_KindResp"),
-            ModbusFrameKind.Exception => _localization.GetString("Modbus_KindException"),
-            ModbusFrameKind.Unsupported => _localization.GetString("Modbus_KindUnsupported"),
-            ModbusFrameKind.Malformed => _localization.GetString("Modbus_KindMalformed"),
-            _ => string.Empty,
-        };
-        var summary = string.IsNullOrEmpty(kindTag) ? frame.Summary : $"{kindTag} · {frame.Summary}";
-        var spacedHex = FormatSpacedHex(Convert.ToHexString(frame.RawBytes));
+        var summary = ModbusTextFormatter.FormatFrameSummary(_localization, frame);
 
         return new ModbusDecodedItemViewModel(
             frame.SequenceId,
@@ -360,7 +447,7 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
             crcBadge,
             isError,
             summary,
-            spacedHex);
+            frame.RawBytes);
     }
 
     private string ResolveDirectionBadge(ModbusDecodedFrame frame)
@@ -385,27 +472,78 @@ public sealed partial class ModbusDecoderViewModel : ObservableObject,
         _ => 115200,
     };
 
-    private static string FormatSpacedHex(string compactHex)
+    private sealed class BatchObservableCollection<T> : ObservableCollection<T>
     {
-        if (compactHex.Length <= 2)
+        private const int IncrementalInsertThreshold = 8;
+
+        private static readonly PropertyChangedEventArgs _countChanged = new("Count");
+        private static readonly PropertyChangedEventArgs _indexerChanged = new("Item[]");
+        private static readonly NotifyCollectionChangedEventArgs _resetArgs = new(NotifyCollectionChangedAction.Reset);
+
+        public void ReplaceAll(List<T> items)
         {
-            return compactHex;
+            CheckReentrancy();
+            Items.Clear();
+            for (var i = 0; i < items.Count; i++)
+            {
+                Items.Add(items[i]);
+            }
+
+            OnPropertyChanged(_countChanged);
+            OnPropertyChanged(_indexerChanged);
+            OnCollectionChanged(_resetArgs);
         }
 
-        var byteCount = compactHex.Length / 2;
-        return string.Create((byteCount * 3) - 1, compactHex, static (span, src) =>
+        public void PrependBatch(List<T> newestFirst, int maxCount)
         {
-            var dst = 0;
-            for (var i = 0; i < src.Length; i += 2)
+            if (newestFirst.Count == 0)
             {
-                if (i > 0)
+                return;
+            }
+
+            // Use incremental Insert(0) for normal polling/interactive batches (<= 8 frames/tick)
+            // so ItemsRepeater preserves viewport scroll/realized items without a full Reset rebuild;
+            // fall back to a single Reset only for heavy bursts.
+            if (newestFirst.Count <= IncrementalInsertThreshold)
+            {
+                for (var i = newestFirst.Count - 1; i >= 0; i--)
                 {
-                    span[dst++] = ' ';
+                    Insert(0, newestFirst[i]);
                 }
 
-                span[dst++] = src[i];
-                span[dst++] = src[i + 1];
+                while (Count > maxCount)
+                {
+                    RemoveAt(Count - 1);
+                }
+
+                return;
             }
-        });
+
+            CheckReentrancy();
+            var keepOld = Math.Max(0, maxCount - newestFirst.Count);
+            var existingToKeep = Math.Min(Items.Count, keepOld);
+            var merged = new List<T>(Math.Min(maxCount, newestFirst.Count + existingToKeep));
+
+            var addCount = Math.Min(newestFirst.Count, maxCount);
+            for (var i = 0; i < addCount; i++)
+            {
+                merged.Add(newestFirst[i]);
+            }
+
+            for (var i = 0; i < existingToKeep; i++)
+            {
+                merged.Add(Items[i]);
+            }
+
+            Items.Clear();
+            for (var i = 0; i < merged.Count; i++)
+            {
+                Items.Add(merged[i]);
+            }
+
+            OnPropertyChanged(_countChanged);
+            OnPropertyChanged(_indexerChanged);
+            OnCollectionChanged(_resetArgs);
+        }
     }
 }

@@ -16,10 +16,20 @@ public sealed class ModbusRtuCodecTests
     }
 
     [Fact]
-    public void BuildRequests_RejectAddressSpaceOverflowAndBroadcastRead()
+    public void BuildRequests_RejectAddressSpaceOverflowBroadcastReadAndInvalidSlaveId()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             ModbusRtuCodec.BuildReadRequest(0, ModbusFunctionCode.ReadHoldingRegisters, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ModbusRtuCodec.BuildReadRequest(248, ModbusFunctionCode.ReadHoldingRegisters, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ModbusRtuCodec.BuildWriteSingleRegister(248, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ModbusRtuCodec.BuildWriteSingleCoil(248, 0, true));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ModbusRtuCodec.BuildWriteMultipleCoils(248, 0, [true]));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ModbusRtuCodec.BuildWriteMultipleRegisters(248, 0, [1]));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             ModbusRtuCodec.BuildReadRequest(1, ModbusFunctionCode.ReadHoldingRegisters, 0xFFF0, 100));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -27,8 +37,8 @@ public sealed class ModbusRtuCodecTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             ModbusRtuCodec.BuildWriteMultipleCoils(1, 0xFFFE, [true, true, true]));
 
-        // Boundary 0xFFFF + 1 == 0x10000 is valid.
-        var boundary = ModbusRtuCodec.BuildReadRequest(1, ModbusFunctionCode.ReadHoldingRegisters, 0xFFFF, 1);
+        // Boundary 0xFFFF + 1 == 0x10000 and SlaveId 247 are valid.
+        var boundary = ModbusRtuCodec.BuildReadRequest(247, ModbusFunctionCode.ReadHoldingRegisters, 0xFFFF, 1);
         Assert.Equal(8, boundary.Length);
     }
 
@@ -111,6 +121,58 @@ public sealed class ModbusRtuCodecTests
         Assert.Equal(ModbusFrameKind.Response, decoded.Kind);
         Assert.Null(decoded.StartAddress);
         Assert.Null(decoded.Quantity);
+        Assert.Same(resp, decoded.RawBytes);
+    }
+
+    [Fact]
+    public void TryDecode_UnpairedEightByteFc01SerialRx_DecodesAsResponseNotRequest()
+    {
+        // 3 coil bytes (17-24 coils) => 8-byte ADU: [Slave][0x01][0x03][B0][B1][B2][CRCLo][CRCHi].
+        var resp8 = new byte[] { 0x01, 0x01, 0x03, 0xAA, 0x55, 0x0F, 0x00, 0x00 };
+        AppendCrc(resp8);
+
+        var serialRx = ModbusRtuCodec.TryDecode(MakeFrame(1, FrameDirection.Rx, resp8, BusChannelIds.Default));
+        Assert.NotNull(serialRx);
+        Assert.Equal(ModbusFrameKind.Response, serialRx.Kind);
+        Assert.Null(serialRx.Quantity);
+        Assert.Equal(24, serialRx.Coils.Length);
+
+        // On Bus Monitor (ChannelA/B) without pending context, an 8-byte FC01 frame is still a Request
+        // unless its start+qty exceeds bounds; with a matching pending request it decodes as Response.
+        var pending = new ModbusPendingRequest(1, ModbusFunctionCode.ReadCoils, 0x0000, 20, 0, BusChannelIds.ChannelA, DateTimeOffset.UtcNow);
+        var busPaired = ModbusRtuCodec.TryDecode(MakeFrame(2, FrameDirection.Rx, resp8, BusChannelIds.ChannelB), pending);
+        Assert.NotNull(busPaired);
+        Assert.Equal(ModbusFrameKind.Response, busPaired.Kind);
+        Assert.Equal((ushort)20, busPaired.Quantity);
+        Assert.Equal(20, busPaired.Coils.Length);
+    }
+
+    [Fact]
+    public void RtuFramer_OneByteAtATimeLongResponse_MatchesIncrementalPrefixCrc()
+    {
+        // 100 holding registers => 205-byte RTU response fed 1 byte at a time.
+        var frame = new byte[5 + 200];
+        frame[0] = 0x02;
+        frame[1] = 0x03;
+        frame[2] = 200;
+        for (var i = 0; i < 200; i++)
+        {
+            frame[3 + i] = (byte)(i & 0xFF);
+        }
+
+        AppendCrc(frame);
+
+        var emitted = new List<DataFrame>();
+        using var framer = new ModbusRtuFramer(emitted.Add);
+        var t0 = DateTimeOffset.UtcNow;
+
+        for (var i = 0; i < frame.Length; i++)
+        {
+            framer.Feed(new RawByteChunk(t0, FrameDirection.Rx, frame.AsMemory(i, 1), 115200));
+        }
+
+        Assert.Single(emitted);
+        Assert.Equal(frame, emitted[0].Payload.ToArray());
     }
 
     [Fact]

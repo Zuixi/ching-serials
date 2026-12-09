@@ -10,6 +10,7 @@ namespace ChingSerials.Core.Modbus;
 /// </summary>
 public static partial class ModbusRtuCodec
 {
+    public const byte MaxSlaveId = 247;
     public const int MaxReadCoils = 2000;
     public const int MaxReadRegisters = 125;
     public const int MaxWriteCoils = 1968;
@@ -27,9 +28,9 @@ public static partial class ModbusRtuCodec
             throw new ArgumentOutOfRangeException(nameof(functionCode), functionCode, "Expected a Modbus read function code (01-04).");
         }
 
-        if (slaveId == 0)
+        if (slaveId is 0 or > MaxSlaveId)
         {
-            throw new ArgumentOutOfRangeException(nameof(slaveId), slaveId, "Broadcast slave address 0 is not valid for read requests.");
+            throw new ArgumentOutOfRangeException(nameof(slaveId), slaveId, $"Read requests require a unicast slave address (1-{MaxSlaveId}).");
         }
 
         ValidateAddressRange(startAddress, quantity, MaxQuantityFor(functionCode));
@@ -45,6 +46,7 @@ public static partial class ModbusRtuCodec
 
     public static byte[] BuildWriteSingleCoil(byte slaveId, ushort address, bool value)
     {
+        ValidateWriteSlaveId(slaveId);
         var frame = new byte[8];
         frame[0] = slaveId;
         frame[1] = (byte)ModbusFunctionCode.WriteSingleCoil;
@@ -56,6 +58,7 @@ public static partial class ModbusRtuCodec
 
     public static byte[] BuildWriteSingleRegister(byte slaveId, ushort address, ushort value)
     {
+        ValidateWriteSlaveId(slaveId);
         var frame = new byte[8];
         frame[0] = slaveId;
         frame[1] = (byte)ModbusFunctionCode.WriteSingleRegister;
@@ -67,6 +70,7 @@ public static partial class ModbusRtuCodec
 
     public static byte[] BuildWriteMultipleCoils(byte slaveId, ushort startAddress, ReadOnlySpan<bool> values)
     {
+        ValidateWriteSlaveId(slaveId);
         ValidateAddressRange(startAddress, values.Length, MaxWriteCoils);
 
         var byteCount = (values.Length + 7) / 8;
@@ -91,6 +95,7 @@ public static partial class ModbusRtuCodec
 
     public static byte[] BuildWriteMultipleRegisters(byte slaveId, ushort startAddress, ReadOnlySpan<ushort> values)
     {
+        ValidateWriteSlaveId(slaveId);
         ValidateAddressRange(startAddress, values.Length, MaxWriteRegisters);
 
         var byteCount = values.Length * 2;
@@ -139,19 +144,13 @@ public static partial class ModbusRtuCodec
     public static bool IsKnownUnsupportedPublicFunction(byte fcRaw) =>
         fcRaw is 0x07 or 0x08 or 0x0B or 0x0C or 0x11 or 0x14 or 0x15 or 0x16 or 0x17 or 0x18 or 0x2B;
 
-    public static string FormatExceptionName(ModbusExceptionCode code) => code switch
+    private static void ValidateWriteSlaveId(byte slaveId)
     {
-        ModbusExceptionCode.IllegalFunction => "Illegal Function",
-        ModbusExceptionCode.IllegalDataAddress => "Illegal Data Address",
-        ModbusExceptionCode.IllegalDataValue => "Illegal Data Value",
-        ModbusExceptionCode.SlaveDeviceFailure => "Slave Device Failure",
-        ModbusExceptionCode.Acknowledge => "Acknowledge",
-        ModbusExceptionCode.SlaveDeviceBusy => "Slave Device Busy",
-        ModbusExceptionCode.MemoryParityError => "Memory Parity Error",
-        ModbusExceptionCode.GatewayPathUnavailable => "Gateway Path Unavailable",
-        ModbusExceptionCode.GatewayTargetFailedToRespond => "Gateway Target Failed",
-        _ => "Unknown",
-    };
+        if (slaveId > MaxSlaveId)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slaveId), slaveId, $"Slave address must be between 0 (broadcast) and {MaxSlaveId}.");
+        }
+    }
 
     private static void ValidateAddressRange(ushort startAddress, int quantity, int maxQuantity)
     {

@@ -14,6 +14,10 @@ public interface ISessionTap
 /// <summary>
 /// Pre-framing raw byte chunk observed directly from the serial read/write pipeline before
 /// display-oriented framing (newline/idle-timeout) is applied.
+/// <para>
+/// Immutability contract: <see cref="Bytes"/> is read-only and never mutated or returned to a pool
+/// by the session after publication; consumers must never mutate its backing memory.
+/// </para>
 /// </summary>
 public readonly record struct RawByteChunk(
     DateTimeOffset Timestamp,
@@ -23,8 +27,10 @@ public readonly record struct RawByteChunk(
     byte ChannelId = BusChannelIds.Default);
 
 /// <summary>
-/// Protocol-level tap that receives raw RX/TX byte chunks prior to session display framing so
-/// binary protocols (e.g. Modbus RTU t3.5) stay completely decoupled from Text/HEX viewport modes.
+/// Protocol-level passive tap that receives raw RX/TX byte chunks prior to session display framing
+/// so binary protocols (e.g. Modbus RTU t3.5) stay completely decoupled from Text/HEX viewport modes.
+/// Implementations must be fast, non-blocking, and strictly passive (no blocking I/O or re-entrant
+/// writes back into <see cref="IPortSession"/>).
 /// </summary>
 public interface ISessionByteTap
 {

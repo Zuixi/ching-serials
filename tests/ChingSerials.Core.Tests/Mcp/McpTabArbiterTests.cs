@@ -456,6 +456,39 @@ public sealed class McpTabArbiterTests
             });
     }
 
+    [Fact]
+    public void ModbusActive_BlocksPlainSendSendAndExpectAndLineControlWithConflictModbus()
+    {
+        var state = State(modbus: true);
+
+        var plainSend = McpTabArbiter.Evaluate(state, McpTabOperationKind.PlainSend);
+        var expect = McpTabArbiter.Evaluate(state, McpTabOperationKind.SendAndExpect);
+        var line = McpTabArbiter.Evaluate(state, McpTabOperationKind.LineControl);
+        var flashNoForce = McpTabArbiter.Evaluate(state, McpTabOperationKind.ConnectionReleaseForFlash);
+        var flashForce = McpTabArbiter.Evaluate(
+            state,
+            McpTabOperationKind.ConnectionReleaseForFlash,
+            new McpTabArbitrationOptions(ForceStopAutomation: true));
+
+        Assert.False(plainSend.Allowed);
+        Assert.Equal(McpErrorCodes.TabBusy, plainSend.ErrorCode);
+        Assert.Equal(McpTabArbiter.ConflictModbus, plainSend.ConflictSource);
+
+        Assert.False(expect.Allowed);
+        Assert.Equal(McpErrorCodes.TabBusy, expect.ErrorCode);
+        Assert.Equal(McpTabArbiter.ConflictModbus, expect.ConflictSource);
+
+        Assert.False(line.Allowed);
+        Assert.Equal(McpErrorCodes.TabBusy, line.ErrorCode);
+        Assert.Equal(McpTabArbiter.ConflictModbus, line.ConflictSource);
+
+        Assert.False(flashNoForce.Allowed);
+        Assert.Equal(McpTabArbiter.ConflictModbus, flashNoForce.ConflictSource);
+
+        Assert.True(flashForce.Allowed);
+        Assert.True(flashForce.MustStopNonInteractiveAutomation);
+    }
+
     private static McpTabArbitrationState State(
         SessionState connectionState = SessionState.Connected,
         bool released = false,
@@ -464,7 +497,8 @@ public sealed class McpTabArbiterTests
         bool periodic = false,
         bool quick = false,
         bool autoReply = false,
-        bool mcpWriteActive = false) =>
+        bool mcpWriteActive = false,
+        bool modbus = false) =>
         new(
             connectionState,
             released,
@@ -473,5 +507,6 @@ public sealed class McpTabArbiterTests
             periodic,
             quick,
             autoReply,
-            mcpWriteActive);
+            mcpWriteActive,
+            IsModbusActive: modbus);
 }

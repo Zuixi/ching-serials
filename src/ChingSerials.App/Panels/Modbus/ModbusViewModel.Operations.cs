@@ -263,11 +263,10 @@ public sealed partial class ModbusViewModel
         return result.ErrorKind switch
         {
             ModbusErrorKind.Timeout => _localization.Format("Modbus_StatusTimeoutFormat", result.ElapsedMs),
-            ModbusErrorKind.CrcError => _localization.GetString("Modbus_StatusCrcError"),
             ModbusErrorKind.Exception => _localization.Format(
                 "Modbus_StatusExceptionFormat",
                 (byte)result.ExceptionCode,
-                ModbusRtuCodec.FormatExceptionName(result.ExceptionCode)),
+                ModbusTextFormatter.FormatExceptionName(_localization, result.ExceptionCode)),
             ModbusErrorKind.InvalidResponse when result.ExpectedCount.HasValue && result.ActualCount.HasValue =>
                 _localization.Format("Modbus_StatusInvalidResponseFormat", result.ExpectedCount.Value, result.ActualCount.Value),
             ModbusErrorKind.InvalidResponse => _localization.GetString("Modbus_StatusInvalidResponse"),

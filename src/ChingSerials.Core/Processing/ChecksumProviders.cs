@@ -53,6 +53,9 @@ public sealed class Crc16ModbusChecksum : IChecksumProvider
         return crc;
     }
 
+    internal static ushort Step(ushort crc, byte value) =>
+        (ushort)((crc >> 8) ^ _table[(byte)(crc ^ value)]);
+
     private static ushort[] BuildReflectedTable16(ushort reflectedPoly)
     {
         var table = new ushort[256];

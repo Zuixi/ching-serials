@@ -2998,9 +2998,6 @@ F1	显示此列表</value>
   <data name="Modbus_StatusTimeoutFormat" xml:space="preserve">
     <value>响应超时 ({0} ms)</value>
   </data>
-  <data name="Modbus_StatusCrcError" xml:space="preserve">
-    <value>响应帧 CRC16 校验失败</value>
-  </data>
   <data name="Modbus_StatusExceptionFormat" xml:space="preserve">
     <value>异常码 0x{0:X2}：{1}</value>
   </data>
@@ -3096,6 +3093,51 @@ F1	显示此列表</value>
   </data>
   <data name="Modbus_OrderDcba" xml:space="preserve">
     <value>DCBA（小端序）</value>
+  </data>
+  <data name="Modbus_Ex01" xml:space="preserve">
+    <value>非法功能码</value>
+  </data>
+  <data name="Modbus_Ex02" xml:space="preserve">
+    <value>非法数据地址</value>
+  </data>
+  <data name="Modbus_Ex03" xml:space="preserve">
+    <value>非法数据值</value>
+  </data>
+  <data name="Modbus_Ex04" xml:space="preserve">
+    <value>从站设备故障</value>
+  </data>
+  <data name="Modbus_Ex05" xml:space="preserve">
+    <value>请求已确认</value>
+  </data>
+  <data name="Modbus_Ex06" xml:space="preserve">
+    <value>从站设备忙</value>
+  </data>
+  <data name="Modbus_Ex08" xml:space="preserve">
+    <value>存储奇偶校验错</value>
+  </data>
+  <data name="Modbus_Ex0A" xml:space="preserve">
+    <value>网关路径不可用</value>
+  </data>
+  <data name="Modbus_Ex0B" xml:space="preserve">
+    <value>网关目标设备无响应</value>
+  </data>
+  <data name="Modbus_ExUnknown" xml:space="preserve">
+    <value>未知异常</value>
+  </data>
+  <data name="Modbus_SummaryCrcMismatchFormat" xml:space="preserve">
+    <value>CRC 校验失败 0x{0:X4} != 0x{1:X4} · {2} 字节</value>
+  </data>
+  <data name="Modbus_SummaryExceptionFormat" xml:space="preserve">
+    <value>异常 FC{0:X2} · 0x{1:X2}（{2}）</value>
+  </data>
+  <data name="Modbus_SummaryUnsupportedFormat" xml:space="preserve">
+    <value>暂不支持解码 · FC{0:X2} · {1} 字节</value>
+  </data>
+  <data name="Modbus_SummaryMalformedFormat" xml:space="preserve">
+    <value>格式异常 · FC{0:X2} · {1} 字节</value>
+  </data>
+  <data name="Modbus_SummaryInvalidCoilValueFormat" xml:space="preserve">
+    <value>格式异常 · FC05 @0x{0:X4} = 0x{1:X4}（非法线圈值）</value>
   </data>
 </root>
 

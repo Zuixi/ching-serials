@@ -5,10 +5,11 @@ namespace ChingSerials.App.Panels.Modbus;
 
 public sealed partial class ModbusViewModel
 {
-    private void UpdatePointRows()
+    private void UpdatePointRows(bool forceRefreshLabels = false)
     {
         var isCoil = ModbusRtuCodec.IsCoilFunction(_lastReadFunction);
-        var nextRows = new List<ModbusPointRowViewModel>(isCoil ? _lastCoils.Length : _lastRegisters.Length);
+        var hexAddr = HexAddressDisplay;
+        var rowIdx = 0;
 
         if (isCoil)
         {
@@ -16,18 +17,34 @@ public sealed partial class ModbusViewModel
             var onLabel = _localization.GetString("Modbus_CoilOn");
             var offLabel = _localization.GetString("Modbus_CoilOff");
 
-            for (var i = 0; i < _lastCoils.Length; i++)
+            for (var i = 0; i < _lastCoils.Length; i++, rowIdx++)
             {
                 var addr = unchecked((ushort)(_lastStartAddress + i));
                 var state = _lastCoils[i];
-                nextRows.Add(new ModbusPointRowViewModel(
+
+                // Skip all string/record allocations when an existing row is unchanged.
+                if (!forceRefreshLabels
+                    && rowIdx < Points.Count
+                    && Points[rowIdx] is { IsCoil: true } existing
+                    && existing.Address == addr
+                    && existing.CoilState == state
+                    && existing.CanWrite == canWrite
+                    && existing.HexAddress == hexAddr)
+                {
+                    continue;
+                }
+
+                var row = new ModbusPointRowViewModel(
                     addr,
                     FormatAddress(addr),
                     state ? "0xFF00" : "0x0000",
                     state ? onLabel : offLabel,
                     IsCoil: true,
                     CoilState: state,
-                    CanWrite: canWrite));
+                    CanWrite: canWrite,
+                    HexAddress: hexAddr);
+
+                SetOrAppendPointRow(rowIdx, row);
             }
         }
         else
@@ -37,45 +54,71 @@ public sealed partial class ModbusViewModel
             var step = ModbusRegisterCodec.RegisterStep(format);
             var canWrite = _lastReadFunction == ModbusFunctionCode.ReadHoldingRegisters;
 
-            for (var i = 0; i < _lastRegisters.Length; i += step)
+            for (var i = 0; i < _lastRegisters.Length; i += step, rowIdx++)
             {
                 var addr = unchecked((ushort)(_lastStartAddress + i));
-                var rawText = step == 2 && i + 1 < _lastRegisters.Length
-                    ? string.Create(CultureInfo.InvariantCulture, $"0x{_lastRegisters[i]:X4} {_lastRegisters[i + 1]:X4}")
-                    : string.Create(CultureInfo.InvariantCulture, $"0x{_lastRegisters[i]:X4}");
+                var hasSecond = step == 2 && i + 1 < _lastRegisters.Length;
+                var raw0 = _lastRegisters[i];
+                var raw1 = hasSecond ? _lastRegisters[i + 1] : (ushort)0;
+                var rowCanWrite = canWrite && (step == 1 || hasSecond);
+
+                // Compare raw words & display parameters before allocating any strings or records.
+                if (!forceRefreshLabels
+                    && rowIdx < Points.Count
+                    && Points[rowIdx] is { IsCoil: false } existing
+                    && existing.Address == addr
+                    && existing.RawWord0 == raw0
+                    && existing.RawWord1 == raw1
+                    && existing.HasSecondWord == hasSecond
+                    && existing.DataFormat == format
+                    && existing.ByteOrder == order
+                    && existing.CanWrite == rowCanWrite
+                    && existing.HexAddress == hexAddr)
+                {
+                    continue;
+                }
+
+                var rawText = hasSecond
+                    ? string.Create(CultureInfo.InvariantCulture, $"0x{raw0:X4} {raw1:X4}")
+                    : string.Create(CultureInfo.InvariantCulture, $"0x{raw0:X4}");
                 var valText = ModbusRegisterCodec.FormatValue(_lastRegisters, i, format, order);
-                nextRows.Add(new ModbusPointRowViewModel(
+                var row = new ModbusPointRowViewModel(
                     addr,
                     FormatAddress(addr),
                     rawText,
                     valText,
                     IsCoil: false,
                     CoilState: false,
-                    CanWrite: canWrite && (step == 1 || i + 1 < _lastRegisters.Length)));
+                    CanWrite: rowCanWrite,
+                    RawWord0: raw0,
+                    RawWord1: raw1,
+                    HasSecondWord: hasSecond,
+                    DataFormat: format,
+                    ByteOrder: order,
+                    HexAddress: hexAddr);
+
+                SetOrAppendPointRow(rowIdx, row);
             }
         }
 
-        // In-place differential update avoids full Clear()+Add() churn during polling.
-        var shared = Math.Min(Points.Count, nextRows.Count);
-        for (var i = 0; i < shared; i++)
-        {
-            if (Points[i] != nextRows[i])
-            {
-                Points[i] = nextRows[i];
-            }
-        }
-
-        for (var i = shared; i < nextRows.Count; i++)
-        {
-            Points.Add(nextRows[i]);
-        }
-
-        while (Points.Count > nextRows.Count)
+        while (Points.Count > rowIdx)
         {
             Points.RemoveAt(Points.Count - 1);
         }
 
         HasPoints = Points.Count > 0;
+    }
+
+    private void SetOrAppendPointRow(int index, ModbusPointRowViewModel row)
+    {
+        if (index < Points.Count)
+        {
+            Points[index] = row;
+        }
+        else
+        {
+            Points.Add(row);
+        }
     }
 
     private string FormatAddress(ushort addr) =>

@@ -17,11 +17,11 @@ public sealed partial class ModbusMasterEngine
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        if (slaveId == 0)
+        if (slaveId is 0 or > ModbusRtuCodec.MaxSlaveId)
         {
             return Task.FromResult(RecordResult(Failure(
                 ModbusErrorKind.InvalidRequest,
-                "Broadcast slave address 0 is not allowed for reads.",
+                "Read requests require a unicast slave address (1-247).",
                 functionCode,
                 slaveId,
                 startAddress,
@@ -55,6 +55,18 @@ public sealed partial class ModbusMasterEngine
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(session);
+        if (slaveId > ModbusRtuCodec.MaxSlaveId)
+        {
+            return Task.FromResult(RecordResult(Failure(
+                ModbusErrorKind.InvalidRequest,
+                "Slave address must be between 0 and 247.",
+                ModbusFunctionCode.WriteSingleCoil,
+                slaveId,
+                address,
+                1,
+                elapsedMs: 0)));
+        }
+
         var rawVal = value ? (ushort)0xFF00 : (ushort)0x0000;
         var frame = ModbusRtuCodec.BuildWriteSingleCoil(slaveId, address, value);
         return ExecuteTransactionAsync(session, slaveId, ModbusFunctionCode.WriteSingleCoil, address, 1, rawVal, frame, timeoutMs, ct);
@@ -69,6 +81,18 @@ public sealed partial class ModbusMasterEngine
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(session);
+        if (slaveId > ModbusRtuCodec.MaxSlaveId)
+        {
+            return Task.FromResult(RecordResult(Failure(
+                ModbusErrorKind.InvalidRequest,
+                "Slave address must be between 0 and 247.",
+                ModbusFunctionCode.WriteSingleRegister,
+                slaveId,
+                address,
+                1,
+                elapsedMs: 0)));
+        }
+
         var frame = ModbusRtuCodec.BuildWriteSingleRegister(slaveId, address, value);
         return ExecuteTransactionAsync(session, slaveId, ModbusFunctionCode.WriteSingleRegister, address, 1, value, frame, timeoutMs, ct);
     }
@@ -82,11 +106,12 @@ public sealed partial class ModbusMasterEngine
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (!ModbusRtuCodec.IsValidAddressRange(startAddress, values.Length, ModbusRtuCodec.MaxWriteCoils))
+        if (slaveId > ModbusRtuCodec.MaxSlaveId
+            || !ModbusRtuCodec.IsValidAddressRange(startAddress, values.Length, ModbusRtuCodec.MaxWriteCoils))
         {
             return Task.FromResult(RecordResult(Failure(
                 ModbusErrorKind.InvalidRequest,
-                "Address + coil count exceeds Modbus 16-bit limit.",
+                "Invalid slave address or coil address/count range.",
                 ModbusFunctionCode.WriteMultipleCoils,
                 slaveId,
                 startAddress,
@@ -107,11 +132,12 @@ public sealed partial class ModbusMasterEngine
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (!ModbusRtuCodec.IsValidAddressRange(startAddress, values.Length, ModbusRtuCodec.MaxWriteRegisters))
+        if (slaveId > ModbusRtuCodec.MaxSlaveId
+            || !ModbusRtuCodec.IsValidAddressRange(startAddress, values.Length, ModbusRtuCodec.MaxWriteRegisters))
         {
             return Task.FromResult(RecordResult(Failure(
                 ModbusErrorKind.InvalidRequest,
-                "Address + register count exceeds Modbus 16-bit limit.",
+                "Invalid slave address or register address/count range.",
                 ModbusFunctionCode.WriteMultipleRegisters,
                 slaveId,
                 startAddress,
@@ -162,11 +188,17 @@ public sealed partial class ModbusMasterEngine
 
             SetBusy(true);
 
+            // Flush any stale partial RX bytes buffered from a prior timed-out transaction BEFORE
+            // arming _waiter and stamping sentAtUtc: keeps corrupted/truncated fragments visible in
+            // the decoder for diagnostics (R4) while guaranteeing they can never match this request.
+            _decoder.FlushPending();
+            var sentAtUtc = DateTimeOffset.UtcNow;
+
             // Broadcast writes (Slave ID 0) never expect a slave reply per Modbus RTU specification.
             var expectsReply = slaveId != 0;
             if (expectsReply)
             {
-                waiter = new PendingWaiter(slaveId, functionCode, startAddress, quantity, singleValue);
+                waiter = new PendingWaiter(slaveId, functionCode, startAddress, quantity, singleValue, sentAtUtc);
                 lock (_stateLock)
                 {
                     _waiter = waiter;
@@ -212,7 +244,9 @@ public sealed partial class ModbusMasterEngine
             {
                 response = await waiter!.Tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested
+                && !ct.IsCancellationRequested
+                && !waiter!.Tcs.Task.IsCanceled)
             {
                 return RecordResult(Failure(ModbusErrorKind.Timeout, null, functionCode, slaveId, startAddress, quantity, (int)sw.ElapsedMilliseconds));
             }
@@ -367,7 +401,9 @@ public sealed partial class ModbusMasterEngine
 
     private static bool MatchesWaiter(PendingWaiter waiter, ModbusDecodedFrame decoded)
     {
-        if (decoded.Direction != FrameDirection.Rx || decoded.SlaveId != waiter.SlaveId)
+        if (decoded.Direction != FrameDirection.Rx
+            || decoded.SlaveId != waiter.SlaveId
+            || decoded.Timestamp < waiter.SentAtUtc)
         {
             return false;
         }
@@ -445,7 +481,8 @@ public sealed partial class ModbusMasterEngine
         ModbusFunctionCode functionCode,
         ushort startAddress,
         ushort quantity,
-        ushort singleValue)
+        ushort singleValue,
+        DateTimeOffset sentAtUtc)
     {
         public byte SlaveId { get; } = slaveId;
 
@@ -456,6 +493,8 @@ public sealed partial class ModbusMasterEngine
         public ushort Quantity { get; } = quantity;
 
         public ushort SingleValue { get; } = singleValue;
+
+        public DateTimeOffset SentAtUtc { get; } = sentAtUtc;
 
         public TaskCompletionSource<ModbusDecodedFrame> Tcs { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);

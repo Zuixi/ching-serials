@@ -18,10 +18,19 @@ public sealed partial class SessionWorkspace
     // Late callers (e.g. fire-and-forget Auto-Reply arming during tab close) get a clean no-op
     // instead of ObjectDisposedException: the gate reports disposal as a null lease.
     private readonly TxArbitrationGate _txGate = new();
+    private readonly Lock _modbusTxLock = new();
+    private readonly List<InFlightModbusTx> _activeModbusTxs = [];
 
     private int _manualTxBlocked;
+    private int _modbusTransactionsInFlight;
+    private int _wasModbusActive;
 
     public bool IsManualTxBlocked => Volatile.Read(ref _manualTxBlocked) != 0;
+
+    internal bool IsModbusActive =>
+        Modbus.Status.IsPolling
+        || Modbus.Status.IsBusy
+        || Volatile.Read(ref _modbusTransactionsInFlight) > 0;
 
     public event EventHandler<bool>? ManualTxBlockedChanged;
 
@@ -88,6 +97,7 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await StopModbusAndDrainInFlightAsync().ConfigureAwait(false);
         await CancelActiveMcpOperationForUserAsync("user_periodic").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         PeriodicSender.Start(Session, options);
@@ -109,9 +119,12 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await PeriodicSender.StopAsync().ConfigureAwait(false);
+        await SequenceRunner.StopAsync().ConfigureAwait(false);
         await CancelActiveMcpOperationForUserAsync("user_modbus").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         Modbus.StartPolling(Session, slaveId, functionCode, startAddress, quantity, intervalMs, timeoutMs);
+        UpdateForwarderInboundBlock();
     }
 
     public async Task<ModbusTransactionResult?> ExecuteModbusTransactionAsync(
@@ -126,19 +139,61 @@ public sealed partial class SessionWorkspace
             return null;
         }
 
-        using (var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false))
+        InFlightModbusTx? entry = null;
+        try
         {
-            if (lease is null)
+            using (var lease = await _txGate.TryEnterAsync(ct).ConfigureAwait(false))
             {
-                return null;
+                if (lease is null)
+                {
+                    return null;
+                }
+
+                await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+                await PeriodicSender.StopAsync().ConfigureAwait(false);
+                await SequenceRunner.StopAsync().ConfigureAwait(false);
+                await CancelActiveMcpOperationForUserAsync("user_modbus").ConfigureAwait(false);
+                lease.Token.ThrowIfCancellationRequested();
+
+                // Register occupancy & cancellable handle BEFORE releasing _txGate so MCP,
+                // network forwarding, and reverse-exclusion automation callers observe the
+                // transaction for its entire wire duration without holding _txGate across I/O.
+#pragma warning disable CA2000 // Ownership transfers to InFlightModbusTx and is disposed in finally.
+                var txCts = CancellationTokenSource.CreateLinkedTokenSource(opCts.Token);
+#pragma warning restore CA2000
+                entry = new InFlightModbusTx(txCts);
+                lock (_modbusTxLock)
+                {
+                    _activeModbusTxs.Add(entry);
+                }
+
+                Interlocked.Increment(ref _modbusTransactionsInFlight);
+                Interlocked.Exchange(ref _wasModbusActive, 1);
+                UpdateForwarderInboundBlock();
             }
 
-            await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
-            await CancelActiveMcpOperationForUserAsync("user_modbus").ConfigureAwait(false);
+            entry.Token.ThrowIfCancellationRequested();
+            return await operation(Session, entry.Token).ConfigureAwait(false);
         }
+        finally
+        {
+            if (entry is not null)
+            {
+                lock (_modbusTxLock)
+                {
+                    _activeModbusTxs.Remove(entry);
+                }
 
-        opCts.Token.ThrowIfCancellationRequested();
-        return await operation(Session, opCts.Token).ConfigureAwait(false);
+                Interlocked.Decrement(ref _modbusTransactionsInFlight);
+                if (!IsModbusActive)
+                {
+                    Interlocked.Exchange(ref _wasModbusActive, 0);
+                }
+
+                UpdateForwarderInboundBlock();
+                entry.CompleteAndDispose();
+            }
+        }
     }
 
     public async Task StartQuickSequenceAsync(
@@ -155,6 +210,7 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await StopModbusAndDrainInFlightAsync().ConfigureAwait(false);
         await CancelActiveMcpOperationForUserAsync("user_quick_sequence").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         SequenceRunner.Start(Session, commands, delayMs);
@@ -176,6 +232,7 @@ public sealed partial class SessionWorkspace
         }
 
         await InteractiveSequenceRunner.StopAsync().ConfigureAwait(false);
+        await StopModbusAndDrainInFlightAsync().ConfigureAwait(false);
         await CancelActiveMcpOperationForUserAsync("user_auto_reply").ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
         AutoReply.IsEnabled = true;
@@ -267,7 +324,15 @@ public sealed partial class SessionWorkspace
 
     private void OnModbusStatusChanged(object? sender, ModbusMasterStatus status)
     {
-        if (status.IsPolling)
+        var isActive = status.IsPolling || status.IsBusy || Volatile.Read(ref _modbusTransactionsInFlight) > 0;
+        var prev = Interlocked.Exchange(ref _wasModbusActive, isActive ? 1 : 0);
+        if (prev != (isActive ? 1 : 0))
+        {
+            UpdateForwarderInboundBlock();
+        }
+
+        // Edge-trigger safety net only when Modbus transitions into active state (not on every poll tick).
+        if (isActive && prev == 0)
         {
             CancelActiveMcpOperationForUser("user_modbus");
             if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
@@ -320,7 +385,7 @@ public sealed partial class SessionWorkspace
 
         await PeriodicSender.StopAsync().ConfigureAwait(false);
         await SequenceRunner.StopAsync().ConfigureAwait(false);
-        await Modbus.StopPollingAsync().ConfigureAwait(false);
+        await StopModbusAndDrainInFlightAsync().ConfigureAwait(false);
 
         // Binding safety rule: Auto-Reply always ends up disarmed and is NEVER re-armed by the
         // sequence runner. The info notice is shown only when we actually changed state.
@@ -331,6 +396,78 @@ public sealed partial class SessionWorkspace
                 _localization.GetString("Banner_InfoTitle"),
                 _localization.GetString("SequenceRunner_AutoReplyDisarmedNotice"),
                 InfoBarSeverity.Informational));
+        }
+    }
+
+    private static readonly TimeSpan _modbusDrainTimeout = TimeSpan.FromSeconds(2);
+
+    private async Task StopModbusAndDrainInFlightAsync()
+    {
+        await Modbus.StopPollingAsync().ConfigureAwait(false);
+
+        InFlightModbusTx[] snapshot;
+        lock (_modbusTxLock)
+        {
+            snapshot = _activeModbusTxs.Count == 0 ? [] : [.. _activeModbusTxs];
+        }
+
+        if (snapshot.Length == 0)
+        {
+            return;
+        }
+
+        var doneTasks = new Task[snapshot.Length];
+        for (var i = 0; i < snapshot.Length; i++)
+        {
+            snapshot[i].RequestCancel();
+            doneTasks[i] = snapshot[i].DoneTask;
+        }
+
+        // Bounded drain prevents _txGate from ever hanging indefinitely if a transport driver
+        // stalls or a custom operation ignores cooperative cancellation (N2).
+        try
+        {
+            await Task.WhenAll(doneTasks).WaitAsync(_modbusDrainTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
+    }
+
+    private sealed class InFlightModbusTx(CancellationTokenSource cts)
+    {
+        private readonly Lock _ctsLock = new();
+        private readonly CancellationTokenSource _cts = cts;
+        private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _disposed;
+
+        public CancellationToken Token => _cts.Token;
+
+        public Task DoneTask => _done.Task;
+
+        public void RequestCancel()
+        {
+            lock (_ctsLock)
+            {
+                if (!_disposed)
+                {
+                    _cts.Cancel();
+                }
+            }
+        }
+
+        public void CompleteAndDispose()
+        {
+            lock (_ctsLock)
+            {
+                if (!_disposed)
+                {
+                    _disposed = true;
+                    _cts.Dispose();
+                }
+            }
+
+            _done.TrySetResult();
         }
     }
 }

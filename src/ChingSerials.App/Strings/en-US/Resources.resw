@@ -2998,9 +2998,6 @@ Please close them cleanly, then click Install &amp; Restart again.</value>
   <data name="Modbus_StatusTimeoutFormat" xml:space="preserve">
     <value>Timeout ({0} ms)</value>
   </data>
-  <data name="Modbus_StatusCrcError" xml:space="preserve">
-    <value>Response CRC16 error</value>
-  </data>
   <data name="Modbus_StatusExceptionFormat" xml:space="preserve">
     <value>Exception 0x{0:X2}: {1}</value>
   </data>
@@ -3096,6 +3093,51 @@ Please close them cleanly, then click Install &amp; Restart again.</value>
   </data>
   <data name="Modbus_OrderDcba" xml:space="preserve">
     <value>DCBA (Little-Endian)</value>
+  </data>
+  <data name="Modbus_Ex01" xml:space="preserve">
+    <value>Illegal Function</value>
+  </data>
+  <data name="Modbus_Ex02" xml:space="preserve">
+    <value>Illegal Data Address</value>
+  </data>
+  <data name="Modbus_Ex03" xml:space="preserve">
+    <value>Illegal Data Value</value>
+  </data>
+  <data name="Modbus_Ex04" xml:space="preserve">
+    <value>Slave Device Failure</value>
+  </data>
+  <data name="Modbus_Ex05" xml:space="preserve">
+    <value>Acknowledge</value>
+  </data>
+  <data name="Modbus_Ex06" xml:space="preserve">
+    <value>Slave Device Busy</value>
+  </data>
+  <data name="Modbus_Ex08" xml:space="preserve">
+    <value>Memory Parity Error</value>
+  </data>
+  <data name="Modbus_Ex0A" xml:space="preserve">
+    <value>Gateway Path Unavailable</value>
+  </data>
+  <data name="Modbus_Ex0B" xml:space="preserve">
+    <value>Gateway Target Failed</value>
+  </data>
+  <data name="Modbus_ExUnknown" xml:space="preserve">
+    <value>Unknown Exception</value>
+  </data>
+  <data name="Modbus_SummaryCrcMismatchFormat" xml:space="preserve">
+    <value>CRC 0x{0:X4} != 0x{1:X4} · {2}B</value>
+  </data>
+  <data name="Modbus_SummaryExceptionFormat" xml:space="preserve">
+    <value>Exception FC{0:X2} · 0x{1:X2} ({2})</value>
+  </data>
+  <data name="Modbus_SummaryUnsupportedFormat" xml:space="preserve">
+    <value>Unsupported · FC{0:X2} · {1}B</value>
+  </data>
+  <data name="Modbus_SummaryMalformedFormat" xml:space="preserve">
+    <value>Malformed · FC{0:X2} · {1}B</value>
+  </data>
+  <data name="Modbus_SummaryInvalidCoilValueFormat" xml:space="preserve">
+    <value>Malformed · FC05 @0x{0:X4} = 0x{1:X4}</value>
   </data>
 </root>
 

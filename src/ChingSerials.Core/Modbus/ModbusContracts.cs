@@ -64,13 +64,11 @@ public enum ModbusErrorKind : byte
     None = 0,
     NotConnected = 1,
     Timeout = 2,
-    CrcError = 3,
-    Exception = 4,
-    InvalidResponse = 5,
-    Cancelled = 6,
-    Busy = 7,
-    TransportError = 8,
-    InvalidRequest = 9,
+    Exception = 3,
+    InvalidResponse = 4,
+    Cancelled = 5,
+    TransportError = 6,
+    InvalidRequest = 7,
 }
 
 /// <summary>
@@ -99,6 +97,12 @@ public readonly record struct ModbusPendingRequest(
     byte ChannelId,
     DateTimeOffset TimestampUtc);
 
+/// <summary>
+/// Structured result of decoding a Modbus RTU ADU. When <see cref="IsCrcValid"/> is <see langword="true"/>,
+/// <see cref="ExpectedCrc"/> equals <see cref="ActualCrc"/> (the framer-verified live path avoids
+/// redundant CRC recomputation); when <see langword="false"/>, <see cref="ExpectedCrc"/> holds the
+/// computed CRC16-Modbus over <c>RawBytes[..^2]</c>.
+/// </summary>
 public sealed record ModbusDecodedFrame(
     long SequenceId,
     DateTimeOffset Timestamp,
@@ -115,8 +119,7 @@ public sealed record ModbusDecodedFrame(
     byte[] RawBytes,
     bool IsCrcValid,
     ushort ExpectedCrc,
-    ushort ActualCrc,
-    string Summary);
+    ushort ActualCrc);
 
 public sealed record ModbusTransactionResult(
     long TransactionId,

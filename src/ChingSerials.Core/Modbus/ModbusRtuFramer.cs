@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 
@@ -7,24 +8,31 @@ namespace ChingSerials.Core.Modbus;
 /// <summary>
 /// Dedicated Modbus RTU wire framer operating on raw pre-framing serial byte chunks.
 /// Decouples Modbus RTU frame boundaries from viewport display framing (Text newline / Hex timeout)
-/// by combining baud-rate t3.5 silent-interval framing, 256-byte ADU cap, and CRC16-validated
-/// early PDU boundary splitting for back-to-back bus traffic.
+/// by combining baud-rate t3.5 silent-interval framing, 256-byte ADU cap, and O(1) incremental
+/// prefix-CRC16 PDU boundary splitting for back-to-back bus traffic.
 /// </summary>
 public sealed class ModbusRtuFramer : IDisposable
 {
     public const int MaxAduBytes = 256;
     private const int MinAduBytes = 5;
 
-    private readonly Action<DataFrame> _onFrame;
+    private readonly Action<DataFrame, bool> _onFrame;
     private readonly Lock _lock = new();
     private readonly Dictionary<int, LaneBuffer> _lanes = [];
     private readonly Timer _idleTimer;
 
     private long _sequenceId;
     private bool _timerArmed;
+    private long _armedDeadlineTickMs = long.MaxValue;
     private bool _disposed;
 
     public ModbusRtuFramer(Action<DataFrame> onFrame)
+        : this((frame, _) => onFrame(frame))
+    {
+        ArgumentNullException.ThrowIfNull(onFrame);
+    }
+
+    internal ModbusRtuFramer(Action<DataFrame, bool> onFrame)
     {
         ArgumentNullException.ThrowIfNull(onFrame);
         _onFrame = onFrame;
@@ -58,13 +66,14 @@ public sealed class ModbusRtuFramer : IDisposable
         // TX chunks originate as complete atomic writes from PortSession.
         if (chunk.Direction == FrameDirection.Tx)
         {
-            var txBytes = chunk.Bytes.ToArray();
+            var txBytes = ExtractOrCopyBytes(chunk.Bytes);
+            // Interlocked because TX runs lock-free while RX increments under _lock.
             var seq = Interlocked.Increment(ref _sequenceId);
-            _onFrame(new DataFrame(seq, chunk.Timestamp, FrameDirection.Tx, txBytes, chunk.ChannelId));
+            _onFrame(new DataFrame(seq, chunk.Timestamp, FrameDirection.Tx, txBytes, chunk.ChannelId), false);
             return;
         }
 
-        List<DataFrame>? ready = null;
+        List<(DataFrame Frame, bool CrcVerified)>? ready = null;
         var t35 = ComputeT35(chunk.BaudRate);
         var laneKey = ((int)chunk.Direction << 8) | chunk.ChannelId;
 
@@ -93,28 +102,19 @@ public sealed class ModbusRtuFramer : IDisposable
             {
                 var free = MaxAduBytes - lane.Length;
                 var toCopy = Math.Min(free, span.Length - offset);
-                span.Slice(offset, toCopy).CopyTo(lane.Buffer.AsSpan(lane.Length, toCopy));
-                lane.Length += toCopy;
+                lane.Append(span.Slice(offset, toCopy));
                 offset += toCopy;
                 lane.LastByteTimestamp = chunk.Timestamp;
-                lane.T35 = t35;
 
                 // Extract as many CRC-verified complete Modbus RTU frames as are present in the buffer
-                // (cleanly splits back-to-back frames that arrive in a single OS read chunk).
-                while (TryExtractCompleteFrameLength(lane.Buffer.AsSpan(0, lane.Length), out var frameLen))
+                // using O(1) prefix-CRC lookup (cleanly splits back-to-back frames in one OS chunk).
+                while (TryExtractCompleteFrameLength(lane, out var frameLen))
                 {
                     ready ??= [];
                     var frameBytes = lane.Buffer.AsSpan(0, frameLen).ToArray();
                     var seq = Interlocked.Increment(ref _sequenceId);
-                    ready.Add(new DataFrame(seq, lane.LastByteTimestamp, lane.Direction, frameBytes, lane.ChannelId));
-
-                    var remaining = lane.Length - frameLen;
-                    if (remaining > 0)
-                    {
-                        Buffer.BlockCopy(lane.Buffer, frameLen, lane.Buffer, 0, remaining);
-                    }
-
-                    lane.Length = remaining;
+                    ready.Add((new DataFrame(seq, lane.LastByteTimestamp, lane.Direction, frameBytes, lane.ChannelId), true));
+                    lane.ConsumePrefix(frameLen);
                 }
 
                 // Enforce 256-byte Modbus RTU ADU ceiling so unframed noise never grows unboundedly.
@@ -127,8 +127,9 @@ public sealed class ModbusRtuFramer : IDisposable
 
             if (lane.Length > 0)
             {
-                lane.IdleDeadlineTickMs = Environment.TickCount64 + Math.Max(2L, (long)t35.TotalMilliseconds);
-                ArmTimerLocked();
+                var deadline = Environment.TickCount64 + Math.Max(2L, (long)t35.TotalMilliseconds);
+                lane.IdleDeadlineTickMs = deadline;
+                ArmTimerLocked(deadline);
             }
         }
 
@@ -137,7 +138,7 @@ public sealed class ModbusRtuFramer : IDisposable
 
     public void FlushAll()
     {
-        List<DataFrame>? ready = null;
+        List<(DataFrame Frame, bool CrcVerified)>? ready = null;
         lock (_lock)
         {
             if (_disposed)
@@ -166,7 +167,7 @@ public sealed class ModbusRtuFramer : IDisposable
         {
             foreach (var lane in _lanes.Values)
             {
-                lane.Length = 0;
+                lane.Clear();
             }
 
             DisarmTimerLocked();
@@ -185,6 +186,7 @@ public sealed class ModbusRtuFramer : IDisposable
             _disposed = true;
             _lanes.Clear();
             _timerArmed = false;
+            _armedDeadlineTickMs = long.MaxValue;
         }
 
         _idleTimer.Dispose();
@@ -192,7 +194,7 @@ public sealed class ModbusRtuFramer : IDisposable
 
     private void OnIdleTimerTick(object? state)
     {
-        List<DataFrame>? ready = null;
+        List<(DataFrame Frame, bool CrcVerified)>? ready = null;
         var nowTick = Environment.TickCount64;
 
         lock (_lock)
@@ -202,7 +204,7 @@ public sealed class ModbusRtuFramer : IDisposable
                 return;
             }
 
-            long nextDelayMs = long.MaxValue;
+            var nextDeadlineTick = long.MaxValue;
             foreach (var lane in _lanes.Values)
             {
                 if (lane.Length == 0)
@@ -210,58 +212,50 @@ public sealed class ModbusRtuFramer : IDisposable
                     continue;
                 }
 
-                var remaining = lane.IdleDeadlineTickMs - nowTick;
-                if (remaining <= 0)
+                if (lane.IdleDeadlineTickMs <= nowTick)
                 {
                     ready ??= [];
                     FlushLaneLocked(lane, ready);
                 }
-                else if (remaining < nextDelayMs)
+                else if (lane.IdleDeadlineTickMs < nextDeadlineTick)
                 {
-                    nextDelayMs = remaining;
+                    nextDeadlineTick = lane.IdleDeadlineTickMs;
                 }
             }
 
-            if (nextDelayMs < long.MaxValue)
+            if (nextDeadlineTick < long.MaxValue)
             {
+                var delay = Math.Max(2L, nextDeadlineTick - nowTick);
                 _timerArmed = true;
-                _idleTimer.Change(Math.Max(2, (int)Math.Min(nextDelayMs, int.MaxValue)), Timeout.Infinite);
+                _armedDeadlineTickMs = nextDeadlineTick;
+                _idleTimer.Change((int)Math.Min(delay, int.MaxValue), Timeout.Infinite);
             }
             else
             {
                 _timerArmed = false;
+                _armedDeadlineTickMs = long.MaxValue;
             }
         }
 
         EmitBatch(ready);
     }
 
-    private void ArmTimerLocked()
+    private void ArmTimerLocked(long laneDeadlineTickMs)
     {
-        if (_disposed || _timerArmed)
+        if (_disposed)
         {
             return;
         }
 
-        var nowTick = Environment.TickCount64;
-        long minDelay = long.MaxValue;
-        foreach (var lane in _lanes.Values)
+        if (_timerArmed && laneDeadlineTickMs >= _armedDeadlineTickMs)
         {
-            if (lane.Length > 0)
-            {
-                var d = Math.Max(2L, lane.IdleDeadlineTickMs - nowTick);
-                if (d < minDelay)
-                {
-                    minDelay = d;
-                }
-            }
+            return;
         }
 
-        if (minDelay < long.MaxValue)
-        {
-            _timerArmed = true;
-            _idleTimer.Change((int)Math.Min(minDelay, int.MaxValue), Timeout.Infinite);
-        }
+        var delay = Math.Max(2L, laneDeadlineTickMs - Environment.TickCount64);
+        _timerArmed = true;
+        _armedDeadlineTickMs = laneDeadlineTickMs;
+        _idleTimer.Change((int)Math.Min(delay, int.MaxValue), Timeout.Infinite);
     }
 
     private void DisarmTimerLocked()
@@ -269,24 +263,26 @@ public sealed class ModbusRtuFramer : IDisposable
         if (_timerArmed)
         {
             _timerArmed = false;
+            _armedDeadlineTickMs = long.MaxValue;
             _idleTimer.Change(Timeout.Infinite, Timeout.Infinite);
         }
     }
 
-    private void FlushLaneLocked(LaneBuffer lane, List<DataFrame> target)
+    private void FlushLaneLocked(LaneBuffer lane, List<(DataFrame Frame, bool CrcVerified)> target)
     {
         if (lane.Length == 0)
         {
             return;
         }
 
+        var crcVerified = lane.Length >= 4 && HasValidCrc(lane, lane.Length);
         var payload = lane.Buffer.AsSpan(0, lane.Length).ToArray();
-        lane.Length = 0;
+        lane.Clear();
         var seq = Interlocked.Increment(ref _sequenceId);
-        target.Add(new DataFrame(seq, lane.LastByteTimestamp, lane.Direction, payload, lane.ChannelId));
+        target.Add((new DataFrame(seq, lane.LastByteTimestamp, lane.Direction, payload, lane.ChannelId), crcVerified));
     }
 
-    private void EmitBatch(List<DataFrame>? frames)
+    private void EmitBatch(List<(DataFrame Frame, bool CrcVerified)>? frames)
     {
         if (frames is null)
         {
@@ -295,24 +291,40 @@ public sealed class ModbusRtuFramer : IDisposable
 
         for (var i = 0; i < frames.Count; i++)
         {
-            _onFrame(frames[i]);
+            var item = frames[i];
+            _onFrame(item.Frame, item.CrcVerified);
         }
     }
 
-    private static bool TryExtractCompleteFrameLength(ReadOnlySpan<byte> buf, out int frameLen)
+    private static byte[] ExtractOrCopyBytes(ReadOnlyMemory<byte> memory)
+    {
+        if (MemoryMarshal.TryGetArray(memory, out var seg)
+            && seg.Array is not null
+            && seg.Offset == 0
+            && seg.Count == seg.Array.Length)
+        {
+            return seg.Array;
+        }
+
+        return memory.ToArray();
+    }
+
+    private static bool TryExtractCompleteFrameLength(LaneBuffer lane, out int frameLen)
     {
         frameLen = 0;
-        if (buf.Length < MinAduBytes)
+        var len = lane.Length;
+        if (len < MinAduBytes)
         {
             return false;
         }
 
+        var buf = lane.Buffer;
         var fcRaw = buf[1];
 
         // Exception frame: [Slave][FC|0x80][ExCode][CRCLo][CRCHi]
         if ((fcRaw & 0x80) != 0)
         {
-            if (HasValidCrc(buf[..5]))
+            if (HasValidCrc(lane, 5))
             {
                 frameLen = 5;
                 return true;
@@ -327,13 +339,13 @@ public sealed class ModbusRtuFramer : IDisposable
             case ModbusFunctionCode.ReadDiscreteInputs:
                 {
                     var respLen = 5 + buf[2];
-                    if (buf[2] >= 1 && respLen <= MaxAduBytes && buf.Length >= respLen && HasValidCrc(buf[..respLen]))
+                    if (buf[2] >= 1 && respLen <= MaxAduBytes && len >= respLen && HasValidCrc(lane, respLen))
                     {
                         frameLen = respLen;
                         return true;
                     }
 
-                    if (buf.Length >= 8 && HasValidCrc(buf[..8]))
+                    if (len >= 8 && HasValidCrc(lane, 8))
                     {
                         frameLen = 8;
                         return true;
@@ -347,13 +359,13 @@ public sealed class ModbusRtuFramer : IDisposable
                 {
                     var byteCount = buf[2];
                     var respLen = 5 + byteCount;
-                    if (byteCount >= 2 && (byteCount % 2) == 0 && respLen <= MaxAduBytes && buf.Length >= respLen && HasValidCrc(buf[..respLen]))
+                    if (byteCount >= 2 && (byteCount % 2) == 0 && respLen <= MaxAduBytes && len >= respLen && HasValidCrc(lane, respLen))
                     {
                         frameLen = respLen;
                         return true;
                     }
 
-                    if (buf.Length >= 8 && HasValidCrc(buf[..8]))
+                    if (len >= 8 && HasValidCrc(lane, 8))
                     {
                         frameLen = 8;
                         return true;
@@ -364,7 +376,7 @@ public sealed class ModbusRtuFramer : IDisposable
 
             case ModbusFunctionCode.WriteSingleCoil:
             case ModbusFunctionCode.WriteSingleRegister:
-                if (buf.Length >= 8 && HasValidCrc(buf[..8]))
+                if (len >= 8 && HasValidCrc(lane, 8))
                 {
                     frameLen = 8;
                     return true;
@@ -374,16 +386,16 @@ public sealed class ModbusRtuFramer : IDisposable
 
             case ModbusFunctionCode.WriteMultipleCoils:
             case ModbusFunctionCode.WriteMultipleRegisters:
-                if (buf.Length >= 8 && HasValidCrc(buf[..8]))
+                if (len >= 8 && HasValidCrc(lane, 8))
                 {
                     frameLen = 8;
                     return true;
                 }
 
-                if (buf.Length >= 7)
+                if (len >= 7)
                 {
                     var reqLen = 9 + buf[6];
-                    if (buf[6] >= 1 && reqLen <= MaxAduBytes && buf.Length >= reqLen && HasValidCrc(buf[..reqLen]))
+                    if (buf[6] >= 1 && reqLen <= MaxAduBytes && len >= reqLen && HasValidCrc(lane, reqLen))
                     {
                         frameLen = reqLen;
                         return true;
@@ -397,27 +409,73 @@ public sealed class ModbusRtuFramer : IDisposable
         }
     }
 
-    private static bool HasValidCrc(ReadOnlySpan<byte> frame)
+    private static bool HasValidCrc(LaneBuffer lane, int length)
     {
-        var expected = Crc16ModbusChecksum.ComputeValue(frame[..^2]);
-        var actual = BinaryPrimitives.ReadUInt16LittleEndian(frame[^2..]);
+        var expected = lane.CrcAt[length - 2];
+        var actual = BinaryPrimitives.ReadUInt16LittleEndian(lane.Buffer.AsSpan(length - 2, 2));
         return expected == actual;
     }
 
-    private sealed class LaneBuffer(FrameDirection direction, byte channelId)
+    private sealed class LaneBuffer
     {
-        public FrameDirection Direction { get; } = direction;
+        public LaneBuffer(FrameDirection direction, byte channelId)
+        {
+            Direction = direction;
+            ChannelId = channelId;
+            CrcAt[0] = 0xFFFF;
+        }
 
-        public byte ChannelId { get; } = channelId;
+        public FrameDirection Direction { get; }
+
+        public byte ChannelId { get; }
 
         public byte[] Buffer { get; } = new byte[MaxAduBytes];
 
-        public int Length { get; set; }
+        // Prefix CRC table: CrcAt[k] == CRC16-Modbus(Buffer[0..k]), making any prefix check O(1).
+        public ushort[] CrcAt { get; } = new ushort[MaxAduBytes + 1];
+
+        public int Length { get; private set; }
 
         public DateTimeOffset LastByteTimestamp { get; set; }
 
-        public TimeSpan T35 { get; set; } = TimeSpan.FromMilliseconds(4);
-
         public long IdleDeadlineTickMs { get; set; }
+
+        public void Append(ReadOnlySpan<byte> data)
+        {
+            var pos = Length;
+            var crc = CrcAt[pos];
+            for (var i = 0; i < data.Length; i++)
+            {
+                var b = data[i];
+                Buffer[pos + i] = b;
+                crc = Crc16ModbusChecksum.Step(crc, b);
+                CrcAt[pos + i + 1] = crc;
+            }
+
+            Length = pos + data.Length;
+        }
+
+        public void ConsumePrefix(int count)
+        {
+            var remaining = Length - count;
+            if (remaining <= 0)
+            {
+                Length = 0;
+                return;
+            }
+
+            System.Buffer.BlockCopy(Buffer, count, Buffer, 0, remaining);
+            Length = remaining;
+
+            // Tail is bounded by MaxAduBytes (256 B); prefix CRC for the next ADU must restart from 0xFFFF.
+            ushort crc = 0xFFFF;
+            for (var i = 0; i < remaining; i++)
+            {
+                crc = Crc16ModbusChecksum.Step(crc, Buffer[i]);
+                CrcAt[i + 1] = crc;
+            }
+        }
+
+        public void Clear() => Length = 0;
     }
 }
