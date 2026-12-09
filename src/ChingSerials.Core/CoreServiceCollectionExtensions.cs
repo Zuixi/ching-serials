@@ -2,6 +2,7 @@ using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Processing;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
@@ -74,6 +75,9 @@ public static class CoreServiceCollectionExtensions
 
         // v2.3 Static-manifest auto-update domain (UI-free; zero network calls until invoked by GUI).
         services.AddUpdatesCore();
+
+        // Modbus RTU master & passive frame decoder (UI-free; zero overhead until enabled).
+        services.AddModbusCore();
 
         return services;
     }

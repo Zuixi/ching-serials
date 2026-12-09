@@ -1,8 +1,10 @@
+using System.ComponentModel;
 using ChingSerials.App.Blocks.BusMonitorBar;
 using ChingSerials.App.Blocks.ReceiveViewport;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
 using ChingSerials.App.Controls;
+using ChingSerials.App.Panels.Modbus;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,17 +23,21 @@ public sealed partial class BusMonitorHost : UserControl
 {
     private const double MinPaneRatio = 0.15;
     private const double MaxPaneRatio = 0.85;
+    private const double DefaultModbusDrawerWidth = 360.0;
 
+    private readonly IServiceProvider _tabServices;
     private readonly IMessenger _messenger;
     private readonly IBusMonitorWorkspace _workspace;
     private readonly BusMonitorBarView _busMonitorBar;
     private readonly ReceiveViewportView _receiveViewport;
     private readonly WaveformViewportView _waveformViewport;
+    private ModbusDecoderView? _modbusDecoderView;
 
     public BusMonitorHost(IServiceProvider tabServices)
     {
         ArgumentNullException.ThrowIfNull(tabServices);
 
+        _tabServices = tabServices;
         _messenger = tabServices.GetRequiredService<IMessenger>();
         _workspace = tabServices.GetRequiredService<IBusMonitorWorkspace>();
         ViewModel = tabServices.GetRequiredService<BusMonitorHostViewModel>();
@@ -56,7 +62,9 @@ public sealed partial class BusMonitorHost : UserControl
         WaveformSplitter.AddHandler(ManipulationCompletedEvent, new ManipulationCompletedEventHandler(OnWaveformSplitterManipulationCompleted), true);
         WaveformSplitter.AddHandler(KeyUpEvent, new KeyEventHandler(OnWaveformSplitterKeyUp), true);
         _workspace.CenterLayoutChanged += OnCenterLayoutChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ApplyCenterLayout(_workspace.CenterLayout, _workspace.WaveformSplitRatio);
+        ApplyModbusDrawerState(ViewModel.IsModbusDecoderOpen);
 
         // VirtualKey has no named OemComma member in WinRT XAML, so register Ctrl+, in code-behind.
         var settingsAccelerator = new KeyboardAccelerator
@@ -138,6 +146,42 @@ public sealed partial class BusMonitorHost : UserControl
         }
 
         DispatcherQueue.TryEnqueue(() => ApplyCenterLayout(mode, _workspace.WaveformSplitRatio));
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(BusMonitorHostViewModel.IsModbusDecoderOpen))
+        {
+            ApplyModbusDrawerState(ViewModel.IsModbusDecoderOpen);
+        }
+    }
+
+    private void ApplyModbusDrawerState(bool isOpen)
+    {
+        if (isOpen)
+        {
+            if (_modbusDecoderView is null)
+            {
+                _modbusDecoderView = _tabServices.GetRequiredService<ModbusDecoderView>();
+                ModbusDecoderSlot.Content = _modbusDecoderView;
+            }
+
+            _modbusDecoderView.ViewModel.Activate();
+            ModbusColumn.MinWidth = 260;
+            ModbusColumn.MaxWidth = 560;
+            ModbusColumn.Width = new GridLength(DefaultModbusDrawerWidth, GridUnitType.Pixel);
+            ModbusSplitter.Visibility = Visibility.Visible;
+            ModbusDrawerBorder.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _modbusDecoderView?.ViewModel.Deactivate();
+            ModbusColumn.MinWidth = 0;
+            ModbusColumn.MaxWidth = double.PositiveInfinity;
+            ModbusColumn.Width = new GridLength(0, GridUnitType.Pixel);
+            ModbusSplitter.Visibility = Visibility.Collapsed;
+            ModbusDrawerBorder.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void ApplyCenterLayout(CenterLayoutMode mode, double ratio)

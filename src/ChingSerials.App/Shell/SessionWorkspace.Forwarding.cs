@@ -28,7 +28,7 @@ public sealed partial class SessionWorkspace
 
     private void InitializeForwardingArbitration()
     {
-        Forwarder.IsInboundWriteBlocked = IsManualTxBlocked;
+        UpdateForwarderInboundBlock();
         ManualTxBlockedChanged += OnManualTxBlockedChangedForForwarding;
     }
 
@@ -38,5 +38,8 @@ public sealed partial class SessionWorkspace
     }
 
     private void OnManualTxBlockedChangedForForwarding(object? sender, bool blocked) =>
-        Forwarder.IsInboundWriteBlocked = blocked;
+        UpdateForwarderInboundBlock();
+
+    private void UpdateForwarderInboundBlock() =>
+        Forwarder.IsInboundWriteBlocked = IsManualTxBlocked || IsModbusActive;
 }

@@ -370,6 +370,7 @@ public sealed partial class SessionWorkspace
             {
                 await PeriodicSender.StopAsync().ConfigureAwait(false);
                 await SequenceRunner.StopAsync().ConfigureAwait(false);
+                await StopModbusAndDrainInFlightAsync().ConfigureAwait(false);
                 AutoReply.IsEnabled = false;
             }
 
@@ -400,13 +401,19 @@ public sealed partial class SessionWorkspace
             SequenceRunner.Status.IsRunning,
             AutoReply.Status.IsEnabled,
             Volatile.Read(ref _mcpWriteActive) != 0,
-            IsMcpOperationActive);
+            IsMcpOperationActive,
+            IsModbusActive);
 
     private string? ActiveConflictSource()
     {
         if (InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle)
         {
             return McpTabArbiter.ConflictUserSequence;
+        }
+
+        if (IsModbusActive)
+        {
+            return McpTabArbiter.ConflictModbus;
         }
 
         if (PeriodicSender.Status.IsRunning)

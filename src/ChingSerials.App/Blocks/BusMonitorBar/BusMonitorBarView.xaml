@@ -28,6 +28,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Channel A -->
@@ -537,16 +538,24 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Passive Modbus RTU Decoder toggle -->
+                <ToggleButton
+                    res:Res.Key="BusMonitorBar_ModbusButton"
+                    Grid.Column="8"
+                    Command="{x:Bind ViewModel.ToggleModbusDecoderCommand}"
+                    IsChecked="{x:Bind ViewModel.IsModbusDecoderOpen, Mode=OneWay}"
+                    Style="{StaticResource ToolbarPillToggleStyle}" />
+
                 <Button
                     res:Res.Key="BusMonitorBar_SettingsButton"
-                    Grid.Column="8"
+                    Grid.Column="9"
                     Padding="8"
                     Command="{x:Bind ViewModel.OpenSettingsDialogCommand}">
                     <FontIcon FontSize="{StaticResource FontTitle}" Glyph="&#xE713;" />
                 </Button>
 
                 <Button
-                    Grid.Column="9"
+                    Grid.Column="10"
                     MinWidth="132"
                     AutomationProperties.Name="{x:Bind ViewModel.PrimaryActionLabel, Mode=OneWay}"
                     Command="{x:Bind ViewModel.ToggleMonitoringCommand}"

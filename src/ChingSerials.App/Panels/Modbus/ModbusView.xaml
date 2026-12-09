@@ -1,0 +1,393 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChingSerials.App.Panels.Modbus.ModbusView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="using:ChingSerials.App.Services"
+    xmlns:controls="using:ChingSerials.App.Controls"
+    xmlns:local="using:ChingSerials.App.Panels.Modbus">
+
+    <controls:ToolPanelChrome IsFooterVisible="True">
+        <!-- Segmented mode toggle: Master Read/Write vs Live RTU Frame Decoder -->
+        <controls:ToolPanelChrome.Header>
+            <Border
+                Padding="{StaticResource PaddingChip}"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}">
+                <Grid ColumnSpacing="{StaticResource Space1}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton
+                        res:Res.Key="Modbus_TabMasterButton"
+                        Grid.Column="0"
+                        HorizontalAlignment="Stretch"
+                        Command="{x:Bind ViewModel.SelectMasterTabCommand}"
+                        IsChecked="{x:Bind ViewModel.IsMasterTab, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="Modbus_TabDecoderButton"
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        Command="{x:Bind ViewModel.SelectDecoderTabCommand}"
+                        IsChecked="{x:Bind ViewModel.IsDecoderTab, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                </Grid>
+            </Border>
+        </controls:ToolPanelChrome.Header>
+
+        <controls:ToolPanelChrome.Body>
+            <Grid>
+                <!-- Sub-tab 1: Modbus RTU Master Read/Write -->
+                <Grid
+                    RowSpacing="{StaticResource Space4}"
+                    Visibility="{x:Bind ViewModel.IsMasterTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Request & Poll Config Card -->
+                    <Border
+                        Grid.Row="0"
+                        Padding="{StaticResource PaddingCardBlock}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}">
+                        <StackPanel Spacing="{StaticResource Space3}">
+                            <!-- Slave ID + Read Function Code -->
+                            <Grid ColumnSpacing="{StaticResource Space3}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="72" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="{StaticResource Space1}">
+                                    <TextBlock
+                                        res:Res.Key="Modbus_SlaveIdLabel"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <NumberBox
+                                        IsEnabled="{x:Bind ViewModel.CanEditPollOptions, Mode=OneWay}"
+                                        Maximum="247"
+                                        Minimum="0"
+                                        SpinButtonPlacementMode="Hidden"
+                                        Value="{x:Bind ViewModel.SlaveId, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource Space1}">
+                                    <TextBlock
+                                        res:Res.Key="Modbus_FunctionLabel"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <controls:StableDropdown
+                                        HorizontalAlignment="Stretch"
+                                        IsEnabled="{x:Bind ViewModel.CanEditPollOptions, Mode=OneWay}"
+                                        ItemsSource="{x:Bind ViewModel.ReadFunctions}"
+                                        SelectedItem="{x:Bind ViewModel.SelectedReadFunction, Mode=TwoWay}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Start Addr + Quantity + Interval + Timeout -->
+                            <Grid ColumnSpacing="{StaticResource Space2}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="{StaticResource Space1}">
+                                    <TextBlock
+                                        res:Res.Key="Modbus_StartAddrLabel"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBox
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        IsEnabled="{x:Bind ViewModel.CanEditPollOptions, Mode=OneWay}"
+                                        Text="{x:Bind ViewModel.StartAddressText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource Space1}">
+                                    <TextBlock
+                                        res:Res.Key="Modbus_QuantityLabel"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <NumberBox
+                                        IsEnabled="{x:Bind ViewModel.CanEditPollOptions, Mode=OneWay}"
+                                        Maximum="2000"
+                                        Minimum="1"
+                                        SpinButtonPlacementMode="Hidden"
+                                        Value="{x:Bind ViewModel.Quantity, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="{StaticResource Space1}">
+                                    <TextBlock
+                                        res:Res.Key="Modbus_IntervalLabel"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <NumberBox
+                                        IsEnabled="{x:Bind ViewModel.CanEditPollOptions, Mode=OneWay}"
+                                        Maximum="60000"
+                                        Minimum="50"
+                                        SpinButtonPlacementMode="Hidden"
+                                        Value="{x:Bind ViewModel.PollIntervalMs, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Spacing="{StaticResource Space1}">
+                                    <TextBlock
+                                        res:Res.Key="Modbus_TimeoutLabel"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <NumberBox
+                                        IsEnabled="{x:Bind ViewModel.CanEditPollOptions, Mode=OneWay}"
+                                        Maximum="10000"
+                                        Minimum="50"
+                                        SpinButtonPlacementMode="Hidden"
+                                        Value="{x:Bind ViewModel.TimeoutMs, Mode=TwoWay}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Action Row: Read Once + Poll Toggle + Hex Addr Chip -->
+                            <Grid ColumnSpacing="{StaticResource Space2}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button
+                                    res:Res.Key="Modbus_ReadOnceButton"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{x:Bind ViewModel.ReadOnceCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanExecuteMasterOp, Mode=OneWay}"
+                                    Style="{ThemeResource DefaultButtonStyle}" />
+                                <ToggleButton
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{x:Bind ViewModel.TogglePollingCommand}"
+                                    Content="{x:Bind ViewModel.PollButtonLabel, Mode=OneWay}"
+                                    IsChecked="{x:Bind ViewModel.IsPolling, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanTogglePolling, Mode=OneWay}"
+                                    Style="{StaticResource ToolbarPillToggleStyle}" />
+                                <ToggleButton
+                                    res:Res.Key="Modbus_HexAddrChip"
+                                    Grid.Column="2"
+                                    Command="{x:Bind ViewModel.ToggleHexAddressCommand}"
+                                    IsChecked="{x:Bind ViewModel.HexAddressDisplay, Mode=OneWay}"
+                                    Style="{StaticResource SegmentedChipToggleStyle}" />
+                            </Grid>
+
+                            <!-- Register Data Format & Byte Order (hidden for coil functions) -->
+                            <Grid
+                                ColumnSpacing="{StaticResource Space2}"
+                                Visibility="{x:Bind ViewModel.IsCoilReadMode, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:StableDropdown
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.DataFormats}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedDataFormat, Mode=TwoWay}" />
+                                <controls:StableDropdown
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{x:Bind ViewModel.Is32BitSelected, Mode=OneWay}"
+                                    ItemsSource="{x:Bind ViewModel.ByteOrders}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedByteOrder, Mode=TwoWay}" />
+                            </Grid>
+
+                            <TextBlock
+                                FontSize="{StaticResource FontCaption}"
+                                Foreground="{ThemeResource ErrorStatusBrush}"
+                                Text="{x:Bind ViewModel.ValidationError, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ViewModel.ValidationError, Mode=OneWay, Converter={StaticResource StringVisibilityConverter}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Live Register / Coil Table -->
+                    <Border
+                        Grid.Row="1"
+                        Padding="{StaticResource PaddingInset}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}">
+                        <Grid RowSpacing="{StaticResource Space2}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Table Header -->
+                            <Grid Grid.Row="0" Padding="{StaticResource PaddingCardAction}" ColumnSpacing="{StaticResource Space2}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="28" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    res:Res.Key="Modbus_ColAddress"
+                                    Grid.Column="0"
+                                    FontSize="{StaticResource FontCaption}"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock
+                                    res:Res.Key="Modbus_ColRaw"
+                                    Grid.Column="1"
+                                    FontSize="{StaticResource FontCaption}"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock
+                                    res:Res.Key="Modbus_ColValue"
+                                    Grid.Column="2"
+                                    FontSize="{StaticResource FontCaption}"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+
+                            <ScrollViewer
+                                Grid.Row="1"
+                                VerticalScrollBarVisibility="Auto"
+                                Visibility="{x:Bind ViewModel.HasPoints, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Points}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="{StaticResource Space1}" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="local:ModbusPointRowViewModel">
+                                            <Border
+                                                Padding="{StaticResource PaddingCardAction}"
+                                                Background="{ThemeResource SubtleFillColorTransparentBrush}"
+                                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                                BorderThickness="0,0,0,1">
+                                                <Grid ColumnSpacing="{StaticResource Space2}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="60" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="28" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        Grid.Column="0"
+                                                        VerticalAlignment="Center"
+                                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                                        FontSize="{StaticResource FontCaption}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Text="{x:Bind AddressText}" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        VerticalAlignment="Center"
+                                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                                        FontSize="{StaticResource FontCaption}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Text="{x:Bind RawText}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        VerticalAlignment="Center"
+                                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                                        FontSize="{StaticResource FontBody}"
+                                                        FontWeight="SemiBold"
+                                                        IsTextSelectionEnabled="True"
+                                                        Text="{x:Bind ValueText}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <Button
+                                                        res:Res.Key="Modbus_RowWriteButton"
+                                                        Grid.Column="3"
+                                                        Click="OnRowWriteClick"
+                                                        IsEnabled="{x:Bind CanWrite}"
+                                                        Style="{StaticResource ToolbarIconButtonStyle}"
+                                                        Tag="{x:Bind}"
+                                                        Visibility="{x:Bind CanWrite, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE70F;" />
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </ScrollViewer>
+
+                            <TextBlock
+                                res:Res.Key="Modbus_PointsEmptyState"
+                                Grid.Row="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="{StaticResource FontBody}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ViewModel.HasPoints, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Quick Write Card (FC05 / FC06 / FC0F / FC10) -->
+                    <Border
+                        Grid.Row="2"
+                        Padding="{StaticResource PaddingCardBlock}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}">
+                        <StackPanel Spacing="{StaticResource Space2}">
+                            <Grid ColumnSpacing="{StaticResource Space2}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="76" />
+                                </Grid.ColumnDefinitions>
+                                <controls:StableDropdown
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.WriteFunctions}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedWriteFunction, Mode=TwoWay}" />
+                                <TextBox
+                                    res:Res.Key="Modbus_WriteAddrBox"
+                                    Grid.Column="1"
+                                    FontFamily="{StaticResource MonospaceFontFamily}"
+                                    Text="{x:Bind ViewModel.WriteAddressText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="{StaticResource Space2}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    res:Res.Key="Modbus_WriteValueBox"
+                                    Grid.Column="0"
+                                    FontFamily="{StaticResource MonospaceFontFamily}"
+                                    Text="{x:Bind ViewModel.WriteValueText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button
+                                    res:Res.Key="Modbus_WriteButton"
+                                    Grid.Column="1"
+                                    Command="{x:Bind ViewModel.WriteCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanExecuteMasterOp, Mode=OneWay}"
+                                    Style="{ThemeResource DefaultButtonStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Sub-tab 2: Shared Passive RTU Frame Decoder -->
+                <ContentPresenter
+                    x:Name="DecoderSlot"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"
+                    Visibility="{x:Bind ViewModel.IsDecoderTab, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </Grid>
+        </controls:ToolPanelChrome.Body>
+
+        <controls:ToolPanelChrome.Footer>
+            <TextBlock
+                FontFamily="{StaticResource MonospaceFontFamily}"
+                FontSize="{StaticResource FontCaption}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis" />
+        </controls:ToolPanelChrome.Footer>
+    </controls:ToolPanelChrome>
+</UserControl>

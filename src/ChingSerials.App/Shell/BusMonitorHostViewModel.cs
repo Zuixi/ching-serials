@@ -13,6 +13,7 @@ namespace ChingSerials.App.Shell;
 /// </summary>
 public sealed partial class BusMonitorHostViewModel : ObservableObject,
     IRecipient<ShowBannerMessage>,
+    IRecipient<ToggleBusModbusDecoderMessage>,
     IDisposable
 {
     private readonly IBusMonitorWorkspace _workspace;
@@ -41,6 +42,9 @@ public sealed partial class BusMonitorHostViewModel : ObservableObject,
     [ObservableProperty]
     public partial string BannerActionLabel { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsModbusDecoderOpen { get; set; }
+
     public BusMonitorHostViewModel(
         IBusMonitorWorkspace workspace,
         ITabShellCoordinator tabShellCoordinator,
@@ -68,6 +72,24 @@ public sealed partial class BusMonitorHostViewModel : ObservableObject,
         _workspace.Recorder.ErrorOccurred += OnRecorderError;
         _localization.LanguageChanged += OnLanguageChanged;
         _messenger.Register<ShowBannerMessage>(this);
+        _messenger.Register<ToggleBusModbusDecoderMessage>(this);
+    }
+
+    [RelayCommand]
+    public void CloseModbusDecoder() => SetModbusDecoderOpen(false);
+
+    public void Receive(ToggleBusModbusDecoderMessage message) =>
+        _dispatcher.Enqueue(() => SetModbusDecoderOpen(!IsModbusDecoderOpen));
+
+    private void SetModbusDecoderOpen(bool open)
+    {
+        if (IsModbusDecoderOpen == open)
+        {
+            return;
+        }
+
+        IsModbusDecoderOpen = open;
+        _messenger.Send(new BusModbusDecoderStateChangedMessage(open));
     }
 
     [RelayCommand]

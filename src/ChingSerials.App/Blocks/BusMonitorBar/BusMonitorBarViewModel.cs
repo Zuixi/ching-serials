@@ -59,7 +59,10 @@ public sealed partial class BusChannelPortItem : ObservableObject
     public override string ToString() => PrimaryLabel;
 }
 
-public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipient<ToggleConnectMessage>, IDisposable
+public sealed partial class BusMonitorBarViewModel : ObservableObject,
+    IRecipient<ToggleConnectMessage>,
+    IRecipient<BusModbusDecoderStateChangedMessage>,
+    IDisposable
 {
     internal const int MaxAliasLength = 8;
 
@@ -114,6 +117,9 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
     [ObservableProperty]
     public partial bool IsDemoBusRunning { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsModbusDecoderOpen { get; set; }
+
     public BusMonitorBarViewModel(
         IBusMonitorWorkspace workspace,
         IPortDiscoveryService discovery,
@@ -162,7 +168,7 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
         _workspace.MonitorSession.PinsChanged += OnPinsChanged;
         _workspace.CenterLayoutChanged += OnWorkspaceCenterLayoutChanged;
         _localization.LanguageChanged += OnLanguageChanged;
-        _messenger.Register(this);
+        _messenger.RegisterAll(this);
 
         _workspace.McpStateChanged += OnMcpStateChanged;
         _mcpSettingsStore.Changed += OnMcpSettingsChanged;
@@ -678,6 +684,13 @@ public sealed partial class BusMonitorBarViewModel : ObservableObject, IRecipien
             RefreshActionText();
             RefreshMcpBadge();
         });
+
+    [RelayCommand]
+    public void ToggleModbusDecoder() =>
+        _messenger.Send(new ToggleBusModbusDecoderMessage());
+
+    public void Receive(BusModbusDecoderStateChangedMessage message) =>
+        _dispatcher.Enqueue(() => IsModbusDecoderOpen = message.IsOpen);
 
     public void Dispose()
     {

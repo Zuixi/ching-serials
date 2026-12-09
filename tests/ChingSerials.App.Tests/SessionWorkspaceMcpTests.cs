@@ -3,6 +3,7 @@ using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
 using Xunit;
 
 namespace ChingSerials.App.Tests;
@@ -329,6 +330,101 @@ public sealed class SessionWorkspaceMcpTests
 
         Assert.False(result.Success);
         Assert.Equal(McpErrorCodes.Paused, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ModbusOccupancy_BlocksMcpWritesAndForwardingForFullInFlightAndPollingDuration()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        workspace.SetMcpAuthorized(true, env.DemoPort.Identity.Fingerprint);
+        await ConnectDemoAsync(workspace, env);
+
+        Assert.False(workspace.Forwarder.IsInboundWriteBlocked);
+
+        // 1. One-shot in-flight Modbus transaction must block MCP PlainSend and Forwarding until completion.
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<ModbusTransactionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var txTask = workspace.ExecuteModbusTransactionAsync(async (_, _) =>
+        {
+            entered.TrySetResult();
+            return await release.Task.ConfigureAwait(false);
+        });
+
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(workspace.Forwarder.IsInboundWriteBlocked);
+        Assert.True(workspace.HasActiveWorkForCloseConfirmation);
+
+        var mcpDuringTx = await workspace.SendFromMcpAsync(new SendRequest("ping", PayloadFormat.Text));
+        Assert.False(mcpDuringTx.Success);
+        Assert.Equal(McpErrorCodes.TabBusy, mcpDuringTx.ErrorCode);
+        Assert.Equal(McpTabArbiter.ConflictModbus, mcpDuringTx.ConflictSource);
+
+        release.TrySetResult(new ModbusTransactionResult(
+            1, true, ModbusErrorKind.None, ModbusExceptionCode.None, null,
+            ModbusFunctionCode.ReadHoldingRegisters, 1, 0, 1, [0], [], null, 5));
+        await txTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(workspace.Forwarder.IsInboundWriteBlocked);
+
+        // 2. Active Modbus polling must also block MCP PlainSend and Forwarding until stopped.
+        await workspace.StartModbusPollingAsync(
+            slaveId: 1,
+            ModbusFunctionCode.ReadHoldingRegisters,
+            startAddress: 0,
+            quantity: 1,
+            intervalMs: 200,
+            timeoutMs: 100);
+        try
+        {
+            Assert.True(workspace.Forwarder.IsInboundWriteBlocked);
+            var mcpDuringPoll = await workspace.SendFromMcpAsync(new SendRequest("ping", PayloadFormat.Text));
+            Assert.False(mcpDuringPoll.Success);
+            Assert.Equal(McpErrorCodes.TabBusy, mcpDuringPoll.ErrorCode);
+            Assert.Equal(McpTabArbiter.ConflictModbus, mcpDuringPoll.ConflictSource);
+        }
+        finally
+        {
+            await workspace.Modbus.StopPollingAsync();
+        }
+
+        Assert.False(workspace.Forwarder.IsInboundWriteBlocked);
+
+        // 3. Reverse exclusion (R1): starting PeriodicSend while a one-shot Modbus transaction is
+        // in-flight must cancel and drain the Modbus transaction before PeriodicSender begins.
+        var inFlightEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var inFlightCancelled = false;
+        var inFlightTask = workspace.ExecuteModbusTransactionAsync(async (_, ct) =>
+        {
+            inFlightEntered.TrySetResult();
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                inFlightCancelled = true;
+            }
+
+            return new ModbusTransactionResult(
+                2, false, ModbusErrorKind.Cancelled, ModbusExceptionCode.None, null,
+                ModbusFunctionCode.ReadHoldingRegisters, 1, 0, 1, [], [], null, 1);
+        });
+
+        await inFlightEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await workspace.StartPeriodicSendAsync(new PeriodicSendOptions(new SendRequest("ping", PayloadFormat.Text), IntervalMs: 500));
+        try
+        {
+            Assert.True(inFlightCancelled);
+            Assert.True(inFlightTask.IsCompleted);
+            Assert.False(workspace.IsModbusActive);
+            Assert.True(workspace.PeriodicSender.Status.IsRunning);
+        }
+        finally
+        {
+            await workspace.PeriodicSender.StopAsync();
+        }
     }
 
     private static SequenceStep CreateWaitingStep() =>

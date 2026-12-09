@@ -466,6 +466,54 @@ public sealed partial class BusMonitorSession
         public void OnFrame(in DataFrame frame) => owner.EmitMergedFrame(channelId, in frame);
     }
 
+    private sealed class ChannelByteForwarderTap(BusMonitorSession owner, byte channelId) : ISessionByteTap
+    {
+        public string Id => $"bus-channel-byte-forwarder-{channelId}";
+
+        public bool IsEnabled => Volatile.Read(ref owner._byteTaps).Length > 0;
+
+        public void OnBytes(in RawByteChunk chunk) => owner.DeliverByteTaps(channelId, in chunk);
+    }
+
+    private void DeliverByteTaps(byte channelId, in RawByteChunk rawChunk)
+    {
+        var taps = Volatile.Read(ref _byteTaps);
+        if (taps.Length == 0)
+        {
+            return;
+        }
+
+        var tagged = rawChunk with { ChannelId = channelId };
+        foreach (var tap in taps)
+        {
+            if (!tap.IsEnabled)
+            {
+                continue;
+            }
+
+            try
+            {
+                tap.OnBytes(in tagged);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    ErrorOccurred?.Invoke(
+                        this,
+                        new SessionErrorEventArgs(
+                            SerialErrorKind.Unknown,
+                            $"Byte tap '{tap.Id}' failed: {ex.Message}"));
+                }
+                catch (Exception handlerEx)
+                {
+                    Trace.TraceError(
+                        $"[ChingSerials.Core.Session] ErrorOccurred handler threw for byte tap '{tap.Id}': {handlerEx.Message}");
+                }
+            }
+        }
+    }
+
     private async Task DisconnectSurvivingSlotAsync(byte removedChannelId)
     {
         // Auto-reconnect is disabled, so a single unplug ends the whole monitoring session:

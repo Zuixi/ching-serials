@@ -4,6 +4,7 @@ using ChingSerials.App.Services;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Forwarding;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Updates;
 using Microsoft.UI.Xaml;
@@ -35,6 +36,7 @@ public sealed partial class MainWindow : Window
     private readonly IForwardRuleStore _forwardRuleStore;
     private readonly ISendHistoryStore _sendHistoryStore;
     private readonly ISequenceDefinitionStore _sequenceDefinitionStore;
+    private readonly IModbusConfigStore _modbusConfigStore;
     private readonly IStoragePaths _storagePaths;
     private readonly IUpdateStateStore _updateStateStore;
     private readonly IUpdateCoordinator _updateCoordinator;
@@ -68,6 +70,7 @@ public sealed partial class MainWindow : Window
         IForwardRuleStore forwardRuleStore,
         ISendHistoryStore sendHistoryStore,
         ISequenceDefinitionStore sequenceDefinitionStore,
+        IModbusConfigStore modbusConfigStore,
         IStoragePaths storagePaths,
         IUpdateStateStore updateStateStore,
         IUpdateCoordinator updateCoordinator,
@@ -87,6 +90,7 @@ public sealed partial class MainWindow : Window
         _forwardRuleStore = forwardRuleStore;
         _sendHistoryStore = sendHistoryStore;
         _sequenceDefinitionStore = sequenceDefinitionStore;
+        _modbusConfigStore = modbusConfigStore;
         _storagePaths = storagePaths;
         _updateStateStore = updateStateStore;
         _updateCoordinator = updateCoordinator;
@@ -709,7 +713,8 @@ public sealed partial class MainWindow : Window
                 _autoReplyRuleStore.LoadAsync(),
                 _forwardRuleStore.LoadAsync(),
                 _sendHistoryStore.LoadAsync(),
-                _sequenceDefinitionStore.LoadAsync());
+                _sequenceDefinitionStore.LoadAsync(),
+                _modbusConfigStore.LoadAsync());
 
             var settings = _settingsStore.Current;
             _dispatcher.Enqueue(() =>

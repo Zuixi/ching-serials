@@ -20,3 +20,4 @@ ADRs capture **settled** architectural decisions and their rationale. AI agents 
 | [ADR-0014](0014-auto-update-and-global-menu.md) | Static-Manifest Auto-Update Check, Verified In-App Download & Windows Terminal-Style Global Menu | Accepted (`Store` flavor added by ADR-0015) |
 | [ADR-0015](0015-microsoft-store-msix-packaging.md) | Microsoft Store MSIX Packaging, Store-Managed Updates & AppExecutionAlias Companion Exposure | Accepted |
 | [ADR-0016](0016-win2d-directwrite-virtual-log-viewport.md) | GPU-Accelerated Direct2D / DirectWrite Virtual Log Viewport (Win2D) | Accepted (supersedes ADR-0005) |
+| [ADR-0017](0017-modbus-rtu-raw-byte-tap-and-framer.md) | Pre-Framing `ISessionByteTap` Slot & Dedicated Modbus RTU Framer | Accepted |

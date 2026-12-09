@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -2841,6 +2841,303 @@ F1	显示此列表</value>
   </data>
   <data name="MainWindow_StoreUpdatesMenuItem" xml:space="preserve">
     <value>Microsoft Store 更新…</value>
+  </data>
+  <data name="Panel_Modbus" xml:space="preserve">
+    <value>Modbus RTU</value>
+  </data>
+  <data name="BusMonitorBar_ModbusButton.Content" xml:space="preserve">
+    <value>Modbus</value>
+  </data>
+  <data name="BusMonitorBar_ModbusButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>显示或隐藏被动 Modbus RTU 报文解码器</value>
+  </data>
+  <data name="BusMonitor_ModbusResizeHandle.ToolTipService.ToolTip" xml:space="preserve">
+    <value>拖动调整 Modbus 解码抽屉宽度</value>
+  </data>
+  <data name="BusMonitor_ModbusResizeHandle.AutomationProperties.Name" xml:space="preserve">
+    <value>调整 Modbus 解码抽屉宽度</value>
+  </data>
+  <data name="BusMonitor_ModbusDrawerTitle.Text" xml:space="preserve">
+    <value>Modbus RTU 报文解码</value>
+  </data>
+  <data name="BusMonitor_CloseModbusButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>关闭 Modbus 解码器</value>
+  </data>
+  <data name="BusMonitor_CloseModbusButton.AutomationProperties.Name" xml:space="preserve">
+    <value>关闭 Modbus 解码器</value>
+  </data>
+  <data name="Modbus_TabMasterButton.Content" xml:space="preserve">
+    <value>主站读写</value>
+  </data>
+  <data name="Modbus_TabDecoderButton.Content" xml:space="preserve">
+    <value>报文解码</value>
+  </data>
+  <data name="Modbus_SlaveIdLabel.Text" xml:space="preserve">
+    <value>从站地址</value>
+  </data>
+  <data name="Modbus_FunctionLabel.Text" xml:space="preserve">
+    <value>功能码</value>
+  </data>
+  <data name="Modbus_StartAddrLabel.Text" xml:space="preserve">
+    <value>起始地址</value>
+  </data>
+  <data name="Modbus_QuantityLabel.Text" xml:space="preserve">
+    <value>数量</value>
+  </data>
+  <data name="Modbus_IntervalLabel.Text" xml:space="preserve">
+    <value>轮询(ms)</value>
+  </data>
+  <data name="Modbus_TimeoutLabel.Text" xml:space="preserve">
+    <value>超时(ms)</value>
+  </data>
+  <data name="Modbus_ReadOnceButton.Content" xml:space="preserve">
+    <value>单次读取</value>
+  </data>
+  <data name="Modbus_StartPollButton" xml:space="preserve">
+    <value>开始轮询</value>
+  </data>
+  <data name="Modbus_StopPollButton" xml:space="preserve">
+    <value>停止轮询</value>
+  </data>
+  <data name="Modbus_HexAddrChip.Content" xml:space="preserve">
+    <value>0x</value>
+  </data>
+  <data name="Modbus_HexAddrChip.ToolTipService.ToolTip" xml:space="preserve">
+    <value>使用十六进制显示寄存器地址</value>
+  </data>
+  <data name="Modbus_ColAddress.Text" xml:space="preserve">
+    <value>地址</value>
+  </data>
+  <data name="Modbus_ColRaw.Text" xml:space="preserve">
+    <value>原始值</value>
+  </data>
+  <data name="Modbus_ColValue.Text" xml:space="preserve">
+    <value>解析值</value>
+  </data>
+  <data name="Modbus_RowWriteButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>写入或翻转此点位</value>
+  </data>
+  <data name="Modbus_RowWriteButton.AutomationProperties.Name" xml:space="preserve">
+    <value>写入点位</value>
+  </data>
+  <data name="Modbus_PointsEmptyState.Text" xml:space="preserve">
+    <value>连接串口后，点击「单次读取」或「开始轮询」即可查看寄存器与线圈数据。</value>
+  </data>
+  <data name="Modbus_WriteAddrBox.PlaceholderText" xml:space="preserve">
+    <value>地址</value>
+  </data>
+  <data name="Modbus_WriteValueBox.PlaceholderText" xml:space="preserve">
+    <value>写入值，例如 100 或 10, 20</value>
+  </data>
+  <data name="Modbus_WriteButton.Content" xml:space="preserve">
+    <value>写入</value>
+  </data>
+  <data name="Modbus_FilterAllButton.Content" xml:space="preserve">
+    <value>全部</value>
+  </data>
+  <data name="Modbus_FilterValidButton.Content" xml:space="preserve">
+    <value>有效</value>
+  </data>
+  <data name="Modbus_FilterErrorsButton.Content" xml:space="preserve">
+    <value>异常</value>
+  </data>
+  <data name="Modbus_ClearDecoderButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>清空解码记录</value>
+  </data>
+  <data name="Modbus_ClearDecoderButton.AutomationProperties.Name" xml:space="preserve">
+    <value>清空解码记录</value>
+  </data>
+  <data name="Modbus_CopyHexButton.ToolTipService.ToolTip" xml:space="preserve">
+    <value>复制原始 HEX 报文</value>
+  </data>
+  <data name="Modbus_CopyHexButton.AutomationProperties.Name" xml:space="preserve">
+    <value>复制原始 HEX 报文</value>
+  </data>
+  <data name="Modbus_DecoderEmptyState.Text" xml:space="preserve">
+    <value>暂无解码报文，当前会话的 Modbus RTU 收发数据将自动实时解析。</value>
+  </data>
+  <data name="Modbus_DecoderCountFormat" xml:space="preserve">
+    <value>{0} 帧 · {1} 异常</value>
+  </data>
+  <data name="Modbus_Fc01ReadCoils" xml:space="preserve">
+    <value>01 读线圈</value>
+  </data>
+  <data name="Modbus_Fc02ReadDiscreteInputs" xml:space="preserve">
+    <value>02 读离散输入</value>
+  </data>
+  <data name="Modbus_Fc03ReadHolding" xml:space="preserve">
+    <value>03 读保持寄存器</value>
+  </data>
+  <data name="Modbus_Fc04ReadInput" xml:space="preserve">
+    <value>04 读输入寄存器</value>
+  </data>
+  <data name="Modbus_Fc05WriteSingleCoil" xml:space="preserve">
+    <value>05 写单线圈</value>
+  </data>
+  <data name="Modbus_Fc06WriteSingleReg" xml:space="preserve">
+    <value>06 写单寄存器</value>
+  </data>
+  <data name="Modbus_Fc0FWriteMultiCoils" xml:space="preserve">
+    <value>0F 写多线圈</value>
+  </data>
+  <data name="Modbus_Fc10WriteMultiRegs" xml:space="preserve">
+    <value>10 写多寄存器</value>
+  </data>
+  <data name="Modbus_StatusIdle" xml:space="preserve">
+    <value>就绪</value>
+  </data>
+  <data name="Modbus_StatusLocked" xml:space="preserve">
+    <value>当前发送被序列运行器或 AI 操作锁定。</value>
+  </data>
+  <data name="Modbus_StatusOkFormat" xml:space="preserve">
+    <value>成功 · {0} ms</value>
+  </data>
+  <data name="Modbus_StatusPollingFormat" xml:space="preserve">
+    <value>轮询中 · {0} ms · 成功 {1} / 异常 {2}</value>
+  </data>
+  <data name="Modbus_StatusTimeoutFormat" xml:space="preserve">
+    <value>响应超时 ({0} ms)</value>
+  </data>
+  <data name="Modbus_StatusExceptionFormat" xml:space="preserve">
+    <value>异常码 0x{0:X2}：{1}</value>
+  </data>
+  <data name="Modbus_StatusError" xml:space="preserve">
+    <value>通信失败</value>
+  </data>
+  <data name="Modbus_InvalidAddressError" xml:space="preserve">
+    <value>地址无效，请输入 0–65535 或 0x0000–0xFFFF。</value>
+  </data>
+  <data name="Modbus_InvalidQuantityErrorFormat" xml:space="preserve">
+    <value>数量必须在 1 到 {0} 之间。</value>
+  </data>
+  <data name="Modbus_InvalidCoilValueError" xml:space="preserve">
+    <value>请输入有效的线圈值（1/0、ON/OFF、true/false，逗号或空格分隔）。</value>
+  </data>
+  <data name="Modbus_InvalidRegisterValueError" xml:space="preserve">
+    <value>请输入与当前格式匹配的寄存器值（或 0x 十六进制）。</value>
+  </data>
+  <data name="Modbus_BroadcastReadError" xml:space="preserve">
+    <value>广播地址 0 仅支持写入请求，不允许用于读取。</value>
+  </data>
+  <data name="Modbus_AddressRangeOverflowError" xml:space="preserve">
+    <value>起始地址与数量之和超出 Modbus 16 位地址上限（0–65535）。</value>
+  </data>
+  <data name="Modbus_StatusInvalidResponseFormat" xml:space="preserve">
+    <value>响应长度与请求不符（期望 {0}，实际 {1}）</value>
+  </data>
+  <data name="Modbus_StatusInvalidResponse" xml:space="preserve">
+    <value>响应内容与请求不匹配</value>
+  </data>
+  <data name="Modbus_StatusInvalidRequest" xml:space="preserve">
+    <value>无效的 Modbus 请求参数</value>
+  </data>
+  <data name="Modbus_StatusCancelled" xml:space="preserve">
+    <value>已取消</value>
+  </data>
+  <data name="Modbus_CrcOk" xml:space="preserve">
+    <value>CRC 正常</value>
+  </data>
+  <data name="Modbus_CrcErr" xml:space="preserve">
+    <value>CRC 错误</value>
+  </data>
+  <data name="Modbus_KindReq" xml:space="preserve">
+    <value>请求</value>
+  </data>
+  <data name="Modbus_KindResp" xml:space="preserve">
+    <value>响应</value>
+  </data>
+  <data name="Modbus_KindException" xml:space="preserve">
+    <value>异常</value>
+  </data>
+  <data name="Modbus_KindUnsupported" xml:space="preserve">
+    <value>暂不支持解码</value>
+  </data>
+  <data name="Modbus_KindMalformed" xml:space="preserve">
+    <value>格式异常</value>
+  </data>
+  <data name="Modbus_CoilOn" xml:space="preserve">
+    <value>通 (1)</value>
+  </data>
+  <data name="Modbus_CoilOff" xml:space="preserve">
+    <value>断 (0)</value>
+  </data>
+  <data name="Modbus_FormatUInt16" xml:space="preserve">
+    <value>无符号 16 位 (UInt16)</value>
+  </data>
+  <data name="Modbus_FormatInt16" xml:space="preserve">
+    <value>有符号 16 位 (Int16)</value>
+  </data>
+  <data name="Modbus_FormatHex16" xml:space="preserve">
+    <value>十六进制 (Hex16)</value>
+  </data>
+  <data name="Modbus_FormatBinary16" xml:space="preserve">
+    <value>二进制 (Binary)</value>
+  </data>
+  <data name="Modbus_FormatUInt32" xml:space="preserve">
+    <value>无符号 32 位 (UInt32)</value>
+  </data>
+  <data name="Modbus_FormatInt32" xml:space="preserve">
+    <value>有符号 32 位 (Int32)</value>
+  </data>
+  <data name="Modbus_FormatFloat32" xml:space="preserve">
+    <value>单精度浮点 (Float32)</value>
+  </data>
+  <data name="Modbus_OrderAbcd" xml:space="preserve">
+    <value>ABCD（大端序）</value>
+  </data>
+  <data name="Modbus_OrderCdab" xml:space="preserve">
+    <value>CDAB（字交换）</value>
+  </data>
+  <data name="Modbus_OrderBadc" xml:space="preserve">
+    <value>BADC（字节交换）</value>
+  </data>
+  <data name="Modbus_OrderDcba" xml:space="preserve">
+    <value>DCBA（小端序）</value>
+  </data>
+  <data name="Modbus_Ex01" xml:space="preserve">
+    <value>非法功能码</value>
+  </data>
+  <data name="Modbus_Ex02" xml:space="preserve">
+    <value>非法数据地址</value>
+  </data>
+  <data name="Modbus_Ex03" xml:space="preserve">
+    <value>非法数据值</value>
+  </data>
+  <data name="Modbus_Ex04" xml:space="preserve">
+    <value>从站设备故障</value>
+  </data>
+  <data name="Modbus_Ex05" xml:space="preserve">
+    <value>请求已确认</value>
+  </data>
+  <data name="Modbus_Ex06" xml:space="preserve">
+    <value>从站设备忙</value>
+  </data>
+  <data name="Modbus_Ex08" xml:space="preserve">
+    <value>存储奇偶校验错</value>
+  </data>
+  <data name="Modbus_Ex0A" xml:space="preserve">
+    <value>网关路径不可用</value>
+  </data>
+  <data name="Modbus_Ex0B" xml:space="preserve">
+    <value>网关目标设备无响应</value>
+  </data>
+  <data name="Modbus_ExUnknown" xml:space="preserve">
+    <value>未知异常</value>
+  </data>
+  <data name="Modbus_SummaryCrcMismatchFormat" xml:space="preserve">
+    <value>CRC 校验失败 0x{0:X4} != 0x{1:X4} · {2} 字节</value>
+  </data>
+  <data name="Modbus_SummaryExceptionFormat" xml:space="preserve">
+    <value>异常 FC{0:X2} · 0x{1:X2}（{2}）</value>
+  </data>
+  <data name="Modbus_SummaryUnsupportedFormat" xml:space="preserve">
+    <value>暂不支持解码 · FC{0:X2} · {1} 字节</value>
+  </data>
+  <data name="Modbus_SummaryMalformedFormat" xml:space="preserve">
+    <value>格式异常 · FC{0:X2} · {1} 字节</value>
+  </data>
+  <data name="Modbus_SummaryInvalidCoilValueFormat" xml:space="preserve">
+    <value>格式异常 · FC05 @0x{0:X4} = 0x{1:X4}（非法线圈值）</value>
   </data>
 </root>
 

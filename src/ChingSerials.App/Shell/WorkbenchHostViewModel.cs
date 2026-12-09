@@ -3,6 +3,7 @@ using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
 using ChingSerials.Core.Forwarding;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -122,6 +123,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _workspace.AutoReply.StatusChanged += OnAutoReplyStatusChanged;
         _workspace.InteractiveSequenceRunner.StatusChanged += OnInteractiveSequenceStatusChanged;
         _workspace.Forwarder.StatusChanged += OnForwarderStatusChanged;
+        _workspace.Modbus.StatusChanged += OnModbusStatusChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         RefreshActivityBadges();
 
@@ -473,6 +475,9 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
     private void OnForwarderStatusChanged(object? sender, ForwardEngineStatus status) =>
         _dispatcher.Enqueue(() => SetPanelActivity("network-forward", status.IsRunning));
 
+    private void OnModbusStatusChanged(object? sender, ModbusMasterStatus status) =>
+        _dispatcher.Enqueue(() => SetPanelActivity("modbus", status.IsPolling));
+
     private void RefreshActivityBadges()
     {
         SetPanelActivity("periodic-send", _workspace.PeriodicSender.Status.IsRunning);
@@ -480,6 +485,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         SetPanelActivity("auto-reply", _workspace.AutoReply.IsEnabled);
         SetPanelActivity("sequence-runner", _workspace.InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle);
         SetPanelActivity("network-forward", _workspace.Forwarder.IsRunning);
+        SetPanelActivity("modbus", _workspace.Modbus.Status.IsPolling);
     }
 
     private void SetPanelActivity(string panelId, bool active)
@@ -510,6 +516,7 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         _workspace.AutoReply.StatusChanged -= OnAutoReplyStatusChanged;
         _workspace.InteractiveSequenceRunner.StatusChanged -= OnInteractiveSequenceStatusChanged;
         _workspace.Forwarder.StatusChanged -= OnForwarderStatusChanged;
+        _workspace.Modbus.StatusChanged -= OnModbusStatusChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _messenger.UnregisterAll(this);
     }

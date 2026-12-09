@@ -25,7 +25,9 @@ public sealed class PortSession : IPortSession
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly Lock _stateLock = new();
     private readonly Lock _emitLock = new();
+    private readonly Lock _txByteTapLock = new();
     private readonly Queue<DataFrame> _tapDeliveryQueue = new();
+    private readonly Queue<RawByteChunk> _txByteTapQueue = new();
     private readonly int _rawChannelCapacity;
     private readonly Func<CancellationToken, Task>? _beforePipelineReadHook;
 
@@ -39,6 +41,7 @@ public sealed class PortSession : IPortSession
     private Task? _pipelineTask;
     private bool _pipelineActive;
     private bool _isDeliveringTaps;
+    private bool _isDeliveringTxByteTaps;
 
     private SessionState _state = SessionState.Disconnected;
     private PortDescriptor? _currentPort;
@@ -51,6 +54,7 @@ public sealed class PortSession : IPortSession
     private Func<PortDescriptor, bool>? _reconnectPortClaimer;
     private long _sequenceId;
     private ISessionTap[] _taps = [];
+    private ISessionByteTap[] _byteTaps = [];
     private volatile bool _disposed;
 
     public PortSession(
@@ -425,8 +429,11 @@ public sealed class PortSession : IPortSession
 
         var ownedBytes = payload.ToArray();
         var shouldDrain = false;
+        var shouldDrainTxByteTaps = false;
         var abortMarker = false;
         long sequenceId = 0;
+        var txTimestamp = DateTimeOffset.Now;
+        var txBaudRate = CurrentConfig.BaudRate;
 
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -438,14 +445,18 @@ public sealed class PortSession : IPortSession
                 writeStarted = true;
                 await transport.WriteAsync(ownedBytes, ct).ConfigureAwait(false);
 
-                // Commit while the write lock still orders this frame against concurrent writers;
-                // tap fan-out is deferred until after the lock is released (Z4).
+                // Commit and enqueue while _writeLock still orders this write against concurrent
+                // writers; all tap & byte-tap fan-out executes strictly after _writeLock is released (Z4).
+                txTimestamp = DateTimeOffset.Now;
                 shouldDrain = CommitFrame(
                     FrameDirection.Tx,
                     ownedBytes,
-                    DateTimeOffset.Now,
+                    txTimestamp,
                     origin,
                     out sequenceId);
+
+                shouldDrainTxByteTaps = EnqueueTxByteTap(
+                    new RawByteChunk(txTimestamp, FrameDirection.Tx, ownedBytes, txBaudRate));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -497,6 +508,11 @@ public sealed class PortSession : IPortSession
         if (shouldDrain)
         {
             DrainTaps();
+        }
+
+        if (shouldDrainTxByteTaps)
+        {
+            DrainTxByteTaps();
         }
 
         return new SendOutcome(sequenceId, ownedBytes.Length);
@@ -629,6 +645,144 @@ public sealed class PortSession : IPortSession
             }
 
             Volatile.Write(ref _taps, [.. updated]);
+        }
+    }
+
+    public void AttachByteTap(ISessionByteTap tap)
+    {
+        ArgumentNullException.ThrowIfNull(tap);
+
+        lock (_stateLock)
+        {
+            var current = _byteTaps;
+            var updated = new List<ISessionByteTap>(current.Length + 1);
+            foreach (var existing in current)
+            {
+                if (!existing.Id.Equals(tap.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated.Add(existing);
+                }
+            }
+
+            updated.Add(tap);
+            Volatile.Write(ref _byteTaps, [.. updated]);
+        }
+    }
+
+    public void DetachByteTap(string tapId)
+    {
+        if (string.IsNullOrWhiteSpace(tapId))
+        {
+            return;
+        }
+
+        lock (_stateLock)
+        {
+            var current = _byteTaps;
+            if (current.Length == 0)
+            {
+                return;
+            }
+
+            var updated = new List<ISessionByteTap>(current.Length);
+            foreach (var existing in current)
+            {
+                if (!existing.Id.Equals(tapId, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated.Add(existing);
+                }
+            }
+
+            Volatile.Write(ref _byteTaps, [.. updated]);
+        }
+    }
+
+    private bool EnqueueTxByteTap(in RawByteChunk chunk)
+    {
+        if (chunk.Bytes.IsEmpty)
+        {
+            return false;
+        }
+
+        lock (_txByteTapLock)
+        {
+            if (!_isDeliveringTxByteTaps && Volatile.Read(ref _byteTaps).Length == 0)
+            {
+                return false;
+            }
+
+            _txByteTapQueue.Enqueue(chunk);
+            if (_isDeliveringTxByteTaps)
+            {
+                return false;
+            }
+
+            _isDeliveringTxByteTaps = true;
+            return true;
+        }
+    }
+
+    /// <summary>Single-drainer trampoline for TX byte taps: preserves wire-write order outside _writeLock (Z4).</summary>
+    private void DrainTxByteTaps()
+    {
+        var drainedToEmpty = false;
+        try
+        {
+            while (true)
+            {
+                RawByteChunk next;
+                lock (_txByteTapLock)
+                {
+                    if (!_txByteTapQueue.TryDequeue(out next))
+                    {
+                        _isDeliveringTxByteTaps = false;
+                        drainedToEmpty = true;
+                        break;
+                    }
+                }
+
+                DeliverByteTaps(in next);
+            }
+        }
+        finally
+        {
+            if (!drainedToEmpty)
+            {
+                lock (_txByteTapLock)
+                {
+                    _isDeliveringTxByteTaps = false;
+                }
+            }
+        }
+    }
+
+    private void DeliverByteTaps(in RawByteChunk chunk)
+    {
+        var taps = Volatile.Read(ref _byteTaps);
+        if (taps.Length == 0 || chunk.Bytes.IsEmpty)
+        {
+            return;
+        }
+
+        foreach (var tap in taps)
+        {
+            if (!tap.IsEnabled)
+            {
+                continue;
+            }
+
+            try
+            {
+                tap.OnBytes(in chunk);
+            }
+            catch (Exception ex)
+            {
+                ErrorOccurred?.Invoke(
+                    this,
+                    new SessionErrorEventArgs(
+                        SerialErrorKind.Unknown,
+                        $"Byte tap '{tap.Id}' failed: {ex.Message}"));
+            }
         }
     }
 
@@ -820,6 +974,7 @@ public sealed class PortSession : IPortSession
             lastChunkSeq = chunk.ChunkSeq;
             lastEndByteOffset = chunk.EndByteOffset;
 
+            DeliverByteTaps(new RawByteChunk(chunk.Timestamp, FrameDirection.Rx, chunk.Bytes, CurrentConfig.BaudRate));
             framer.Feed(chunk.Bytes, chunk.Timestamp, EmitRx);
         }
 

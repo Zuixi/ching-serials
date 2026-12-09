@@ -35,6 +35,14 @@ public sealed class Crc16ModbusChecksum : IChecksumProvider
 
     public ReadOnlyMemory<byte> Compute(ReadOnlySpan<byte> payload)
     {
+        var crc = ComputeValue(payload);
+
+        // Modbus RTU appends low byte first, then high byte.
+        return new byte[] { (byte)(crc & 0xFF), (byte)(crc >> 8) };
+    }
+
+    internal static ushort ComputeValue(ReadOnlySpan<byte> payload)
+    {
         ushort crc = 0xFFFF;
         var table = _table;
         for (var i = 0; i < payload.Length; i++)
@@ -42,9 +50,11 @@ public sealed class Crc16ModbusChecksum : IChecksumProvider
             crc = (ushort)((crc >> 8) ^ table[(byte)(crc ^ payload[i])]);
         }
 
-        // Modbus RTU appends low byte first, then high byte.
-        return new byte[] { (byte)(crc & 0xFF), (byte)(crc >> 8) };
+        return crc;
     }
+
+    internal static ushort Step(ushort crc, byte value) =>
+        (ushort)((crc >> 8) ^ _table[(byte)(crc ^ value)]);
 
     private static ushort[] BuildReflectedTable16(ushort reflectedPoly)
     {

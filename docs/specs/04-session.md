@@ -31,6 +31,24 @@ public interface ISessionTap
     void OnFrame(in DataFrame frame);
 }
 
+// ADR-0017: pre-framing raw byte chunk & passive tap for binary protocol framers (e.g. Modbus RTU t3.5).
+// Immutability/Z4 contract: Bytes is never mutated or pooled after publication; taps must not mutate
+// Bytes, block, or re-enter IPortSession writes. TX chunks are enqueued under _writeLock and drained
+// via a single-drainer trampoline strictly after _writeLock is released.
+public readonly record struct RawByteChunk(
+    DateTimeOffset Timestamp,
+    FrameDirection Direction,
+    ReadOnlyMemory<byte> Bytes,
+    int BaudRate,
+    byte ChannelId = BusChannelIds.Default);
+
+public interface ISessionByteTap
+{
+    string Id { get; }
+    bool IsEnabled { get; }
+    void OnBytes(in RawByteChunk chunk);
+}
+
 public interface IRawFrameStore
 {
     int Count { get; }

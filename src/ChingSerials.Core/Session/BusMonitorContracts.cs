@@ -107,4 +107,8 @@ public interface IBusMonitorSession : IAsyncDisposable
     void AttachTap(ISessionTap tap);
 
     void DetachTap(string tapId);
+
+    void AttachByteTap(ISessionByteTap tap) { }
+
+    void DetachByteTap(string tapId) { }
 }

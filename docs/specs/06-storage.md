@@ -53,6 +53,7 @@ public interface IStoragePaths
     string McpSettingsFilePath { get; }        // v2.1 (M11): "mcp.json" (owned exclusively by IMcpSettingsStore; lock file "mcp.json.lock")
     string CapturesDirectory { get; }          // v2.1 (M11): "<DataDirectory>/captures" (sandbox for MCP serial_log captures; created lazily)
     string UpdateStateFilePath { get; }        // v2.3 (M14): "update-state.json" (owned exclusively by IUpdateStateStore; runtime check/skip state)
+    string ModbusConfigFilePath { get; }       // "modbus-config.json" (owned exclusively by IModbusConfigStore; last-used Modbus RTU master config)
 }
 
 public interface IAtomicJsonStore

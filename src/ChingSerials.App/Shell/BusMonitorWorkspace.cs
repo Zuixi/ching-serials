@@ -2,6 +2,7 @@ using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Mcp;
+using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using ChingSerials.Core.Waveform;
@@ -47,7 +48,8 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
         IAppSettingsStore settingsStore,
         ILocalizationService localization,
         IMessenger messenger,
-        McpOperationCoordinator? mcpOperationCoordinator = null)
+        McpOperationCoordinator? mcpOperationCoordinator = null,
+        IModbusDecoderTap? modbusDecoder = null)
     {
         ArgumentNullException.ThrowIfNull(monitorSession);
         ArgumentNullException.ThrowIfNull(recorder);
@@ -61,6 +63,7 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
         MonitorSession = monitorSession;
         Recorder = recorder;
         Waveform = waveform;
+        ModbusDecoder = modbusDecoder ?? new ModbusDecoderTap();
         _transportFactory = transportFactory;
         _leaseRegistry = leaseRegistry;
         _settingsStore = settingsStore;
@@ -85,6 +88,7 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
 
         MonitorSession.AttachTap(Recorder);
         MonitorSession.AttachTap(Waveform);
+        MonitorSession.AttachByteTap(ModbusDecoder);
 
         MonitorSession.StateChanged += OnMonitorStateChanged;
         MonitorSession.ErrorOccurred += OnMonitorErrorOccurred;
@@ -102,6 +106,8 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
     public IFileRecorder Recorder { get; }
 
     public IWaveformEngine Waveform { get; }
+
+    public IModbusDecoderTap ModbusDecoder { get; }
 
     public IRawFrameStore Frames => MonitorSession.Frames;
 
@@ -440,6 +446,8 @@ public sealed partial class BusMonitorWorkspace : IBusMonitorWorkspace
             await StopDemoSimulatorAsync();
             MonitorSession.DetachTap(Recorder.Id);
             MonitorSession.DetachTap(Waveform.Id);
+            MonitorSession.DetachByteTap(ModbusDecoder.Id);
+            ModbusDecoder.Dispose();
             await Recorder.DisposeAsync();
             await Waveform.DisposeAsync();
             await MonitorSession.DisposeAsync();

@@ -26,7 +26,8 @@ public sealed record McpTabArbitrationState(
     bool IsQuickSequenceActive,
     bool IsAutoReplyArmed,
     bool IsMcpWriteActive,
-    bool IsMcpOperationActive = false);
+    bool IsMcpOperationActive = false,
+    bool IsModbusActive = false);
 
 /// <summary>
 /// Optional arbiter inputs. <see cref="ForceStopAutomation"/> applies only to
@@ -58,6 +59,7 @@ public static class McpTabArbiter
     public const string ConflictPeriodic = "periodic";
     public const string ConflictQuickSequence = "quick_sequence";
     public const string ConflictAutoReply = "auto_reply";
+    public const string ConflictModbus = "modbus";
     public const string ConflictMcpOperation = "mcp_operation";
 
     public static McpTabArbitrationDecision Evaluate(
@@ -113,6 +115,11 @@ public static class McpTabArbiter
         if (state.UserSequenceMode != SequenceRunMode.Idle)
         {
             return Deny(McpErrorCodes.TabBusy, ConflictUserSequence);
+        }
+
+        if (state.IsModbusActive)
+        {
+            return Deny(McpErrorCodes.TabBusy, ConflictModbus);
         }
 
         if (mcpActive)
@@ -303,6 +310,11 @@ public static class McpTabArbiter
         if (state.IsQuickSequenceActive)
         {
             return ConflictQuickSequence;
+        }
+
+        if (state.IsModbusActive)
+        {
+            return ConflictModbus;
         }
 
         return state.IsAutoReplyArmed ? ConflictAutoReply : null;
