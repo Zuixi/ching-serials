@@ -24,6 +24,7 @@
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\AppLogo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Store\**\*.png" CopyToOutputDirectory="PreserveNewest" Condition="'$(StorePackage)' == 'true'" />
   </ItemGroup>
 

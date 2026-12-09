@@ -27,7 +27,17 @@ public sealed partial class MainWindow
         if (File.Exists(iconPath))
         {
             AppWindow.SetIcon(iconPath);
-            TitleBarIcon.Source = new BitmapImage(new Uri(iconPath));
+        }
+
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppLogo.png");
+        if (!File.Exists(logoPath))
+        {
+            logoPath = iconPath;
+        }
+
+        if (File.Exists(logoPath))
+        {
+            TitleBarIcon.Source = new BitmapImage(new Uri(logoPath));
         }
 
         if (AppWindowTitleBar.IsCustomizationSupported())
