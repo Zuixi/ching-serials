@@ -48,6 +48,7 @@
                         <ListView
                             x:Name="OptionListView"
                             MaxHeight="{x:Bind MaxDropDownHeight, Mode=OneWay}"
+                            DisplayMemberPath="{x:Bind DisplayMemberPath, Mode=OneWay}"
                             IsItemClickEnabled="True"
                             ItemClick="OnOptionClicked"
                             ItemsSource="{x:Bind ItemsSource, Mode=OneWay}"

@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:res="using:ChingSerials.App.Services"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChingSerials.App.Controls"
     xmlns:local="using:ChingSerials.App.Panels.SequenceRunner">
 
     <Grid RowSpacing="{StaticResource Space4}">
@@ -22,11 +23,12 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <ComboBox
+            <controls:StableDropdown
                 res:Res.Key="SequenceRunner_Selector"
                 Grid.Column="0"
                 HorizontalAlignment="Stretch"
                 DisplayMemberPath="DisplayName"
+                FontSize="{StaticResource FontBody}"
                 IsEnabled="{x:Bind ViewModel.CanEditSteps, Mode=OneWay}"
                 ItemsSource="{x:Bind ViewModel.Sequences, Mode=OneWay}"
                 SelectedItem="{x:Bind ViewModel.SelectedSequence, Mode=TwoWay}" />
@@ -124,7 +126,7 @@
                                 Minimum="0"
                                 Maximum="10000"
                                 SmallChange="1"
-                                SpinButtonPlacementMode="Compact"
+                                SpinButtonPlacementMode="Inline"
                                 Value="{x:Bind ViewModel.LoopCount, Mode=TwoWay}" />
                         </StackPanel>
                     </Flyout>

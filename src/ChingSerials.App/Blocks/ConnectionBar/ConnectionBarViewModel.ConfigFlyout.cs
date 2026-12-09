@@ -3,6 +3,7 @@ using System.Globalization;
 using ChingSerials.Core;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace ChingSerials.App.Blocks.ConnectionBar;
 
@@ -74,6 +75,15 @@ public sealed partial class ConnectionBarViewModel
     public partial bool HasValidBaud { get; set; }
 
     public ObservableCollection<string> BaudRateOptions { get; }
+
+    [RelayCommand]
+    public void SetBaudRatePreset(string? baudRate)
+    {
+        if (!string.IsNullOrWhiteSpace(baudRate) && IsConfigEditable)
+        {
+            BaudRateText = baudRate;
+        }
+    }
 
     partial void OnBaudRateTextChanged(string value)
     {

@@ -22,7 +22,7 @@
     <x:Double x:Key="Space8">16</x:Double>
 
     <!-- ===== Type scale ===== -->
-    <x:Double x:Key="FontMicro">10</x:Double>
+    <x:Double x:Key="FontMicro">11</x:Double>
     <x:Double x:Key="FontCaption">11</x:Double>
     <x:Double x:Key="FontBody">12</x:Double>
     <x:Double x:Key="FontSubhead">13</x:Double>

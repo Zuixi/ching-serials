@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Collections.Specialized;
 using System.Windows.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -23,13 +25,25 @@ public sealed partial class StableDropdown : UserControl
         nameof(ItemsSource),
         typeof(object),
         typeof(StableDropdown),
-        new PropertyMetadata(null));
+        new PropertyMetadata(null, OnItemsSourceChanged));
 
     public static readonly DependencyProperty SelectedItemProperty = DependencyProperty.Register(
         nameof(SelectedItem),
         typeof(object),
         typeof(StableDropdown),
         new PropertyMetadata(null, OnSelectedItemChanged));
+
+    public static readonly DependencyProperty SelectedIndexProperty = DependencyProperty.Register(
+        nameof(SelectedIndex),
+        typeof(int),
+        typeof(StableDropdown),
+        new PropertyMetadata(-1, OnSelectedIndexChanged));
+
+    public static readonly DependencyProperty DisplayMemberPathProperty = DependencyProperty.Register(
+        nameof(DisplayMemberPath),
+        typeof(string),
+        typeof(StableDropdown),
+        new PropertyMetadata(string.Empty, OnDisplayMemberPathChanged));
 
     public static readonly DependencyProperty PlaceholderTextProperty = DependencyProperty.Register(
         nameof(PlaceholderText),
@@ -55,10 +69,15 @@ public sealed partial class StableDropdown : UserControl
         typeof(StableDropdown),
         new PropertyMetadata(null));
 
+    private bool _isSyncingSelection;
+    private INotifyCollectionChanged? _subscribedCollection;
+
     public StableDropdown()
     {
         InitializeComponent();
         UpdateDisplayText();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     public string Header
@@ -77,6 +96,18 @@ public sealed partial class StableDropdown : UserControl
     {
         get => GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
+    }
+
+    public int SelectedIndex
+    {
+        get => (int)GetValue(SelectedIndexProperty);
+        set => SetValue(SelectedIndexProperty, value);
+    }
+
+    public string DisplayMemberPath
+    {
+        get => (string)GetValue(DisplayMemberPathProperty);
+        set => SetValue(DisplayMemberPathProperty, value);
     }
 
     public string PlaceholderText
@@ -107,6 +138,26 @@ public sealed partial class StableDropdown : UserControl
         set => SetValue(ItemSelectedCommandProperty, value);
     }
 
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribedCollection is null && ItemsSource is INotifyCollectionChanged notify)
+        {
+            notify.CollectionChanged += OnItemsCollectionChanged;
+            _subscribedCollection = notify;
+        }
+
+        SyncSelectionFromIndexOrItem();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribedCollection is not null)
+        {
+            _subscribedCollection.CollectionChanged -= OnItemsCollectionChanged;
+            _subscribedCollection = null;
+        }
+    }
+
     private static void OnHeaderChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is StableDropdown control)
@@ -120,15 +171,82 @@ public sealed partial class StableDropdown : UserControl
         }
     }
 
+    private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is StableDropdown control)
+        {
+            if (control._subscribedCollection is not null)
+            {
+                control._subscribedCollection.CollectionChanged -= control.OnItemsCollectionChanged;
+                control._subscribedCollection = null;
+            }
+
+            if (e.NewValue is INotifyCollectionChanged notify)
+            {
+                notify.CollectionChanged += control.OnItemsCollectionChanged;
+                control._subscribedCollection = notify;
+            }
+
+            control.SyncSelectionFromIndexOrItem();
+        }
+    }
+
     private static void OnSelectedItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is StableDropdown control)
         {
+            if (!control._isSyncingSelection)
+            {
+                control._isSyncingSelection = true;
+                try
+                {
+                    var index = control.IndexOfItem(e.NewValue);
+                    if (control.SelectedIndex != index)
+                    {
+                        control.SelectedIndex = index;
+                    }
+                }
+                finally
+                {
+                    control._isSyncingSelection = false;
+                }
+            }
+
             control.UpdateDisplayText();
             if (!Equals(control.OptionListView.SelectedItem, e.NewValue))
             {
                 control.OptionListView.SelectedItem = e.NewValue;
             }
+        }
+    }
+
+    private static void OnSelectedIndexChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is StableDropdown control && !control._isSyncingSelection)
+        {
+            control._isSyncingSelection = true;
+            try
+            {
+                var item = control.GetItemAt((int)e.NewValue);
+                if (!Equals(control.SelectedItem, item))
+                {
+                    control.SelectedItem = item;
+                }
+            }
+            finally
+            {
+                control._isSyncingSelection = false;
+            }
+
+            control.UpdateDisplayText();
+        }
+    }
+
+    private static void OnDisplayMemberPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is StableDropdown control)
+        {
+            control.UpdateDisplayText();
         }
     }
 
@@ -141,9 +259,108 @@ public sealed partial class StableDropdown : UserControl
         }
     }
 
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        SyncSelectionFromIndexOrItem();
+
+    private void SyncSelectionFromIndexOrItem()
+    {
+        if (_isSyncingSelection)
+        {
+            return;
+        }
+
+        _isSyncingSelection = true;
+        try
+        {
+            if (SelectedIndex >= 0)
+            {
+                var item = GetItemAt(SelectedIndex);
+                if (item is not null && !Equals(SelectedItem, item))
+                {
+                    SelectedItem = item;
+                }
+            }
+            else if (SelectedItem is not null)
+            {
+                var index = IndexOfItem(SelectedItem);
+                if (index >= 0 && SelectedIndex != index)
+                {
+                    SelectedIndex = index;
+                }
+            }
+        }
+        finally
+        {
+            _isSyncingSelection = false;
+        }
+
+        UpdateDisplayText();
+    }
+
+    private object? GetItemAt(int index)
+    {
+        if (index < 0 || ItemsSource is not IEnumerable enumerable)
+        {
+            return null;
+        }
+
+        if (enumerable is IList list)
+        {
+            return index < list.Count ? list[index] : null;
+        }
+
+        var current = 0;
+        foreach (var item in enumerable)
+        {
+            if (current == index)
+            {
+                return item;
+            }
+
+            current++;
+        }
+
+        return null;
+    }
+
+    private int IndexOfItem(object? target)
+    {
+        if (target is null || ItemsSource is not IEnumerable enumerable)
+        {
+            return -1;
+        }
+
+        var current = 0;
+        foreach (var item in enumerable)
+        {
+            if (Equals(item, target))
+            {
+                return current;
+            }
+
+            current++;
+        }
+
+        return -1;
+    }
+
+    private string FormatDisplayText(object item)
+    {
+        if (!string.IsNullOrWhiteSpace(DisplayMemberPath))
+        {
+            var prop = item.GetType().GetProperty(DisplayMemberPath);
+            if (prop is not null)
+            {
+                return prop.GetValue(item)?.ToString() ?? string.Empty;
+            }
+        }
+
+        return item.ToString() ?? string.Empty;
+    }
+
     private void UpdateDisplayText()
     {
-        var selected = SelectedItem;
+        var selected = SelectedItem ?? GetItemAt(SelectedIndex);
         if (selected is null)
         {
             SelectedTextBlock.Text = string.Empty;
@@ -155,7 +372,7 @@ public sealed partial class StableDropdown : UserControl
             return;
         }
 
-        SelectedTextBlock.Text = selected.ToString() ?? string.Empty;
+        SelectedTextBlock.Text = FormatDisplayText(selected);
         SelectedTextBlock.Visibility = Visibility.Visible;
         PlaceholderTextBlock.Visibility = Visibility.Collapsed;
         UpdateAccessibleName(SelectedTextBlock.Text);

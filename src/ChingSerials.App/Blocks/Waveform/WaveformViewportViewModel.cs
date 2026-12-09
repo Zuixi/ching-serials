@@ -50,6 +50,12 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     public partial string PauseGlyph { get; set; } = "\uE769";
 
     [ObservableProperty]
+    public partial string ExportCsvLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ExportPngLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCsvPrefixVisible))]
     [NotifyPropertyChangedFor(nameof(IsRegexVisible))]
     public partial int ProtocolIndex { get; set; } = 1;
@@ -114,6 +120,12 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
         _surfaceState = new WaveformPlotSurfaceState(_engine);
 
         Channels = new ObservableCollection<WaveformChannelItem>();
+        ProtocolOptions = new ObservableCollection<string>();
+        SourceChannelOptions = new ObservableCollection<string>();
+        XAxisOptions = new ObservableCollection<string>();
+        YScaleOptions = new ObservableCollection<string>();
+        WindowOptions = new ObservableCollection<string>();
+        RebuildLocalizedOptions();
         ChannelCapacity = _engine.CapacityPerChannel;
         UpdatePauseLabels();
         UpdateStatus(_engine.Status);
@@ -125,6 +137,16 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     }
 
     public ObservableCollection<WaveformChannelItem> Channels { get; }
+
+    public ObservableCollection<string> ProtocolOptions { get; }
+
+    public ObservableCollection<string> SourceChannelOptions { get; }
+
+    public ObservableCollection<string> XAxisOptions { get; }
+
+    public ObservableCollection<string> YScaleOptions { get; }
+
+    public ObservableCollection<string> WindowOptions { get; }
 
     public bool IsCsvPrefixVisible => ProtocolIndex == (int)WaveformProtocolKind.CsvFireWater;
 
@@ -440,9 +462,51 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
                 return;
             }
 
+            RebuildLocalizedOptions();
             UpdatePauseLabels();
             UpdateStatus(_engine.Status);
         });
+
+    private void RebuildLocalizedOptions()
+    {
+        ReplaceOptions(
+            ProtocolOptions,
+            _localization.GetString("Waveform_ProtocolCsv.Content"),
+            _localization.GetString("Waveform_ProtocolKeyValue.Content"),
+            _localization.GetString("Waveform_ProtocolJustFloat.Content"));
+        ReplaceOptions(
+            SourceChannelOptions,
+            _localization.GetString("Waveform_SourceAll.Content"),
+            _localization.GetString("Waveform_SourceA.Content"),
+            _localization.GetString("Waveform_SourceB.Content"));
+        ReplaceOptions(
+            XAxisOptions,
+            _localization.GetString("Waveform_XAxisTime.Content"),
+            _localization.GetString("Waveform_XAxisSampleIndex.Content"));
+        ReplaceOptions(
+            YScaleOptions,
+            _localization.GetString("Waveform_YScaleIndependent.Content"),
+            _localization.GetString("Waveform_YScaleShared.Content"),
+            _localization.GetString("Waveform_YScaleLocked.Content"));
+        ReplaceOptions(
+            WindowOptions,
+            _localization.GetString("Waveform_Window5s.Content"),
+            _localization.GetString("Waveform_Window10s.Content"),
+            _localization.GetString("Waveform_Window30s.Content"),
+            _localization.GetString("Waveform_Window60s.Content"),
+            _localization.GetString("Waveform_WindowAll.Content"));
+        ExportCsvLabel = _localization.GetString("Waveform_ExportCsvButton.AutomationProperties.Name");
+        ExportPngLabel = _localization.GetString("Waveform_ExportPngButton.AutomationProperties.Name");
+    }
+
+    private static void ReplaceOptions(ObservableCollection<string> target, params string[] items)
+    {
+        target.Clear();
+        foreach (var item in items)
+        {
+            target.Add(item);
+        }
+    }
 
     internal void NotifyRenderWorkerFaulted(Exception exception)
     {

@@ -245,8 +245,11 @@ public sealed partial class MainWindow : Window
     private void OnDragRegionSizeChanged(object sender, SizeChangedEventArgs e) =>
         ScheduleDragRectanglesUpdate();
 
-    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) =>
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        UpdatePreferredMinimumForCurrentDisplay();
         ScheduleDragRectanglesUpdate();
+    }
 
     private void OnAddTabButtonClick(TabView sender, object args) =>
         _ = _tabCoordinator.CreateSerialTab(activate: true);

@@ -88,7 +88,7 @@
                     Minimum="0"
                     Maximum="60000"
                     SmallChange="50"
-                    SpinButtonPlacementMode="Compact"
+                    SpinButtonPlacementMode="Inline"
                     ValueChanged="OnNumberInputChanged" />
 
                 <CheckBox
@@ -146,7 +146,7 @@
                         Minimum="50"
                         Maximum="60000"
                         SmallChange="50"
-                        SpinButtonPlacementMode="Compact"
+                        SpinButtonPlacementMode="Inline"
                         ValueChanged="OnNumberInputChanged" />
 
                     <ComboBox
@@ -171,7 +171,7 @@
                         Minimum="0"
                         Maximum="10"
                         SmallChange="1"
-                        SpinButtonPlacementMode="Compact"
+                        SpinButtonPlacementMode="Inline"
                         ValueChanged="OnNumberInputChanged" />
 
                     <NumberBox
@@ -180,7 +180,7 @@
                         Minimum="0"
                         Maximum="60000"
                         SmallChange="50"
-                        SpinButtonPlacementMode="Compact"
+                        SpinButtonPlacementMode="Inline"
                         ValueChanged="OnNumberInputChanged" />
                 </Grid>
             </StackPanel>

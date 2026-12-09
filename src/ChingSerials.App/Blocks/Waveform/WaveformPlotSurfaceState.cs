@@ -553,8 +553,8 @@ internal sealed class WaveformPlotSurfaceState
     {
         var foreground = _isDarkTheme ? new Color(230, 230, 230) : new Color(32, 32, 32);
         var gridColor = _isDarkTheme ? new Color(255, 255, 255, 30) : new Color(0, 0, 0, 28);
-        plot.FigureBackground.Color = _isDarkTheme ? new Color(30, 30, 30) : new Color(255, 255, 255);
-        plot.DataBackground.Color = _isDarkTheme ? new Color(20, 20, 20) : new Color(250, 250, 250);
+        plot.FigureBackground.Color = _isDarkTheme ? new Color(20, 22, 25) : new Color(247, 248, 250);
+        plot.DataBackground.Color = _isDarkTheme ? new Color(16, 18, 21) : new Color(255, 255, 255);
         plot.Grid.LineColor = gridColor;
         plot.Grid.MajorLineColor = gridColor;
         plot.Grid.MinorLineColor = _isDarkTheme ? new Color(255, 255, 255, 14) : new Color(0, 0, 0, 12);

@@ -55,82 +55,109 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel
-                Grid.Column="0"
-                Orientation="Horizontal"
-                Spacing="{StaticResource Space1}">
-                <ToggleButton
-                    res:Res.Key="SendComposer_ModeText"
-                    Command="{x:Bind ViewModel.SetTextModeCommand}"
-                    IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
-                <ToggleButton
-                    res:Res.Key="SendComposer_ModeHex"
-                    Command="{x:Bind ViewModel.SetHexModeCommand}"
-                    IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
-                <ToggleButton
-                    res:Res.Key="SendComposer_ModeMixed"
-                    Command="{x:Bind ViewModel.SetMixedModeCommand}"
-                    IsChecked="{x:Bind ViewModel.IsMixedMode, Mode=OneWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
-            </StackPanel>
+            <Border Grid.Column="0" Style="{StaticResource SegmentedTrackStyle}">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="{StaticResource Space1}">
+                    <ToggleButton
+                        res:Res.Key="SendComposer_ModeText"
+                        Command="{x:Bind ViewModel.SetTextModeCommand}"
+                        IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="SendComposer_ModeHex"
+                        Command="{x:Bind ViewModel.SetHexModeCommand}"
+                        IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="SendComposer_ModeMixed"
+                        Command="{x:Bind ViewModel.SetMixedModeCommand}"
+                        IsChecked="{x:Bind ViewModel.IsMixedMode, Mode=OneWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                </StackPanel>
+            </Border>
 
-            <Grid Grid.Column="1">
-                <TextBox
-                    x:Name="ComposerInputBox"
-                    MinHeight="{StaticResource HeightInputLine}"
-                    MaxHeight="{StaticResource HeightInputMax}"
-                    AcceptsReturn="True"
-                    FontFamily="{StaticResource MonospaceFontFamily}"
-                    FontSize="{StaticResource FontBody}"
-                    Padding="8,5,60,5"
-                    PlaceholderText="{x:Bind ViewModel.PlaceholderText, Mode=OneWay}"
-                    PreviewKeyDown="OnInputPreviewKeyDown"
-                    ScrollViewer.VerticalScrollBarVisibility="Auto"
-                    SizeChanged="OnComposerInputSizeChanged"
-                    Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    TextWrapping="Wrap" />
+            <Border
+                Grid.Column="1"
+                Style="{StaticResource InputContainerStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <Border
-                    x:Name="ByteCountChip"
-                    Margin="0,0,10,0"
-                    Padding="{StaticResource PaddingChip}"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                    CornerRadius="{StaticResource RadiusChip}"
-                    IsHitTestVisible="False"
-                    SizeChanged="OnOverlayChipSizeChanged"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock
+                    <TextBox
+                        x:Name="ComposerInputBox"
+                        Grid.Column="0"
+                        MinHeight="{StaticResource HeightInputLine}"
+                        MaxHeight="{StaticResource HeightInputMax}"
+                        AcceptsReturn="True"
+                        Background="Transparent"
+                        BorderThickness="0"
                         FontFamily="{StaticResource MonospaceFontFamily}"
-                        FontSize="{StaticResource FontMicro}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="{x:Bind ViewModel.ByteCountBadge, Mode=OneWay}" />
-                </Border>
+                        FontSize="{StaticResource FontBody}"
+                        GotFocus="OnComposerInputGotFocus"
+                        LostFocus="OnComposerInputLostFocus"
+                        Padding="8,5"
+                        PlaceholderText="{x:Bind ViewModel.PlaceholderText, Mode=OneWay}"
+                        PreviewKeyDown="OnInputPreviewKeyDown"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        TextWrapping="Wrap">
+                        <TextBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                        </TextBox.Resources>
+                    </TextBox>
 
-                <Border
-                    x:Name="ValidationErrorChip"
-                    Margin="0,0,10,0"
-                    Padding="{StaticResource PaddingChip}"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Background="{ThemeResource ErrorChipBackgroundBrush}"
-                    CornerRadius="{StaticResource RadiusChip}"
-                    IsHitTestVisible="False"
-                    SizeChanged="OnOverlayChipSizeChanged"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.ValidationErrorText, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                    <TextBlock
-                        MaxWidth="220"
-                        FontSize="{StaticResource FontMicro}"
-                        Foreground="{ThemeResource ErrorChipForegroundBrush}"
-                        Text="{x:Bind ViewModel.ValidationErrorText, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis" />
-                </Border>
-            </Grid>
+                    <Border
+                        x:Name="ByteCountChip"
+                        Grid.Column="1"
+                        Margin="0,0,8,0"
+                        Padding="{StaticResource PaddingChip}"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="{StaticResource RadiusChip}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontSize="{StaticResource FontMicro}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.ByteCountBadge, Mode=OneWay}" />
+                    </Border>
+
+                    <Border
+                        x:Name="ValidationErrorChip"
+                        Grid.Column="1"
+                        Margin="0,0,8,0"
+                        Padding="{StaticResource PaddingChip}"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource ErrorChipBackgroundBrush}"
+                        CornerRadius="{StaticResource RadiusChip}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.ValidationErrorText, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsInputValid, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                        <TextBlock
+                            MaxWidth="200"
+                            FontSize="{StaticResource FontMicro}"
+                            Foreground="{ThemeResource ErrorChipForegroundBrush}"
+                            Text="{x:Bind ViewModel.ValidationErrorText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Border>
+
+                    <Border
+                        x:Name="ComposerFocusBorder"
+                        Grid.ColumnSpan="2"
+                        BorderBrush="{ThemeResource TextControlBorderBrushFocused}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusControl}"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed" />
+                </Grid>
+            </Border>
 
             <controls:StableDropdown
                 x:Name="LineEndingDropdown"
@@ -140,7 +167,6 @@
                 FontSize="{StaticResource FontBody}"
                 IsEnabled="{x:Bind ViewModel.IsLineEndingActive, Mode=OneWay}"
                 ItemsSource="{x:Bind ViewModel.LineEndingOptions}"
-                Placement="TopEdgeAlignedLeft"
                 SelectedItem="{x:Bind ViewModel.SelectedLineEnding, Mode=TwoWay}" />
 
             <controls:StableDropdown
@@ -149,7 +175,6 @@
                 MinWidth="104"
                 FontSize="{StaticResource FontBody}"
                 ItemsSource="{x:Bind ViewModel.ChecksumOptions, Mode=OneWay}"
-                Placement="TopEdgeAlignedLeft"
                 SelectedItem="{x:Bind ViewModel.SelectedChecksum, Mode=TwoWay}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.ChecksumPreviewTooltip, Mode=OneWay}" />
 

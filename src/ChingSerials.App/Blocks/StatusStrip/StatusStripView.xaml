@@ -23,7 +23,11 @@
                         <Ellipse Fill="{ThemeResource LedInactiveBrush}" />
                         <Ellipse
                             Fill="{ThemeResource RxBadgeBrush}"
-                            Visibility="{x:Bind ViewModel.IsRxLedActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            Opacity="{x:Bind ViewModel.IsRxLedActive, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}">
+                            <Ellipse.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.14" />
+                            </Ellipse.OpacityTransition>
+                        </Ellipse>
                     </Grid>
                     <TextBlock FontFamily="{StaticResource MonospaceFontFamily}" FontSize="{StaticResource FontCaption}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="RX" />
                 </StackPanel>
@@ -36,13 +40,26 @@
                         <Ellipse Fill="{ThemeResource LedInactiveBrush}" />
                         <Ellipse
                             Fill="{ThemeResource TxBadgeBrush}"
-                            Visibility="{x:Bind ViewModel.IsTxLedActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            Opacity="{x:Bind ViewModel.IsTxLedActive, Mode=OneWay, Converter={StaticResource BoolToOpacityConverter}}">
+                            <Ellipse.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.14" />
+                            </Ellipse.OpacityTransition>
+                        </Ellipse>
                     </Grid>
                     <TextBlock FontFamily="{StaticResource MonospaceFontFamily}" FontSize="{StaticResource FontCaption}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="TX" />
                 </StackPanel>
+                <Border
+                    Width="1"
+                    Height="12"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
             </StackPanel>
 
-            <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" ColumnSpacing="{StaticResource Space3}">
+            <Grid
+                Grid.Column="1"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                ColumnSpacing="{StaticResource Space3}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -59,11 +76,10 @@
                 <Button
                     res:Res.Key="StatusStrip_ResetCounters"
                     Grid.Column="1"
+                    Click="OnResetCountersClicked"
                     Command="{x:Bind ViewModel.ResetCountersCommand}"
-                    Padding="{StaticResource PaddingCardAction}"
-                    Background="Transparent"
-                    BorderThickness="0">
-                    <FontIcon Glyph="&#xE777;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    Style="{StaticResource ToolbarIconButtonStyle}">
+                    <FontIcon x:Name="ResetCountersIcon" Glyph="&#xE777;" Style="{StaticResource ToolbarGlyphStyle}" />
                 </Button>
             </Grid>
 

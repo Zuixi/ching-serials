@@ -19,7 +19,7 @@
         <Border
             Grid.Row="0"
             Style="{StaticResource ToolbarStripStyle}">
-            <Grid ColumnSpacing="{StaticResource Space4}">
+            <Grid ColumnSpacing="{StaticResource Space2}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -28,27 +28,29 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space1}">
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_ModeText"
-                        Command="{x:Bind ViewModel.SetTextModeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
-                        Style="{StaticResource SegmentedToggleStyle}" />
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_ModeHex"
-                        Command="{x:Bind ViewModel.SetHexModeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
-                        Style="{StaticResource SegmentedToggleStyle}" />
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_ModeHexAscii"
-                        Command="{x:Bind ViewModel.SetHexAsciiModeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsHexAsciiMode, Mode=OneWay}"
-                        Style="{StaticResource SegmentedToggleStyle}" />
-                </StackPanel>
+                <Border Grid.Column="0" Style="{StaticResource SegmentedTrackStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space1}">
+                        <ToggleButton
+                            res:Res.Key="ReceiveViewport_ModeText"
+                            Command="{x:Bind ViewModel.SetTextModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton
+                            res:Res.Key="ReceiveViewport_ModeHex"
+                            Command="{x:Bind ViewModel.SetHexModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton
+                            res:Res.Key="ReceiveViewport_ModeHexAscii"
+                            Command="{x:Bind ViewModel.SetHexAsciiModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsHexAsciiMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                    </StackPanel>
+                </Border>
 
                 <controls:StableDropdown
                     Grid.Column="1"
-                    MinWidth="96"
+                    MinWidth="76"
                     FontSize="{StaticResource FontBody}"
                     ItemSelectedCommand="{x:Bind ViewModel.SelectEncodingCommand}"
                     ItemsSource="{x:Bind ViewModel.EncodingOptions}"
@@ -175,7 +177,7 @@
                     </Border>
                 </StackPanel>
 
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="{StaticResource Space1}">
                     <ToggleButton
                         res:Res.Key="ReceiveViewport_TimestampsButton"
                         Command="{x:Bind ViewModel.ToggleShowTimestampsCommand}"
@@ -301,9 +303,10 @@
                     </Button>
                     <Button
                         res:Res.Key="ReceiveViewport_CopyVisibleButton"
+                        Click="OnCopyVisibleClicked"
                         Command="{x:Bind ViewModel.CopyVisibleCommand}"
                         Style="{StaticResource ToolbarIconButtonStyle}">
-                        <FontIcon Glyph="&#xE8C8;" Style="{StaticResource ToolbarGlyphStyle}" />
+                        <FontIcon x:Name="CopyVisibleIcon" Glyph="&#xE8C8;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </Button>
                     <Button
                         res:Res.Key="ReceiveViewport_ClearButton"
@@ -315,78 +318,8 @@
             </Grid>
         </Border>
 
-        <!-- Search & Filter Strip (toolbar plane; never floats over the data surface) -->
-        <Border
-            Grid.Row="1"
-            Style="{StaticResource ToolbarStripStyle}"
-            Visibility="{x:Bind ViewModel.IsSearchOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
-                <Grid>
-                    <TextBox
-                        x:Name="SearchQueryBox"
-                        res:Res.Key="ReceiveViewport_SearchBox"
-                        Width="210"
-                        Height="{StaticResource HeightCompactControl}"
-                        FontSize="{StaticResource FontBody}"
-                        KeyDown="OnSearchBoxKeyDown"
-                        Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <Border
-                        BorderBrush="{ThemeResource ErrorStatusBrush}"
-                        BorderThickness="1"
-                        CornerRadius="{StaticResource RadiusControl}"
-                        IsHitTestVisible="False"
-                        Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                </Grid>
-                <FontIcon
-                    VerticalAlignment="Center"
-                    FontSize="{StaticResource IconSizeToolbar}"
-                    Foreground="{ThemeResource ErrorStatusBrush}"
-                    Glyph="&#xE783;"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.RegexErrorTooltip, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                <ToggleButton
-                    res:Res.Key="ReceiveViewport_CaseSensitive"
-                    IsChecked="{x:Bind ViewModel.SearchCaseSensitive, Mode=TwoWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
-                <ToggleButton
-                    res:Res.Key="ReceiveViewport_UseRegex"
-                    IsChecked="{x:Bind ViewModel.SearchUseRegex, Mode=TwoWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
-                <ToggleButton
-                    res:Res.Key="ReceiveViewport_FilterMode"
-                    IsChecked="{x:Bind ViewModel.SearchIsFilterMode, Mode=TwoWay}"
-                    Style="{StaticResource SegmentedToggleStyle}" />
-                <TextBlock
-                    MinWidth="38"
-                    VerticalAlignment="Center"
-                    FontFamily="{StaticResource MonospaceFontFamily}"
-                    FontSize="{StaticResource FontCaption}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.MatchCountText, Mode=OneWay}"
-                    TextAlignment="Center" />
-                <Button
-                    res:Res.Key="ReceiveViewport_FindPreviousButton"
-                    Command="{x:Bind ViewModel.FindPreviousMatchCommand}"
-                    Style="{StaticResource ToolbarIconButtonStyle}">
-                    <FontIcon Glyph="&#xE70E;" Style="{StaticResource ToolbarGlyphStyle}" />
-                </Button>
-                <Button
-                    res:Res.Key="ReceiveViewport_FindNextButton"
-                    Command="{x:Bind ViewModel.FindNextMatchCommand}"
-                    Style="{StaticResource ToolbarIconButtonStyle}">
-                    <FontIcon Glyph="&#xE70D;" Style="{StaticResource ToolbarGlyphStyle}" />
-                </Button>
-                <Button
-                    res:Res.Key="ReceiveViewport_CloseSearchButton"
-                    Command="{x:Bind ViewModel.CloseSearchCommand}"
-                    Style="{StaticResource ToolbarIconButtonStyle}">
-                    <FontIcon Glyph="&#xE711;" Style="{StaticResource ToolbarGlyphStyle}" />
-                </Button>
-            </StackPanel>
-        </Border>
-
         <!-- Proactive Inline Hints (Garbled Data + CRLF Double-Prompt) -->
-        <StackPanel Grid.Row="2">
+        <StackPanel Grid.Row="1">
             <InfoBar
                 IsClosable="True"
                 IsOpen="{x:Bind ViewModel.ShowGarbledHint, Mode=TwoWay}"
@@ -409,9 +342,85 @@
             </InfoBar>
         </StackPanel>
 
-        <!-- GPU Direct2D / DirectWrite Virtual Log Viewport + Overlays -->
-        <Grid Grid.Row="3" Background="{ThemeResource WorkbenchSurfaceBrush}">
+        <!-- GPU Direct2D / DirectWrite Virtual Log Viewport + Floating Overlays -->
+        <Grid Grid.Row="2" Grid.RowSpan="2" Background="{ThemeResource WorkbenchSurfaceBrush}">
             <rendering:LogCanvasControl x:Name="LogCanvas" />
+
+            <!-- Floating Top-Right Search & Filter Card (zero layout shift when toggled via Ctrl+F) -->
+            <Border
+                Margin="0,8,14,0"
+                Padding="{StaticResource PaddingCard}"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}"
+                Visibility="{x:Bind ViewModel.IsSearchOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                    <Grid>
+                        <TextBox
+                            x:Name="SearchQueryBox"
+                            res:Res.Key="ReceiveViewport_SearchBox"
+                            Width="200"
+                            Height="{StaticResource HeightCompactControl}"
+                            FontSize="{StaticResource FontBody}"
+                            KeyDown="OnSearchBoxKeyDown"
+                            Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Border
+                            BorderBrush="{ThemeResource ErrorStatusBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                    <FontIcon
+                        VerticalAlignment="Center"
+                        FontSize="{StaticResource IconSizeToolbar}"
+                        Foreground="{ThemeResource ErrorStatusBrush}"
+                        Glyph="&#xE783;"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.RegexErrorTooltip, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsRegexError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ToggleButton
+                        res:Res.Key="ReceiveViewport_CaseSensitive"
+                        IsChecked="{x:Bind ViewModel.SearchCaseSensitive, Mode=TwoWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="ReceiveViewport_UseRegex"
+                        IsChecked="{x:Bind ViewModel.SearchUseRegex, Mode=TwoWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <ToggleButton
+                        res:Res.Key="ReceiveViewport_FilterMode"
+                        IsChecked="{x:Bind ViewModel.SearchIsFilterMode, Mode=TwoWay}"
+                        Style="{StaticResource SegmentedToggleStyle}" />
+                    <TextBlock
+                        MinWidth="38"
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource MonospaceFontFamily}"
+                        FontSize="{StaticResource FontCaption}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.MatchCountText, Mode=OneWay}"
+                        TextAlignment="Center" />
+                    <Button
+                        res:Res.Key="ReceiveViewport_FindPreviousButton"
+                        Command="{x:Bind ViewModel.FindPreviousMatchCommand}"
+                        Style="{StaticResource ToolbarIconButtonStyle}">
+                        <FontIcon Glyph="&#xE70E;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    </Button>
+                    <Button
+                        res:Res.Key="ReceiveViewport_FindNextButton"
+                        Command="{x:Bind ViewModel.FindNextMatchCommand}"
+                        Style="{StaticResource ToolbarIconButtonStyle}">
+                        <FontIcon Glyph="&#xE70D;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    </Button>
+                    <Button
+                        res:Res.Key="ReceiveViewport_CloseSearchButton"
+                        Command="{x:Bind ViewModel.CloseSearchCommand}"
+                        Style="{StaticResource ToolbarIconButtonStyle}">
+                        <FontIcon Glyph="&#xE711;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    </Button>
+                </StackPanel>
+            </Border>
 
             <!-- Empty State -->
             <StackPanel

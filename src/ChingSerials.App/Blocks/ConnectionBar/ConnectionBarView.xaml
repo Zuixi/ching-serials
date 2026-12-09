@@ -8,6 +8,29 @@
     xmlns:local="using:ChingSerials.App.Blocks.ConnectionBar">
 
     <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="NarrowConnectionBar">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SessionStatusLabel.Visibility" Value="Collapsed" />
+                        <Setter Target="PortPickerButton.MinWidth" Value="132" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WideConnectionBar">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="900" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SessionStatusLabel.Visibility" Value="Visible" />
+                        <Setter Target="PortPickerButton.MinWidth" Value="180" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -43,11 +66,26 @@
                 IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.SelectedPortTooltip, Mode=OneWay}">
                 <Grid>
-                    <TextBlock
-                        FontWeight="SemiBold"
-                        Text="{x:Bind ViewModel.SelectedPortPrimaryLabel, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis"
-                        Visibility="{x:Bind ViewModel.HasSelectedPort, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <Grid
+                        ColumnSpacing="{StaticResource Space2}"
+                        Visibility="{x:Bind ViewModel.HasSelectedPort, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.SelectedPortName, Mode=OneWay}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.SelectedPortDeviceSummary, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind ViewModel.EmptyPortPlaceholder, Mode=OneWay}"
@@ -159,7 +197,7 @@
                     <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE70D;" />
                 </StackPanel>
                 <Button.Flyout>
-                    <Flyout Placement="Bottom" ShouldConstrainToRootBounds="True">
+                    <Flyout Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="True">
                         <StackPanel Width="320" Spacing="{StaticResource Space5}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space4}">
                                 <TextBlock
@@ -195,6 +233,32 @@
                                     ItemsSource="{x:Bind ViewModel.BaudRateOptions, Mode=OneWay}"
                                     PlaceholderText="{x:Bind ViewModel.BaudRatePlaceholder, Mode=OneWay}"
                                     Text="{x:Bind ViewModel.BaudRateText, Mode=TwoWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
+                                    <Button
+                                        Command="{x:Bind ViewModel.SetBaudRatePresetCommand}"
+                                        CommandParameter="9600"
+                                        Content="9600"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontCaption}"
+                                        IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                        Style="{StaticResource CardActionButtonStyle}" />
+                                    <Button
+                                        Command="{x:Bind ViewModel.SetBaudRatePresetCommand}"
+                                        CommandParameter="115200"
+                                        Content="115200"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontCaption}"
+                                        IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                        Style="{StaticResource CardActionButtonStyle}" />
+                                    <Button
+                                        Command="{x:Bind ViewModel.SetBaudRatePresetCommand}"
+                                        CommandParameter="921600"
+                                        Content="921600"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontCaption}"
+                                        IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
+                                        Style="{StaticResource CardActionButtonStyle}" />
+                                </StackPanel>
                                 <TextBlock
                                     FontSize="{StaticResource FontCaption}"
                                     Foreground="{ThemeResource ErrorStatusBrush}"
@@ -339,6 +403,7 @@
                                 Visibility="{x:Bind ViewModel.IsSessionActive, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
                         </Grid>
                         <TextBlock
+                            x:Name="SessionStatusLabel"
                             FontSize="{StaticResource FontCaption}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind ViewModel.SessionStatusText, Mode=OneWay}"
@@ -412,15 +477,10 @@
 
             <Border
                 Grid.Column="1"
-                Padding="2"
                 HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
+                Style="{StaticResource SegmentedTrackStyle}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.LayoutTooltip, Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space1}">
                     <ToggleButton res:Res.Key="ConnectionBar_LayoutLogButton" Command="{x:Bind ViewModel.SetLogLayoutCommand}" IsChecked="{x:Bind ViewModel.IsLogLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
                     <ToggleButton res:Res.Key="ConnectionBar_LayoutSplitButton" Command="{x:Bind ViewModel.SetSplitLayoutCommand}" IsChecked="{x:Bind ViewModel.IsSplitLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />
                     <ToggleButton res:Res.Key="ConnectionBar_LayoutPlotButton" Command="{x:Bind ViewModel.SetPlotLayoutCommand}" IsChecked="{x:Bind ViewModel.IsPlotLayout, Mode=OneWay}" Style="{StaticResource SegmentedToggleStyle}" />

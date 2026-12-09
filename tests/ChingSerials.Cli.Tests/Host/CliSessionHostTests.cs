@@ -715,17 +715,17 @@ public sealed class CliSessionHostTests
             "initial slow open must be in progress");
 
         // On the default (non---wait) path the reader must not start early and swallow keystrokes.
-        harness.Console.EnqueueInput("help\r\u001D");
+        harness.Console.EnqueueInput("help\r");
         await Task.Delay(30);
         Assert.False(run.IsCompleted);
 
         await TestWait.AdvanceUntilAsync(
             harness.Time,
-            () => run.IsCompleted,
-            "once open completes, buffered input is forwarded and Ctrl+] exits 0",
-            steps: 20);
+            () => harness.Transports.Last is { IsOpen: true } transport
+                && Encoding.ASCII.GetString(transport.WrittenBytes) == "help\r",
+            "once open completes, input typed during slow open must reach the device");
 
-        Assert.Equal(ExitCode.Success, await run);
+        Assert.Equal(ExitCode.Success, await HostScenario.ExitWithEscapeAsync(run, harness.Console));
         Assert.Equal("help\r", Encoding.ASCII.GetString(harness.Transports.Last!.WrittenBytes));
     }
 

@@ -26,4 +26,17 @@ public sealed partial class StatusStripView : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
         ViewModel.PausePolling();
+
+    private void OnResetCountersClicked(object sender, RoutedEventArgs e) =>
+        FlashResetIconAsync().Forget();
+
+    private async Task FlashResetIconAsync()
+    {
+        ResetCountersIcon.Glyph = "\uE73E";
+        await Task.Delay(700);
+        if (IsLoaded)
+        {
+            ResetCountersIcon.Glyph = "\uE777";
+        }
+    }
 }

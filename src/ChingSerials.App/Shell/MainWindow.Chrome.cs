@@ -27,7 +27,17 @@ public sealed partial class MainWindow
         if (File.Exists(iconPath))
         {
             AppWindow.SetIcon(iconPath);
-            TitleBarIcon.Source = new BitmapImage(new Uri(iconPath));
+        }
+
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppLogo.png");
+        if (!File.Exists(logoPath))
+        {
+            logoPath = iconPath;
+        }
+
+        if (File.Exists(logoPath))
+        {
+            TitleBarIcon.Source = new BitmapImage(new Uri(logoPath));
         }
 
         if (AppWindowTitleBar.IsCustomizationSupported())
@@ -258,18 +268,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange)
+        if (args.DidPresenterChange)
         {
-            var movedWork = DisplayArea.GetFromWindowId(sender.Id, DisplayAreaFallback.Primary).WorkArea;
-            if (movedWork.Width > 0 && movedWork.Height > 0)
-            {
-                UpdatePreferredMinimum(GetWindowScale(), movedWork);
-            }
-        }
-
-        if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange)
-        {
-            return;
+            UpdatePreferredMinimumForCurrentDisplay();
         }
 
         if (args.DidSizeChange || args.DidPresenterChange)
@@ -277,13 +278,17 @@ public sealed partial class MainWindow
             ScheduleDragRectanglesUpdate();
         }
 
+        if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange)
+        {
+            return;
+        }
+
         if (sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
             var size = sender.Size;
-            var work = DisplayArea.GetFromWindowId(sender.Id, DisplayAreaFallback.Primary).WorkArea;
-            var scale = GetWindowScale();
-            if (size.Width >= ScaleMinimum(MinWindowWidthDip, scale, work.Width)
-                && size.Height >= ScaleMinimum(MinWindowHeightDip, scale, work.Height))
+            var minW = _appliedMinWidth > 0 ? _appliedMinWidth : MinWindowWidthDip;
+            var minH = _appliedMinHeight > 0 ? _appliedMinHeight : MinWindowHeightDip;
+            if (size.Width >= minW && size.Height >= minH)
             {
                 var pos = sender.Position;
                 _lastNormalBounds = new WindowBounds(pos.X, pos.Y, size.Width, size.Height, IsMaximized: false);
@@ -423,6 +428,20 @@ public sealed partial class MainWindow
 
         UpdatePreferredMinimum(GetWindowScale(), work);
         return fitted;
+    }
+
+    private void UpdatePreferredMinimumForCurrentDisplay()
+    {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        var movedWork = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        if (movedWork.Width > 0 && movedWork.Height > 0)
+        {
+            UpdatePreferredMinimum(GetWindowScale(), movedWork);
+        }
     }
 
     private void UpdatePreferredMinimum(double scale, RectInt32 workArea)

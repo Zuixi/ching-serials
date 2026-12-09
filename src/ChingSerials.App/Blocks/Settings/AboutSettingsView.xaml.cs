@@ -12,10 +12,15 @@ public sealed partial class AboutSettingsView : UserControl
         ViewModel = viewModel;
         InitializeComponent();
 
-        var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-        if (File.Exists(iconPath))
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppLogo.png");
+        if (!File.Exists(logoPath))
         {
-            AppLogoImage.Source = new BitmapImage(new Uri(iconPath));
+            logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        }
+
+        if (File.Exists(logoPath))
+        {
+            AppLogoImage.Source = new BitmapImage(new Uri(logoPath));
         }
 
         Loaded += OnLoaded;
