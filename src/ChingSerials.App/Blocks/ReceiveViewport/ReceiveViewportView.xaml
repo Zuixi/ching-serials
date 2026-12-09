@@ -28,23 +28,25 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space1}">
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_ModeText"
-                        Command="{x:Bind ViewModel.SetTextModeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
-                        Style="{StaticResource SegmentedToggleStyle}" />
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_ModeHex"
-                        Command="{x:Bind ViewModel.SetHexModeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
-                        Style="{StaticResource SegmentedToggleStyle}" />
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_ModeHexAscii"
-                        Command="{x:Bind ViewModel.SetHexAsciiModeCommand}"
-                        IsChecked="{x:Bind ViewModel.IsHexAsciiMode, Mode=OneWay}"
-                        Style="{StaticResource SegmentedToggleStyle}" />
-                </StackPanel>
+                <Border Grid.Column="0" Style="{StaticResource SegmentedTrackStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space1}">
+                        <ToggleButton
+                            res:Res.Key="ReceiveViewport_ModeText"
+                            Command="{x:Bind ViewModel.SetTextModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsTextMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton
+                            res:Res.Key="ReceiveViewport_ModeHex"
+                            Command="{x:Bind ViewModel.SetHexModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsHexMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton
+                            res:Res.Key="ReceiveViewport_ModeHexAscii"
+                            Command="{x:Bind ViewModel.SetHexAsciiModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsHexAsciiMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                    </StackPanel>
+                </Border>
 
                 <controls:StableDropdown
                     Grid.Column="1"

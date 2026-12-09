@@ -5,7 +5,7 @@
     xmlns:controls="using:ChingSerials.App.Controls"
     xmlns:converters="using:CommunityToolkit.WinUI.Converters">
 
-    <FontFamily x:Key="MonospaceFontFamily">Cascadia Mono, Consolas, Courier New</FontFamily>
+    <FontFamily x:Key="MonospaceFontFamily">Cascadia Mono, Consolas, Microsoft YaHei UI, Courier New</FontFamily>
 
     <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     <converters:BoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" TrueValue="Collapsed" FalseValue="Visible" />

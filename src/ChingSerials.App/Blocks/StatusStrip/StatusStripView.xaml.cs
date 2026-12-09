@@ -1,5 +1,7 @@
+using ChingSerials.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace ChingSerials.App.Blocks.StatusStrip;
 
@@ -26,4 +28,13 @@ public sealed partial class StatusStripView : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
         ViewModel.PausePolling();
+
+    private void OnDragSpacerPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            e.Handled = true;
+            WindowDpiHelper.BeginNativeWindowDrag(XamlRoot);
+        }
+    }
 }

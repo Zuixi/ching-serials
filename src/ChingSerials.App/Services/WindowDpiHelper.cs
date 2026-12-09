@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -6,13 +7,32 @@ using WinRT.Interop;
 namespace ChingSerials.App.Services;
 
 /// <summary>
-/// Centralizes Win32 per-monitor DPI queries for WinUI 3 unpackaged windows so DPI scaling logic
-/// stays consistent across <see cref="Shell.MainWindow"/> and secondary tool/settings windows.
+/// Centralizes Win32 per-monitor DPI queries and native window drag helpers for WinUI 3
+/// unpackaged windows across <see cref="Shell.MainWindow"/> and secondary tool/settings windows.
 /// </summary>
 internal static class WindowDpiHelper
 {
     private const uint MonitorDefaultToNearest = 2;
     private const int MonitorDpiEffective = 0;
+    private const uint WmNcLButtonDown = 0x00A1;
+    private const nint HtCaption = 2;
+
+    public static void BeginNativeWindowDrag(XamlRoot? xamlRoot)
+    {
+        if (xamlRoot?.ContentIslandEnvironment is not { } env)
+        {
+            return;
+        }
+
+        var hwnd = Win32Interop.GetWindowFromWindowId(env.AppWindowId);
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        _ = ReleaseCapture();
+        _ = PostMessage(hwnd, WmNcLButtonDown, HtCaption, IntPtr.Zero);
+    }
 
     public static double GetWindowScale(Window window)
     {
@@ -57,6 +77,16 @@ internal static class WindowDpiHelper
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr MonitorFromRect(ref NativeRect rect, uint flags);
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, nint wParam, nint lParam);
 
     [DllImport("shcore.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

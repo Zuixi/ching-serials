@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <ContentDialog
     x:Class="ChingSerials.App.Panels.AutoReply.AutoReplyRuleEditDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -121,7 +121,7 @@
                     Minimum="0"
                     Maximum="60000"
                     SmallChange="50"
-                    SpinButtonPlacementMode="Compact"
+                    SpinButtonPlacementMode="Inline"
                     ValueChanged="OnNumberInputChanged" />
 
                 <NumberBox
@@ -130,7 +130,7 @@
                     Minimum="0"
                     Maximum="3600000"
                     SmallChange="100"
-                    SpinButtonPlacementMode="Compact"
+                    SpinButtonPlacementMode="Inline"
                     ValueChanged="OnNumberInputChanged" />
 
                 <NumberBox
@@ -139,7 +139,7 @@
                     Minimum="0"
                     Maximum="1000000"
                     SmallChange="1"
-                    SpinButtonPlacementMode="Compact"
+                    SpinButtonPlacementMode="Inline"
                     ValueChanged="OnNumberInputChanged" />
             </Grid>
 

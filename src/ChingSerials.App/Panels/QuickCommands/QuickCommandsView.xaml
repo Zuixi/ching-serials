@@ -316,7 +316,7 @@
                         Maximum="60000"
                         Minimum="0"
                         SmallChange="50"
-                        SpinButtonPlacementMode="Compact"
+                        SpinButtonPlacementMode="Hidden"
                         Value="{x:Bind ViewModel.SequenceDelayMs, Mode=TwoWay}" />
                     <TextBlock FontSize="{StaticResource FontCaption}" Style="{StaticResource InlineLabelStyle}" Text="ms" />
                 </StackPanel>
