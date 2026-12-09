@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using ChingSerials.App.Services;
 using ChingSerials.Core;
 using ChingSerials.Core.Automation;
+using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -22,6 +23,9 @@ public sealed partial class ToolPanelTabItem : ObservableObject
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasRunningActivity { get; set; }
 }
 
 public sealed partial class WorkbenchHostViewModel : ObservableObject,
@@ -113,7 +117,13 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 
         _workspace.Session.ErrorOccurred += OnSessionError;
         _workspace.Recorder.ErrorOccurred += OnRecorderError;
+        _workspace.PeriodicSender.StatusChanged += OnPeriodicStatusChanged;
+        _workspace.SequenceRunner.StatusChanged += OnQuickSequenceStatusChanged;
+        _workspace.AutoReply.StatusChanged += OnAutoReplyStatusChanged;
+        _workspace.InteractiveSequenceRunner.StatusChanged += OnInteractiveSequenceStatusChanged;
+        _workspace.Forwarder.StatusChanged += OnForwarderStatusChanged;
         _localization.LanguageChanged += OnLanguageChanged;
+        RefreshActivityBadges();
 
         _messenger.Register<ShowBannerMessage>(this);
         _messenger.Register<OpenToolPanelMessage>(this);
@@ -337,14 +347,14 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
         }
     }
 
-    private async Task SendQuickCommandSlotAsync(int slot)
+    private Task SendQuickCommandSlotAsync(int slot)
     {
         var command = _quickCommandStore.GetAll().FirstOrDefault(c => c.ShortcutSlot == slot);
-        if (command is null)
-        {
-            return;
-        }
+        return command is null ? Task.CompletedTask : SendQuickCommandAsync(command);
+    }
 
+    private async Task SendQuickCommandAsync(QuickCommand command)
+    {
         if (_workspace.IsManualTxBlocked)
         {
             Receive(new ShowBannerMessage(
@@ -445,6 +455,43 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
             .FirstOrDefault(tab => string.Equals(tab.Id, ActiveToolPanelId, StringComparison.OrdinalIgnoreCase))
             ?.Title
             ?? string.Empty;
+        RefreshActivityBadges();
+    }
+
+    private void OnPeriodicStatusChanged(object? sender, PeriodicSendStatus status) =>
+        _dispatcher.Enqueue(() => SetPanelActivity("periodic-send", status.IsRunning));
+
+    private void OnQuickSequenceStatusChanged(object? sender, SequenceRunStatus status) =>
+        _dispatcher.Enqueue(() => SetPanelActivity("quick-commands", status.IsRunning));
+
+    private void OnAutoReplyStatusChanged(object? sender, AutoReplyStatus status) =>
+        _dispatcher.Enqueue(() => SetPanelActivity("auto-reply", status.IsEnabled));
+
+    private void OnInteractiveSequenceStatusChanged(object? sender, InteractiveSequenceStatus status) =>
+        _dispatcher.Enqueue(() => SetPanelActivity("sequence-runner", status.Mode != SequenceRunMode.Idle));
+
+    private void OnForwarderStatusChanged(object? sender, ForwardEngineStatus status) =>
+        _dispatcher.Enqueue(() => SetPanelActivity("network-forward", status.IsRunning));
+
+    private void RefreshActivityBadges()
+    {
+        SetPanelActivity("periodic-send", _workspace.PeriodicSender.Status.IsRunning);
+        SetPanelActivity("quick-commands", _workspace.SequenceRunner.Status.IsRunning);
+        SetPanelActivity("auto-reply", _workspace.AutoReply.IsEnabled);
+        SetPanelActivity("sequence-runner", _workspace.InteractiveSequenceRunner.Status.Mode != SequenceRunMode.Idle);
+        SetPanelActivity("network-forward", _workspace.Forwarder.IsRunning);
+    }
+
+    private void SetPanelActivity(string panelId, bool active)
+    {
+        for (var i = 0; i < ToolPanels.Count; i++)
+        {
+            if (string.Equals(ToolPanels[i].Id, panelId, StringComparison.OrdinalIgnoreCase))
+            {
+                ToolPanels[i].HasRunningActivity = active;
+                return;
+            }
+        }
     }
 
     public void Dispose()
@@ -458,6 +505,11 @@ public sealed partial class WorkbenchHostViewModel : ObservableObject,
 
         _workspace.Session.ErrorOccurred -= OnSessionError;
         _workspace.Recorder.ErrorOccurred -= OnRecorderError;
+        _workspace.PeriodicSender.StatusChanged -= OnPeriodicStatusChanged;
+        _workspace.SequenceRunner.StatusChanged -= OnQuickSequenceStatusChanged;
+        _workspace.AutoReply.StatusChanged -= OnAutoReplyStatusChanged;
+        _workspace.InteractiveSequenceRunner.StatusChanged -= OnInteractiveSequenceStatusChanged;
+        _workspace.Forwarder.StatusChanged -= OnForwarderStatusChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _messenger.UnregisterAll(this);
     }

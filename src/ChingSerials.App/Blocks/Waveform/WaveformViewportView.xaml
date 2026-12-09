@@ -14,7 +14,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Toolbar -->
+        <!-- Streamlined Toolbar (high-frequency actions on strip, axis/export grouped cleanly) -->
         <Border
             Grid.Row="0"
             Style="{StaticResource ToolbarStripStyle}">
@@ -23,10 +23,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -49,9 +46,17 @@
                         Visibility="{x:Bind ViewModel.IsBusMonitor, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
 
+                <controls:StableDropdown
+                    res:Res.Key="Waveform_WindowCombo"
+                    Grid.Column="1"
+                    MinWidth="80"
+                    FontSize="{StaticResource FontBody}"
+                    ItemsSource="{x:Bind ViewModel.WindowOptions, Mode=OneWay}"
+                    SelectedIndex="{x:Bind ViewModel.WindowIndex, Mode=TwoWay}" />
+
                 <Button
                     res:Res.Key="Waveform_ConfigButton"
-                    Grid.Column="1"
+                    Grid.Column="2"
                     Style="{StaticResource ToolbarIconButtonStyle}">
                     <FontIcon Glyph="&#xE713;" Style="{StaticResource ToolbarGlyphStyle}" />
                     <Button.Flyout>
@@ -60,6 +65,27 @@
                                 <TextBlock
                                     res:Res.Key="Waveform_ConfigTitle"
                                     Style="{ThemeResource BodyStrongTextBlockStyle}" />
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox
+                                        res:Res.Key="Waveform_XAxisCombo"
+                                        Grid.Column="0"
+                                        HorizontalAlignment="Stretch"
+                                        controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                                        ItemsSource="{x:Bind ViewModel.XAxisOptions, Mode=OneWay}"
+                                        SelectedIndex="{x:Bind ViewModel.XAxisIndex, Mode=TwoWay}" />
+                                    <ComboBox
+                                        res:Res.Key="Waveform_YScaleCombo"
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Stretch"
+                                        controls:ComboBoxPopupHelper.ConstrainToRootBounds="True"
+                                        ItemsSource="{x:Bind ViewModel.YScaleOptions, Mode=OneWay}"
+                                        SelectedIndex="{x:Bind ViewModel.YScaleIndex, Mode=TwoWay}" />
+                                </Grid>
 
                                 <StackPanel
                                     Spacing="4"
@@ -106,32 +132,8 @@
                     </Button.Flyout>
                 </Button>
 
-                <controls:StableDropdown
-                    res:Res.Key="Waveform_XAxisCombo"
-                    Grid.Column="2"
-                    MinWidth="92"
-                    FontSize="{StaticResource FontBody}"
-                    ItemsSource="{x:Bind ViewModel.XAxisOptions, Mode=OneWay}"
-                    SelectedIndex="{x:Bind ViewModel.XAxisIndex, Mode=TwoWay}" />
-
-                <controls:StableDropdown
-                    res:Res.Key="Waveform_YScaleCombo"
-                    Grid.Column="3"
-                    MinWidth="116"
-                    FontSize="{StaticResource FontBody}"
-                    ItemsSource="{x:Bind ViewModel.YScaleOptions, Mode=OneWay}"
-                    SelectedIndex="{x:Bind ViewModel.YScaleIndex, Mode=TwoWay}" />
-
-                <controls:StableDropdown
-                    res:Res.Key="Waveform_WindowCombo"
-                    Grid.Column="4"
-                    MinWidth="84"
-                    FontSize="{StaticResource FontBody}"
-                    ItemsSource="{x:Bind ViewModel.WindowOptions, Mode=OneWay}"
-                    SelectedIndex="{x:Bind ViewModel.WindowIndex, Mode=TwoWay}" />
-
                 <TextBlock
-                    Grid.Column="5"
+                    Grid.Column="3"
                     Margin="8,0,0,0"
                     VerticalAlignment="Center"
                     FontSize="{StaticResource FontCaption}"
@@ -141,7 +143,7 @@
 
                 <Button
                     res:Res.Key="Waveform_PauseButton"
-                    Grid.Column="6"
+                    Grid.Column="4"
                     Command="{x:Bind ViewModel.TogglePauseCommand}"
                     Style="{StaticResource ToolbarPillButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
@@ -154,7 +156,7 @@
 
                 <Button
                     res:Res.Key="Waveform_AutoYButton"
-                    Grid.Column="7"
+                    Grid.Column="5"
                     Command="{x:Bind ViewModel.AutoScaleYCommand}"
                     Style="{StaticResource ToolbarIconButtonStyle}">
                     <FontIcon Glyph="&#xE9E9;" Style="{StaticResource ToolbarGlyphStyle}" />
@@ -162,26 +164,35 @@
 
                 <Button
                     res:Res.Key="Waveform_ClearButton"
-                    Grid.Column="8"
+                    Grid.Column="6"
                     Command="{x:Bind ViewModel.ClearCommand}"
                     Style="{StaticResource ToolbarIconButtonStyle}">
                     <FontIcon Glyph="&#xE74D;" Style="{StaticResource ToolbarGlyphStyle}" />
                 </Button>
 
                 <Button
-                    res:Res.Key="Waveform_ExportCsvButton"
-                    Grid.Column="9"
-                    Command="{x:Bind ViewModel.ExportCsvCommand}"
+                    res:Res.Key="StatusStrip_ExportButton"
+                    Grid.Column="7"
                     Style="{StaticResource ToolbarIconButtonStyle}">
-                    <FontIcon Glyph="&#xE8A5;" Style="{StaticResource ToolbarGlyphStyle}" />
-                </Button>
-
-                <Button
-                    res:Res.Key="Waveform_ExportPngButton"
-                    Grid.Column="10"
-                    Command="{x:Bind ViewModel.ExportPngCommand}"
-                    Style="{StaticResource ToolbarIconButtonStyle}">
-                    <FontIcon Glyph="&#xEB9F;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    <FontIcon Glyph="&#xEDE1;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem
+                                Command="{x:Bind ViewModel.ExportCsvCommand}"
+                                Text="{x:Bind ViewModel.ExportCsvLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8A5;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem
+                                Command="{x:Bind ViewModel.ExportPngCommand}"
+                                Text="{x:Bind ViewModel.ExportPngLabel, Mode=OneWay}">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xEB9F;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
                 </Button>
             </Grid>
         </Border>
@@ -214,18 +225,31 @@
                 Padding="16"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
-                CornerRadius="6"
+                CornerRadius="{StaticResource RadiusCard}"
                 Visibility="{x:Bind ViewModel.HasChannels, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                <TextBlock
-                    res:Res.Key="Waveform_EmptyHint"
-                    MaxWidth="360"
-                    FontSize="{StaticResource FontBody}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap" />
+                <StackPanel Spacing="{StaticResource Space4}" HorizontalAlignment="Center">
+                    <TextBlock
+                        res:Res.Key="Waveform_EmptyHint"
+                        MaxWidth="360"
+                        FontSize="{StaticResource FontBody}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <Border
+                        HorizontalAlignment="Center"
+                        Padding="{StaticResource PaddingToolbarPill}"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="{StaticResource RadiusControl}">
+                        <TextBlock
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontSize="{StaticResource FontCaption}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="temp=25.4, humi=60.2   |   1.25, 3.40, 5.60" />
+                    </Border>
+                </StackPanel>
             </Border>
         </Grid>
 

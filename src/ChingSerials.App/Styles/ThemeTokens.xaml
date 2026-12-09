@@ -44,7 +44,7 @@
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#ECECEC" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#1A1A1B" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F6F6F6" />
-            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F9FAFB" />
+            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F7F8FA" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Default">
@@ -76,7 +76,7 @@
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#343434" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#323232" />
-            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#1C1C1C" />
+            <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#141619" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">

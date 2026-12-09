@@ -158,6 +158,19 @@ public sealed partial class ReceiveViewportView : UserControl, IDisposable
     private void OnBufferCleared(object? sender, EventArgs e) =>
         LogCanvas.NotifyBufferCleared();
 
+    private void OnCopyVisibleClicked(object sender, RoutedEventArgs e) =>
+        FlashCopyIconAsync().Forget();
+
+    private async Task FlashCopyIconAsync()
+    {
+        CopyVisibleIcon.Glyph = "\uE73E";
+        await Task.Delay(700);
+        if (IsLoaded)
+        {
+            CopyVisibleIcon.Glyph = "\uE8C8";
+        }
+    }
+
     private void OnJumpToBottomRequested(object? sender, EventArgs e) =>
         LogCanvas.JumpToBottom();
 

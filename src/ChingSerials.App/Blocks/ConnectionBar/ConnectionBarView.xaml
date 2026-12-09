@@ -66,11 +66,26 @@
                 IsEnabled="{x:Bind ViewModel.IsConfigEditable, Mode=OneWay}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.SelectedPortTooltip, Mode=OneWay}">
                 <Grid>
-                    <TextBlock
-                        FontWeight="SemiBold"
-                        Text="{x:Bind ViewModel.SelectedPortPrimaryLabel, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis"
-                        Visibility="{x:Bind ViewModel.HasSelectedPort, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <Grid
+                        ColumnSpacing="{StaticResource Space2}"
+                        Visibility="{x:Bind ViewModel.HasSelectedPort, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource MonospaceFontFamily}"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.SelectedPortName, Mode=OneWay}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.SelectedPortDeviceSummary, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="{x:Bind ViewModel.EmptyPortPlaceholder, Mode=OneWay}"

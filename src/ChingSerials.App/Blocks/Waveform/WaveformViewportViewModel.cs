@@ -50,6 +50,12 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
     public partial string PauseGlyph { get; set; } = "\uE769";
 
     [ObservableProperty]
+    public partial string ExportCsvLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ExportPngLabel { get; set; } = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCsvPrefixVisible))]
     [NotifyPropertyChangedFor(nameof(IsRegexVisible))]
     public partial int ProtocolIndex { get; set; } = 1;
@@ -489,6 +495,8 @@ public sealed partial class WaveformViewportViewModel : ObservableObject, IDispo
             _localization.GetString("Waveform_Window30s.Content"),
             _localization.GetString("Waveform_Window60s.Content"),
             _localization.GetString("Waveform_WindowAll.Content"));
+        ExportCsvLabel = _localization.GetString("Waveform_ExportCsvButton.AutomationProperties.Name");
+        ExportPngLabel = _localization.GetString("Waveform_ExportPngButton.AutomationProperties.Name");
     }
 
     private static void ReplaceOptions(ObservableCollection<string> target, params string[] items)

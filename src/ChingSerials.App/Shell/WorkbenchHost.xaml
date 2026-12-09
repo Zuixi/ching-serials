@@ -16,6 +16,7 @@
             <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="OnClearViewportAccelerator" />
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFocusSearchAccelerator" />
             <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="OnTogglePauseAccelerator" />
+            <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="OnCommandPaletteAccelerator" />
             <KeyboardAccelerator Key="E" Modifiers="Control" Invoked="OnFocusSendComposerAccelerator" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnQuickSlotAccelerator" />
@@ -65,10 +66,11 @@
                 HorizontalContentAlignment="Stretch" />
         </StackPanel>
 
-        <!-- Region 2: Center ReceiveViewport + WaveformViewport split + Collapsible Resizable ToolShelf -->
+        <!-- Region 2: Center ReceiveViewport + WaveformViewport split + Collapsible ToolShelf + Always-Visible Activity Rail -->
         <Grid x:Name="WorkspaceGrid" Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -150,83 +152,34 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Panel Selector Strip -->
+                    <!-- Single-Row Drawer Header -->
                     <Border
                         Grid.Row="0"
                         Padding="{StaticResource PaddingToolbarStrip}"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="0,0,0,1">
-                        <Grid RowSpacing="{StaticResource Space2}">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="{StaticResource Space2}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                            <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                FontSize="{StaticResource FontSubhead}"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.ActiveToolPanelTitle, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis" />
 
-                                <TextBlock
-                                    Grid.Column="0"
-                                    VerticalAlignment="Center"
-                                    FontSize="{StaticResource FontSubhead}"
-                                    FontWeight="SemiBold"
-                                    Text="{x:Bind ViewModel.ActiveToolPanelTitle, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis" />
-
-                                <Button
-                                    res:Res.Key="ToolShelf_CloseButton"
-                                    Grid.Column="1"
-                                    Command="{x:Bind ViewModel.ToggleToolShelfCommand}"
-                                    Style="{StaticResource ToolbarIconButtonStyle}">
-                                    <FontIcon Glyph="&#xE711;" Style="{StaticResource ToolbarGlyphStyle}" />
-                                </Button>
-                            </Grid>
-
-                            <ScrollViewer
-                                Grid.Row="1"
-                                HorizontalScrollBarVisibility="Auto"
-                                HorizontalScrollMode="Auto"
-                                VerticalScrollBarVisibility="Disabled"
-                                VerticalScrollMode="Disabled">
-                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
-                                    <ItemsRepeater.Layout>
-                                        <StackLayout Orientation="Horizontal" Spacing="{StaticResource Space2}" />
-                                    </ItemsRepeater.Layout>
-                                    <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="shell:ToolPanelTabItem">
-                                            <Grid>
-                                                <Border
-                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                                    CornerRadius="{StaticResource RadiusChip}"
-                                                    IsHitTestVisible="False"
-                                                    Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                                <Button
-                                                    AutomationProperties.Name="{x:Bind Title}"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
-                                                    Click="OnToolPanelTabClicked"
-                                                    Style="{StaticResource ToolbarIconButtonStyle}"
-                                                    Tag="{x:Bind Id}"
-                                                    ToolTipService.ToolTip="{x:Bind Title}">
-                                                    <FontIcon Glyph="{x:Bind Glyph}" Style="{StaticResource ToolbarGlyphStyle}" />
-                                                </Button>
-                                                <Border
-                                                    Height="2"
-                                                    Margin="5,0"
-                                                    VerticalAlignment="Bottom"
-                                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                                    CornerRadius="1"
-                                                    IsHitTestVisible="False"
-                                                    Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsRepeater.ItemTemplate>
-                                </ItemsRepeater>
-                            </ScrollViewer>
+                            <Button
+                                res:Res.Key="ToolShelf_CloseButton"
+                                Grid.Column="1"
+                                Command="{x:Bind ViewModel.ToggleToolShelfCommand}"
+                                Style="{StaticResource ToolbarIconButtonStyle}">
+                                <FontIcon Glyph="&#xE711;" Style="{StaticResource ToolbarGlyphStyle}" />
+                            </Button>
                         </Grid>
                     </Border>
 
@@ -234,6 +187,79 @@
                     <ContentPresenter
                         Grid.Row="1"
                         Content="{x:Bind ViewModel.ActiveToolPanelView, Mode=OneWay}" />
+                </Grid>
+            </Border>
+
+            <!-- Always-Visible Right Activity Rail (with live background-task status dots + Command Palette trigger) -->
+            <Border
+                x:Name="ActivityRail"
+                Grid.Column="3"
+                Width="40"
+                Canvas.ZIndex="4"
+                Padding="4,8"
+                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="1,0,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ItemsRepeater Grid.Row="0" ItemsSource="{x:Bind ViewModel.ToolPanels, Mode=OneWay}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Orientation="Vertical" Spacing="{StaticResource Space2}" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="shell:ToolPanelTabItem">
+                                <Grid Height="{StaticResource HeightToolbar}">
+                                    <Border
+                                        Background="{ThemeResource SurfaceToggleOnBrush}"
+                                        CornerRadius="{StaticResource RadiusControl}"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <Button
+                                        AutomationProperties.Name="{x:Bind Title}"
+                                        Width="{StaticResource HeightToolbar}"
+                                        Height="{StaticResource HeightToolbar}"
+                                        Click="OnToolPanelTabClicked"
+                                        Style="{StaticResource ToolbarIconButtonStyle}"
+                                        Tag="{x:Bind Id}"
+                                        ToolTipService.ToolTip="{x:Bind Title}">
+                                        <FontIcon Glyph="{x:Bind Glyph}" Style="{StaticResource ToolbarGlyphStyle}" />
+                                    </Button>
+                                    <Border
+                                        Width="2"
+                                        Height="16"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                        CornerRadius="1"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind IsActive, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <Ellipse
+                                        Width="6"
+                                        Height="6"
+                                        Margin="0,4,5,0"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Fill="{ThemeResource LedActiveBrush}"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind HasRunningActivity, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+
+                    <Button
+                        Grid.Row="1"
+                        Width="{StaticResource HeightToolbar}"
+                        Height="{StaticResource HeightToolbar}"
+                        AutomationProperties.Name="Command Palette (Ctrl+Shift+P)"
+                        Click="OnCommandPaletteButtonClicked"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Ctrl+Shift+P">
+                        <FontIcon Glyph="&#xE756;" Style="{StaticResource ToolbarGlyphStyle}" />
+                    </Button>
                 </Grid>
             </Border>
         </Grid>
@@ -251,5 +277,89 @@
             Grid.Row="4"
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Stretch" />
+
+        <!-- Floating Global Command Palette Overlay (Ctrl+Shift+P) -->
+        <Grid
+            x:Name="CommandPaletteOverlay"
+            Grid.Row="0"
+            Grid.RowSpan="5"
+            Canvas.ZIndex="10"
+            Visibility="{x:Bind ViewModel.IsCommandPaletteOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Border
+                Background="{ThemeResource SmokeFillColorDefaultBrush}"
+                Tapped="OnCommandPaletteScrimTapped" />
+            <Border
+                Width="460"
+                MaxHeight="380"
+                Margin="0,56,0,0"
+                Padding="{StaticResource PaddingPanelRoot}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}">
+                <Grid RowSpacing="{StaticResource Space3}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBox
+                        x:Name="CommandPaletteSearchBox"
+                        Grid.Row="0"
+                        Height="{StaticResource HeightToolbar}"
+                        FontSize="{StaticResource FontBody}"
+                        PlaceholderText="{x:Bind ViewModel.CommandPalettePlaceholder, Mode=OneWay}"
+                        PreviewKeyDown="OnCommandPaletteSearchPreviewKeyDown"
+                        Text="{x:Bind ViewModel.CommandPaletteQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <ListView
+                        x:Name="CommandPaletteListView"
+                        Grid.Row="1"
+                        MaxHeight="300"
+                        IsItemClickEnabled="True"
+                        ItemClick="OnCommandPaletteItemClicked"
+                        ItemContainerStyle="{StaticResource PanelListItemStyle}"
+                        ItemsSource="{x:Bind ViewModel.FilteredPaletteItems, Mode=OneWay}"
+                        SelectionMode="Single">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="shell:CommandPaletteItem">
+                                <Grid Padding="{StaticResource PaddingCard}" ColumnSpacing="{StaticResource Space4}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon
+                                        Grid.Column="0"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Glyph="{x:Bind Glyph}"
+                                        Style="{StaticResource ToolbarGlyphStyle}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        FontSize="{StaticResource FontBody}"
+                                        Text="{x:Bind Title}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <Border Grid.Column="2" Style="{StaticResource ChipBorderStyle}">
+                                        <TextBlock Style="{StaticResource ChipMutedTextStyle}" Text="{x:Bind Category}" />
+                                    </Border>
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        FontFamily="{StaticResource MonospaceFontFamily}"
+                                        FontSize="{StaticResource FontCaption}"
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Text="{x:Bind Shortcut}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

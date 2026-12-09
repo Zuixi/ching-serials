@@ -1,7 +1,5 @@
-using ChingSerials.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 
 namespace ChingSerials.App.Blocks.StatusStrip;
 
@@ -29,12 +27,16 @@ public sealed partial class StatusStripView : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e) =>
         ViewModel.PausePolling();
 
-    private void OnDragSpacerPointerPressed(object sender, PointerRoutedEventArgs e)
+    private void OnResetCountersClicked(object sender, RoutedEventArgs e) =>
+        FlashResetIconAsync().Forget();
+
+    private async Task FlashResetIconAsync()
     {
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        ResetCountersIcon.Glyph = "\uE73E";
+        await Task.Delay(700);
+        if (IsLoaded)
         {
-            e.Handled = true;
-            WindowDpiHelper.BeginNativeWindowDrag(XamlRoot);
+            ResetCountersIcon.Glyph = "\uE777";
         }
     }
 }

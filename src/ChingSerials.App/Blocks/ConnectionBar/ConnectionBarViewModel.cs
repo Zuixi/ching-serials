@@ -106,6 +106,12 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
     public partial string SelectedPortPrimaryLabel { get; set; }
 
     [ObservableProperty]
+    public partial string SelectedPortName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedPortDeviceSummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string SelectedPortTooltip { get; set; }
 
     [ObservableProperty]
@@ -568,19 +574,45 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         if (item is null)
         {
             SelectedPortPrimaryLabel = string.Empty;
+            SelectedPortName = string.Empty;
+            SelectedPortDeviceSummary = string.Empty;
             SelectedPortTooltip = EmptyPortPlaceholder;
             return;
         }
 
-        SelectedPortPrimaryLabel = item.PrimaryLabel.Contains(item.Descriptor.PortName, StringComparison.OrdinalIgnoreCase)
-            ? item.PrimaryLabel
-            : $"{item.Descriptor.PortName} · {item.PrimaryLabel}";
+        SelectedPortName = item.Descriptor.PortName;
+        SelectedPortDeviceSummary = ExtractDeviceSummary(item.PrimaryLabel, item.Descriptor.PortName);
+        SelectedPortPrimaryLabel = string.IsNullOrWhiteSpace(SelectedPortDeviceSummary)
+            ? SelectedPortName
+            : $"{SelectedPortName} · {SelectedPortDeviceSummary}";
         var baseTooltip = string.IsNullOrWhiteSpace(item.SecondaryLabel)
             ? item.PrimaryLabel
             : $"{item.PrimaryLabel}\n{item.SecondaryLabel}";
         SelectedPortTooltip = item.IsLeasedByOtherTab && !string.IsNullOrWhiteSpace(item.LeaseBadgeText)
             ? $"{baseTooltip}\n{item.LeaseBadgeText}"
             : baseTooltip;
+    }
+
+    private static string ExtractDeviceSummary(string primaryLabel, string portName)
+    {
+        if (string.IsNullOrWhiteSpace(primaryLabel))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = primaryLabel.Trim();
+        if (string.Equals(trimmed, portName, StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        var suffix = $"({portName})";
+        if (trimmed.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed[..^suffix.Length].Trim();
+        }
+
+        return trimmed;
     }
 
     private void OnAppSettingsChanged(object? sender, AppSettings settings) =>

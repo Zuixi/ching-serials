@@ -28,6 +28,7 @@ public sealed partial class WorkbenchHost : UserControl
     private const double MinOverlayScrimWidth = 120;
     private const double MinViewportWidth = 440;
     private const double ShelfSizerWidth = 10;
+    private const double ActivityRailWidth = 40;
     private const double LayoutDimensionEpsilon = 0.5;
 
     private readonly IMessenger _messenger;
@@ -265,11 +266,12 @@ public sealed partial class WorkbenchHost : UserControl
 
         if (isOverlay)
         {
+            var availableWidth = Math.Max(0, width - ActivityRailWidth);
             var maxOverlayWidth = Math.Floor(Math.Max(
                 MinShelfWidth,
-                Math.Min(MaxOverlayShelfWidth, width - MinOverlayScrimWidth - ShelfSizerWidth)));
+                Math.Min(MaxOverlayShelfWidth, availableWidth - MinOverlayScrimWidth - ShelfSizerWidth)));
             var defaultOverlayWidth = Math.Floor(Math.Clamp(
-                width - MinViewportWidth,
+                availableWidth - MinViewportWidth,
                 MinShelfWidth,
                 Math.Min(DefaultShelfWidth, maxOverlayWidth)));
             _overlayShelfWidth = _isOverlayMode
@@ -281,13 +283,14 @@ public sealed partial class WorkbenchHost : UserControl
             SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.MaxWidthProperty, ToolShelfContainer.MaxWidth, maxOverlayWidth);
             SetDimensionIfChanged(ToolShelfContainer, FrameworkElement.WidthProperty, ToolShelfContainer.Width, _overlayShelfWidth);
             SetBorderChromeIfChanged(ShelfSizer, new Thickness(1, 1, 0, 1), new CornerRadius(8, 0, 0, 8));
-            SetBorderChromeIfChanged(ToolShelfContainer, new Thickness(0, 1, 1, 1), new CornerRadius(0));
+            SetBorderChromeIfChanged(ToolShelfContainer, new Thickness(0, 1, 0, 1), new CornerRadius(0));
         }
         else
         {
+            var availableWidth = Math.Max(0, width - ActivityRailWidth);
             var maxDockedWidth = Math.Floor(Math.Max(
                 MinShelfWidth,
-                Math.Min(MaxShelfWidth, width - MinViewportWidth - ShelfSizerWidth)));
+                Math.Min(MaxShelfWidth, availableWidth - MinViewportWidth - ShelfSizerWidth)));
             var effectiveDockedWidth = Math.Round(Math.Clamp(_preferredDockedWidth, MinShelfWidth, maxDockedWidth));
 
             SetColumnSpanIfChanged(CenterPane, 1);
@@ -391,6 +394,83 @@ public sealed partial class WorkbenchHost : UserControl
     {
         args.Handled = true;
         _messenger.Send(new TogglePauseScrollMessage());
+    }
+
+    private void OnCommandPaletteAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OpenCommandPaletteUi();
+    }
+
+    private void OnCommandPaletteButtonClicked(object sender, RoutedEventArgs e) =>
+        OpenCommandPaletteUi();
+
+    private void OpenCommandPaletteUi()
+    {
+        if (ViewModel.IsCommandPaletteOpen)
+        {
+            ViewModel.CloseCommandPalette();
+            return;
+        }
+
+        ViewModel.OpenCommandPalette();
+        if (ViewModel.FilteredPaletteItems.Count > 0)
+        {
+            CommandPaletteListView.SelectedIndex = 0;
+        }
+
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            CommandPaletteSearchBox.Focus(FocusState.Programmatic);
+            CommandPaletteSearchBox.SelectAll();
+        });
+    }
+
+    private void OnCommandPaletteScrimTapped(object sender, TappedRoutedEventArgs e) =>
+        ViewModel.CloseCommandPalette();
+
+    private void OnCommandPaletteItemClicked(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CommandPaletteItem item)
+        {
+            ViewModel.ExecuteCommandPaletteItem(item);
+        }
+    }
+
+    private void OnCommandPaletteSearchPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            ViewModel.CloseCommandPalette();
+            return;
+        }
+
+        var count = ViewModel.FilteredPaletteItems.Count;
+        if (e.Key == VirtualKey.Down && count > 0)
+        {
+            e.Handled = true;
+            var next = (CommandPaletteListView.SelectedIndex + 1) % count;
+            CommandPaletteListView.SelectedIndex = next;
+            CommandPaletteListView.ScrollIntoView(ViewModel.FilteredPaletteItems[next]);
+            return;
+        }
+
+        if (e.Key == VirtualKey.Up && count > 0)
+        {
+            e.Handled = true;
+            var prev = CommandPaletteListView.SelectedIndex <= 0 ? count - 1 : CommandPaletteListView.SelectedIndex - 1;
+            CommandPaletteListView.SelectedIndex = prev;
+            CommandPaletteListView.ScrollIntoView(ViewModel.FilteredPaletteItems[prev]);
+            return;
+        }
+
+        if (e.Key == VirtualKey.Enter && count > 0)
+        {
+            e.Handled = true;
+            var index = Math.Clamp(CommandPaletteListView.SelectedIndex, 0, count - 1);
+            ViewModel.ExecuteCommandPaletteItem(ViewModel.FilteredPaletteItems[index]);
+        }
     }
 
     private void OnFocusSendComposerAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
