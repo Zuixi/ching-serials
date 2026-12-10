@@ -37,7 +37,8 @@ public sealed class CliSessionHostStreamTests
         stdin.Enqueue(payload);
         stdin.Complete();
 
-        harness.Transports.WriteDelay = TimeSpan.FromMilliseconds(800);
+        var releaseWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Transports.WriteGate = releaseWrite.Task;
         var run = harness.RunConnectAsync(HostTestHarness.Options() with { IdleExitMs = 200 }, stdin);
         var transport = await HostScenario.WaitForOpenAsync(harness);
 
@@ -45,6 +46,7 @@ public sealed class CliSessionHostStreamTests
         harness.Time.Advance(TimeSpan.FromSeconds(5));
         Assert.False(run.IsCompleted, "idle exit must not fire before the TX queue drains");
 
+        releaseWrite.TrySetResult();
         await TestWait.AdvanceUntilAsync(
             harness.Time,
             () => run.IsCompleted,
@@ -62,12 +64,15 @@ public sealed class CliSessionHostStreamTests
         var payload = "must-not-be-lost"u8.ToArray();
         stdin.Enqueue(payload);
 
-        harness.Transports.WriteDelay = TimeSpan.FromMilliseconds(200);
+        var releaseFirstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Transports.WriteGate = releaseFirstWrite.Task;
         var run = harness.RunConnectAsync(HostTestHarness.Options() with { IdleExitMs = 300 }, stdin);
         var first = await HostScenario.WaitForOpenAsync(harness);
-        first.NextWriteError = SerialErrorKind.DeviceRemoved;
-
         await TestWait.UntilAsync(() => first.WriteCallCount >= 1, "the write must be attempted");
+        first.NextWriteError = SerialErrorKind.DeviceRemoved;
+        harness.Transports.WriteGate = null;
+        releaseFirstWrite.TrySetResult();
+
         await TestWait.AdvanceUntilAsync(
             harness.Time,
             () => harness.Transports.Created.Count == 2 && harness.Transports.Last!.IsOpen,
@@ -94,13 +99,17 @@ public sealed class CliSessionHostStreamTests
         var payload = "cannot-send"u8.ToArray();
         stdin.Enqueue(payload);
 
-        harness.Transports.WriteDelay = TimeSpan.FromMilliseconds(200);
+        var releaseFirstWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Transports.WriteGate = releaseFirstWrite.Task;
         var run = harness.RunConnectAsync(
             HostTestHarness.Options() with { ReconnectTimeoutMs = 1_000 },
             stdin);
         var transport = await HostScenario.WaitForOpenAsync(harness);
+        await TestWait.UntilAsync(() => transport.WriteCallCount >= 1, "the write must be attempted");
         harness.Discovery.SetPorts([], raiseEvent: false);
         transport.NextWriteError = SerialErrorKind.DeviceRemoved;
+        harness.Transports.WriteGate = null;
+        releaseFirstWrite.TrySetResult();
 
         await TestWait.AdvanceUntilAsync(
             harness.Time,

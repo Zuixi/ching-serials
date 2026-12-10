@@ -46,6 +46,8 @@ internal sealed class FakeSerialTransport : ISerialTransport
 
     public TimeSpan WriteDelay { get; set; }
 
+    public Task? WriteGate { get; set; }
+
     public SerialErrorKind? OpenError { get; set; }
 
     public SerialErrorKind? NextWriteError { get; set; }
@@ -178,6 +180,11 @@ internal sealed class FakeSerialTransport : ISerialTransport
     public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
         WriteCallCount++;
+        if (WriteGate is { } gate)
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+        }
+
         if (WriteDelay > TimeSpan.Zero)
         {
             await Task.Delay(WriteDelay, DelayProvider ?? TimeProvider.System, ct).ConfigureAwait(false);
@@ -324,6 +331,8 @@ internal sealed class FakeSerialTransportFactory : ISerialTransportFactory
 
     public TimeSpan WriteDelay { get; set; }
 
+    public Task? WriteGate { get; set; }
+
     public bool EchoWrites { get; set; }
 
     public Func<int, SerialErrorKind?>? OpenErrorForIndex { get; set; }
@@ -356,6 +365,7 @@ internal sealed class FakeSerialTransportFactory : ISerialTransportFactory
         {
             OpenDelay = OpenDelay,
             WriteDelay = WriteDelay,
+            WriteGate = WriteGate,
             DelayProvider = DelayProvider,
             EchoWrites = EchoWrites,
             OpenError = null,
