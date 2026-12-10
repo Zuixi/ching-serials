@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace ChingSerials.Core.Storage;
 
@@ -17,6 +18,9 @@ public sealed class AtomicJsonStore : IAtomicJsonStore
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() },
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(
+            StorageJsonContext.Default,
+            new DefaultJsonTypeInfoResolver()),
     };
 
     public async Task<T> ReadOrDefaultAsync<T>(string filePath, Func<T> defaultFactory, CancellationToken ct = default)
@@ -251,5 +255,5 @@ public sealed class AtomicJsonStore : IAtomicJsonStore
         }
     }
 
-    private sealed record VersionedEnvelope<T>(int SchemaVersion, T Data);
+    internal sealed record VersionedEnvelope<T>(int SchemaVersion, T Data);
 }

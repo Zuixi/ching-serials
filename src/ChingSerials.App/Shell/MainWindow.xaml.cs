@@ -6,6 +6,7 @@ using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Forwarding;
 using ChingSerials.Core.Modbus;
 using ChingSerials.Core.Storage;
+using ChingSerials.Core.Transport;
 using ChingSerials.Core.Updates;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -703,18 +704,30 @@ public sealed partial class MainWindow : Window
 
     private async Task InitializeWorkspaceAsync()
     {
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
-            await Task.WhenAll(
-                _settingsStore.LoadAsync(),
+            // Phase 0 (critical path): load only what is required to render the workbench and
+            // make the Connect button immediately usable, while enumerating ports off the UI thread.
+            var settingsTask = _settingsStore.LoadAsync();
+            var profilesTask = _profileStore.LoadAsync();
+            var initialPortsTask = Task.Run(() => _discovery.GetPorts());
+
+            // Phase 1 (deferred): kick off secondary panel/history/update stores in parallel
+            // without blocking initial port readiness or first connect.
+            var deferredStoresTask = Task.WhenAll(
                 _updateStateStore.LoadAsync(),
-                _profileStore.LoadAsync(),
                 _quickCommandStore.LoadAsync(),
                 _autoReplyRuleStore.LoadAsync(),
                 _forwardRuleStore.LoadAsync(),
                 _sendHistoryStore.LoadAsync(),
                 _sequenceDefinitionStore.LoadAsync(),
                 _modbusConfigStore.LoadAsync());
+
+            await Task.WhenAll(settingsTask, profilesTask, initialPortsTask);
+            var initialPorts = await initialPortsTask;
+            var p0Ms = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            Trace.TraceInformation($"[ChingSerials.App] Startup P0 ready in {p0Ms:F1} ms ({initialPorts.Count} port(s)).");
 
             var settings = _settingsStore.Current;
             _dispatcher.Enqueue(() =>
@@ -727,7 +740,7 @@ public sealed partial class MainWindow : Window
                 ApplySavedWindowBounds(settings.MainWindowBounds);
                 _localization.SetLanguage(settings.Language);
                 _themeService.ApplyTheme(settings.Theme);
-                _tabCoordinator.InitializeOpenTabsFromSettings(settings);
+                _tabCoordinator.InitializeOpenTabsFromSettings(settings, initialPorts);
                 RefreshAllTabHeaders();
                 UpdateWindowTitle();
                 ScheduleDragRectanglesUpdate();
@@ -735,15 +748,27 @@ public sealed partial class MainWindow : Window
 
             if (!_isClosing)
             {
+                // Reuses the P0 discovery snapshot internally (zero duplicate CfgMgr32 pass).
                 _discovery.StartWatching();
-                _updateCoordinator.ScheduleStartupCheckIfEligible(_isMinimizedLaunch);
-                try
+
+                // Warm up RJCP.SerialPortStream off the UI thread before the user clicks Connect.
+                _ = Task.Run(SerialPortStreamTransport.WarmUp);
+
+                await deferredStoresTask;
+                var totalInitMs = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+                Trace.TraceInformation($"[ChingSerials.App] Startup P1 complete in {totalInitMs:F1} ms.");
+
+                if (!_isClosing)
                 {
-                    await _mcpHostManager.StartAsync();
-                }
-                catch (Exception ex)
-                {
-                    Trace.TraceError($"[ChingSerials.App] Failed starting the MCP host: {ex}");
+                    _updateCoordinator.ScheduleStartupCheckIfEligible(_isMinimizedLaunch);
+                    try
+                    {
+                        await _mcpHostManager.StartAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.TraceError($"[ChingSerials.App] Failed starting the MCP host: {ex}");
+                    }
                 }
             }
         }

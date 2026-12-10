@@ -19,6 +19,7 @@ public sealed class Win32PortDiscoveryService : IPortDiscoveryService
     private PCM_NOTIFY_CALLBACK? _callbackDelegate;
     private Timer? _debounceTimer;
     private IReadOnlyList<PortDescriptor> _lastSnapshot = [];
+    private bool _hasSnapshot;
     private bool _isWatching;
     private volatile bool _disposed;
 
@@ -45,6 +46,7 @@ public sealed class Win32PortDiscoveryService : IPortDiscoveryService
         lock (_syncLock)
         {
             _lastSnapshot = current;
+            _hasSnapshot = true;
         }
 
         return current;
@@ -60,7 +62,13 @@ public sealed class Win32PortDiscoveryService : IPortDiscoveryService
                 return;
             }
 
-            _lastSnapshot = _enumerator();
+            // Reuse the most recent snapshot if GetPorts() already enumerated on startup,
+            // avoiding a redundant synchronous CfgMgr32 pass.
+            if (!_hasSnapshot)
+            {
+                _lastSnapshot = _enumerator();
+                _hasSnapshot = true;
+            }
             _debounceTimer = new Timer(OnDebounceTimerElapsed, null, Timeout.Infinite, Timeout.Infinite);
             _callbackDelegate = OnDeviceNotification;
 

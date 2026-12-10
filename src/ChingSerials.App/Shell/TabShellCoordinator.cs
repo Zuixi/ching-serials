@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ChingSerials.App.Services;
+using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Session;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
@@ -443,7 +444,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
         return entry?.HostView;
     }
 
-    internal void InitializeOpenTabsFromSettings(AppSettings settings)
+    internal void InitializeOpenTabsFromSettings(AppSettings settings, IReadOnlyList<PortDescriptor>? preloadedPorts = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -476,7 +477,7 @@ public sealed class TabShellCoordinator : ITabShellCoordinator, IAsyncDisposable
                 bus.MonitorSession.AutoReconnectEnabled = settings.AutoReconnect;
             }
 
-            entry.HostView?.InitializeAfterSettingsLoaded(settings);
+            entry.HostView?.InitializeAfterSettingsLoaded(settings, preloadedPorts);
             entry.BusHostView?.InitializeAfterSettingsLoaded(settings);
         }
     }

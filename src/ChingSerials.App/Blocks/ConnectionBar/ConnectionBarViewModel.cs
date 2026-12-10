@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
@@ -241,13 +242,20 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         (SessionState is SessionState.Connected or SessionState.Reconnecting)
         || (!IsBusy && SelectedPortItem is { IsSelectable: true } && HasValidBaud);
 
-    public void InitializeFromSettings(AppSettings settings)
+    public void InitializeFromSettings(AppSettings settings, IReadOnlyList<PortDescriptor>? preloadedPorts = null)
     {
         AutoReconnect = settings.AutoReconnect;
         _workspace.Session.AutoReconnectEnabled = settings.AutoReconnect;
         _recentBaudRates = settings.RecentBaudRates ?? [];
         RebuildBaudRateOptions();
-        RefreshPorts();
+        if (preloadedPorts is not null)
+        {
+            ApplyPortsList(preloadedPorts);
+        }
+        else
+        {
+            RefreshPorts();
+        }
     }
 
     [RelayCommand]
@@ -288,6 +296,8 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
 
         IsBusy = true;
         OnPropertyChanged(nameof(CanToggleConnection));
+        AppSettings? settingsToPersist = null;
+        var connectStartedAt = Stopwatch.GetTimestamp();
         try
         {
             await _workspace.ConnectSelectedAsync();
@@ -297,20 +307,31 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
                 return;
             }
 
-            // Persist each concern under its own condition, then write the settings once.
-            var updated = _settingsStore.Current;
+            var connectElapsedMs = Stopwatch.GetElapsedTime(connectStartedAt).TotalMilliseconds;
+            Trace.TraceInformation(
+                $"[ChingSerials.App] ConnectSelectedAsync({SelectedPortItem.Descriptor.PortName}) completed in {connectElapsedMs:F1} ms.");
 
-            // Recent baud rates are a global user preference, independent of device identity.
+            // Persist each concern only when its value actually changed, avoiding redundant
+            // AtomicJsonStore writes on repeat connects to the same device and baud rate.
+            var current = _settingsStore.Current;
+            var updated = current;
+
             if (BaudRateRules.TryParse(BaudRateText, out var openedBaud))
             {
-                _recentBaudRates = BaudRateRules.RecordRecent(_recentBaudRates, openedBaud);
-                RebuildBaudRateOptions();
-                updated = updated with { RecentBaudRates = _recentBaudRates };
+                var nextRecent = BaudRateRules.RecordRecent(_recentBaudRates, openedBaud);
+                if (!nextRecent.AsSpan().SequenceEqual(_recentBaudRates))
+                {
+                    _recentBaudRates = nextRecent;
+                    RebuildBaudRateOptions();
+                    updated = updated with { RecentBaudRates = _recentBaudRates };
+                }
             }
 
             var fingerprint = SelectedPortItem.Descriptor.Identity.Fingerprint;
             if (!string.IsNullOrWhiteSpace(fingerprint)
-                && !fingerprint.Equals(SwitchableSerialTransportFactory.DemoFingerprint, StringComparison.OrdinalIgnoreCase))
+                && !fingerprint.Equals(SwitchableSerialTransportFactory.DemoFingerprint, StringComparison.OrdinalIgnoreCase)
+                && (!string.Equals(updated.LastDeviceFingerprint, fingerprint, StringComparison.Ordinal)
+                    || updated.AutoReconnect != AutoReconnect))
             {
                 updated = updated with
                 {
@@ -319,9 +340,9 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
                 };
             }
 
-            if (!ReferenceEquals(updated, _settingsStore.Current))
+            if (!ReferenceEquals(updated, current))
             {
-                await _settingsStore.SaveAsync(updated);
+                settingsToPersist = updated;
             }
         }
         catch (OperationCanceledException)
@@ -340,6 +361,27 @@ public sealed partial class ConnectionBarViewModel : ObservableObject, IRecipien
         {
             IsBusy = false;
             OnPropertyChanged(nameof(CanToggleConnection));
+        }
+
+        if (settingsToPersist is not null)
+        {
+            PersistPostConnectSettingsAsync(settingsToPersist).Forget();
+        }
+    }
+
+    private async Task PersistPostConnectSettingsAsync(AppSettings updated)
+    {
+        try
+        {
+            await _settingsStore.SaveAsync(updated).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // App shutting down.
+        }
+        catch (StorageException ex)
+        {
+            _dispatcher.Enqueue(() => SurfaceStorageError(ex));
         }
     }
 

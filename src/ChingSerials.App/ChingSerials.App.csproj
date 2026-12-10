@@ -55,6 +55,16 @@
     <InternalsVisibleTo Include="ChingSerials.App.Tests" />
   </ItemGroup>
 
+  <!-- Exclude cold/lazy or oversized projection assemblies from ReadyToRun so hot startup/connect
+       assemblies stay native-precompiled while keeping the self-contained bundle within budget. -->
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+    <PublishReadyToRunExclude Include="ScottPlot.dll" />
+    <PublishReadyToRunExclude Include="SkiaSharp.dll" />
+    <PublishReadyToRunExclude Include="ModelContextProtocol.Core.dll" />
+    <PublishReadyToRunExclude Include="ModelContextProtocol.AspNetCore.dll" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\ChingSerials.Core\ChingSerials.Core.csproj" />
     <ProjectReference Include="..\ChingSerials.Mcp.Protocol\ChingSerials.Mcp.Protocol.csproj" />
