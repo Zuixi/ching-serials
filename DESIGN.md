@@ -622,9 +622,11 @@ Two toolbar-plane rows owned by `ReceiveViewportView.xaml` ([Spec 08 §1](docs/s
   - Right: 28 DIP icon controls (`IconSizeToolbar` = 13 DIP) for Timestamps, Show TX,
     ANSI Colors, Pause Auto-Scroll (`Ctrl+P`), Search (`Ctrl+F`), Copy Visible, and Clear
     (`Ctrl+L`). Icon toggles use `ToolbarIconToggleButtonStyle` (quiet `SurfaceToggleOnBrush`
-    checked fill; Pause tints its glyph with `ReconnectingStatusBrush` while paused). Every
-    icon button carries a localized tooltip and accessible name (enforced by
-    `UiStyleGuardTests.AppXaml_ButtonsCarryAccessibleNames`).
+    checked fill); Pause Auto-Scroll switches between Pause (`\uE769`, flat resting button)
+    while live and Play/Resume (`\uE768`, `ReconnectingStatusBrush` border +
+    `CautionToggleOnForegroundBrush` glyph) while paused, with state-specific
+    tooltip/accessible labels. Every icon button carries a localized tooltip and accessible
+    name (enforced by `UiStyleGuardTests.AppXaml_ButtonsCarryAccessibleNames`).
 - **Search & Filter Strip (`Ctrl+F`):** Renders on the toolbar plane directly beneath
   the Receive Toolbar — **never floats over received bytes**. Contains query `TextBox`
   with inline regex error outline/icon, Case / Regex / Filter segmented toggles, mono

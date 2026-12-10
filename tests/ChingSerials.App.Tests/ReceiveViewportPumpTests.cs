@@ -548,6 +548,37 @@ public sealed class ReceiveViewportPumpTests
         }
     }
 
+    [Fact]
+    public async Task PauseButtonPresentation_DistinguishesFollowingAndPausedStates()
+    {
+        await using var env = new TestEnvironment();
+        await using var workspace = env.CreateSerialWorkspace();
+        var dispatcher = new QueuedUiDispatcher();
+        using var dialogService = new WinUiDialogService();
+        using var vm = new ReceiveViewportViewModel(
+            workspace,
+            env.SettingsStore,
+            new SettingsWindowService(null!),
+            env.Localization,
+            dialogService,
+            dispatcher,
+            env.Messenger);
+
+        Assert.False(vm.IsScrollPaused);
+        Assert.Equal("\uE769", vm.PauseGlyph);
+        Assert.Equal("ReceiveViewport_PauseActionTooltip", vm.PauseButtonTooltip);
+
+        vm.TogglePauseScroll();
+        Assert.True(vm.IsScrollPaused);
+        Assert.Equal("\uE768", vm.PauseGlyph);
+        Assert.Equal("ReceiveViewport_ResumeActionTooltip", vm.PauseButtonTooltip);
+
+        vm.JumpToBottom();
+        Assert.False(vm.IsScrollPaused);
+        Assert.Equal("\uE769", vm.PauseGlyph);
+        Assert.Equal("ReceiveViewport_PauseActionTooltip", vm.PauseButtonTooltip);
+    }
+
     private static void AppendSyntheticFrames(IRawFrameStore store, long startSeq, int count)
     {
         var now = DateTimeOffset.UtcNow;

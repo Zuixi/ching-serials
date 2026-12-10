@@ -160,6 +160,8 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
             ViewportFontSizeText = "13 pt";
             ViewportFontFamilyLabel = string.Empty;
             JumpToBottomText = string.Empty;
+            PauseGlyph = "\uE769";
+            PauseButtonTooltip = string.Empty;
             SearchQuery = string.Empty;
             RegexErrorTooltip = string.Empty;
             MatchCountText = string.Empty;
@@ -580,6 +582,7 @@ public sealed partial class ReceiveViewportViewModel : ObservableObject,
         }
 
         UpdateJumpToBottomText();
+        UpdatePauseButtonState();
         UpdateFontReadouts();
 
         // Capture current mode BEFORE replacing ItemsSource: WinUI ComboBox TwoWay binding
