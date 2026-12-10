@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Imperative quality gate runner for Ching Serials.
     Shared by local developers, AI coding agents, Git hooks, and GitHub Actions CI.
@@ -477,7 +477,7 @@ function Invoke-FullExtraGates {
         if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 
         $numericVersion = if ($Version -match '^(\d+\.\d+\.\d+(?:\.\d+)?)') { $Matches[1] } else { '0.0.8' }
-        & dotnet publish $AppProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $publishDir --nologo
+        & dotnet publish $AppProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:PublishReadyToRun=true -p:Version=$numericVersion -p:InformationalVersion=$Version -o $publishDir --nologo
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)." }
 
         $exe = Join-Path $publishDir 'ChingSerials.App.exe'
@@ -508,7 +508,7 @@ function Invoke-FullExtraGates {
             $stageDir = Join-Path $env:TEMP ("ching-mcp-stage-" + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
             try {
-                & dotnet publish $McpProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $stageDir --nologo
+                & dotnet publish $McpProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:PublishReadyToRun=true -p:Version=$numericVersion -p:InformationalVersion=$Version -o $stageDir --nologo
                 if ($LASTEXITCODE -ne 0) { throw "dotnet publish ChingSerials.Mcp failed (exit $LASTEXITCODE)." }
 
                 $mcpArtifacts = @(
@@ -707,9 +707,9 @@ function Invoke-FullExtraGates {
             $cliStageDir = Join-Path $env:TEMP ("ching-cli-stage-" + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Force -Path $cliStageDir | Out-Null
             try {
-                # PublishReadyToRun must stay OFF (M13.0 Q6/Q7/Q14): enabling R2R for the CLI alone
-                # changes the staged ChingSerials.Core.dll SHA-256 and breaks parity with the App build.
-                & dotnet publish $CliProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:Version=$numericVersion -p:InformationalVersion=$Version -o $cliStageDir --nologo
+                # PublishReadyToRun must match the App publish setting (M13.0 Q6/Q7/Q14): both App and CLI
+                # publish with R2R=true so ChingSerials.Core.dll stays deterministic and SHA-256 identical.
+                & dotnet publish $CliProj -c Release -r win-x64 --self-contained -p:Platform=x64 -p:PublishReadyToRun=true -p:Version=$numericVersion -p:InformationalVersion=$Version -o $cliStageDir --nologo
                 if ($LASTEXITCODE -ne 0) { throw "dotnet publish ChingSerials.Cli failed (exit $LASTEXITCODE)." }
 
                 $cliArtifacts = @(

@@ -5,6 +5,7 @@ using ChingSerials.App.Blocks.SendComposer;
 using ChingSerials.App.Blocks.StatusStrip;
 using ChingSerials.App.Blocks.Waveform;
 using ChingSerials.App.Controls;
+using ChingSerials.Core.Discovery;
 using ChingSerials.Core.Storage;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
@@ -95,9 +96,9 @@ public sealed partial class WorkbenchHost : UserControl
     internal Task CancelPendingZoomPersistenceAsync() =>
         _receiveViewport.ViewModel.CancelPendingZoomPersistenceAsync();
 
-    public void InitializeAfterSettingsLoaded(AppSettings settings)
+    public void InitializeAfterSettingsLoaded(AppSettings settings, IReadOnlyList<PortDescriptor>? preloadedPorts = null)
     {
-        _connectionBar.ViewModel.InitializeFromSettings(settings);
+        _connectionBar.ViewModel.InitializeFromSettings(settings, preloadedPorts);
         ViewModel.ApplySavedLayout(settings);
 
         // Seed this tab only; other open tabs keep their own live layout. This must not write

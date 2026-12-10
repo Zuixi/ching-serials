@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ChingSerials.Core.Discovery.Native;
 using RJCP.IO.Ports;
 
@@ -12,6 +13,7 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 {
     private const int DefaultReadBufferSize = 65536;
     private const int DefaultWriteBufferSize = 16384;
+    private static int _warmedUp;
 
     private readonly Lock _stateLock = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -72,6 +74,32 @@ public sealed class SerialPortStreamTransport : ISerialTransport
 
     public event EventHandler<PinSignals>? PinChanged;
 
+    /// <summary>
+    /// Pre-loads the RJCP.SerialPortStream assembly graph and runs its static/type initialization
+    /// on a background thread without opening any COM port or toggling DTR/RTS lines.
+    /// </summary>
+    public static void WarmUp()
+    {
+        if (Interlocked.Exchange(ref _warmedUp, 1) != 0)
+        {
+            return;
+        }
+
+        var startedAt = Stopwatch.GetTimestamp();
+        try
+        {
+            using var stream = new SerialPortStream();
+            _ = stream.IsOpen;
+            var elapsedMs = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            Trace.TraceInformation($"[ChingSerials.Core.Transport] SerialPortStream warmup completed in {elapsedMs:F1} ms.");
+        }
+        catch (Exception ex)
+        {
+            // Never allow background warmup to fault the process; first real OpenAsync will surface any real error.
+            Trace.TraceWarning($"[ChingSerials.Core.Transport] SerialPortStream warmup skipped: {ex.Message}");
+        }
+    }
+
     public async Task OpenAsync(string portName, SerialConfig config, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -85,23 +113,29 @@ public sealed class SerialPortStreamTransport : ISerialTransport
         ISerialPortStreamHandle? candidate = null;
         CancellationTokenSource? closeCts = null;
 
+        var openStartedAt = Stopwatch.GetTimestamp();
         try
         {
             ct.ThrowIfCancellationRequested();
 
+            var createStartedAt = Stopwatch.GetTimestamp();
             candidate = _streamFactory(normalizedPort, config);
+            var createMs = Stopwatch.GetElapsedTime(createStartedAt).TotalMilliseconds;
             closeCts = new CancellationTokenSource();
 
             var streamToOpen = candidate;
             // Ownership of streamToOpen transfers to the cancellation-safe opener until it completes.
             candidate = null;
+            var osOpenStartedAt = Stopwatch.GetTimestamp();
             await OpenWithDeferredCleanupAsync(
                 streamToOpen,
                 static s => s.Open(),
                 DisposeStreamSafely,
                 ct);
+            var osOpenMs = Stopwatch.GetElapsedTime(osOpenStartedAt).TotalMilliseconds;
             candidate = streamToOpen;
 
+            var pinsStartedAt = Stopwatch.GetTimestamp();
             PinSignals initialPins;
             lock (_stateLock)
             {
@@ -127,6 +161,11 @@ public sealed class SerialPortStreamTransport : ISerialTransport
                 candidate = null;
                 closeCts = null;
             }
+
+            var pinsMs = Stopwatch.GetElapsedTime(pinsStartedAt).TotalMilliseconds;
+            var totalMs = Stopwatch.GetElapsedTime(openStartedAt).TotalMilliseconds;
+            Trace.TraceInformation(
+                $"[ChingSerials.Core.Transport] Opened {normalizedPort}@{config.BaudRate} in {totalMs:F1} ms (create={createMs:F1} ms, osOpen={osOpenMs:F1} ms, pins={pinsMs:F1} ms).");
 
             PinChanged?.Invoke(this, initialPins);
         }
