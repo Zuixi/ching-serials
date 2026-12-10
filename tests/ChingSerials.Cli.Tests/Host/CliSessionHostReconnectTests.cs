@@ -15,10 +15,13 @@ public sealed class CliSessionHostReconnectTests
         var run = harness.RunConnectAsync(HostTestHarness.Options() with { LogPath = logPath });
         var transport = await HostScenario.WaitForOpenAsync(harness);
 
+        transport.DelayProvider = harness.Time;
+        harness.Transports.DelayProvider = harness.Time;
         transport.WriteDelay = TimeSpan.FromMilliseconds(200);
         harness.Transports.WriteDelay = TimeSpan.FromMilliseconds(200);
         transport.NextWriteError = SerialErrorKind.DeviceRemoved;
         harness.Console.EnqueueInput("x\r");
+        await TestWait.UntilAsync(() => transport.WriteCallCount >= 1, "the write must be attempted");
 
         await TestWait.AdvanceUntilAsync(
             harness.Time,
