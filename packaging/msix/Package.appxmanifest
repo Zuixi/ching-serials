@@ -10,7 +10,7 @@
   <Identity
     Name="wenqing-zhong.Ching-Serials"
     Publisher="CN=2EF60133-655B-499D-A464-F12173D60CF1"
-    Version="0.0.8.0"
+    Version="0.0.9.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
