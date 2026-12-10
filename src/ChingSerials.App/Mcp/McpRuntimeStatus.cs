@@ -1,3 +1,4 @@
+using ChingSerials.Core.Mcp;
 using ChingSerials.Mcp.Protocol;
 
 namespace ChingSerials.App.Mcp;
@@ -11,7 +12,8 @@ public sealed record McpRuntimeStatus(
     McpPipeHostRole PipeRole,
     bool HttpRunning,
     int? HttpPort,
-    string? LastError)
+    string? LastError,
+    McpHttpBindMode? HttpBindMode = null)
 {
     public static McpRuntimeStatus Initial { get; } = new(
         SettingsLoaded: false,
@@ -21,5 +23,6 @@ public sealed record McpRuntimeStatus(
         PipeRole: McpPipeHostRole.Stopped,
         HttpRunning: false,
         HttpPort: null,
-        LastError: null);
+        LastError: null,
+        HttpBindMode: null);
 }

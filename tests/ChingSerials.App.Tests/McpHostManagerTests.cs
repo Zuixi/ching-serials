@@ -136,9 +136,15 @@ public sealed class McpHostManagerTests
 
         public int? BoundPort => null;
 
+        public McpHttpBindMode? BoundBindMode => null;
+
         public string? LastError => null;
 
-        public Task StartAsync(int port, string bearerToken, CancellationToken ct = default) =>
+        public Task StartAsync(
+            int port,
+            string bearerToken,
+            McpHttpBindMode bindMode = McpHttpBindMode.Loopback,
+            CancellationToken ct = default) =>
             Task.CompletedTask;
 
         public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;

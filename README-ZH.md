@@ -257,7 +257,7 @@ claude mcp add ching-serials -- "C:\path\to\ChingSerials.Mcp.exe"
 .\ChingSerials.Mcp.exe --headless --port COM5 --baud 115200 --allow-write --allow-hw-control
 ```
 
-**远程服务器 / 容器代理（仅回环 Streamable HTTP）** —— 在 **设置 → AI 与 MCP** 中按需开启 **Streamable HTTP**（`http://127.0.0.1:11228/mcp`，内置 Windows DPAPI 加密 Bearer Token 与严格 `Origin`/`Host` 校验），随后通过 SSH 反向隧道安全转发至远端主机：
+**远程服务器 / 局域网 / 容器代理（Streamable HTTP）** —— 在 **设置 → AI 与 MCP** 中按需开启 **Streamable HTTP**（默认仅监听本机回环 `http://127.0.0.1:11228/mcp`，并支持经确认开启局域网 `0.0.0.0` 直连；内置 Windows DPAPI 加密 Bearer Token 与严格 `Origin`/`Host` 校验）。在非局域网或不信任网络中，请保持仅本机并通过 SSH 反向隧道安全转发至远端主机：
 
 ```powershell
 ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
@@ -339,7 +339,7 @@ ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
 | **串口引擎** | [RJCP.SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) + Win32 `CfgMgr32`/`SetupAPI`（`CsWin32`） |
 | **实时波形** | [ScottPlot 5](https://scottplot.net/) + SkiaSharp（离线程渲染工作器） |
 | **MVVM 与 DI** | CommunityToolkit.Mvvm、Microsoft.Extensions.DependencyInjection |
-| **MCP 协议** | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk)（`stdio` 中继 + 仅回环 Streamable HTTP） |
+| **MCP 协议** | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk)（`stdio` 中继 + 按需开启的 Streamable HTTP） |
 | **自动化测试** | xUnit + [com0com](https://com0com.sourceforge.net/) 虚拟串口对 |
 
 Ching Serials 将零 UI 依赖的核心领域库（`ChingSerials.Core`）、薄层 WinUI 3 桌面工作台（`ChingSerials.App`）、独立命令行终端（`cserial.exe`）与 MCP 伴随程序（`ChingSerials.Mcp.exe`）清晰解耦。完整架构说明见 [docs/architecture.md](docs/architecture.md)，关键设计决策见 [docs/adr/README.md](docs/adr/README.md)。
@@ -379,7 +379,7 @@ Inno Setup 安装包打包方式详见 [packaging/README.md](packaging/README.md
 - [x] 核心串口引擎（Win32 `CfgMgr32` 热插拔、`SerialPortStream`、原始帧缓冲、智能分帧、Text/HEX/HEX+ASCII、UTF-8/GBK/GB18030、ANSI SGR）
 - [x] 日常调试工作台（快捷指令、定时发送、自动应答、9 种校验算法、流式录制与导出、便携模式、中英双语界面）
 - [x] 标题栏多串口标签页、离线程 ScottPlot 5 实时波形绘制、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器
-- [x] 双传输 MCP Server（`stdio` 中继、`--headless`、可选回环 Streamable HTTP）与串口网络转发（`TCP` / `UDP`）
+- [x] 双传输 MCP Server（`stdio` 中继、`--headless`、默认回环 + 可确认开启局域网的 Streamable HTTP）与串口网络转发（`TCP` / `UDP`）
 - [x] 独立 `cserial.exe` 命令行伴侣（原生终端透传、`Ctrl+]` 退出、`Ctrl+^` 组合键、`--vt safe` 输出净化、`ls` 枚举、流模式与安装包可选 PATH 任务）
 - [x] 基于静态清单的自动更新检测与验证下载（**设置 → 关于与更新** 非阻塞下载进度条、SHA-256 强制校验、安装版静默升级与便携版 ZIP 引导）以及标题栏统一全局菜单（`∨`、`Ctrl+Shift+N`）
 - [ ] 未来探索方向：沙盒脚本引擎、A-to-B 透明总线桥接

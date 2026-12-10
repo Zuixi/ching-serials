@@ -379,6 +379,7 @@ public sealed class McpAppHardeningTests
             () => throw new InvalidOperationException("HTTP host should not be created"));
         var auditLog = new McpAuditLog();
 
+        using var lanProvider = new StaticLanAddressProvider("192.168.10.20");
         using var vm = new AiMcpSettingsViewModel(
             env.McpSettings,
             hostManager,
@@ -386,7 +387,8 @@ public sealed class McpAppHardeningTests
             env.Paths,
             env.Localization,
             new WinUiDispatcher(),
-            new DummyTabShellCoordinator());
+            new DummyTabShellCoordinator(),
+            lanProvider);
 
         // 1. Before OnViewOpened, audit log changes do NOT touch AuditEntries (Audit 4 H1).
         auditLog.Record(new McpAuditEntry(
@@ -411,6 +413,19 @@ public sealed class McpAppHardeningTests
         await WaitUntilAsync(() => vm.HasStatusError);
         Assert.False(vm.IsEnabled);
         Assert.Equal("Error_StorageWithFileFormat", vm.StatusErrorText);
+
+        // 3b. StorageException on LAN bind-mode switch rolls back HttpBindMode and HttpTemplate.
+        vm.ConfirmLanExposureAsync = static () => Task.FromResult(true);
+        vm.EnableHttpTransport = true;
+        await WaitUntilAsync(() => env.McpSettings.Current.EnableHttpTransport);
+        env.McpSettings.NextUpdateFailure = new StorageException(
+            StorageErrorKind.DiskFull,
+            "Disk full",
+            env.Paths.McpSettingsFilePath);
+        await vm.SelectLanBindModeCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => vm.HttpBindMode == McpHttpBindMode.Loopback && vm.HasStatusError);
+        Assert.Equal(McpHttpBindMode.Loopback, vm.HttpBindMode);
+        Assert.Contains("http://127.0.0.1:11228/mcp", vm.HttpTemplate, StringComparison.Ordinal);
 
         // 4. OnViewClosed resets token reveal and detaches audit subscription (Audit 4 H1).
         vm.IsTokenRevealed = true;
@@ -437,6 +452,7 @@ public sealed class McpAppHardeningTests
             env.Paths,
             () => throw new InvalidOperationException("HTTP host should not be created"));
 
+        using var lanProvider = new StaticLanAddressProvider("192.168.10.20");
         using var vm = new AiMcpSettingsViewModel(
             env.McpSettings,
             hostManager,
@@ -444,7 +460,8 @@ public sealed class McpAppHardeningTests
             env.Paths,
             env.Localization,
             new WinUiDispatcher(),
-            new DummyTabShellCoordinator());
+            new DummyTabShellCoordinator(),
+            lanProvider);
 
         Assert.True(vm.HasTokenDecryptWarning);
 
@@ -489,6 +506,7 @@ public sealed class McpAppHardeningTests
                 && hostManager.Status.PipeRole == McpPipeHostRole.Primary,
             timeoutMs: 15_000);
 
+        using var lanProvider = new StaticLanAddressProvider("192.168.10.20");
         using var vm = new AiMcpSettingsViewModel(
             env.McpSettings,
             hostManager,
@@ -496,7 +514,8 @@ public sealed class McpAppHardeningTests
             env.Paths,
             env.Localization,
             new WinUiDispatcher(),
-            new DummyTabShellCoordinator());
+            new DummyTabShellCoordinator(),
+            lanProvider);
 
         await vm.TestLocalEndpointAsync();
 
@@ -529,6 +548,7 @@ public sealed class McpAppHardeningTests
 
         Assert.False(hostManager.Status.HttpRunning);
 
+        using var lanProvider = new StaticLanAddressProvider("192.168.10.20");
         using var vm = new AiMcpSettingsViewModel(
             env.McpSettings,
             hostManager,
@@ -536,7 +556,8 @@ public sealed class McpAppHardeningTests
             env.Paths,
             env.Localization,
             new WinUiDispatcher(),
-            new DummyTabShellCoordinator());
+            new DummyTabShellCoordinator(),
+            lanProvider);
 
         await vm.TestLocalEndpointAsync();
 
@@ -599,6 +620,7 @@ public sealed class McpAppHardeningTests
         await WaitUntilAsync(
             () => hostManager.Status.HttpRunning && hostManager.Status.HttpPort == foreignPort);
 
+        using var lanProvider = new StaticLanAddressProvider("192.168.10.20");
         using var vm = new AiMcpSettingsViewModel(
             env.McpSettings,
             hostManager,
@@ -606,7 +628,8 @@ public sealed class McpAppHardeningTests
             env.Paths,
             env.Localization,
             new WinUiDispatcher(),
-            new DummyTabShellCoordinator());
+            new DummyTabShellCoordinator(),
+            lanProvider);
 
         await vm.TestLocalEndpointAsync();
         await responder.WaitAsync(TimeSpan.FromSeconds(5));
@@ -668,15 +691,48 @@ public sealed class McpAppHardeningTests
         return -1;
     }
 
+    private sealed class StaticLanAddressProvider(string host) : ILanAddressProvider
+    {
+        public string CachedLanHost => host;
+
+        public event EventHandler<string>? LanHostChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public void StartMonitoring()
+        {
+        }
+
+        public void StopMonitoring()
+        {
+        }
+
+        public void RequestRefresh()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
     private sealed class DisabledHttpHost : IMcpHttpHost
     {
         public bool IsRunning => false;
 
         public int? BoundPort => null;
 
+        public McpHttpBindMode? BoundBindMode => null;
+
         public string? LastError => null;
 
-        public Task StartAsync(int port, string bearerToken, CancellationToken ct = default) =>
+        public Task StartAsync(
+            int port,
+            string bearerToken,
+            McpHttpBindMode bindMode = McpHttpBindMode.Loopback,
+            CancellationToken ct = default) =>
             Task.CompletedTask;
 
         public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -690,9 +746,15 @@ public sealed class McpAppHardeningTests
 
         public int? BoundPort => boundPort;
 
+        public McpHttpBindMode? BoundBindMode => McpHttpBindMode.Loopback;
+
         public string? LastError => null;
 
-        public Task StartAsync(int port, string bearerToken, CancellationToken ct = default) =>
+        public Task StartAsync(
+            int port,
+            string bearerToken,
+            McpHttpBindMode bindMode = McpHttpBindMode.Loopback,
+            CancellationToken ct = default) =>
             Task.CompletedTask;
 
         public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;

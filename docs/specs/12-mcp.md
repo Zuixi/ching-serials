@@ -7,7 +7,7 @@
   - `src/ChingSerials.App/Mcp/` (GUI agent service, workspace bridge, `McpHostManager`; `Mcp/Http/` is the **only** App folder allowed to reference `Microsoft.AspNetCore.*`)
   - `src/ChingSerials.App/Blocks/Settings/` (AI / MCP settings section & copy-paste templates)
 - **Scope Milestone**: v2.1 (`M11`)
-- **Governing ADRs**: [ADR-0009](../adr/0009-mcp-dual-transport-and-safety-model.md) as amended by [ADR-0010](../adr/0010-mcp-isolation-and-zero-side-effect-amendments.md) and [ADR-0011](../adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md) (ADR-0011 wins on protocol/SDK, authorization, and test-placement points; otherwise ADR-0010 wins on conflict)
+- **Governing ADRs**: [ADR-0009](../adr/0009-mcp-dual-transport-and-safety-model.md) as amended by [ADR-0010](../adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](../adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md), and [ADR-0018](../adr/0018-mcp-http-optional-lan-bind.md) (ADR-0018 wins on Streamable HTTP LAN bind mode; ADR-0011 wins on protocol/SDK, authorization, and test-placement points; otherwise ADR-0010 wins on conflict)
 - **Related Docs**: [MCP Protocol Reference](../references/mcp-protocol-reference.md), [Spec 00](00-shared-contracts.md), [Spec 04](04-session.md), [Spec 05](05-automation.md), [Spec 06](06-storage.md), [Spec 07](07-ui-workbench.md), [Spec 08](08-ui-receive-viewport.md), [Spec 10](10-bus-monitor.md), [Spec 11](11-sequence-runner.md)
 
 ---
@@ -17,14 +17,14 @@
 - **Owns**:
   - Dual-transport MCP server hosted by the primary `ChingSerials.App` window of each Windows logon session:
     - **Session-scoped Named Pipe** (`CurrentUserOnly` on both server and client) for local desktop & WSL2 `stdio` agents via `ChingSerials.Mcp.exe`.
-    - **Opt-in loopback Streamable HTTP** (`http://127.0.0.1:11228/mcp`, **OFF by default**, Kestrel constructed lazily) for SSH reverse-tunnel & HTTP-only clients.
+    - **Opt-in Streamable HTTP** (`http://127.0.0.1:11228/mcp` by default, or opt-in LAN `0.0.0.0:11228`, **OFF by default**, Kestrel constructed lazily) for SSH reverse-tunnel, LAN, & HTTP-only clients.
   - Dual-era MCP compatibility (`2026-07-28` stateless + `2025-11-25` handshake) via the official Apache-2.0 `ModelContextProtocol` SDK `v2.4.0`.
   - 8 tools, 2 static resources + 1 resource template, 2 prompts, untrusted-device `ServerInstructions`.
   - Workspace-arbitrated TX / sequence / hardware control on a **per-tab MCP-owned runner**, `FrameOrigin` provenance, `ReleasedForFlash` state machine, bounded resources.
   - Settings UI with copy-paste templates, self-test, redacted recent-call log.
 - **Does NOT own**:
   - Editing third-party IDE/agent config files (copy-paste templates only).
-  - Binding HTTP to non-loopback interfaces or running HTTP without a valid Bearer token.
+  - Running HTTP without a valid Bearer token or binding to LAN (`0.0.0.0`) by default (LAN binding is an explicit opt-in per ADR-0018).
   - Browser-origin clients (any non-empty `Origin` -> `403`).
   - Any write, sequence, break, or pin mutation on `BusMonitor` tabs.
   - Deprecated MCP features (`HTTP+SSE`, `Roots`, `Sampling`, `Logging`) and `ModelContextProtocol.Extensions.Tasks` in v2.1.
@@ -66,6 +66,12 @@ public enum McpOutputMode : byte
     ConciseText = 1   // structuredContent + <= 2 KB human summary in text (opt-in for hosts that consume structuredContent)
 }
 
+public enum McpHttpBindMode : byte
+{
+    Loopback = 0,     // 127.0.0.1 (+ best-effort [::1]), default
+    Lan = 1           // 0.0.0.0 (+ best-effort [::]), explicit opt-in (ADR-0018)
+}
+
 public sealed record McpSettings(
     bool IsEnabled = false,                 // Master opt-in (OFF by default)
     bool IsEmergencyPaused = false,         // Persisted so Pause survives failover/restart
@@ -85,7 +91,8 @@ public sealed record McpSettings(
     int MaxConcurrentWaits = 16,            // 1..64
     int MaxConcurrentWaitsPerTab = 4,       // 1..min(16, MaxConcurrentWaits)
     int MaxSendPayloadBytes = 65_536,       // 256..65_536
-    int MaxCaptureMegabytes = 1_024)        // 16..8_192 total quota for <DataDirectory>/captures
+    int MaxCaptureMegabytes = 1_024,        // 16..8_192 total quota for <DataDirectory>/captures
+    McpHttpBindMode HttpBindMode = McpHttpBindMode.Loopback)
 {
     public static McpSettings Default { get; } = new();
 }
@@ -120,7 +127,7 @@ public interface IMcpSettingsStore
 - **ACL / remote-path rule**: `mcp.json`, `mcp.json.lock`, and `captures/` are created with a current-user-only DACL (owner + current user; no inherited `Everyone`/`Users` write). A `DataDirectory` on a UNC/network share is rejected for MCP (HTTP and capture disabled with a visible reason) because DPAPI `CurrentUser` does not protect a token copied to another machine. Portable mode uses the same DACL, so copying the folder still requires the same Windows user profile (the token becomes undecryptable, as above).
 - **Field-level writes only**: callers use `UpdateAsync(s => s with { ... })`; `Current` is for display/read-only decisions, never for whole-record saves. `Revision` increments on every successful write; a write whose callback changes `Revision` is rejected. This is defense-in-depth against a stale window resurrecting an old token or re-enabling MCP.
 - **Emergency Pause ordering**: setting `IsEmergencyPaused = true` first cancels the in-process `ServerCts` (synchronously, so active waits/sequences stop), then persists `mcp.json`. If persistence fails, the in-memory pause remains active and the UI shows a storage error; the process does not silently resume.
-- `Sanitize`: clamp all numeric ranges above (out-of-range `HttpPort` -> `11228`), `MaxConcurrentWaitsPerTab <= MaxConcurrentWaits`, `Enum.IsDefined` for `Scope`/`OutputMode` (fallback to defaults).
+- `Sanitize`: clamp all numeric ranges above (out-of-range `HttpPort` -> `11228`), `MaxConcurrentWaitsPerTab <= MaxConcurrentWaits`, `Enum.IsDefined` for `Scope`/`OutputMode`/`HttpBindMode` (fallback to defaults).
 - External changes: `McpSettingsWatcher` (`ChingSerials.Mcp.Protocol`) watches `IStoragePaths.DataDirectory` with `Filter = "mcp.json"`, `Changed | Created | Renamed`, debounced `200 ms`, then `LoadAsync()`; listeners restart only when the relevant value-equality slice changes. The watcher exists even when MCP is disabled (negligible cost) so another window enabling MCP is observed.
 
 ### 2.2 Authorization, Result & Runtime Seams
@@ -567,14 +574,16 @@ ServerCts          (cancelled on: IsEmergencyPaused=true | IsEnabled=false | hos
 
 ## 7. Hosting, Election, Relay & Packaging
 
-### 7.1 Fail-Closed Streamable HTTP (`127.0.0.1:{HttpPort}/mcp`)
+### 7.1 Fail-Closed Streamable HTTP (`127.0.0.1:{HttpPort}/mcp` or Opt-In `0.0.0.0:{HttpPort}/mcp`)
 
 1. Starts only when `IsEnabled && EnableHttpTransport` **and** the process is primary. `McpHttpHost` (`src/ChingSerials.App/Mcp/Http/`) is constructed lazily (`Z2`). It MUST configure `SessionMode = HttpServerSessionMode.StatefulForInitializeClients` explicitly (the SDK default is `Stateless`; plain `Stateful` rejects `2026-07-28`) and keep `EnableLegacySse = false` (ADR-0011 §1.2).
-2. Binds `127.0.0.1:{port}` and best-effort `[::1]:{port}`; never `0.0.0.0` / `[::]`.
-3. Token: `GetBearerToken()`; if `null`, `RegenerateBearerTokenAsync()`; if persistence fails, refuse to bind and show the error. Compare `Authorization: Bearer <token>` with `CryptographicOperations.FixedTimeEquals` on UTF-8 bytes -> `401`. `401` responses are rate-limited; the token is never sent to a request that failed the `Origin`/`Host` checks.
-4. Any non-empty `Origin` -> `403`; `Host` not in {`127.0.0.1:{port}`, `localhost:{port}`, `[::1]:{port}`} (case-insensitive) -> `403`. The SDK does not provide these checks; they are custom middleware.
-5. Bind failure (e.g., port in use) leaves the Named Pipe fully operational and shows an HTTP error banner. Port change, token rotation, or toggle cancels `HttpCts`, stops Kestrel, **waits for the old listener to stop**, then starts the new one (stop-before-start).
-6. Remote note in Settings: on a shared SSH server, other users can reach the forwarded loopback port; the Bearer token is the protection, so rotate it if exposed.
+2. Bind mode (`McpHttpBindMode`, ADR-0018):
+   - **`Loopback` (default)**: binds `127.0.0.1:{port}` and best-effort `[::1]:{port}`.
+   - **`Lan` (explicit opt-in)**: binds all interfaces (`ListenAnyIP(port)` dual-stack on Windows, falling back to `0.0.0.0:{port}` if IPv6 bind fails).
+3. Token: `GetBearerToken()`; if `null`, `RegenerateBearerTokenAsync()`; if persistence fails, refuse to bind and show the error. Compare `Authorization: Bearer <token>` with `CryptographicOperations.FixedTimeEquals` on UTF-8 bytes -> `401`. Kestrel caps concurrent connections (`128`), header bytes (`16 KB`), and header/keep-alive timeouts; `401` rate-limiting is tracked per remote IP (IPv4 / IPv6 `/64` prefix, `30/min` -> `429`, bounded to 256 buckets with O(1) unsaturated-first eviction) and checked before token parsing/comparison; the token is never sent to a request that failed the `Origin`/`Host` checks. `IMcpHttpHost.GetSnapshot()` publishes a lock-free `McpHttpHostSnapshot` for status consumers.
+4. Any non-empty `Origin` -> `403`. In `Loopback` mode, `Host` not in {`127.0.0.1:{port}`, `localhost:{port}`, `[::1]:{port}`} (case-insensitive) -> `403`. In `Lan` mode, `Host` must be a syntactically valid host with an explicit port matching `{port}` -> otherwise `403`. The SDK does not provide these checks; they are custom middleware.
+5. Bind failure (e.g., port in use) leaves the Named Pipe fully operational, clears active HTTP bind tracking so subsequent applies can retry, and shows an HTTP error banner. Port change, bind-mode change, token rotation, or toggle cancels `HttpCts`, stops Kestrel, **waits for the old listener to stop**, then starts the new one (stop-before-start).
+6. Remote note in Settings: on a shared SSH server, other users can reach the forwarded loopback port; switching to `Lan` mode requires explicit `ContentDialog` confirmation and warns that `0.0.0.0`/`[::]` binds all interfaces (LAN, VPN, public IPv4/IPv6) over unencrypted HTTP where the Bearer token is sniffable on the same network and may require a Windows Firewall inbound rule.
 
 ### 7.2 Pipe-Based Primary Election & Failover (`McpHostManager` + `McpPipeHost`)
 
@@ -635,8 +644,8 @@ ServerCts          (cancelled on: IsEmergencyPaused=true | IsEnabled=false | hos
 2. **`ReleasedForFlash` banner** in `ConnectionBar` with **Reconnect** (uses the same fingerprint resolution as §6.3).
 3. **`[MCP]` badge** in `ReceiveViewport` for `Tx` and `Marker` frames with `Origin == FrameOrigin.Mcp` (agent notes render as `[MCP] note: <text>`); no other origin badges are added in v2.1.
 4. **Manual TX lock notice** (`SendComposer`, Quick Commands): when blocked by an MCP operation, shows MCP-specific text ("An AI agent operation is in progress") with a **Stop AI operation** action; the v2.0 sequence-runner notice is unchanged.
-5. **`StatusStrip`**: `MCP`, `MCP :11228`, `MCP HTTP Error`, `MCP Paused`, `MCP (other window)`, `MCP pipe conflict`; one-click **Emergency Pause** toggle (persists `IsEmergencyPaused`).
-6. **Settings -> AI / MCP**: master switch + privacy notice ("AI assistants can read all data visible in authorized tabs, including typed commands or passwords"); capability checkboxes (`Read & Observe`, `Send & Run Sequences`, `Port & Line Control`, `Record Captures to Disk`); scope radio; auto-launch + minimized toggles; output mode (`Full` default / `Concise`); HTTP opt-in toggle, port, masked token (Copy / Regenerate), DPAPI note (token does not travel with a copied Portable folder); templates (Claude Code `claude mcp add ching-serials -- "<exe>"`, Cursor, VS Code **`.vscode/mcp.json` top-level `servers`**, Generic `stdio`, **WSL2** using `/mnt/<drive>/.../ChingSerials.Mcp.exe`, Streamable HTTP JSON with `Authorization` header, and `ssh -N -R 127.0.0.1:{port}:127.0.0.1:{port} <user>@<server>` labeled "Run on your local Windows machine"); live status (host role, pipe, HTTP, failover, squat warning, token/pause persistence errors); **Test Local Endpoint**; last 50 redacted audit entries. Claude Code and Cursor use `mcpServers`; VS Code uses `servers` — do not copy one shape into the other.
+5. **`StatusStrip`**: `MCP`, `MCP · 11228`, `MCP · 11228 (LAN)`, `MCP HTTP Error`, `MCP Paused`, `MCP (other window)`, `MCP pipe conflict`; one-click **Emergency Pause** toggle (persists `IsEmergencyPaused`).
+6. **Settings -> AI / MCP**: master switch + privacy notice ("AI assistants can read all data visible in authorized tabs, including typed commands or passwords"); capability checkboxes (`Read & Observe`, `Send & Run Sequences`, `Port & Line Control`, `Record Captures to Disk`); scope segmented toggle; auto-launch + minimized toggles; output mode (`Full` default / `Concise`); HTTP opt-in toggle, port, listen address segmented toggle (`Localhost (127.0.0.1)` default / `LAN (0.0.0.0)` requiring explicit `ContentDialog` confirmation + all-interfaces/plaintext-HTTP/firewall warning `InfoBar`), masked token (Copy / Regenerate), DPAPI note (token does not travel with a copied Portable folder); templates (Claude Code `claude mcp add ching-serials -- "<exe>"`, Cursor, VS Code **`.vscode/mcp.json` top-level `servers`**, Generic `stdio`, **WSL2** using `/mnt/<drive>/.../ChingSerials.Mcp.exe`, Streamable HTTP JSON with `Authorization` header using `127.0.0.1` or cached off-thread `ILanAddressProvider` IP when LAN HTTP is enabled, and `ssh -N -R 127.0.0.1:{port}:127.0.0.1:{port} <user>@<server>` labeled "Run on your local Windows machine"); live status (host role, pipe, HTTP incl. LAN indicator, failover, squat warning, token/pause persistence errors); **Test Local Endpoint** (with loopback-only note when LAN is active); last 50 redacted audit entries. Claude Code and Cursor use `mcpServers`; VS Code uses `servers` — do not copy one shape into the other.
 7. All writes go through `IMcpSettingsStore.UpdateAsync`; full `en-US` / `zh-CN` parity.
 
 ---

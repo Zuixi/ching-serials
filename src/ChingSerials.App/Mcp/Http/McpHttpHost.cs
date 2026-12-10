@@ -17,18 +17,25 @@ using ModelContextProtocol.AspNetCore;
 namespace ChingSerials.App.Mcp.Http;
 
 /// <summary>
-/// Fail-closed Streamable HTTP host (Spec 12 §7.1). Binds loopback only, enforces Host/Origin
-/// allow-lists before the Bearer token, compares the token in constant time, and never exposes the
-/// token to a request that failed the Host/Origin checks. ASP.NET Core types appear only in this
-/// folder and are only loaded when MCP + HTTP are both enabled.
+/// Fail-closed Streamable HTTP host (Spec 12 §7.1, ADR-0018). Defaults to loopback binding with
+/// opt-in LAN binding (<c>0.0.0.0</c>), enforces Host/Origin guards before the Bearer token, compares
+/// the token in constant time, applies an O(1)-evicting per-client (IPv4 / IPv6 /64) 401 rate limiter
+/// on an isolated lock, and publishes lock-free immutable runtime snapshots. ASP.NET Core types appear
+/// only in this folder and are only loaded when MCP + HTTP are both enabled.
 /// </summary>
 public sealed class McpHttpHost : IMcpHttpHost
 {
     private const int MaxRequestBodyBytes = 262_144;
+    private const long MaxConcurrentHttpConnections = 128;
+    private const int MaxRequestHeadersBytes = 16_384;
+    private const int StackAllocTokenMaxBytes = 256;
     private const string HttpConnectionIdPrefix = "mcp-http";
     private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _requestHeadersTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _keepAliveTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan _unauthorizedWindow = TimeSpan.FromMinutes(1);
     private const int MaxUnauthorizedPerWindow = 30;
+    private const int MaxTrackedRateLimitIps = 256;
 
     private readonly ISerialAgentService _agentService;
     private readonly McpOperationCoordinator _operationCoordinator;
@@ -37,12 +44,16 @@ public sealed class McpHttpHost : IMcpHttpHost
     private readonly Func<int>? _defaultMaxReadBytesProvider;
     private readonly Action<string>? _onConnectionClosed;
     private readonly IMcpAuditSink? _auditSink;
-    private readonly Lock _gate = new();
-    private readonly Queue<DateTimeOffset> _unauthorizedAttempts = new();
+
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+    private readonly Lock _lifecycleGate = new();
+    private readonly Lock _rateLimitGate = new();
+    private readonly Dictionary<string, ClientAuthBucket> _unauthorizedByClient = new(StringComparer.Ordinal);
+    private readonly LinkedList<string> _unsaturatedOrder = new();
+    private readonly LinkedList<string> _saturatedOrder = new();
 
     private WebApplication? _app;
-    private int? _boundPort;
-    private string? _lastError;
+    private SnapshotBox _snapshot = SnapshotBox.Stopped;
 
     public McpHttpHost(
         ISerialAgentService agentService,
@@ -66,121 +77,141 @@ public sealed class McpHttpHost : IMcpHttpHost
         _auditSink = auditSink;
     }
 
-    public bool IsRunning
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _app is not null;
-            }
-        }
-    }
+    public bool IsRunning => GetSnapshot().IsRunning;
 
-    public int? BoundPort
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _boundPort;
-            }
-        }
-    }
+    public int? BoundPort => GetSnapshot().BoundPort;
 
-    public string? LastError
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _lastError;
-            }
-        }
-    }
+    public McpHttpBindMode? BoundBindMode => GetSnapshot().BoundBindMode;
+
+    public string? LastError => GetSnapshot().LastError;
+
+    /// <summary>Lock-free atomic point-in-time snapshot so status readers never contend with HTTP traffic.</summary>
+    public McpHttpHostSnapshot GetSnapshot() => Volatile.Read(ref _snapshot).Value;
 
     internal IServiceProvider? Services
     {
         get
         {
-            lock (_gate)
+            lock (_lifecycleGate)
             {
                 return _app?.Services;
             }
         }
     }
 
-    public async Task StartAsync(int port, string bearerToken, CancellationToken ct = default)
+    public async Task StartAsync(
+        int port,
+        string bearerToken,
+        McpHttpBindMode bindMode = McpHttpBindMode.Loopback,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bearerToken);
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65_535);
+        if (!Enum.IsDefined(bindMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(bindMode), bindMode, "Unsupported HTTP bind mode.");
+        }
 
-        await StopAsync(ct).ConfigureAwait(false);
-
-        WebApplication? app = null;
+        await _lifecycleLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (Socket.OSSupportsIPv6)
+            await StopCoreAsync(ct).ConfigureAwait(false);
+
+            WebApplication? app = null;
+            try
             {
-                try
+                if (Socket.OSSupportsIPv6)
                 {
-                    app = await BuildAndStartAsync(port, bearerToken, includeIPv6: true, ct).ConfigureAwait(false);
+                    try
+                    {
+                        app = await BuildAndStartAsync(port, bearerToken, bindMode, includeIPv6: true, ct)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is IOException or SocketException)
+                    {
+                        // IPv6 binding is best-effort (Spec 12 §7.1): if [::1]:port or dual-stack [::]:port
+                        // fails while IPv4 may still be free, retry IPv4-only before failing closed.
+                        app = await BuildAndStartAsync(port, bearerToken, bindMode, includeIPv6: false, ct)
+                            .ConfigureAwait(false);
+                    }
                 }
-                catch (Exception ex) when (ex is IOException or SocketException)
+                else
                 {
-                    // IPv6 loopback is best-effort (Spec 12 §7.1): if [::1]:port fails while 127.0.0.1:port
-                    // may still be free, retry IPv4-only before failing closed.
-                    app = await BuildAndStartAsync(port, bearerToken, includeIPv6: false, ct).ConfigureAwait(false);
+                    app = await BuildAndStartAsync(port, bearerToken, bindMode, includeIPv6: false, ct)
+                        .ConfigureAwait(false);
                 }
             }
-            else
+            catch (OperationCanceledException)
             {
-                app = await BuildAndStartAsync(port, bearerToken, includeIPv6: false, ct).ConfigureAwait(false);
+                if (app is not null)
+                {
+                    await app.DisposeAsync().ConfigureAwait(false);
+                }
+
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (app is not null)
+                {
+                    await app.DisposeAsync().ConfigureAwait(false);
+                }
+
+                PublishSnapshot(new McpHttpHostSnapshot(
+                    IsRunning: false,
+                    BoundPort: null,
+                    BoundBindMode: null,
+                    LastError: ex.Message));
+
+                _operationCoordinator.CancelHttp();
+                return;
+            }
+
+            lock (_lifecycleGate)
+            {
+                _app = app;
+                PublishSnapshot(new McpHttpHostSnapshot(
+                    IsRunning: true,
+                    BoundPort: port,
+                    BoundBindMode: bindMode,
+                    LastError: null));
             }
         }
-        catch (OperationCanceledException)
+        finally
         {
-            if (app is not null)
-            {
-                await app.DisposeAsync().ConfigureAwait(false);
-            }
-
-            throw;
-        }
-        catch (Exception ex)
-        {
-            if (app is not null)
-            {
-                await app.DisposeAsync().ConfigureAwait(false);
-            }
-
-            lock (_gate)
-            {
-                _lastError = ex.Message;
-            }
-
-            _operationCoordinator.CancelHttp();
-            return;
-        }
-
-        lock (_gate)
-        {
-            _app = app;
-            _boundPort = port;
-            _lastError = null;
+            _lifecycleLock.Release();
         }
     }
 
     public async Task StopAsync(CancellationToken ct = default)
     {
+        await _lifecycleLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await StopCoreAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private async Task StopCoreAsync(CancellationToken ct)
+    {
         WebApplication? app;
-        lock (_gate)
+        lock (_lifecycleGate)
         {
             app = _app;
             _app = null;
-            _boundPort = null;
+            PublishSnapshot(new McpHttpHostSnapshot(
+                IsRunning: false,
+                BoundPort: null,
+                BoundBindMode: null,
+                LastError: null));
         }
+
+        ClearRateLimitBuckets();
 
         if (app is null)
         {
@@ -208,6 +239,7 @@ public sealed class McpHttpHost : IMcpHttpHost
     private async Task<WebApplication> BuildAndStartAsync(
         int port,
         string bearerToken,
+        McpHttpBindMode bindMode,
         bool includeIPv6,
         CancellationToken ct)
     {
@@ -218,10 +250,29 @@ public sealed class McpHttpHost : IMcpHttpHost
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
-            options.Listen(IPAddress.Loopback, port, ConfigureLoopbackEndpoint);
-            if (includeIPv6)
+            options.Limits.MaxConcurrentConnections = MaxConcurrentHttpConnections;
+            options.Limits.MaxRequestHeadersTotalSize = MaxRequestHeadersBytes;
+            options.Limits.RequestHeadersTimeout = _requestHeadersTimeout;
+            options.Limits.KeepAliveTimeout = _keepAliveTimeout;
+            if (bindMode == McpHttpBindMode.Lan)
             {
-                options.Listen(IPAddress.IPv6Loopback, port, ConfigureLoopbackEndpoint);
+                if (includeIPv6)
+                {
+                    // ListenAnyIP binds dual-stack [::] + 0.0.0.0 on Windows.
+                    options.ListenAnyIP(port, ConfigureEndpoint);
+                }
+                else
+                {
+                    options.Listen(IPAddress.Any, port, ConfigureEndpoint);
+                }
+            }
+            else
+            {
+                options.Listen(IPAddress.Loopback, port, ConfigureEndpoint);
+                if (includeIPv6)
+                {
+                    options.Listen(IPAddress.IPv6Loopback, port, ConfigureEndpoint);
+                }
             }
         });
 
@@ -262,8 +313,16 @@ public sealed class McpHttpHost : IMcpHttpHost
         try
         {
             var expectedTokenBytes = Encoding.UTF8.GetBytes(bearerToken);
-            var allowedHosts = BuildAllowedHosts(port);
-            app.Use((context, next) => EnforceGuardAsync(context, next, allowedHosts, expectedTokenBytes));
+            var allowedLoopbackHosts = bindMode == McpHttpBindMode.Loopback
+                ? BuildAllowedLoopbackHosts(port)
+                : null;
+            app.Use((context, next) => EnforceGuardAsync(
+                context,
+                next,
+                bindMode,
+                port,
+                allowedLoopbackHosts,
+                expectedTokenBytes));
             app.MapMcp("/mcp");
 
             await app.StartAsync(ct).ConfigureAwait(false);
@@ -279,11 +338,12 @@ public sealed class McpHttpHost : IMcpHttpHost
     private async Task EnforceGuardAsync(
         HttpContext context,
         Func<Task> next,
-        HashSet<string> allowedHosts,
+        McpHttpBindMode bindMode,
+        int boundPort,
+        HashSet<string>? allowedLoopbackHosts,
         byte[] expectedToken)
     {
-        var host = context.Request.Host.Value ?? string.Empty;
-        if (!allowedHosts.Contains(host))
+        if (!IsAllowedHost(context.Request.Host, bindMode, boundPort, allowedLoopbackHosts))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -296,25 +356,28 @@ public sealed class McpHttpHost : IMcpHttpHost
             return;
         }
 
-        if (!TryGetBearer(context.Request, out var provided))
+        // Check per-client rate limit before parsing or comparing the Bearer token so a flooding
+        // LAN peer cannot force repeated allocations/comparisons or starve other clients.
+        var clientKey = ResolveRateLimitClientKey(context.Connection.RemoteIpAddress);
+        if (IsUnauthorizedRateLimited(clientKey, DateTimeOffset.UtcNow, recordAttempt: false))
         {
-            RejectUnauthorized(context);
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             return;
         }
 
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        if (!CryptographicOperations.FixedTimeEquals(providedBytes, expectedToken))
+        if (!TryGetBearerSpan(context.Request, out var providedSpan)
+            || !BearerMatchesConstantTime(providedSpan, expectedToken))
         {
-            RejectUnauthorized(context);
+            RejectUnauthorized(context, clientKey);
             return;
         }
 
         await next().ConfigureAwait(false);
     }
 
-    private void RejectUnauthorized(HttpContext context)
+    private void RejectUnauthorized(HttpContext context, string clientKey)
     {
-        if (IsUnauthorizedRateLimited())
+        if (IsUnauthorizedRateLimited(clientKey, DateTimeOffset.UtcNow, recordAttempt: true))
         {
             context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             return;
@@ -323,42 +386,184 @@ public sealed class McpHttpHost : IMcpHttpHost
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
     }
 
-    private bool IsUnauthorizedRateLimited()
+    internal bool IsUnauthorizedRateLimited(string clientKey, DateTimeOffset now, bool recordAttempt)
     {
-        var now = DateTimeOffset.UtcNow;
-        lock (_gate)
+        lock (_rateLimitGate)
         {
             var cutoff = now - _unauthorizedWindow;
-            while (_unauthorizedAttempts.Count > 0 && _unauthorizedAttempts.Peek() <= cutoff)
+            if (_unauthorizedByClient.TryGetValue(clientKey, out var bucket))
             {
-                _unauthorizedAttempts.Dequeue();
+                var attempts = bucket.Attempts;
+                while (attempts.Count > 0 && attempts.Peek() <= cutoff)
+                {
+                    attempts.Dequeue();
+                }
+
+                if (attempts.Count == 0)
+                {
+                    RemoveBucketLocked(bucket);
+                    if (!recordAttempt)
+                    {
+                        return false;
+                    }
+
+                    AddBucketLocked(clientKey, now);
+                    return false;
+                }
+
+                if (attempts.Count < MaxUnauthorizedPerWindow && bucket.IsSaturated)
+                {
+                    MoveBucketToUnsaturatedLocked(bucket);
+                }
+
+                if (attempts.Count >= MaxUnauthorizedPerWindow)
+                {
+                    return true;
+                }
+
+                if (!recordAttempt)
+                {
+                    return false;
+                }
+
+                attempts.Enqueue(now);
+                if (attempts.Count >= MaxUnauthorizedPerWindow && !bucket.IsSaturated)
+                {
+                    MoveBucketToSaturatedLocked(bucket);
+                }
+
+                return false;
             }
 
-            if (_unauthorizedAttempts.Count >= MaxUnauthorizedPerWindow)
+            if (!recordAttempt)
             {
-                return true;
+                return false;
             }
 
-            _unauthorizedAttempts.Enqueue(now);
+            if (_unauthorizedByClient.Count >= MaxTrackedRateLimitIps)
+            {
+                EvictOneBucketLocked();
+            }
+
+            AddBucketLocked(clientKey, now);
             return false;
         }
     }
 
-    private static bool TryGetBearer(HttpRequest request, out string token)
+    private void AddBucketLocked(string clientKey, DateTimeOffset now)
     {
-        token = string.Empty;
+        var node = _unsaturatedOrder.AddLast(clientKey);
+        _unauthorizedByClient[clientKey] = new ClientAuthBucket(node, now);
+    }
+
+    private void RemoveBucketLocked(ClientAuthBucket bucket)
+    {
+        var list = bucket.IsSaturated ? _saturatedOrder : _unsaturatedOrder;
+        list.Remove(bucket.Node);
+        _unauthorizedByClient.Remove(bucket.Node.Value);
+    }
+
+    private void MoveBucketToSaturatedLocked(ClientAuthBucket bucket)
+    {
+        _unsaturatedOrder.Remove(bucket.Node);
+        _saturatedOrder.AddLast(bucket.Node);
+        bucket.IsSaturated = true;
+    }
+
+    private void MoveBucketToUnsaturatedLocked(ClientAuthBucket bucket)
+    {
+        _saturatedOrder.Remove(bucket.Node);
+        _unsaturatedOrder.AddLast(bucket.Node);
+        bucket.IsSaturated = false;
+    }
+
+    /// <summary>
+    /// Strict O(1) eviction: always sacrifices the oldest unsaturated bucket first so actively
+    /// throttled (&gt;= 30/min) buckets cannot be flushed by a flood of 1-attempt noise IPs.
+    /// </summary>
+    private void EvictOneBucketLocked()
+    {
+        var victimNode = _unsaturatedOrder.First ?? _saturatedOrder.First;
+        if (victimNode is null)
+        {
+            return;
+        }
+
+        if (_unauthorizedByClient.TryGetValue(victimNode.Value, out var bucket))
+        {
+            RemoveBucketLocked(bucket);
+        }
+    }
+
+    private void ClearRateLimitBuckets()
+    {
+        lock (_rateLimitGate)
+        {
+            _unauthorizedByClient.Clear();
+            _unsaturatedOrder.Clear();
+            _saturatedOrder.Clear();
+        }
+    }
+
+    private void PublishSnapshot(McpHttpHostSnapshot snapshot) =>
+        Volatile.Write(ref _snapshot, new SnapshotBox(snapshot));
+
+    internal static string ResolveRateLimitClientKey(IPAddress? remoteIp)
+    {
+        if (remoteIp is null)
+        {
+            return "unknown";
+        }
+
+        if (remoteIp.IsIPv4MappedToIPv6)
+        {
+            return remoteIp.MapToIPv4().ToString();
+        }
+
+        if (remoteIp.AddressFamily == AddressFamily.InterNetworkV6 && !IPAddress.IsLoopback(remoteIp))
+        {
+            // Bucket IPv6 peers by /64 subnet prefix to prevent trivial privacy-address rotation
+            // from bypassing per-peer throttling or flooding the bounded bucket table.
+            Span<byte> bytes = stackalloc byte[16];
+            if (remoteIp.TryWriteBytes(bytes, out var written) && written == 16)
+            {
+                bytes[8..].Clear();
+                return $"{new IPAddress(bytes)}/64";
+            }
+        }
+
+        return remoteIp.ToString();
+    }
+
+    private static bool TryGetBearerSpan(HttpRequest request, out ReadOnlySpan<char> token)
+    {
         var header = request.Headers.Authorization.ToString();
         const string prefix = "Bearer ";
         if (!header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
+            token = default;
             return false;
         }
 
-        token = header[prefix.Length..].Trim();
-        return token.Length > 0;
+        token = header.AsSpan(prefix.Length).Trim();
+        return !token.IsEmpty;
     }
 
-    private void ConfigureLoopbackEndpoint(ListenOptions listenOptions) =>
+    private static bool BearerMatchesConstantTime(ReadOnlySpan<char> provided, byte[] expectedToken)
+    {
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(provided.Length);
+        if (maxBytes <= StackAllocTokenMaxBytes)
+        {
+            Span<byte> buffer = stackalloc byte[StackAllocTokenMaxBytes];
+            var written = Encoding.UTF8.GetBytes(provided, buffer);
+            return CryptographicOperations.FixedTimeEquals(buffer[..written], expectedToken);
+        }
+
+        var heapBytes = Encoding.UTF8.GetBytes(provided.ToString());
+        return CryptographicOperations.FixedTimeEquals(heapBytes, expectedToken);
+    }
+
+    private void ConfigureEndpoint(ListenOptions listenOptions) =>
         listenOptions.Use(next => async connection =>
         {
             try
@@ -396,11 +601,61 @@ public sealed class McpHttpHost : IMcpHttpHost
             : HttpConnectionIdPrefix;
     }
 
-    private static HashSet<string> BuildAllowedHosts(int port) =>
+    internal static bool IsAllowedHost(
+        HostString hostHeader,
+        McpHttpBindMode bindMode,
+        int boundPort,
+        HashSet<string>? allowedLoopbackHosts = null)
+    {
+        if (!hostHeader.HasValue)
+        {
+            return false;
+        }
+
+        if (bindMode == McpHttpBindMode.Loopback)
+        {
+            var allowed = allowedLoopbackHosts ?? BuildAllowedLoopbackHosts(boundPort);
+            return allowed.Contains(hostHeader.Value);
+        }
+
+        if (hostHeader.Port != boundPort)
+        {
+            return false;
+        }
+
+        var host = hostHeader.Host;
+        return !string.IsNullOrWhiteSpace(host)
+            && Uri.CheckHostName(host) != UriHostNameType.Unknown;
+    }
+
+    private static HashSet<string> BuildAllowedLoopbackHosts(int port) =>
         new(StringComparer.OrdinalIgnoreCase)
         {
             $"127.0.0.1:{port}",
             $"localhost:{port}",
             $"[::1]:{port}",
         };
+
+    private sealed class SnapshotBox(McpHttpHostSnapshot value)
+    {
+        public static SnapshotBox Stopped { get; } = new(default);
+
+        public McpHttpHostSnapshot Value { get; } = value;
+    }
+
+    private sealed class ClientAuthBucket
+    {
+        public ClientAuthBucket(LinkedListNode<string> node, DateTimeOffset firstAttemptUtc)
+        {
+            Node = node;
+            Attempts = new Queue<DateTimeOffset>(4);
+            Attempts.Enqueue(firstAttemptUtc);
+        }
+
+        public LinkedListNode<string> Node { get; }
+
+        public Queue<DateTimeOffset> Attempts { get; }
+
+        public bool IsSaturated { get; set; }
+    }
 }

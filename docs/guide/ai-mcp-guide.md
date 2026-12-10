@@ -90,18 +90,20 @@ claude mcp add ching-serials -- "C:\path\to\ChingSerials.Mcp.exe"
 
 ---
 
-## 3. Remote / Container Agents (Loopback Streamable HTTP)
+## 3. Remote / LAN / Container Agents (Streamable HTTP)
 
-If your AI agent runs on a remote Linux server or inside a Docker container and cannot launch `ChingSerials.Mcp.exe` via `stdio`:
+If your AI agent runs on another machine on your trusted LAN, a remote Linux server, or inside a Docker container and cannot launch `ChingSerials.Mcp.exe` via `stdio`:
 
-1. In **Settings → AI & MCP**, enable **Streamable HTTP** (default `http://127.0.0.1:11228/mcp`). Ching Serials binds strictly to loopback (`127.0.0.1`), enforces `Host`/`Origin` checks, and generates a random Bearer token encrypted at rest via Windows DPAPI.
-2. Forward the loopback port from Windows to your remote host using SSH:
-   ```powershell
-   ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
-   ```
+1. In **Settings → AI & MCP**, enable **Streamable HTTP** (default `http://127.0.0.1:11228/mcp`). By default Ching Serials binds strictly to loopback (`127.0.0.1`), enforces `Host`/`Origin` checks, and generates a random Bearer token encrypted at rest via Windows DPAPI.
+2. Choose how remote clients connect:
+   - **Recommended for untrusted or non-LAN hosts (Localhost `127.0.0.1` + SSH tunnel)**: keep **Listen address** on **Localhost (127.0.0.1)** and forward the loopback port from Windows to your remote host:
+     ```powershell
+     ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
+     ```
+   - **Direct LAN access (trusted networks only)**: switch **Listen address** to **LAN (0.0.0.0)** and confirm the warning dialog. This binds all network interfaces (`0.0.0.0` / `[::]`) over unencrypted HTTP (Bearer token only, no TLS). Allow the port in Windows Firewall if remote devices cannot connect.
 3. Paste the **Streamable HTTP** JSON snippet (click **Copy** in Settings to include the real Bearer token without revealing it on screen) into the remote agent's MCP config.
 
-> **Security note:** On a multi-user SSH server, other local users on that remote machine could potentially connect to a forwarded loopback port. Rotate the Bearer token in Settings if you ever suspect exposure.
+> **Security note:** On a multi-user SSH server, other local users on that remote machine could reach a forwarded loopback port. In **LAN (0.0.0.0)** mode, traffic is plaintext HTTP without TLS so passive observers on the same network can intercept the Bearer token. Rotate the Bearer token in Settings if you ever suspect exposure.
 
 ---
 

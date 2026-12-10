@@ -173,6 +173,7 @@ public sealed class McpBadgeViewModelTests
         await using var env = new TestEnvironment();
         using var hub = new McpResourceSubscriptionHub();
         await using var hostManager = CreateHostManager(env, hub);
+        using var lanProvider = new StubLanAddressProvider("192.168.50.10");
         using var vm = new AiMcpSettingsViewModel(
             env.McpSettings,
             hostManager,
@@ -180,13 +181,495 @@ public sealed class McpBadgeViewModelTests
             env.Paths,
             env.Localization,
             new WinUiDispatcher(),
-            new StubTabShellCoordinator());
+            new StubTabShellCoordinator(),
+            lanProvider);
 
         Assert.False(vm.IsTokenRevealed);
         vm.ToggleTokenRevealCommand.Execute(null);
         Assert.True(vm.IsTokenRevealed);
         vm.ToggleTokenRevealCommand.Execute(null);
         Assert.False(vm.IsTokenRevealed);
+    }
+
+    [Fact]
+    public async Task AiMcpSettingsViewModel_BindModeCommands_RequireConfirmationUseCachedLanHostAndRespectHttpToggle()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.SetBearerToken("secret-token-123456");
+        using var hub = new McpResourceSubscriptionHub();
+        using var lanProvider = new StubLanAddressProvider("192.168.50.10");
+        await using var hostManager = CreateHostManager(env, hub);
+        using var vm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new StubTabShellCoordinator(),
+            lanProvider);
+        vm.OnViewOpened();
+
+        // While EnableHttpTransport is false, template stays loopback and monitoring stays off.
+        Assert.Equal(McpHttpBindMode.Loopback, vm.HttpBindMode);
+        Assert.False(vm.IsLanHttpActive);
+        Assert.False(lanProvider.IsMonitoring);
+        Assert.Contains("http://127.0.0.1:11228/mcp", vm.HttpTemplate, StringComparison.Ordinal);
+
+        vm.EnableHttpTransport = true;
+
+        // Fail-closed: with no confirmation delegate wired, switching to LAN must be denied.
+        vm.ConfirmLanExposureAsync = null;
+        await vm.SelectLanBindModeCommand.ExecuteAsync(null);
+        Assert.Equal(McpHttpBindMode.Loopback, vm.HttpBindMode);
+        Assert.Equal(McpHttpBindMode.Loopback, env.McpSettings.Current.HttpBindMode);
+
+        // Declining confirmation keeps Loopback and never persists Lan.
+        var confirmCalls = 0;
+        vm.ConfirmLanExposureAsync = () =>
+        {
+            confirmCalls++;
+            return Task.FromResult(false);
+        };
+        await vm.SelectLanBindModeCommand.ExecuteAsync(null);
+        Assert.Equal(1, confirmCalls);
+        Assert.Equal(McpHttpBindMode.Loopback, vm.HttpBindMode);
+        Assert.Equal(McpHttpBindMode.Loopback, env.McpSettings.Current.HttpBindMode);
+        Assert.Contains("http://127.0.0.1:11228/mcp", vm.HttpTemplate, StringComparison.Ordinal);
+
+        // Accepting confirmation persists Lan and updates both displayed and copyable templates identically.
+        vm.ConfirmLanExposureAsync = () =>
+        {
+            confirmCalls++;
+            return Task.FromResult(true);
+        };
+        await vm.SelectLanBindModeCommand.ExecuteAsync(null);
+        Assert.Equal(2, confirmCalls);
+        Assert.Equal(McpHttpBindMode.Lan, vm.HttpBindMode);
+        Assert.True(vm.IsLanBindMode);
+        Assert.True(vm.IsLanHttpActive);
+        Assert.True(lanProvider.IsMonitoring);
+        Assert.True(lanProvider.RefreshRequests >= 1);
+        Assert.Contains("http://192.168.50.10:11228/mcp", vm.HttpTemplate, StringComparison.Ordinal);
+        Assert.Contains("http://192.168.50.10:11228/mcp", vm.GetCopyableHttpTemplate(), StringComparison.Ordinal);
+        Assert.Contains("Bearer secret-token-123456", vm.GetCopyableHttpTemplate(), StringComparison.Ordinal);
+
+        // Background NIC change updates the template without blocking.
+        lanProvider.SetHost("10.0.0.25");
+        Assert.Contains("http://10.0.0.25:11228/mcp", vm.HttpTemplate, StringComparison.Ordinal);
+        Assert.Contains("http://10.0.0.25:11228/mcp", vm.GetCopyableHttpTemplate(), StringComparison.Ordinal);
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (env.McpSettings.Current.HttpBindMode != McpHttpBindMode.Lan && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.Equal(McpHttpBindMode.Lan, env.McpSettings.Current.HttpBindMode);
+
+        // Disabling HTTP auto-reverts HttpBindMode back to Loopback, stops monitoring, and resets template.
+        vm.EnableHttpTransport = false;
+        Assert.False(vm.IsLanHttpActive);
+        Assert.False(lanProvider.IsMonitoring);
+        Assert.Equal(McpHttpBindMode.Loopback, vm.HttpBindMode);
+        Assert.True(vm.IsLoopbackBindMode);
+        Assert.Contains("http://127.0.0.1:11228/mcp", vm.HttpTemplate, StringComparison.Ordinal);
+
+        var disableDeadline = DateTime.UtcNow.AddSeconds(3);
+        while ((env.McpSettings.Current.EnableHttpTransport || env.McpSettings.Current.HttpBindMode != McpHttpBindMode.Loopback)
+            && DateTime.UtcNow < disableDeadline)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.False(env.McpSettings.Current.EnableHttpTransport);
+        Assert.Equal(McpHttpBindMode.Loopback, env.McpSettings.Current.HttpBindMode);
+
+        // If Lan + HTTP-disabled is later loaded externally (e.g. edited mcp.json), re-enabling HTTP
+        // must still prompt confirmation: declining reverts EnableHttpTransport to false without persisting.
+        await env.McpSettings.UpdateAsync(static s => s with
+        {
+            EnableHttpTransport = false,
+            HttpBindMode = McpHttpBindMode.Lan,
+        });
+        vm.ConfirmLanExposureAsync = () =>
+        {
+            confirmCalls++;
+            return Task.FromResult(false);
+        };
+        vm.EnableHttpTransport = true;
+        var revertDeadline = DateTime.UtcNow.AddSeconds(3);
+        while (vm.EnableHttpTransport && DateTime.UtcNow < revertDeadline)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.Equal(3, confirmCalls);
+        Assert.False(vm.EnableHttpTransport);
+        Assert.False(env.McpSettings.Current.EnableHttpTransport);
+
+        // Approving re-enable persists EnableHttpTransport = true with LAN host active.
+        vm.ConfirmLanExposureAsync = () =>
+        {
+            confirmCalls++;
+            return Task.FromResult(true);
+        };
+        vm.EnableHttpTransport = true;
+        var reenableDeadline = DateTime.UtcNow.AddSeconds(3);
+        while (!env.McpSettings.Current.EnableHttpTransport && DateTime.UtcNow < reenableDeadline)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.Equal(4, confirmCalls);
+        Assert.True(vm.EnableHttpTransport);
+        Assert.True(env.McpSettings.Current.EnableHttpTransport);
+        Assert.True(vm.IsLanHttpActive);
+
+        vm.SelectLoopbackBindModeCommand.Execute(null);
+        Assert.Equal(McpHttpBindMode.Loopback, vm.HttpBindMode);
+        Assert.True(vm.IsLoopbackBindMode);
+        Assert.False(lanProvider.IsMonitoring);
+    }
+
+    [Fact]
+    public async Task AiMcpSettingsViewModel_ExternalSettingsChangeDuringLanConfirmation_DoesNotDesyncOnCancel()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = false,
+            HttpBindMode = McpHttpBindMode.Lan,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        using var lanProvider = new StubLanAddressProvider("192.168.50.10");
+        await using var hostManager = CreateHostManager(env, hub);
+        using var vm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new StubTabShellCoordinator(),
+            lanProvider);
+        vm.OnViewOpened();
+        Assert.False(lanProvider.IsMonitoring);
+
+        var confirmGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.ConfirmLanExposureAsync = () => confirmGate.Task;
+
+        // Flip HTTP on while Lan is persisted: details stay hidden until user confirms, and LAN IP pre-warms.
+        vm.EnableHttpTransport = true;
+        Assert.True(vm.IsConfirmingLanExposure);
+        Assert.False(vm.IsHttpDetailsVisible);
+        Assert.False(vm.IsLanHttpActive);
+        Assert.True(lanProvider.RefreshRequests >= 1);
+
+        // Simulate another window enabling HTTP in mcp.json while the confirmation modal is still open.
+        await env.McpSettings.UpdateAsync(static s => s with { EnableHttpTransport = true });
+        Assert.True(vm.IsConfirmingLanExposure);
+
+        // Cancelling the dialog must re-sync from store rather than forcing EnableHttpTransport = false.
+        confirmGate.TrySetResult(false);
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (vm.IsConfirmingLanExposure && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.False(vm.IsConfirmingLanExposure);
+        Assert.True(vm.EnableHttpTransport);
+        Assert.True(vm.IsHttpDetailsVisible);
+        Assert.True(lanProvider.IsMonitoring);
+
+        vm.OnViewClosed();
+        Assert.False(lanProvider.IsMonitoring);
+    }
+
+    [Fact]
+    public async Task SystemLanAddressProvider_CoalescesConcurrentRefreshesRecoversFromExceptionsAndStopsOnDispose()
+    {
+        var activeDetections = 0;
+        var maxConcurrentDetections = 0;
+        var callCount = 0;
+        var currentHost = "192.168.10.1";
+        var throwOnNext = false;
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observedEvents = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        using var provider = new SystemLanAddressProvider(
+            () =>
+            {
+                var active = Interlocked.Increment(ref activeDetections);
+                if (active > maxConcurrentDetections)
+                {
+                    maxConcurrentDetections = active;
+                }
+
+                try
+                {
+                    var call = Interlocked.Increment(ref callCount);
+                    if (call == 1)
+                    {
+                        firstEntered.TrySetResult();
+                        releaseFirst.Task.GetAwaiter().GetResult();
+                    }
+
+                    if (Volatile.Read(ref throwOnNext))
+                    {
+                        Volatile.Write(ref throwOnNext, false);
+                        throw new InvalidOperationException("Simulated adapter failure");
+                    }
+
+                    return Volatile.Read(ref currentHost);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref activeDetections);
+                }
+            },
+            allowNetworkChangeSubscription: false);
+
+        // A throwing subscriber must not break the refresh loop.
+        provider.LanHostChanged += (_, host) =>
+        {
+            observedEvents.Enqueue(host);
+            throw new InvalidOperationException("Simulated subscriber failure");
+        };
+
+        // Zero side effects on construction: monitoring is off and no scan ran until StartMonitoring.
+        Assert.False(provider.IsMonitoring);
+        Assert.Equal(0, Volatile.Read(ref callCount));
+
+        // Transitioning into monitoring automatically enqueues an initial refresh.
+        provider.StartMonitoring();
+        Assert.True(provider.IsMonitoring);
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Fire burst of concurrent refresh requests while the first detection is paused.
+        for (var i = 0; i < 8; i++)
+        {
+            provider.RequestRefresh();
+        }
+
+        provider.StopMonitoring();
+        Assert.False(provider.IsMonitoring);
+        provider.StartMonitoring();
+        Assert.True(provider.IsMonitoring);
+
+        releaseFirst.TrySetResult();
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (observedEvents.IsEmpty && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal("192.168.10.1", provider.CachedLanHost);
+        Assert.Equal(1, maxConcurrentDetections);
+        // Unchanged result across coalesced refreshes must emit LanHostChanged only once.
+        Assert.Single(observedEvents);
+
+        // An unexpected exception must not kill the loop; a subsequent refresh must still resolve.
+        Volatile.Write(ref throwOnNext, true);
+        provider.RequestRefresh();
+        await Task.Delay(100);
+
+        Volatile.Write(ref currentHost, "10.0.5.7");
+        provider.RequestRefresh();
+        deadline = DateTime.UtcNow.AddSeconds(5);
+        while (observedEvents.Count < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal("10.0.5.7", provider.CachedLanHost);
+        Assert.Equal(2, observedEvents.Count);
+
+        // Dispose is idempotent, stops monitoring, and suppresses further refreshes.
+        provider.Dispose();
+        provider.Dispose();
+        Assert.False(provider.IsMonitoring);
+        var countAtDispose = Volatile.Read(ref callCount);
+        Volatile.Write(ref currentHost, "172.16.0.9");
+        provider.RequestRefresh();
+        await Task.Delay(100);
+        Assert.Equal(countAtDispose, Volatile.Read(ref callCount));
+        Assert.Equal("10.0.5.7", provider.CachedLanHost);
+    }
+
+    [Fact]
+    public async Task StatusStripAndSettings_DistinguishLoopbackAndLanHttpRunningStatus()
+    {
+        await using var env = new TestEnvironment();
+        env.McpSettings.SetBearerToken("secret-token-123456");
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = 11228,
+            HttpBindMode = McpHttpBindMode.Loopback,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        var stubHttpHost = new StubRunningHttpHost();
+        await using var hostManager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            new FakeSerialAgentService(),
+            env.Paths,
+            () => stubHttpHost);
+        await hostManager.StartAsync();
+
+        using var lanProvider = new StubLanAddressProvider("192.168.1.99");
+        using var settingsVm = new AiMcpSettingsViewModel(
+            env.McpSettings,
+            hostManager,
+            new McpAuditLog(),
+            env.Paths,
+            env.Localization,
+            new WinUiDispatcher(),
+            new StubTabShellCoordinator(),
+            lanProvider);
+        settingsVm.OnViewOpened();
+
+        await using var workspace = env.CreateSerialWorkspace();
+        using var statusVm = new ChingSerials.App.Blocks.StatusStrip.StatusStripViewModel(
+            workspace,
+            new StubFrameExporter(),
+            env.Paths,
+            env.Localization,
+            new StubDialogService(),
+            new WinUiDispatcher(),
+            new WeakReferenceMessenger(),
+            env.McpSettings,
+            hostManager,
+            new StubMcpSettingsNavigator());
+
+        Assert.Equal("McpSettings_HttpRunningFormat", settingsVm.HttpStatusText);
+        Assert.Equal("McpStatus_PortFormat", statusVm.McpStatusText);
+        Assert.Equal("McpSettings_HttpRunningFormat", statusVm.McpStatusTooltip);
+
+        await env.McpSettings.UpdateAsync(static s => s with { HttpBindMode = McpHttpBindMode.Lan });
+        await hostManager.ApplyAsync();
+
+        Assert.Equal("McpSettings_HttpRunningLanFormat", settingsVm.HttpStatusText);
+        Assert.Equal("McpStatus_LanPortFormat", statusVm.McpStatusText);
+        Assert.Equal("McpSettings_HttpRunningLanFormat", statusVm.McpStatusTooltip);
+    }
+
+    private sealed class StubLanAddressProvider(string initialHost) : ILanAddressProvider
+    {
+        public string CachedLanHost { get; private set; } = initialHost;
+
+        public int RefreshRequests { get; private set; }
+
+        public bool IsMonitoring { get; private set; }
+
+        public event EventHandler<string>? LanHostChanged;
+
+        public void StartMonitoring() => IsMonitoring = true;
+
+        public void StopMonitoring() => IsMonitoring = false;
+
+        public void RequestRefresh() => RefreshRequests++;
+
+        public void SetHost(string host)
+        {
+            CachedLanHost = host;
+            LanHostChanged?.Invoke(this, host);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class StubRunningHttpHost : IMcpHttpHost
+    {
+        public bool IsRunning { get; private set; }
+
+        public int? BoundPort { get; private set; }
+
+        public McpHttpBindMode? BoundBindMode { get; private set; }
+
+        public string? LastError => null;
+
+        public Task StartAsync(
+            int port,
+            string bearerToken,
+            McpHttpBindMode bindMode = McpHttpBindMode.Loopback,
+            CancellationToken ct = default)
+        {
+            IsRunning = true;
+            BoundPort = port;
+            BoundBindMode = bindMode;
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken ct = default)
+        {
+            IsRunning = false;
+            BoundPort = null;
+            BoundBindMode = null;
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class StubFrameExporter : ChingSerials.Core.Storage.IFrameExporter
+    {
+        public Task ExportAsync(
+            IEnumerable<ChingSerials.Core.DataFrame> frames,
+            string filePath,
+            ChingSerials.Core.Storage.ExportOptions options,
+            CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubDialogService : IDialogService
+    {
+        public void AttachWindow(Microsoft.UI.Xaml.Window window)
+        {
+        }
+
+        public Task<string?> PickSaveFileAsync(
+            string suggestedFileName,
+            IReadOnlyDictionary<string, IList<string>> fileTypeChoices) =>
+            Task.FromResult<string?>(null);
+
+        public Task<string?> PickOpenFileAsync(IReadOnlyList<string> fileTypeFilters) =>
+            Task.FromResult<string?>(null);
+
+        public Task<Microsoft.UI.Xaml.Controls.ContentDialogResult> ShowContentDialogAsync(
+            Microsoft.UI.Xaml.Controls.ContentDialog dialog) =>
+            Task.FromResult(Microsoft.UI.Xaml.Controls.ContentDialogResult.None);
+
+        public Task<Microsoft.UI.Xaml.Controls.ContentDialogResult> ShowContentDialogAsync(
+            Microsoft.UI.Xaml.Controls.ContentDialog dialog,
+            Microsoft.UI.Xaml.XamlRoot? targetXamlRoot) =>
+            Task.FromResult(Microsoft.UI.Xaml.Controls.ContentDialogResult.None);
+
+        public void CopyTextToClipboard(string text)
+        {
+        }
+
+        public void OpenFolderInExplorer(string directoryPath)
+        {
+        }
+    }
+
+    private sealed class StubMcpSettingsNavigator : IMcpSettingsNavigator
+    {
+        public void OpenAiMcpSection()
+        {
+        }
     }
 
     private static McpHostManager CreateHostManager(TestEnvironment env, McpResourceSubscriptionHub hub) =>

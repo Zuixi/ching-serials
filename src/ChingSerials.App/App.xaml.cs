@@ -125,6 +125,7 @@ public sealed partial class App : Application
         services.AddSingleton<McpHostManager>();
 
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<ILanAddressProvider, SystemLanAddressProvider>();
         services.AddSingleton<AiMcpSettingsViewModel>();
         services.AddSingleton<AboutSettingsViewModel>();
         services.AddSingleton<IMcpSettingsNavigator, McpSettingsNavigator>();

@@ -243,6 +243,7 @@ public sealed class McpSettingsStoreTests
             HttpPort = 70_000,
             Scope = (McpAccessScope)9,
             OutputMode = (McpOutputMode)9,
+            HttpBindMode = (McpHttpBindMode)9,
             MaxConcurrentWaits = 999,
             MaxConcurrentWaitsPerTab = 99,
             Revision = -5,
@@ -251,9 +252,58 @@ public sealed class McpSettingsStoreTests
         Assert.Equal(11228, sanitized.HttpPort);
         Assert.Equal(McpAccessScope.PerTab, sanitized.Scope);
         Assert.Equal(McpOutputMode.Full, sanitized.OutputMode);
+        Assert.Equal(McpHttpBindMode.Loopback, sanitized.HttpBindMode);
         Assert.Equal(64, sanitized.MaxConcurrentWaits);
         Assert.Equal(16, sanitized.MaxConcurrentWaitsPerTab);
         Assert.Equal(0, sanitized.Revision);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_PersistsHttpBindModeAndDefaultsToLoopback()
+    {
+        using var fixture = new TempStorageFixture();
+        using var writer = new McpSettingsStore(fixture.Paths, new AtomicJsonStore());
+        Assert.Equal(McpHttpBindMode.Loopback, writer.Current.HttpBindMode);
+
+        var updated = await writer.UpdateAsync(static s => s with { HttpBindMode = McpHttpBindMode.Lan });
+        Assert.Equal(McpHttpBindMode.Lan, updated.HttpBindMode);
+
+        using var reader = new McpSettingsStore(fixture.Paths, new AtomicJsonStore());
+        await reader.LoadAsync();
+        Assert.Equal(McpHttpBindMode.Lan, reader.Current.HttpBindMode);
+    }
+
+    [Fact]
+    public async Task LoadAsync_LegacyMcpJsonWithoutHttpBindMode_DefaultsToLoopbackAndPreservesFields()
+    {
+        using var fixture = new TempStorageFixture();
+        const string legacyJson = """
+            {
+              "schemaVersion": 1,
+              "data": {
+                "settings": {
+                  "isEnabled": true,
+                  "enableHttpTransport": true,
+                  "httpPort": 12345,
+                  "allowWrite": true,
+                  "revision": 7
+                },
+                "protectedBearerToken": null
+              }
+            }
+            """;
+        Directory.CreateDirectory(Path.GetDirectoryName(fixture.Paths.McpSettingsFilePath)!);
+        await File.WriteAllTextAsync(fixture.Paths.McpSettingsFilePath, legacyJson);
+
+        using var store = new McpSettingsStore(fixture.Paths, new AtomicJsonStore());
+        await store.LoadAsync();
+
+        Assert.True(store.Current.IsEnabled);
+        Assert.True(store.Current.EnableHttpTransport);
+        Assert.Equal(12345, store.Current.HttpPort);
+        Assert.True(store.Current.AllowWrite);
+        Assert.Equal(7, store.Current.Revision);
+        Assert.Equal(McpHttpBindMode.Loopback, store.Current.HttpBindMode);
     }
 
     [Theory]
