@@ -43,6 +43,7 @@
             <SolidColorBrush x:Key="LogSelectionFillBrush" Color="#440078D4" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#ECECEC" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#1A1A1B" />
+            <SolidColorBrush x:Key="CautionToggleOnForegroundBrush" Color="#9D5D00" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#F6F6F6" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#F7F8FA" />
         </ResourceDictionary>
@@ -75,6 +76,7 @@
             <SolidColorBrush x:Key="LogSelectionFillBrush" Color="#662674C8" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="#343434" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="CautionToggleOnForegroundBrush" Color="#FCE100" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#323232" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="#141619" />
         </ResourceDictionary>
@@ -106,6 +108,7 @@
             <SolidColorBrush x:Key="LogSelectionFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="SurfaceToggleOnBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="SurfaceToggleOnForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="CautionToggleOnForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="WorkbenchSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>

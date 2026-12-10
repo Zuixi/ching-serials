@@ -200,23 +200,32 @@
                         Style="{StaticResource ToolbarIconToggleButtonStyle}">
                         <FontIcon Glyph="&#xE790;" Style="{StaticResource ToolbarGlyphStyle}" />
                     </ToggleButton>
-                    <ToggleButton
-                        res:Res.Key="ReceiveViewport_PauseButton"
-                        Command="{x:Bind ViewModel.TogglePauseScrollCommand}"
-                        IsChecked="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay}"
-                        Style="{StaticResource ToolbarIconToggleButtonStyle}">
-                        <Grid>
-                            <FontIcon
-                                Glyph="&#xE769;"
-                                Style="{StaticResource ToolbarGlyphStyle}"
-                                Visibility="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
-                            <FontIcon
-                                Foreground="{ThemeResource ReconnectingStatusBrush}"
-                                Glyph="&#xE769;"
-                                Style="{StaticResource ToolbarGlyphStyle}"
-                                Visibility="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        </Grid>
-                    </ToggleButton>
+                    <Grid>
+                        <ToggleButton
+                            AutomationProperties.Name="{x:Bind ViewModel.PauseButtonTooltip, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.TogglePauseScrollCommand}"
+                            IsChecked="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay}"
+                            Style="{StaticResource ToolbarIconToggleButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.PauseButtonTooltip, Mode=OneWay}">
+                            <Grid>
+                                <FontIcon
+                                    Glyph="{x:Bind ViewModel.PauseGlyph, Mode=OneWay}"
+                                    Style="{StaticResource ToolbarGlyphStyle}"
+                                    Visibility="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
+                                <FontIcon
+                                    Foreground="{ThemeResource CautionToggleOnForegroundBrush}"
+                                    Glyph="{x:Bind ViewModel.PauseGlyph, Mode=OneWay}"
+                                    Style="{StaticResource ToolbarGlyphStyle}"
+                                    Visibility="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </Grid>
+                        </ToggleButton>
+                        <Border
+                            BorderBrush="{ThemeResource ReconnectingStatusBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            IsHitTestVisible="False"
+                            Visibility="{x:Bind ViewModel.IsScrollPaused, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
                     <Button
                         res:Res.Key="ReceiveViewport_FontButton"
                         Style="{StaticResource ToolbarIconButtonStyle}">

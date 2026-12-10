@@ -26,6 +26,12 @@ public sealed partial class ReceiveViewportViewModel
     [ObservableProperty]
     public partial string JumpToBottomText { get; set; }
 
+    [ObservableProperty]
+    public partial string PauseGlyph { get; set; }
+
+    [ObservableProperty]
+    public partial string PauseButtonTooltip { get; set; }
+
     public bool ShowJumpToBottomPill => (IsScrollPaused || IsAnchored) && !Frames.IsEmpty;
 
     public event EventHandler<(int AddedCount, int EvictedCount)>? FramesAppended;
@@ -39,6 +45,8 @@ public sealed partial class ReceiveViewportViewModel
     public event EventHandler<int>? ScrollToIndexRequested;
 
     public event EventHandler? SearchHighlightChanged;
+
+    partial void OnIsScrollPausedChanged(bool value) => UpdatePauseButtonState();
 
     // Anchored state is owned by LogCanvasControl's deterministic scroll engine.
     partial void OnIsAnchoredChanged(bool value)
@@ -303,5 +311,19 @@ public sealed partial class ReceiveViewportViewModel
         JumpToBottomText = PendingNewCount > 0
             ? _localization.Format("ReceiveViewport_JumpToBottomFormat", PendingNewCount)
             : _localization.GetString("ReceiveViewport_JumpToBottomSimple");
+    }
+
+    private void UpdatePauseButtonState()
+    {
+        if (IsScrollPaused)
+        {
+            PauseGlyph = "\uE768";
+            PauseButtonTooltip = _localization.GetString("ReceiveViewport_ResumeActionTooltip");
+        }
+        else
+        {
+            PauseGlyph = "\uE769";
+            PauseButtonTooltip = _localization.GetString("ReceiveViewport_PauseActionTooltip");
+        }
     }
 }

@@ -171,6 +171,12 @@
   <data name="ReceiveViewport_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Pause/resume auto-scroll (Ctrl+P)</value>
   </data>
+  <data name="ReceiveViewport_PauseActionTooltip" xml:space="preserve">
+    <value>Pause auto-scroll (Ctrl+P)</value>
+  </data>
+  <data name="ReceiveViewport_ResumeActionTooltip" xml:space="preserve">
+    <value>Resume auto-scroll (Ctrl+P)</value>
+  </data>
   <data name="ReceiveViewport_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>Clear viewport (Ctrl+L)</value>
   </data>

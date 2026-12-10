@@ -171,6 +171,12 @@
   <data name="ReceiveViewport_PauseButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>暂停/恢复自动滚动 (Ctrl+P)</value>
   </data>
+  <data name="ReceiveViewport_PauseActionTooltip" xml:space="preserve">
+    <value>暂停自动滚动 (Ctrl+P)</value>
+  </data>
+  <data name="ReceiveViewport_ResumeActionTooltip" xml:space="preserve">
+    <value>恢复自动滚动 (Ctrl+P)</value>
+  </data>
   <data name="ReceiveViewport_ClearButton.ToolTipService.ToolTip" xml:space="preserve">
     <value>清空接收视图 (Ctrl+L)</value>
   </data>
