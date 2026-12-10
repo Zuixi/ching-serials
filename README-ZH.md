@@ -12,13 +12,13 @@
 [![MCP Ready](https://img.shields.io/badge/MCP-8%20Tools%20%C2%B7%20stdio%20%2F%20HTTP-7c3aed?style=flat-square)](#ai-代理接入)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square)](LICENSE)
 
-[English](README.md) · [下载上手](#下载与快速上手) · [用户手册](docs/guide/zh-CN/README.md) · [核心功能](#核心功能) · [命令行 (`cserial`)](#命令行伴侣) · [AI / MCP](#ai-代理接入) · [网络转发](#串口网络转发) · [快捷键](#快捷键) · [源码构建](#从源码构建)
+[English](README.md) · [下载上手](#下载与快速上手) · [用户手册](docs/guide/zh-CN/README.md) · [核心功能](#核心功能) · [Modbus RTU](#modbus-rtu-主站与实时帧解码) · [命令行 (`cserial`)](#命令行伴侣) · [AI / MCP](#ai-代理接入) · [网络转发](#串口网络转发) · [快捷键](#快捷键) · [源码构建](#从源码构建)
 
 <br />
 
-<img src="docs/assets/workbench-hero.png" alt="Ching Serials — 多串口标签页、主区分栏实时波形绘制、ANSI 日志与快捷指令面板" width="100%" />
+<img src="docs/assets/workbench-hero.gif" alt="Ching Serials — 实时工作台演示：多串口标签页、Win2D DirectWrite ANSI 彩色日志、ScottPlot 5 实时波形、无损 HEX+ASCII 视图切换、Modbus RTU 实时解码、Send+Expect 指令序列运行器与双口被动总线监听" width="100%" />
 
-*原生 WinUI 3 深浅双色工作台 —— 多串口标签页、离线程 ScottPlot 5 实时波形、ANSI 彩色日志与停靠式调试面板。*
+*基于内置虚拟串口（`DEMO-LOOPBACK` 与 `DEMO-BUS`）实录 —— 多串口标签页、GPU 加速 Win2D DirectWrite 日志视口、离线程 ScottPlot 5 实时波形、Text / HEX+ASCII 无损切换、Modbus RTU 帧解码、`Send + Expect` 指令序列与双串口被动总线监听。*
 
 </div>
 
@@ -28,9 +28,9 @@
 
 老牌串口助手往往停留在 WinForms 时代，界面拥挤、高波特率易卡死甚至夹带广告；而现代命令行终端面向 Shell 交互，不适合字节级硬件协议调试。**Ching Serials** 定位于原生 Windows 11 仪器级桌面工作台：
 
-- **高速稳定、热插拔不崩溃** —— 基于 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举串口（不依赖缓慢的 WMI），插拔实时刷新，USB 转串口换口号重连仍可按设备指纹自动识别，921600+ 波特率高流量下内存有界不卡顿。
-- **原始帧无损视图** —— 随时在 **Text**、**HEX**、**HEX+ASCII** 以及 **UTF-8 / GBK / GB18030 / ASCII** 间无损切换，历史记录不丢字；DTR / RTS 严格由用户显式控制，连接 ESP32 / Arduino 等开发板不会意外触发复位。
-- **内置常用实验室工具** —— 多串口标签页、多通道实时波形绘制、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器，一站式集成在同一窗口。
+- **高速稳定、热插拔不崩溃** —— 基于 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举串口（不依赖缓慢的 WMI），插拔实时刷新，USB 转串口换口号重连仍可按设备指纹自动识别；配备 GPU 加速 **Win2D DirectWrite** 虚拟日志视口（`< 1 ms` 帧绘制），921600+ 波特率高流量下内存有界不卡顿。
+- **原始帧无损视图** —— 随时在 **Text**、**HEX**、**HEX+ASCII** 以及 **UTF-8 / GBK / GB18030 / ASCII** 间无损切换，历史记录不丢字；支持任意跨行文本选择与 `Alt+Drag` 矩形列块选择；DTR / RTS 严格由用户显式控制，连接 ESP32 / Arduino 等开发板不会意外触发复位。
+- **内置常用实验室工具** —— 多串口标签页、多通道实时波形绘制、**Modbus RTU 主站与实时 `t3.5` 帧解码器**、纯被动双串口总线监听、交互式 `Send + Expect` 指令序列运行器、右侧常驻**活动栏（Activity Rail）**与全局**命令面板（`Ctrl+Shift+P`）**，一站式集成在同一窗口。
 - **原生面向 AI、命令行与跨系统联调** —— 随附安全优先的 **MCP Server**（`ChingSerials.Mcp.exe`），可直接接入 Claude Code、Cursor、VS Code 与 WSL 2；附带独立 **`cserial.exe`** 串口命令行终端，支持交互透传与管道流模式；内置 **TCP / UDP 串口网络转发**，一键复制 `socat`、`ssh -R` 与 `pyserial` 命令。
 - **零安装门槛** —— 自包含 `win-x64` 便携压缩包与按用户安装包，无需预装 `.NET` 运行时、无需管理员权限，支持 `portable.txt` 全便携目录存储。
 
@@ -88,8 +88,8 @@ Get-Content .\SHA256SUMS.txt
 | 模块 | 核心能力 |
 |---|---|
 | **串口发现与配置** | 纯 Win32 `CfgMgr32`/`SetupAPI` 毫秒级枚举，完整显示 USB VID/PID、序列号与驱动信息；插拔自动刷新；按设备自动记忆串口参数；顶栏紧凑参数胶囊（`115200 · 8N1`）按需展开自定义波特率、数据/校验/停止位、流控、手动 DTR/RTS 与线路状态灯；`F5` 一键打开/释放端口，方便外部烧录固件。 |
-| **接收视图** | 原始字节缓冲支撑 **Text / HEX / HEX+ASCII** 无损切换；支持 **UTF-8 / GBK / GB18030 / ASCII** 编码、ANSI SGR 彩色解析、智能自动分帧（分隔符 + 空闲超时）、`Ctrl+F` 搜索过滤、时间戳、收发分色计数、暂停滚动与高吞吐内存保护。 |
-| **发送与辅助自动化** | 支持文本、HEX 与混合转义输入；可选行尾（`\r`、`\n`、`\r\n`、无）；持久化可搜索发送历史；可分组**快捷指令集**（支持 `Ctrl+1..9` 快捷键与 SSCOM `.ini` 导入）；**定时发送**；默认关闭且带冷却/限流保护的**自动应答**；内置 **9 种校验算法**（`CRC-16/MODBUS`、`CRC-16/CCITT`、`CRC-32/ISO-HDLC`、`CRC-8/SMBUS`、`XOR-8`、`SUM-8`、`LRC-8`、`Fletcher-16`、`Adler-32`）。 |
+| **接收视图** | GPU 加速 **Win2D DirectWrite** 虚拟日志画布（`< 1 ms` 绘制）；原始字节缓冲支撑 **Text / HEX / HEX+ASCII** 无损切换（零重投影显示切换与 `O(1)` HEX 排版）；支持 **UTF-8 / GBK / GB18030 / ASCII** 编码、ANSI SGR 彩色解析、任意跨行及 `Alt+Drag` 列块选择、智能自动分帧、`Ctrl+F` 悬浮搜索高亮、时间戳、收发分色计数、清晰区分实时/暂停状态的滚动控制与高吞吐内存保护。 |
+| **发送与辅助自动化** | 支持文本、HEX 与混合转义输入；按设备自动记忆发送行尾（`\r`、`\n`、`\r\n`、无）；持久化可搜索发送历史；右侧常驻**活动栏**（带后台任务状态绿点）与 `Ctrl+Shift+P` **命令面板**；可分组**快捷指令集**（支持 `Ctrl+1..9` 快捷键与 SSCOM `.ini` 导入）；**定时发送**；默认关闭且带冷却/限流保护的**自动应答**；内置 **9 种校验算法**（`CRC-16/MODBUS`、`CRC-16/CCITT`、`CRC-32/ISO-HDLC`、`CRC-8/SMBUS`、`XOR-8`、`SUM-8`、`LRC-8`、`Fletcher-16`、`Adler-32`）。 |
 | **录制、菜单与自动更新** | 面向长时烤机测试的**边收边存流式录制**；支持 `.txt`、`.csv` 与原始 `.bin` 导出；标题栏 Windows Terminal 风格统一全局菜单（`∨`）；基于静态清单的自动更新检测（**设置 → 关于与更新**），支持不阻塞串口日志的流式进度条与 SHA-256 强制校验（安装版一键静默升级并重启，便携版下载 ZIP 并定位目录）；原生 Windows 11 深/浅色主题；**简体中文 / English** 实时切换；多开窗口原子持久化写入，互不覆盖。 |
 
 ---
@@ -113,7 +113,19 @@ Get-Content .\SHA256SUMS.txt
 <img src="docs/assets/bus-monitor.png" alt="Ching Serials — 纯被动双串口总线监听" width="100%" />
 
 - **绝对零干扰** —— 严格只读监听模式确保零 TX 写入，并强制锁定关闭 DTR / RTS 与硬件流控，绝不干扰被测通信总线。
-- **按到达顺序双路合流** —— 以时间轴交错呈现双路通信帧，支持自定义通道别名（如 `HOST` / `MCU`）、`All / A / B` 快速过滤、单路掉线独立重连、总线波形实时绘制与 `.txt` / `.csv` 导出。
+- **按到达顺序双路合流** —— 以时间轴交错呈现双路通信帧，支持自定义通道别名（如 `HOST` / `MCU`）、`All / A / B` 快速过滤、单路掉线独立重连、总线波形实时绘制、内置纯被动 **Modbus RTU 帧解码抽屉**与 `.txt` / `.csv` 导出。
+
+---
+
+### Modbus RTU 主站与实时帧解码
+
+点击右侧活动栏的 **Modbus RTU** 图标，无需切换外部工具即可在同一窗口完成工业传感器、PLC 与 RS-485 从站调试：
+
+<img src="docs/assets/modbus-rtu.png" alt="Ching Serials — Modbus RTU 主站与实时 t3.5 帧解码器、HEX 原始日志及波形联动" width="100%" />
+
+- **主站读写与周期轮询** —— 完整支持标准公共功能码（`FC01`–`FC06`、`FC0F`、`FC10`）单次读写与定时轮询，支持广播写（`Slave ID = 0`）；寄存器表格支持 `UInt16`、`Int16`、`Hex16`、`Binary16`、`UInt32`、`Int32` 及 IEEE-754 `Float32` 解析，并提供 `ABCD` / `CDAB` / `BADC` / `DCBA` 字节序切换。
+- **独立 `t3.5` 分帧与实时帧解码** —— 直接在显示分帧前旁路原始字节流，结合波特率自适应 `t3.5` 静默间隔与 CRC-16 提前切包，即使在 Text 视图下或数据包含 `0x0A` 字节也绝不拆错帧。
+- **跨模块安全仲裁与总线被动解码** —— 主动轮询与读写统一纳入工作区 TX 仲裁（与指令序列、网络转发、MCP 互斥且人类优先）；同时作为纯被动解码抽屉无缝集成至双串口总线监听标签页（`CH-A` / `CH-B`）。
 
 ---
 
@@ -320,11 +332,14 @@ ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
 | | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 切换至下一个 / 上一个标签页 |
 | **连接与视图** | `F5` | 打开 / 关闭（释放）当前串口 |
 | | `Ctrl+K` | 聚焦串口选择下拉框 |
+| | `Ctrl+Shift+P` | 打开全局命令面板（搜索命令、工具面板或快捷指令） |
 | | `Alt+W` | 循环切换主区视图（`日志` → `分栏` → `波形`） |
 | | `Ctrl+F` | 搜索与过滤接收日志 |
 | | `Ctrl+P` | 暂停 / 恢复自动滚动 |
 | | `Ctrl+L` | 清空接收区显示 |
+| | `Alt+Drag` | 在接收视口中进行矩形列块选择（适用于 `HEX` / `HEX+ASCII`） |
 | **发送与设置** | `Ctrl+E` | 聚焦发送输入框（`Enter` 发送，`Shift+Enter` 换行） |
+| | `Alt+C` | 向设备发送 `Ctrl+C`（`0x03`）中断字节 |
 | | `Ctrl+1` … `Ctrl+9` | 快速触发快捷指令槽位 1–9 |
 | | `Ctrl+,` / `F1` | 打开应用设置 / 查看快捷键帮助 |
 
@@ -336,6 +351,7 @@ ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
 |---|---|
 | **运行时与语言** | .NET 11，C#（开启 Nullable 与严格分析器） |
 | **桌面 UI** | WinUI 3（Windows App SDK），免打包自包含部署 |
+| **日志视口** | [Win2D](https://github.com/microsoft/Win2D)（`Microsoft.Graphics.Win2D`，GPU 加速 Direct2D / DirectWrite 虚拟画布） |
 | **串口引擎** | [RJCP.SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) + Win32 `CfgMgr32`/`SetupAPI`（`CsWin32`） |
 | **实时波形** | [ScottPlot 5](https://scottplot.net/) + SkiaSharp（离线程渲染工作器） |
 | **MVVM 与 DI** | CommunityToolkit.Mvvm、Microsoft.Extensions.DependencyInjection |
@@ -382,6 +398,7 @@ Inno Setup 安装包打包方式详见 [packaging/README.md](packaging/README.md
 - [x] 双传输 MCP Server（`stdio` 中继、`--headless`、默认回环 + 可确认开启局域网的 Streamable HTTP）与串口网络转发（`TCP` / `UDP`）
 - [x] 独立 `cserial.exe` 命令行伴侣（原生终端透传、`Ctrl+]` 退出、`Ctrl+^` 组合键、`--vt safe` 输出净化、`ls` 枚举、流模式与安装包可选 PATH 任务）
 - [x] 基于静态清单的自动更新检测与验证下载（**设置 → 关于与更新** 非阻塞下载进度条、SHA-256 强制校验、安装版静默升级与便携版 ZIP 引导）以及标题栏统一全局菜单（`∨`、`Ctrl+Shift+N`）
+- [x] GPU 加速 Win2D DirectWrite 虚拟日志视口、现代化右侧活动栏与命令面板（`Ctrl+Shift+P`）、冷启动与首连性能优化，以及 **Modbus RTU 主站与实时 `t3.5` 帧解码器**（含总线监听被动解码集成）
 - [ ] 未来探索方向：沙盒脚本引擎、A-to-B 透明总线桥接
 
 ---
