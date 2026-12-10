@@ -535,8 +535,18 @@ internal sealed class WaveformRenderWorker : IDisposable
             return;
         }
 
-        _plot.ScaleFactor = scale;
-        _multiplot.Render(_surface);
+        var canvas = _surface.Canvas;
+        canvas.ResetMatrix();
+        var saveCount = canvas.Save();
+        try
+        {
+            _plot.ScaleFactor = scale;
+            _multiplot.Render(_surface);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saveCount);
+        }
 
         _lastRenderedWidth = width;
         _lastRenderedHeight = height;

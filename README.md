@@ -12,13 +12,13 @@
 [![MCP Ready](https://img.shields.io/badge/MCP-8%20Tools%20%C2%B7%20stdio%20%2F%20HTTP-7c3aed?style=flat-square)](#ai-agent-integration-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square)](LICENSE)
 
-[简体中文](README-ZH.md) · [Download](#download-and-quick-start) · [User Guide](docs/guide/README.md) · [Features](#features) · [CLI (`cserial`)](#command-line-companion) · [AI / MCP](#ai-agent-integration-mcp) · [Network Forwarding](#serial-to-network-forwarding) · [Shortcuts](#keyboard-shortcuts) · [Build](#build-from-source)
+[简体中文](README-ZH.md) · [Download](#download-and-quick-start) · [User Guide](docs/guide/README.md) · [Features](#features) · [Modbus RTU](#modbus-rtu-master--frame-decoder) · [CLI (`cserial`)](#command-line-companion) · [AI / MCP](#ai-agent-integration-mcp) · [Network Forwarding](#serial-to-network-forwarding) · [Shortcuts](#keyboard-shortcuts) · [Build](#build-from-source)
 
 <br />
 
-<img src="docs/assets/workbench-hero.png" alt="Ching Serials — Multi-port tabs, split-pane live waveform plotting, ANSI telemetry log, and quick commands" width="100%" />
+<img src="docs/assets/workbench-hero.gif" alt="Ching Serials — Live workbench demo: multi-port tabs, Win2D DirectWrite ANSI log, ScottPlot 5 live waveforms, lossless HEX+ASCII view, Modbus RTU decoder, Send+Expect sequence runner, and passive dual-port bus monitor" width="100%" />
 
-*Native WinUI 3 dark & light workbench — multi-port tabs, off-thread ScottPlot 5 live waveforms, ANSI telemetry log, and docked debugging tools.*
+*Live walkthrough on built-in virtual serial ports (`DEMO-LOOPBACK` & `DEMO-BUS`) — multi-port tabs, GPU-accelerated Win2D DirectWrite log, off-thread ScottPlot 5 waveforms, lossless Text / HEX+ASCII switching, Modbus RTU decoder, `Send + Expect` sequences, and passive dual-port bus monitoring.*
 
 </div>
 
@@ -28,9 +28,9 @@
 
 Legacy serial assistants are stuck in WinForms with cluttered dialogs, freezing logs, and ads; modern terminal emulators are built for shells rather than byte-level hardware debugging. **Ching Serials** bridges the gap as a focused, instrument-grade Windows 11 desktop workbench:
 
-- **Fast & Crash-Safe Engine** — Millisecond Win32 `CfgMgr32`/`SetupAPI` port discovery (no WMI lag), live hot-plug refresh, automatic reconnection even when a USB-UART re-enumerates to a new COM number, and bounded memory under 921600+ baud floods.
-- **Lossless Raw-First Inspection** — Switch between **Text**, **HEX**, and **HEX+ASCII** or **UTF-8 / GBK / GB18030 / ASCII** at any time without losing history; DTR/RTS stay strictly user-controlled so ESP32/Arduino boards never reset unexpectedly on connect.
-- **Built-In Lab Instruments** — Live multi-channel waveform plotting, strictly-passive dual-port bus sniffing, and interactive `Send + Expect` test sequences in one clean window.
+- **Fast & Crash-Safe Engine** — Millisecond Win32 `CfgMgr32`/`SetupAPI` port discovery (no WMI lag), live hot-plug refresh, automatic reconnection even when a USB-UART re-enumerates to a new COM number, and a GPU-accelerated **Win2D DirectWrite** log viewport (`< 1 ms` frame draws) with bounded memory under 921600+ baud floods.
+- **Lossless Raw-First Inspection** — Switch between **Text**, **HEX**, and **HEX+ASCII** or **UTF-8 / GBK / GB18030 / ASCII** at any time without losing history; arbitrary cross-row and `Alt+Drag` column block selection; DTR/RTS stay strictly user-controlled so ESP32/Arduino boards never reset unexpectedly on connect.
+- **Built-In Lab Instruments** — Live multi-channel waveform plotting, **Modbus RTU Master & live `t3.5` frame decoder**, strictly-passive dual-port bus sniffing, interactive `Send + Expect` test sequences, an always-visible **Activity Rail** with live status dots, and a global **Command Palette** (`Ctrl+Shift+P`) in one clean window.
 - **AI, CLI & Cross-OS Ready** — Native **MCP Server** (`ChingSerials.Mcp.exe`) for Claude Code, Cursor, VS Code, and WSL 2; standalone **`cserial.exe`** raw terminal CLI for shells and pipes; and **TCP / UDP serial forwarding** with one-click `socat`, `ssh -R`, and `pyserial` commands.
 - **Zero Install Friction** — Self-contained `win-x64` portable ZIP or per-user installer. No `.NET` runtime installation, no admin rights, and optional `portable.txt` self-contained storage.
 
@@ -88,8 +88,8 @@ New to Ching Serials or looking for step-by-step recipes? Browse the full **[Use
 | Area | Capabilities |
 |---|---|
 | **Port Discovery & Config** | Instant Win32 `CfgMgr32`/`SetupAPI` enumeration with USB VID/PID, serial number, and driver details; hot-plug auto-refresh; per-device remembered settings; compact `115200 · 8N1` pill expanding to custom baud rates, data/parity/stop bits, flow control, manual DTR/RTS, line-signal LEDs, and `F5` flash-friendly open/release. |
-| **Receive Viewport** | Lossless **Text / HEX / HEX+ASCII** switching; **UTF-8 / GBK / GB18030 / ASCII** encodings; ANSI SGR color rendering; smart auto packet framing (delimiter + idle timeout); `Ctrl+F` search & filter; timestamps, RX/TX color-coding & counters; pause-scroll; bounded frame buffer at high baud rates. |
-| **Send & Automation** | Text, HEX, or mixed-escape payloads; configurable line endings (`\r`, `\n`, `\r\n`, none); searchable persisted send history; grouped **Quick Commands** (`Ctrl+1..9` + SSCOM `.ini` import); **Periodic Send**; safe-by-default **Auto-Reply** with cooldown/rate guards; **9 checksums** (`CRC-16/MODBUS`, `CRC-16/CCITT`, `CRC-32/ISO-HDLC`, `CRC-8/SMBUS`, `XOR-8`, `SUM-8`, `LRC-8`, `Fletcher-16`, `Adler-32`). |
+| **Receive Viewport** | GPU-accelerated **Win2D DirectWrite** virtual log canvas (`< 1 ms` draws); lossless **Text / HEX / HEX+ASCII** switching with zero-reprojection toggles & `O(1)` HEX geometry; **UTF-8 / GBK / GB18030 / ASCII** encodings; ANSI SGR colors; arbitrary cross-row & `Alt+Drag` column block selection; smart auto packet framing; `Ctrl+F` floating search & inline highlight; timestamps, RX/TX badges & counters; clear live/paused scroll state; bounded buffer at high baud rates. |
+| **Send & Automation** | Text, HEX, or mixed-escape payloads; per-device remembered line endings (`\r`, `\n`, `\r\n`, none); searchable persisted send history; always-visible **Activity Rail** with live task dots & `Ctrl+Shift+P` **Command Palette**; grouped **Quick Commands** (`Ctrl+1..9` + SSCOM `.ini` import); **Periodic Send**; safe-by-default **Auto-Reply** with cooldown/rate guards; **9 checksums** (`CRC-16/MODBUS`, `CRC-16/CCITT`, `CRC-32/ISO-HDLC`, `CRC-8/SMBUS`, `XOR-8`, `SUM-8`, `LRC-8`, `Fletcher-16`, `Adler-32`). |
 | **Recording, Menu & Updates** | Direct-to-disk **streaming capture** for long soak tests; `.txt`, `.csv`, and raw `.bin` export; unified Windows Terminal-style title-bar global menu (`∨`); automatic static-manifest update checks (`Settings → About & Updates`) with non-blocking SHA-256 verified downloads (one-click silent upgrade for installed builds or Downloads-folder ZIP reveal for portable builds); Windows 11 Dark & Light themes; **English & 简体中文** live language switching; multi-instance safe atomic storage. |
 
 ---
@@ -113,7 +113,19 @@ Tap TX and RX lines simultaneously with two USB-UART adapters using a dedicated 
 <img src="docs/assets/bus-monitor.png" alt="Ching Serials — Strictly-Passive Dual-Port Bus Monitor" width="100%" />
 
 - **Zero Bus Interference** — Hardware-safe read-only mode guarantees zero TX writes and locks DTR/RTS and flow control off so probed lines are never disturbed.
-- **Arrival-Order Dual Merge** — Interleaves both channels chronologically with customizable aliases (e.g., `HOST` / `MCU`), one-click `All / A / B` channel filters, independent slot auto-reconnect, live waveform plotting, and `.txt` / `.csv` export.
+- **Arrival-Order Dual Merge** — Interleaves both channels chronologically with customizable aliases (e.g., `HOST` / `MCU`), one-click `All / A / B` channel filters, independent slot auto-reconnect, live waveform plotting, a built-in strictly-passive **Modbus RTU Decoder** drawer, and `.txt` / `.csv` export.
+
+---
+
+### Modbus RTU Master & Frame Decoder
+
+Debug industrial sensors, PLCs, and RS-485 slaves without switching tools via the docked **Modbus RTU** panel on the Activity Rail:
+
+<img src="docs/assets/modbus-rtu.png" alt="Ching Serials — Modbus RTU Master and Live t3.5 Frame Decoder with HEX log and waveform" width="100%" />
+
+- **Active Master Read, Write & Polling** — Issue one-shot or periodic reads and writes across standard public function codes (`FC01`–`FC06`, `FC0F`, `FC10`) including broadcast writes (`Slave ID = 0`), with live register decoding in `UInt16`, `Int16`, `Hex16`, `Binary16`, `UInt32`, `Int32`, and IEEE-754 `Float32` across `ABCD` / `CDAB` / `BADC` / `DCBA` byte orders.
+- **Viewport-Independent `t3.5` Framer & Live Decoder** — Consumes raw wire bytes prior to display framing with baud-rate-aware `t3.5` silence detection and CRC-16 early PDU boundary splitting, so live decoding stays rock-solid even in Text mode or when payloads contain `0x0A`.
+- **Safe Cross-Module Arbitration & Passive Bus Decoding** — Coordinates TX ownership cleanly with Sequence Runner, Network Forwarding, and MCP (user always wins), and ships as a strictly-passive decoder drawer inside Dual-Port Bus Monitor tabs (`CH-A` / `CH-B`).
 
 ---
 
@@ -320,11 +332,14 @@ Bridge any open Windows COM port to **Linux**, **WSL 2**, **CI runners**, or loc
 | | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
 | **Connection & View** | `F5` | Open / Close (Release) port |
 | | `Ctrl+K` | Focus port picker |
+| | `Ctrl+Shift+P` | Open Command Palette (search commands, panels, or quick commands) |
 | | `Alt+W` | Cycle center layout (`Log` → `Split` → `Plot`) |
 | | `Ctrl+F` | Search & filter receive log |
 | | `Ctrl+P` | Pause / Resume auto-scroll |
 | | `Ctrl+L` | Clear receive viewport |
+| | `Alt+Drag` | Rectangular column block selection in Receive Viewport (`HEX` / `HEX+ASCII`) |
 | **Sending & Settings** | `Ctrl+E` | Focus send input (`Enter` sends, `Shift+Enter` newline) |
+| | `Alt+C` | Send `Ctrl+C` (`0x03`) interrupt byte to device |
 | | `Ctrl+1` … `Ctrl+9` | Trigger Quick Command slot 1–9 |
 | | `Ctrl+,` / `F1` | Open Settings / Keyboard Shortcuts help |
 
@@ -336,6 +351,7 @@ Bridge any open Windows COM port to **Linux**, **WSL 2**, **CI runners**, or loc
 |---|---|
 | **Runtime & Language** | .NET 11, C# (nullable & strict analyzers enabled) |
 | **Desktop UI** | WinUI 3 (Windows App SDK), unpackaged & self-contained |
+| **Log Viewport** | [Win2D](https://github.com/microsoft/Win2D) (`Microsoft.Graphics.Win2D`, GPU-accelerated Direct2D / DirectWrite) |
 | **Serial Engine** | [RJCP.SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) + Win32 `CfgMgr32`/`SetupAPI` via `CsWin32` |
 | **Live Plotting** | [ScottPlot 5](https://scottplot.net/) + SkiaSharp (off-thread render worker) |
 | **MVVM & DI** | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
@@ -382,6 +398,7 @@ See [packaging/README.md](packaging/README.md) for Inno Setup installer packagin
 - [x] Dual-transport MCP Server (`stdio` relay, `--headless`, opt-in Streamable HTTP with loopback default + confirmed LAN mode) and Serial-to-Network Forwarding (`TCP` / `UDP`)
 - [x] Standalone `cserial.exe` command-line companion (raw terminal passthrough, `Ctrl+]` exit, `Ctrl+^` chords, `--vt safe` sanitizing, `ls` discovery, stream mode, opt-in PATH installer task)
 - [x] Static-manifest auto-update checks (`Settings → About & Updates` with non-blocking SHA-256 verified download progress, Inno Setup `/LAUNCHAFTERUPDATE` & Portable ZIP workflows) and unified title-bar global menu (`∨`, `Ctrl+Shift+N`)
+- [x] GPU-accelerated Win2D DirectWrite virtual log viewport, modernized Activity Rail & Command Palette (`Ctrl+Shift+P`), cold-start optimization, and **Modbus RTU Master + `t3.5` Frame Decoder** (with passive Bus Monitor integration)
 - [ ] Upcoming ideas: sandboxed scripting engine, transparent A-to-B bus bridging
 
 ---

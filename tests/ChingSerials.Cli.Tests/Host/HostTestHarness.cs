@@ -114,7 +114,7 @@ internal static class TestWait
             }
 
             time.Advance(TimeSpan.FromMilliseconds(stepMs));
-            await Task.Delay(2).ConfigureAwait(false);
+            await Task.Delay(15).ConfigureAwait(false);
         }
 
         Xunit.Assert.True(predicate(), message);
