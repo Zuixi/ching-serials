@@ -381,6 +381,61 @@ public sealed class WaveformRenderPipelineTests
         }
     }
 
+    [Fact]
+    public async Task RenderWorker_RepeatedRendersAtHighDpi_DoNotCompoundCanvasScale()
+    {
+        var frameReady = new SemaphoreSlim(0);
+        using var worker = new WaveformRenderWorker(
+            onDataTick: null,
+            buildSnapshot: static (plot, scale) => new PlotFrameSnapshot(
+                DataRect: plot.RenderManager.LastRender.DataRect,
+                XMin: plot.Axes.Bottom.Min,
+                XMax: plot.Axes.Bottom.Max,
+                DisplayScale: scale,
+                ChannelCount: 0,
+                LatestValues: [],
+                HasLatestValue: []),
+            onFrameReady: () => frameReady.Release());
+
+        worker.EnqueueCommand((plot, _) =>
+        {
+            plot.FigureBackground.Color = new Color(20, 22, 25);
+            plot.DataBackground.Color = new Color(16, 18, 21);
+        });
+
+        worker.SetViewportSize(480, 240, 1.5f);
+        byte[]? firstPixels = null;
+        byte[]? lastPixels = null;
+
+        for (var i = 0; i < 6; i++)
+        {
+            if (i > 0)
+            {
+                worker.RequestRender();
+            }
+
+            Assert.True(await frameReady.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(worker.TryTakeReadyFrame(out var buf, out var w, out var h, out var bytes, out _));
+            Assert.NotNull(buf);
+            try
+            {
+                Assert.Equal(480, w);
+                Assert.Equal(240, h);
+                var copy = buf.AsSpan(0, bytes).ToArray();
+                firstPixels ??= copy;
+                lastPixels = copy;
+            }
+            finally
+            {
+                worker.ReturnBuffer(buf!);
+            }
+        }
+
+        Assert.NotNull(firstPixels);
+        Assert.NotNull(lastPixels);
+        Assert.Equal(firstPixels, lastPixels);
+    }
+
     private static async Task WaitForChannelCountAsync(WaveformTap tap, int expected)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
