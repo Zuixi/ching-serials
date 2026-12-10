@@ -365,8 +365,15 @@ public interface ISerialAgentService
         CancellationToken ct = default);
 }
 
+/// <summary>Atomic point-in-time snapshot of <see cref="IMcpHttpHost"/> state.</summary>
+public readonly record struct McpHttpHostSnapshot(
+    bool IsRunning,
+    int? BoundPort,
+    McpHttpBindMode? BoundBindMode,
+    string? LastError);
+
 /// <summary>
-/// Lang-free seam for the opt-in loopback Streamable HTTP host (ADR-0011 §2.7). It must live in Core so
+/// Lang-free seam for the opt-in Streamable HTTP host (ADR-0011 §2.7, ADR-0018). It must live in Core so
 /// always-loaded types never reference a concrete ASP.NET Core host.
 /// </summary>
 public interface IMcpHttpHost : IAsyncDisposable
@@ -375,9 +382,17 @@ public interface IMcpHttpHost : IAsyncDisposable
 
     int? BoundPort { get; }
 
+    McpHttpBindMode? BoundBindMode { get; }
+
     string? LastError { get; }
 
-    Task StartAsync(int port, string bearerToken, CancellationToken ct = default);
+    McpHttpHostSnapshot GetSnapshot() => new(IsRunning, BoundPort, BoundBindMode, LastError);
+
+    Task StartAsync(
+        int port,
+        string bearerToken,
+        McpHttpBindMode bindMode = McpHttpBindMode.Loopback,
+        CancellationToken ct = default);
 
     Task StopAsync(CancellationToken ct = default);
 }

@@ -73,6 +73,12 @@ public sealed class McpSettingsWatcherTests
         Assert.True(httpChange.HttpChanged);
         Assert.False(httpChange.PolicyChanged);
 
+        await writerStore.UpdateAsync(static settings => settings with { HttpBindMode = McpHttpBindMode.Lan });
+        var bindModeChange = await ReadChangeAsync(changes);
+        Assert.False(bindModeChange.PipeChanged);
+        Assert.True(bindModeChange.HttpChanged);
+        Assert.False(bindModeChange.PolicyChanged);
+
         await writerStore.UpdateAsync(static settings => settings with { AllowWrite = true });
         var policyChange = await ReadChangeAsync(changes);
         Assert.False(policyChange.PipeChanged);

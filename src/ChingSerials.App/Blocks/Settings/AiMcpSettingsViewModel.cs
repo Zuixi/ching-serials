@@ -1,16 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Globalization;
-using System.IO.Pipes;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
 using ChingSerials.App.Mcp;
 using ChingSerials.App.Services;
 using ChingSerials.App.Shell;
 using ChingSerials.Core.Mcp;
 using ChingSerials.Core.Storage;
-using ChingSerials.Mcp.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -38,12 +32,11 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     private const int MaxHttpPort = 65_535;
     private const int PipeProbeTimeoutMs = 750;
     private const int HttpProbeTimeoutMs = 1_500;
+    private const int HttpPortDebounceMs = 250;
 
     /// <summary>Minimal modern-era MCP discovery request used to prove the endpoint is ours.</summary>
     private const string DiscoverRequestBody =
         """{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}""";
-
-    private const int HttpPortDebounceMs = 250;
 
     private readonly IMcpSettingsStore _settingsStore;
     private readonly McpHostManager _hostManager;
@@ -52,14 +45,18 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     private readonly ILocalizationService _localization;
     private readonly IUiDispatcher _dispatcher;
     private readonly ITabShellCoordinator _tabCoordinator;
+    private readonly ILanAddressProvider _lanAddressProvider;
+    private readonly bool _ownsLanAddressProvider;
     private readonly SemaphoreSlim _persistGate = new(1, 1);
 
     private CancellationTokenSource? _httpPortDebounceCts;
     private bool _isSyncing;
+    private bool _deferredSettingsRefresh;
     private bool _isViewActive;
     private bool _disposed;
     private string? _tokenPersistenceError;
     private string? _persistenceError;
+    private (bool PipeReachable, string HttpStateKey)? _lastTestResult;
 
     [ObservableProperty]
     public partial bool IsEnabled { get; set; }
@@ -93,7 +90,23 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     public partial McpOutputMode OutputMode { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHttpDetailsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsLanHttpActive))]
     public partial bool EnableHttpTransport { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHttpDetailsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsLanHttpActive))]
+    public partial bool IsConfirmingLanExposure { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoopbackBindMode))]
+    [NotifyPropertyChangedFor(nameof(IsLanBindMode))]
+    [NotifyPropertyChangedFor(nameof(IsLanHttpActive))]
+    public partial McpHttpBindMode HttpBindMode { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLanHttpRunning { get; set; }
 
     [ObservableProperty]
     public partial double HttpPort { get; set; }
@@ -175,7 +188,8 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         IStoragePaths storagePaths,
         ILocalizationService localization,
         IUiDispatcher dispatcher,
-        ITabShellCoordinator tabCoordinator)
+        ITabShellCoordinator tabCoordinator,
+        ILanAddressProvider? lanAddressProvider = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         ArgumentNullException.ThrowIfNull(hostManager);
@@ -192,6 +206,8 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         _localization = localization;
         _dispatcher = dispatcher;
         _tabCoordinator = tabCoordinator;
+        _ownsLanAddressProvider = lanAddressProvider is null;
+        _lanAddressProvider = lanAddressProvider ?? new SystemLanAddressProvider();
 
         AuditEntries = new ObservableCollection<McpAuditEntryItem>();
 
@@ -211,57 +227,17 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         StatusErrorText = string.Empty;
         TestEndpointResultText = string.Empty;
 
+        RefreshStaticTemplates();
         RefreshFromModel(preserveInvalidHttpPort: false);
         RefreshAuditEntries();
     }
 
     /// <summary>
-    /// Attaches live subscriptions and resets transient UI state (token reveal &amp; test diagnostics)
-    /// when the Settings window opens (Audit H1).
+    /// Confirmation callback invoked before enabling <see cref="McpHttpBindMode.Lan"/> or re-enabling
+    /// HTTP while <see cref="McpHttpBindMode.Lan"/> is persisted. Wired by <see cref="AiMcpSettingsView"/>
+    /// to present a gated <c>ContentDialog</c>; fails closed when unset (ADR-0018).
     /// </summary>
-    public void OnViewOpened()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        if (!_isViewActive)
-        {
-            _isViewActive = true;
-            _settingsStore.Changed += OnSettingsChanged;
-            _hostManager.StatusChanged += OnHostStatusChanged;
-            _auditLog.Changed += OnAuditLogChanged;
-            _localization.LanguageChanged += OnLanguageChanged;
-        }
-
-        IsTokenRevealed = false;
-        TestEndpointResultText = string.Empty;
-        IsTestEndpointResultError = false;
-        _persistenceError = null;
-        RefreshFromModel(preserveInvalidHttpPort: false);
-        RefreshAuditEntries();
-    }
-
-    /// <summary>
-    /// Detaches live subscriptions and hides any revealed bearer token when the Settings window closes,
-    /// avoiding background UI-thread work and visual-tree retention across open/close cycles.
-    /// </summary>
-    public void OnViewClosed()
-    {
-        if (_isViewActive)
-        {
-            _isViewActive = false;
-            _settingsStore.Changed -= OnSettingsChanged;
-            _hostManager.StatusChanged -= OnHostStatusChanged;
-            _auditLog.Changed -= OnAuditLogChanged;
-            _localization.LanguageChanged -= OnLanguageChanged;
-        }
-
-        IsTokenRevealed = false;
-        TestEndpointResultText = string.Empty;
-        IsTestEndpointResultError = false;
-    }
+    public Func<Task<bool>>? ConfirmLanExposureAsync { get; set; }
 
     public ObservableCollection<McpAuditEntryItem> AuditEntries { get; }
 
@@ -272,6 +248,16 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     public bool IsFullOutputMode => OutputMode == McpOutputMode.Full;
 
     public bool IsConciseOutputMode => OutputMode == McpOutputMode.ConciseText;
+
+    public bool IsLoopbackBindMode => HttpBindMode == McpHttpBindMode.Loopback;
+
+    public bool IsLanBindMode => HttpBindMode == McpHttpBindMode.Lan;
+
+    public bool IsHttpDetailsVisible => EnableHttpTransport && !IsConfirmingLanExposure;
+
+    public bool IsLanHttpActive => EnableHttpTransport && !IsConfirmingLanExposure && HttpBindMode == McpHttpBindMode.Lan;
+
+    public bool HasHttpPortError => !string.IsNullOrEmpty(HttpPortError);
 
     public bool HasBearerToken => !string.IsNullOrEmpty(_settingsStore.GetBearerToken());
 
@@ -300,7 +286,73 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
                 localAppDataDirectory)
             : Path.Combine(baseDirectory, WindowsPackageIdentity.McpExecutionAliasName);
 
+    /// <summary>
+    /// Attaches live subscriptions, refreshes cached static stdio templates, and resets transient UI
+    /// state (token reveal, abandoned confirmation flag, test diagnostics) when Settings opens.
+    /// </summary>
+    public void OnViewOpened()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_isViewActive)
+        {
+            _isViewActive = true;
+            _settingsStore.Changed += OnSettingsChanged;
+            _hostManager.StatusChanged += OnHostStatusChanged;
+            _auditLog.Changed += OnAuditLogChanged;
+            _localization.LanguageChanged += OnLanguageChanged;
+            _lanAddressProvider.LanHostChanged += OnLanHostChanged;
+        }
+
+        IsConfirmingLanExposure = false;
+        _deferredSettingsRefresh = false;
+        IsTokenRevealed = false;
+        TestEndpointResultText = string.Empty;
+        IsTestEndpointResultError = false;
+        _lastTestResult = null;
+        _persistenceError = null;
+        RefreshStaticTemplates();
+        RefreshFromModel(preserveInvalidHttpPort: false);
+        RefreshAuditEntries();
+        UpdateLanMonitoring();
+
+        if (IsLanHttpActive)
+        {
+            _lanAddressProvider.RequestRefresh();
+        }
+    }
+
+    /// <summary>
+    /// Detaches live subscriptions, stops OS network monitoring, and hides any revealed bearer token
+    /// when the Settings window closes so closed windows incur zero background overhead.
+    /// </summary>
+    public void OnViewClosed()
+    {
+        if (_isViewActive)
+        {
+            _isViewActive = false;
+            _settingsStore.Changed -= OnSettingsChanged;
+            _hostManager.StatusChanged -= OnHostStatusChanged;
+            _auditLog.Changed -= OnAuditLogChanged;
+            _localization.LanguageChanged -= OnLanguageChanged;
+            _lanAddressProvider.LanHostChanged -= OnLanHostChanged;
+        }
+
+        _lanAddressProvider.StopMonitoring();
+        IsConfirmingLanExposure = false;
+        _deferredSettingsRefresh = false;
+        IsTokenRevealed = false;
+        TestEndpointResultText = string.Empty;
+        IsTestEndpointResultError = false;
+        _lastTestResult = null;
+    }
+
     public string? CopyBearerToken() => _settingsStore.GetBearerToken();
+
+    internal string GetLocalizedString(string key) => _localization.GetString(key);
 
     [RelayCommand]
     public void SelectPerTabScope() => Scope = McpAccessScope.PerTab;
@@ -315,6 +367,47 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     public void SelectConciseOutput() => OutputMode = McpOutputMode.ConciseText;
 
     [RelayCommand]
+    public void SelectLoopbackBindMode() => HttpBindMode = McpHttpBindMode.Loopback;
+
+    [RelayCommand]
+    public async Task SelectLanBindModeAsync()
+    {
+        if (HttpBindMode == McpHttpBindMode.Lan || IsConfirmingLanExposure)
+        {
+            return;
+        }
+
+        // Pre-warm LAN host off-thread while the user reads the confirmation dialog so the template
+        // rarely flashes <lan-ip> after approval.
+        _lanAddressProvider.RequestRefresh();
+
+        var approved = await RequestLanConfirmationAsync().ConfigureAwait(true);
+        if (!approved)
+        {
+            _deferredSettingsRefresh = false;
+            RefreshFromModel(preserveInvalidHttpPort: true);
+            OnPropertyChanged(nameof(IsLoopbackBindMode));
+            OnPropertyChanged(nameof(IsLanBindMode));
+            return;
+        }
+
+        _isSyncing = true;
+        try
+        {
+            HttpBindMode = McpHttpBindMode.Lan;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
+        UpdateLanMonitoring();
+        RefreshHttpTemplates();
+        await PersistAsync(static s => s with { HttpBindMode = McpHttpBindMode.Lan }).ConfigureAwait(true);
+        FlushDeferredSettingsRefresh();
+    }
+
+    [RelayCommand]
     public void ToggleTokenReveal() => IsTokenRevealed = !IsTokenRevealed;
 
     [RelayCommand]
@@ -325,7 +418,7 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
             await _settingsStore.RegenerateBearerTokenAsync();
             _tokenPersistenceError = null;
             RefreshTokenDisplay();
-            RefreshTemplates();
+            RefreshHttpTemplates();
             RefreshStatus();
             TriggerSavedFeedback();
         }
@@ -334,76 +427,6 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
             _tokenPersistenceError = FormatStorageError(ex);
             RefreshStatus();
             SurfaceStorageError(ex);
-        }
-    }
-
-    [RelayCommand]
-    public void RefreshAuditEntries()
-    {
-        var recent = _auditLog.GetRecent(MaxAuditEntries);
-        AuditEntries.Clear();
-        foreach (var entry in recent)
-        {
-            AuditEntries.Add(new McpAuditEntryItem
-            {
-                TimestampText = entry.Timestamp.ToLocalTime()
-                    .ToString("HH:mm:ss", CultureInfo.InvariantCulture),
-                Summary = string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{entry.Transport} · {entry.OperationName} · {(entry.Succeeded ? "OK" : entry.ErrorCode)} · {entry.ElapsedMs} ms"),
-            });
-        }
-
-        HasAuditEntries = AuditEntries.Count > 0;
-    }
-
-    [RelayCommand]
-    public async Task TestLocalEndpointAsync()
-    {
-        if (IsTestEndpointRunning)
-        {
-            return;
-        }
-
-        IsTestEndpointRunning = true;
-        TestEndpointResultText = string.Empty;
-        IsTestEndpointResultError = false;
-        try
-        {
-            var pipeName = McpPipeName.ComputePipeName(
-                Process.GetCurrentProcess().SessionId,
-                _storagePaths.IsPortableMode,
-                _storagePaths.DataDirectory);
-
-            var pipeReachable = await ProbePipeAsync(pipeName).ConfigureAwait(true);
-            var status = _hostManager.Status;
-            string httpState;
-            var httpReachable = true;
-
-            if (status.HttpRunning && status.HttpPort is int port)
-            {
-                httpReachable = await ProbeHttpAsync(port, _settingsStore.GetBearerToken()).ConfigureAwait(true);
-                httpState = _localization.GetString(
-                    httpReachable ? "McpSettings_TestResultOk" : "McpSettings_TestResultUnavailable");
-            }
-            else
-            {
-                // HTTP is an explicit opt-in: when the user enabled it but the host is not bound,
-                // the test must fail rather than silently report a partial success.
-                httpReachable = !_settingsStore.Current.EnableHttpTransport;
-                httpState = _localization.GetString("McpSettings_TestResultNotRunning");
-            }
-
-            TestEndpointResultText = _localization.Format(
-                "McpSettings_TestResultFormat",
-                _localization.GetString(pipeReachable ? "McpSettings_TestResultOk" : "McpSettings_TestResultUnavailable"),
-                httpState);
-            var expectPipe = _settingsStore.Current.IsEnabled;
-            IsTestEndpointResultError = (expectPipe && !pipeReachable) || !httpReachable;
-        }
-        finally
-        {
-            IsTestEndpointRunning = false;
         }
     }
 
@@ -430,15 +453,146 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
     partial void OnOutputModeChanged(McpOutputMode value) =>
         PersistIfUserChange(s => s with { OutputMode = value });
 
-    partial void OnEnableHttpTransportChanged(bool value) =>
-        PersistIfUserChange(s => s with { EnableHttpTransport = value });
+    partial void OnEnableHttpTransportChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        if (value && HttpBindMode == McpHttpBindMode.Lan)
+        {
+            ConfirmAndPersistEnableHttpInLanModeAsync().Forget();
+            return;
+        }
+
+        if (!value && HttpBindMode == McpHttpBindMode.Lan)
+        {
+            // De-escalate back to Loopback when disabling HTTP so the user never gets stuck with
+            // a hidden persisted LAN mode that would force re-exposing 0.0.0.0 just to switch back.
+            _isSyncing = true;
+            try
+            {
+                HttpBindMode = McpHttpBindMode.Loopback;
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
+
+            UpdateLanMonitoring();
+            RefreshHttpTemplates();
+            PersistAsync(static s => s with
+            {
+                EnableHttpTransport = false,
+                HttpBindMode = McpHttpBindMode.Loopback,
+            }).Forget();
+            return;
+        }
+
+        UpdateLanMonitoring();
+        RefreshHttpTemplates();
+        PersistAsync(s => s with { EnableHttpTransport = value }).Forget();
+    }
+
+    private async Task ConfirmAndPersistEnableHttpInLanModeAsync()
+    {
+        if (IsConfirmingLanExposure)
+        {
+            RefreshFromModel(preserveInvalidHttpPort: true);
+            return;
+        }
+
+        _lanAddressProvider.RequestRefresh();
+        try
+        {
+            var approved = await RequestLanConfirmationAsync().ConfigureAwait(true);
+            if (!approved)
+            {
+                _deferredSettingsRefresh = false;
+                RefreshFromModel(preserveInvalidHttpPort: true);
+                return;
+            }
+
+            UpdateLanMonitoring();
+            RefreshHttpTemplates();
+            await PersistAsync(static s => s with { EnableHttpTransport = true }).ConfigureAwait(true);
+            FlushDeferredSettingsRefresh();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"[AiMcpSettings] Failed confirming LAN HTTP enable: {ex}");
+            _deferredSettingsRefresh = false;
+            RefreshFromModel(preserveInvalidHttpPort: true);
+        }
+    }
+
+    private async Task<bool> RequestLanConfirmationAsync()
+    {
+        var confirm = ConfirmLanExposureAsync;
+        if (confirm is null)
+        {
+            // Fail closed when no confirmation UI is wired.
+            return false;
+        }
+
+        IsConfirmingLanExposure = true;
+        try
+        {
+            return await confirm().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsConfirmingLanExposure = false;
+        }
+    }
+
+    private void FlushDeferredSettingsRefresh()
+    {
+        if (!_deferredSettingsRefresh)
+        {
+            return;
+        }
+
+        _deferredSettingsRefresh = false;
+        RefreshFromModel(preserveInvalidHttpPort: true);
+    }
+
+    private void UpdateLanMonitoring()
+    {
+        if (_isViewActive && IsLanHttpActive)
+        {
+            _lanAddressProvider.StartMonitoring();
+        }
+        else
+        {
+            _lanAddressProvider.StopMonitoring();
+        }
+    }
+
+    partial void OnHttpBindModeChanged(McpHttpBindMode value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        UpdateLanMonitoring();
+        if (IsLanHttpActive)
+        {
+            _lanAddressProvider.RequestRefresh();
+        }
+
+        RefreshHttpTemplates();
+        PersistAsync(s => s with { HttpBindMode = value }).Forget();
+    }
 
     partial void OnIsTokenRevealedChanged(bool value)
     {
         TokenRevealButtonText = _localization.GetString(
             value ? "McpSettings_TokenHide" : "McpSettings_TokenReveal");
         RefreshTokenDisplay();
-        RefreshTemplates();
+        RefreshHttpTemplates();
     }
 
     partial void OnHttpPortChanged(double value)
@@ -457,14 +611,12 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         }
 
         HttpPortError = string.Empty;
-        RefreshTemplates();
+        RefreshHttpTemplates();
 
         var cts = new CancellationTokenSource();
         _httpPortDebounceCts = cts;
         DebouncedPersistHttpPortAsync(port.Value, cts).Forget();
     }
-
-    public bool HasHttpPortError => !string.IsNullOrEmpty(HttpPortError);
 
     private void PersistIfUserChange(Func<McpSettings, McpSettings> update)
     {
@@ -539,223 +691,6 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         }
     }
 
-    private void RefreshFromModel(bool preserveInvalidHttpPort = true)
-    {
-        var keepPortEdit = preserveInvalidHttpPort && HasHttpPortError;
-        _isSyncing = true;
-        try
-        {
-            var settings = _settingsStore.Current;
-            IsEnabled = settings.IsEnabled;
-            AllowRead = settings.AllowRead;
-            AllowWrite = settings.AllowWrite;
-            AllowHardwareControl = settings.AllowHardwareControl;
-            AllowCapture = settings.AllowCapture;
-            Scope = settings.Scope;
-            AutoLaunchGui = settings.AutoLaunchGui;
-            AutoLaunchGuiMinimized = settings.AutoLaunchGuiMinimized;
-            OutputMode = settings.OutputMode;
-            EnableHttpTransport = settings.EnableHttpTransport;
-            if (!keepPortEdit)
-            {
-                HttpPort = settings.HttpPort;
-                HttpPortError = string.Empty;
-            }
-        }
-        finally
-        {
-            _isSyncing = false;
-        }
-
-        OnPropertyChanged(nameof(HasHttpPortError));
-        RefreshTokenDisplay();
-        RefreshTemplates();
-        RefreshStatus();
-    }
-
-    private void RefreshTokenDisplay()
-    {
-        var token = _settingsStore.GetBearerToken();
-        if (string.IsNullOrEmpty(token))
-        {
-            TokenDisplayText = _localization.GetString("McpSettings_TokenNone");
-        }
-        else if (IsTokenRevealed)
-        {
-            TokenDisplayText = token;
-        }
-        else
-        {
-            TokenDisplayText = McpConfigTemplateBuilder.MaskToken(token);
-        }
-
-        OnPropertyChanged(nameof(HasBearerToken));
-        HasTokenDecryptWarning = _settingsStore.LastTokenDecryptFailed;
-        TokenRevealButtonText = _localization.GetString(
-            IsTokenRevealed ? "McpSettings_TokenHide" : "McpSettings_TokenReveal");
-    }
-
-    private void RefreshTemplates()
-    {
-        var isPackaged = WindowsPackageIdentity.Current.IsPackaged;
-        var hasMcpAlias = isPackaged
-            && WindowsPackageIdentity.TryResolveExistingAppExecutionAliasPath(
-                WindowsPackageIdentity.McpExecutionAliasName) is not null;
-        var stdioCommand = ResolveStdioCommand(isPackaged, AppContext.BaseDirectory, hasMcpAlias);
-        var wsl2ExePath = ResolveWsl2ExecutablePath(
-            isPackaged,
-            AppContext.BaseDirectory,
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            hasMcpAlias);
-
-        ClaudeCodeTemplate = McpConfigTemplateBuilder.BuildClaudeCodeCommand(stdioCommand);
-        CursorTemplate = McpConfigTemplateBuilder.BuildCursorConfig(stdioCommand);
-        VsCodeTemplate = McpConfigTemplateBuilder.BuildVsCodeConfig(stdioCommand);
-        GenericStdioTemplate = McpConfigTemplateBuilder.BuildGenericStdioConfig(stdioCommand);
-        Wsl2Template = McpConfigTemplateBuilder.BuildWsl2Config(wsl2ExePath);
-
-        var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
-        var token = _settingsStore.GetBearerToken();
-        HttpTemplate = McpConfigTemplateBuilder.BuildHttpConfig(
-            port,
-            IsTokenRevealed ? token : McpConfigTemplateBuilder.MaskToken(token));
-        SshTunnelCommand = McpConfigTemplateBuilder.BuildSshReverseTunnelCommand(port);
-    }
-
-    /// <summary>
-    /// Renders the HTTP template with the real bearer token for clipboard use only; the on-screen
-    /// template stays masked while <see cref="IsTokenRevealed"/> is false.
-    /// </summary>
-    public string GetCopyableHttpTemplate()
-    {
-        var port = ResolveValidHttpPort(HttpPort) ?? _settingsStore.Current.HttpPort;
-        return McpConfigTemplateBuilder.BuildHttpConfig(port, _settingsStore.GetBearerToken());
-    }
-
-    private void RefreshStatus()
-    {
-        var status = _hostManager.Status;
-        IsEmergencyPaused = status.IsEmergencyPaused;
-        ShowSquatWarning = status.PipeRole == McpPipeHostRole.PipeConflictSquatted;
-
-        HostRoleText = _localization.GetString(status.HostRole switch
-        {
-            "primary" => "McpSettings_HostRolePrimary",
-            "secondary" => "McpSettings_HostRoleSecondary",
-            "pipe_conflict" => "McpSettings_HostRolePipeConflict",
-            "disabled" => "McpSettings_HostRoleDisabled",
-            _ => "McpSettings_HostRoleStopped",
-        });
-
-        PipeStatusText = _localization.GetString(status.PipeRole switch
-        {
-            McpPipeHostRole.Primary => "McpSettings_PipePrimary",
-            McpPipeHostRole.Secondary => "McpSettings_PipeSecondary",
-            McpPipeHostRole.PipeConflictSquatted => "McpSettings_PipeConflict",
-            _ => "McpSettings_PipeStopped",
-        });
-
-        HttpStatusText = status.HttpRunning && status.HttpPort is int port
-            ? _localization.Format("McpSettings_HttpRunningFormat", port)
-            : _localization.GetString("McpSettings_HttpStopped");
-
-        var error = status.LastError ?? _tokenPersistenceError ?? _persistenceError;
-        HasStatusError = !string.IsNullOrWhiteSpace(error);
-        StatusErrorText = error ?? string.Empty;
-
-        OnPropertyChanged(nameof(HasBearerToken));
-    }
-
-    private static async Task<bool> ProbePipeAsync(string pipeName)
-    {
-        try
-        {
-            using var client = new NamedPipeClientStream(
-                ".",
-                pipeName,
-                PipeDirection.InOut,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await client.ConnectAsync(PipeProbeTimeoutMs).ConfigureAwait(true);
-            return client.IsConnected;
-        }
-        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    private static async Task<bool> ProbeHttpAsync(int port, string? bearerToken)
-    {
-        try
-        {
-            using var handler = new HttpClientHandler { UseProxy = false };
-            using var client = new HttpClient(handler)
-            {
-                Timeout = TimeSpan.FromMilliseconds(HttpProbeTimeoutMs),
-            };
-            using var request = new HttpRequestMessage(HttpMethod.Post, McpConfigTemplateBuilder.BuildHttpUrl(port))
-            {
-                Content = new StringContent(DiscoverRequestBody, Encoding.UTF8, "application/json"),
-            };
-            request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2026-07-28");
-            request.Headers.TryAddWithoutValidation("Mcp-Method", "server/discover");
-            request.Headers.Accept.Clear();
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-            if (!string.IsNullOrEmpty(bearerToken))
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
-            }
-
-            using var response = await client.SendAsync(request).ConfigureAwait(true);
-            if (response.StatusCode != HttpStatusCode.OK)
-            {
-                return false;
-            }
-
-            // The SDK may answer with JSON or a data: event-stream frame; either way the discovery
-            // payload must identify this server, so a foreign process on the port is not accepted.
-            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
-            return body.Contains(McpCatalog.ServerName, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    private static int? ResolveValidHttpPort(double value)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value))
-        {
-            return null;
-        }
-
-        var port = (int)Math.Round(value);
-        return port is >= MinHttpPort and <= MaxHttpPort ? port : null;
-    }
-
-    private void OnSettingsChanged(object? sender, McpSettings settings) =>
-        _dispatcher.Enqueue(() => RefreshFromModel(preserveInvalidHttpPort: true));
-
-    private void OnHostStatusChanged(object? sender, McpRuntimeStatus status) =>
-        _dispatcher.Enqueue(RefreshStatus);
-
-    private void OnAuditLogChanged(object? sender, EventArgs e) =>
-        _dispatcher.Enqueue(RefreshAuditEntries);
-
-    private void OnLanguageChanged(object? sender, string language) =>
-        _dispatcher.Enqueue(() =>
-        {
-            if (HasHttpPortError)
-            {
-                HttpPortError = _localization.GetString("McpSettings_HttpPortInvalid");
-            }
-
-            RefreshTokenDisplay();
-            RefreshStatus();
-        });
-
     private void TriggerSavedFeedback()
     {
         _tabCoordinator.ActiveTabMessenger?.Send(new ShowBannerMessage(
@@ -790,5 +725,9 @@ public sealed partial class AiMcpSettingsViewModel : ObservableObject, IDisposab
         _disposed = true;
         CancelPendingHttpPortDebounce();
         OnViewClosed();
+        if (_ownsLanAddressProvider)
+        {
+            _lanAddressProvider.Dispose();
+        }
     }
 }

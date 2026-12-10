@@ -241,6 +241,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
         var perTabCap = Math.Min(16, waits);
         var scope = Enum.IsDefined(settings.Scope) ? settings.Scope : McpAccessScope.PerTab;
         var outputMode = Enum.IsDefined(settings.OutputMode) ? settings.OutputMode : McpOutputMode.Full;
+        var httpBindMode = Enum.IsDefined(settings.HttpBindMode) ? settings.HttpBindMode : McpHttpBindMode.Loopback;
 
         return settings with
         {
@@ -254,6 +255,7 @@ public sealed class McpSettingsStore : IMcpSettingsStore, IDisposable
             MaxConcurrentWaitsPerTab = Math.Clamp(settings.MaxConcurrentWaitsPerTab, 1, perTabCap),
             MaxSendPayloadBytes = Math.Clamp(settings.MaxSendPayloadBytes, 256, 65_536),
             MaxCaptureMegabytes = Math.Clamp(settings.MaxCaptureMegabytes, 16, 8_192),
+            HttpBindMode = httpBindMode,
         };
     }
 

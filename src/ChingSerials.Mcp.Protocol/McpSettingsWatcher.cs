@@ -426,6 +426,7 @@ public sealed class McpSettingsWatcher : IDisposable
         var httpChanged = previous.IsEnabled != settings.IsEnabled
             || previous.EnableHttpTransport != settings.EnableHttpTransport
             || previous.HttpPort != settings.HttpPort
+            || previous.HttpBindMode != settings.HttpBindMode
             || !string.Equals(previousToken, bearerToken, StringComparison.Ordinal);
 
         var policyChanged = previous.Scope != settings.Scope

@@ -22,9 +22,9 @@ using Xunit;
 namespace ChingSerials.App.Tests;
 
 /// <summary>
-/// Fail-closed Streamable HTTP guard (Spec 12 §7.1 / ADR-0011 §1.2): loopback-only binding, Host and
-/// Origin allow-lists evaluated before the Bearer token, constant-time token comparison, the
-/// request-size cap, and no legacy SSE endpoint.
+/// Fail-closed Streamable HTTP guard (Spec 12 §7.1 / ADR-0011 §1.2 / ADR-0018): loopback-by-default
+/// and opt-in LAN (<c>0.0.0.0</c>) binding, Host and Origin guards evaluated before the Bearer token,
+/// constant-time token comparison, per-IP 401 rate-limiting, request-size cap, and no legacy SSE.
 /// </summary>
 public sealed class McpHttpHostTests
 {
@@ -94,6 +94,347 @@ public sealed class McpHttpHostTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.Contains("Mcp-Session-Id"));
+    }
+
+    [Theory]
+    [InlineData("", McpHttpBindMode.Loopback, 11228, false)]
+    [InlineData("", McpHttpBindMode.Lan, 11228, false)]
+    [InlineData("127.0.0.1:11228", McpHttpBindMode.Loopback, 11228, true)]
+    [InlineData("localhost:11228", McpHttpBindMode.Loopback, 11228, true)]
+    [InlineData("[::1]:11228", McpHttpBindMode.Loopback, 11228, true)]
+    [InlineData("192.168.1.50:11228", McpHttpBindMode.Loopback, 11228, false)]
+    [InlineData("192.168.1.50:11228", McpHttpBindMode.Lan, 11228, true)]
+    [InlineData("lab-pc.local:11228", McpHttpBindMode.Lan, 11228, true)]
+    [InlineData("[::1]:11228", McpHttpBindMode.Lan, 11228, true)]
+    [InlineData("[fe80::1]:11228", McpHttpBindMode.Lan, 11228, true)]
+    [InlineData("192.168.1.50", McpHttpBindMode.Lan, 11228, false)]
+    [InlineData("192.168.1.50:9999", McpHttpBindMode.Lan, 11228, false)]
+    [InlineData("bad host:11228", McpHttpBindMode.Lan, 11228, false)]
+    public void IsAllowedHost_EnforcesLoopbackAndLanRules(
+        string rawHost,
+        McpHttpBindMode bindMode,
+        int boundPort,
+        bool expected)
+    {
+        var hostHeader = string.IsNullOrEmpty(rawHost)
+            ? default
+            : Microsoft.AspNetCore.Http.HostString.FromUriComponent(rawHost);
+
+        Assert.Equal(expected, McpHttpHost.IsAllowedHost(hostHeader, bindMode, boundPort));
+    }
+
+    [Fact]
+    public async Task PerIpUnauthorizedRateLimiter_IsolatesPeersAndBoundsTrackedClients()
+    {
+        using var coordinator = new McpOperationCoordinator();
+        await using var host = new McpHttpHost(
+            new FakeSerialAgentService(),
+            coordinator,
+            static () => McpOutputMode.Full);
+
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.False(host.IsUnauthorizedRateLimited("192.168.1.10", now, recordAttempt: true));
+        }
+
+        // Peer A is now throttled before token parsing, while peer B remains unaffected.
+        Assert.True(host.IsUnauthorizedRateLimited("192.168.1.10", now, recordAttempt: false));
+        Assert.False(host.IsUnauthorizedRateLimited("192.168.1.20", now, recordAttempt: false));
+
+        // Recording attempts across > 256 distinct clients must stay bounded AND preserve actively
+        // throttled buckets (noise IPs with 1 attempt must not evict the saturated peer).
+        for (var i = 0; i < 300; i++)
+        {
+            Assert.False(host.IsUnauthorizedRateLimited($"10.0.{i / 256}.{i % 256}", now.AddMilliseconds(i + 1), recordAttempt: true));
+        }
+
+        Assert.True(host.IsUnauthorizedRateLimited("192.168.1.10", now.AddSeconds(1), recordAttempt: false));
+
+        // StopAsync clears rate-limit buckets so listener restarts start clean.
+        await host.StopAsync();
+        Assert.False(host.IsUnauthorizedRateLimited("192.168.1.10", now.AddSeconds(2), recordAttempt: false));
+    }
+
+    [Fact]
+    public void ResolveRateLimitClientKey_NormalizesIpv4MappedAndIpv6Subnets()
+    {
+        Assert.Equal("unknown", McpHttpHost.ResolveRateLimitClientKey(null));
+        Assert.Equal("192.168.1.10", McpHttpHost.ResolveRateLimitClientKey(IPAddress.Parse("192.168.1.10")));
+        Assert.Equal("192.168.1.10", McpHttpHost.ResolveRateLimitClientKey(IPAddress.Parse("::ffff:192.168.1.10")));
+        Assert.Equal("::1", McpHttpHost.ResolveRateLimitClientKey(IPAddress.IPv6Loopback));
+
+        // Two privacy addresses in the same /64 subnet must share one rate-limit bucket.
+        var hostA = McpHttpHost.ResolveRateLimitClientKey(IPAddress.Parse("2001:db8:1:2::1"));
+        var hostB = McpHttpHost.ResolveRateLimitClientKey(IPAddress.Parse("2001:db8:1:2:abcd:ef01:2345:6789"));
+        var otherSubnet = McpHttpHost.ResolveRateLimitClientKey(IPAddress.Parse("2001:db8:1:3::1"));
+
+        Assert.Equal("2001:db8:1:2::/64", hostA);
+        Assert.Equal(hostA, hostB);
+        Assert.NotEqual(hostA, otherSubnet);
+    }
+
+    [Fact]
+    public async Task StartAsync_InvalidBindMode_Throws_AndStopAsync_ClearsBoundBindMode()
+    {
+        using var coordinator = new McpOperationCoordinator();
+        await using var host = new McpHttpHost(
+            new FakeSerialAgentService(),
+            coordinator,
+            static () => McpOutputMode.Full);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => host.StartAsync(FindFreePort(), Token, (McpHttpBindMode)99));
+
+        await host.StartAsync(FindFreeWildcardPort(), Token, McpHttpBindMode.Lan);
+        Assert.True(host.IsRunning);
+        Assert.Equal(McpHttpBindMode.Lan, host.BoundBindMode);
+
+        await host.StopAsync();
+        Assert.False(host.IsRunning);
+        Assert.Null(host.BoundPort);
+        Assert.Null(host.BoundBindMode);
+    }
+
+    [Fact]
+    public async Task LanBindMode_AcceptsLanHostAndHostnameWithMatchingPort_AndSetsBoundBindMode()
+    {
+        await using var harness = await McpHttpHostHarness.StartAsync(
+            Token,
+            bindMode: McpHttpBindMode.Lan);
+        var port = Assert.IsType<int>(harness.Host.BoundPort);
+        Assert.Equal(McpHttpBindMode.Lan, harness.Host.BoundBindMode);
+
+        using (var ipHostRequest = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            ipHostRequest.Headers.Host = $"192.168.1.50:{port}";
+            using var ipResponse = await harness.Client.SendAsync(ipHostRequest);
+            Assert.Equal(HttpStatusCode.OK, ipResponse.StatusCode);
+        }
+
+        using (var ipv6HostRequest = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            ipv6HostRequest.Headers.Host = $"[::1]:{port}";
+            using var ipv6Response = await harness.Client.SendAsync(ipv6HostRequest);
+            Assert.Equal(HttpStatusCode.OK, ipv6Response.StatusCode);
+        }
+
+        using (var dnsHostRequest = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            dnsHostRequest.Headers.Host = $"lab-workstation.local:{port}";
+            using var dnsResponse = await harness.Client.SendAsync(dnsHostRequest);
+            Assert.Equal(HttpStatusCode.OK, dnsResponse.StatusCode);
+        }
+
+        var detectedLan = ChingSerials.App.Blocks.Settings.SystemLanAddressProvider.DetectNow();
+        if (IPAddress.TryParse(detectedLan, out _))
+        {
+            try
+            {
+                using var lanClient = new HttpClient(new HttpClientHandler { UseProxy = false })
+                {
+                    BaseAddress = new Uri($"http://{detectedLan}:{port}/"),
+                    Timeout = TimeSpan.FromSeconds(2),
+                };
+                using var lanResponse = await lanClient.SendAsync(
+                    CreateStatelessRequest(DiscoverBody, Token, "server/discover"));
+                Assert.Equal(HttpStatusCode.OK, lanResponse.StatusCode);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // Host firewalls or virtual adapters on CI/restricted machines may block self-dialing
+                // the detected external interface; loopback/Host/Origin/Bearer checks above already ran.
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LanBindMode_StillRejectsWrongPortNonEmptyOriginAndMissingToken()
+    {
+        await using var harness = await McpHttpHostHarness.StartAsync(
+            Token,
+            bindMode: McpHttpBindMode.Lan);
+        var port = Assert.IsType<int>(harness.Host.BoundPort);
+
+        using (var wrongPort = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            wrongPort.Headers.Host = $"192.168.1.50:{(port == 65_535 ? 65_534 : port + 1)}";
+            using var response = await harness.Client.SendAsync(wrongPort);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        using (var missingPort = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            missingPort.Headers.Host = "192.168.1.50";
+            using var response = await harness.Client.SendAsync(missingPort);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        using (var withOrigin = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            withOrigin.Headers.Host = $"192.168.1.50:{port}";
+            withOrigin.Headers.Add("Origin", "http://evil.example");
+            using var response = await harness.Client.SendAsync(withOrigin);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        using (var withNullOrigin = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            withNullOrigin.Headers.Host = $"192.168.1.50:{port}";
+            withNullOrigin.Headers.Add("Origin", "null");
+            using var response = await harness.Client.SendAsync(withNullOrigin);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        for (var i = 0; i < 30; i++)
+        {
+            using var noToken = CreateJsonRequest(DiscoverBody, token: null);
+            noToken.Headers.Host = $"192.168.1.50:{port}";
+            using var response = await harness.Client.SendAsync(noToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        using (var throttled = CreateJsonRequest(DiscoverBody, token: null))
+        {
+            throttled.Headers.Host = $"192.168.1.50:{port}";
+            using var response = await harness.Client.SendAsync(throttled);
+            Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task SwitchingBindModeThroughHostManager_RestartsListenerCancelsInFlightHttpAndUpdatesStatus()
+    {
+        await using var env = new TestEnvironment();
+        var port = FindFreeWildcardPort();
+        env.McpSettings.SetBearerToken(Token);
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = port,
+            HttpBindMode = McpHttpBindMode.Loopback,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        var agent = new FakeSerialAgentService();
+        await using var manager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            agent,
+            env.Paths,
+            () => McpHttpHostFactory.Create(
+                agent,
+                env.Coordinator,
+                () => env.McpSettings.Current.OutputMode,
+                hub,
+                () => env.McpSettings.Current.DefaultMaxReadBytes));
+
+        await manager.StartAsync();
+        await WaitUntilAsync(() =>
+            manager.Status.HttpRunning
+            && manager.Status.HttpPort == port
+            && manager.Status.HttpBindMode == McpHttpBindMode.Loopback);
+
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+        {
+            BaseAddress = new Uri($"http://127.0.0.1:{port}/"),
+            Timeout = TimeSpan.FromSeconds(15),
+        };
+
+        using (var lanReqWhileLoopback = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            lanReqWhileLoopback.Headers.Host = $"192.168.1.50:{port}";
+            using var resp = await client.SendAsync(lanReqWhileLoopback);
+            Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+        }
+
+        using var inFlightHttpCts = env.Coordinator.CreateLinkedOperationCts(
+            "mcp-http:test-mode-switch",
+            tabId: null,
+            isHttp: true,
+            CancellationToken.None);
+        Assert.False(inFlightHttpCts.IsCancellationRequested);
+
+        await env.McpSettings.UpdateAsync(static s => s with { HttpBindMode = McpHttpBindMode.Lan });
+        await WaitUntilAsync(() =>
+            manager.Status.HttpRunning
+            && manager.Status.HttpPort == port
+            && manager.Status.HttpBindMode == McpHttpBindMode.Lan);
+        Assert.True(inFlightHttpCts.IsCancellationRequested);
+
+        using (var lanReqWhileLan = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            lanReqWhileLan.Headers.Host = $"192.168.1.50:{port}";
+            using var resp = await client.SendAsync(lanReqWhileLan);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        }
+
+        await env.McpSettings.UpdateAsync(static s => s with { HttpBindMode = McpHttpBindMode.Loopback });
+        await WaitUntilAsync(() =>
+            manager.Status.HttpRunning
+            && manager.Status.HttpPort == port
+            && manager.Status.HttpBindMode == McpHttpBindMode.Loopback);
+
+        using (var lanReqBackToLoopback = CreateStatelessRequest(DiscoverBody, Token, "server/discover"))
+        {
+            lanReqBackToLoopback.Headers.Host = $"192.168.1.50:{port}";
+            using var resp = await client.SendAsync(lanReqBackToLoopback);
+            Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task FailedLanBind_LeavesPipeOperationalAndRecoversOnNextApplyOncePortFrees()
+    {
+        using var occupier = TcpListener.Create(0);
+        occupier.ExclusiveAddressUse = true;
+        occupier.Start();
+        var busyPort = ((IPEndPoint)occupier.LocalEndpoint).Port;
+
+        await using var env = new TestEnvironment();
+        env.McpSettings.SetBearerToken(Token);
+        env.McpSettings.Set(McpSettings.Default with
+        {
+            IsEnabled = true,
+            EnableHttpTransport = true,
+            HttpPort = busyPort,
+            HttpBindMode = McpHttpBindMode.Lan,
+        });
+
+        using var hub = new McpResourceSubscriptionHub();
+        var agent = new FakeSerialAgentService();
+        await using var manager = new McpHostManager(
+            env.McpSettings,
+            env.Coordinator,
+            hub,
+            new McpHostRoleProvider(),
+            agent,
+            env.Paths,
+            () => McpHttpHostFactory.Create(
+                agent,
+                env.Coordinator,
+                () => env.McpSettings.Current.OutputMode,
+                hub,
+                () => env.McpSettings.Current.DefaultMaxReadBytes));
+
+        await manager.StartAsync();
+        await WaitUntilAsync(() => manager.Status.PipeRole == McpPipeHostRole.Primary);
+
+        Assert.False(manager.Status.HttpRunning);
+        Assert.Null(manager.Status.HttpBindMode);
+        Assert.False(string.IsNullOrWhiteSpace(manager.Status.LastError));
+
+        occupier.Stop();
+        await manager.ApplyAsync();
+
+        await WaitUntilAsync(() =>
+            manager.Status.HttpRunning
+            && manager.Status.HttpPort == busyPort
+            && manager.Status.HttpBindMode == McpHttpBindMode.Lan);
+        Assert.Null(manager.Status.LastError);
     }
 
     [Fact]
@@ -665,6 +1006,17 @@ public sealed class McpHttpHostTests
         return port;
     }
 
+    private static int FindFreeWildcardPort()
+    {
+        using var listener = Socket.OSSupportsIPv6
+            ? TcpListener.Create(0)
+            : new TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
     private static async Task WaitUntilAsync(Func<bool> predicate, int timeoutMs = 5_000)
     {
         var deadline = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
@@ -1008,9 +1360,12 @@ public sealed class McpHttpHostTests
             McpOperationCoordinator? coordinator = null,
             McpResourceSubscriptionHub? subscriptionHub = null,
             Action<string>? onConnectionClosed = null,
-            IMcpAuditSink? auditSink = null)
+            IMcpAuditSink? auditSink = null,
+            McpHttpBindMode bindMode = McpHttpBindMode.Loopback)
         {
-            var port = FindFreePort();
+            var port = bindMode == McpHttpBindMode.Lan
+                ? FindFreeWildcardPort()
+                : FindFreePort();
             McpOperationCoordinator? ownedCoordinator = null;
             if (coordinator is null)
             {
@@ -1026,7 +1381,7 @@ public sealed class McpHttpHostTests
                 defaultMaxReadBytesProvider: null,
                 onConnectionClosed: onConnectionClosed,
                 auditSink: auditSink);
-            await host.StartAsync(port, token);
+            await host.StartAsync(port, token, bindMode);
             Assert.Null(host.LastError);
             Assert.True(host.IsRunning);
 
@@ -1043,15 +1398,6 @@ public sealed class McpHttpHostTests
             _client.Dispose();
             await Host.DisposeAsync();
             _ownedCoordinator?.Dispose();
-        }
-
-        private static int FindFreePort()
-        {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
         }
     }
 }

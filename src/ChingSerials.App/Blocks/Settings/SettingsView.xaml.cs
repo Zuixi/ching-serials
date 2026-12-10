@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using ChingSerials.App.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,17 +24,19 @@ public sealed partial class SettingsView : UserControl
     public SettingsView(
         SettingsViewModel viewModel,
         AiMcpSettingsViewModel aiMcpViewModel,
-        AboutSettingsViewModel aboutViewModel)
+        AboutSettingsViewModel aboutViewModel,
+        IDialogService dialogService)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(aiMcpViewModel);
         ArgumentNullException.ThrowIfNull(aboutViewModel);
+        ArgumentNullException.ThrowIfNull(dialogService);
         ViewModel = viewModel;
         _aboutViewModel = aboutViewModel;
         InitializeComponent();
         _appearanceView = new AppearanceSettingsView(viewModel);
         AppearanceSectionHost.Content = _appearanceView;
-        _aiMcpView = new AiMcpSettingsView(aiMcpViewModel);
+        _aiMcpView = new AiMcpSettingsView(aiMcpViewModel, dialogService);
         AiMcpSectionHost.Content = _aiMcpView;
         _aboutViewModel.SettingsSaved += OnAboutSettingsSaved;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;

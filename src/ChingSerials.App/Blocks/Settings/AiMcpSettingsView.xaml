@@ -141,11 +141,13 @@
                 <StackPanel Orientation="Horizontal" Spacing="2">
                     <ToggleButton
                         res:Res.Key="McpSettings_ScopePerTab"
+                        Click="OnSegmentedToggleClicked"
                         Command="{x:Bind ViewModel.SelectPerTabScopeCommand}"
                         IsChecked="{x:Bind ViewModel.IsPerTabScope, Mode=OneWay}"
                         Style="{StaticResource SegmentedToggleStyle}" />
                     <ToggleButton
                         res:Res.Key="McpSettings_ScopeAllPorts"
+                        Click="OnSegmentedToggleClicked"
                         Command="{x:Bind ViewModel.SelectAllPortsScopeCommand}"
                         IsChecked="{x:Bind ViewModel.IsAllPortsScope, Mode=OneWay}"
                         Style="{StaticResource SegmentedToggleStyle}" />
@@ -215,11 +217,13 @@
                 <StackPanel Orientation="Horizontal" Spacing="2">
                     <ToggleButton
                         res:Res.Key="McpSettings_OutputFull"
+                        Click="OnSegmentedToggleClicked"
                         Command="{x:Bind ViewModel.SelectFullOutputCommand}"
                         IsChecked="{x:Bind ViewModel.IsFullOutputMode, Mode=OneWay}"
                         Style="{StaticResource SegmentedToggleStyle}" />
                     <ToggleButton
                         res:Res.Key="McpSettings_OutputConcise"
+                        Click="OnSegmentedToggleClicked"
                         Command="{x:Bind ViewModel.SelectConciseOutputCommand}"
                         IsChecked="{x:Bind ViewModel.IsConciseOutputMode, Mode=OneWay}"
                         Style="{StaticResource SegmentedToggleStyle}" />
@@ -250,6 +254,7 @@
                 Grid.Column="1"
                 MinWidth="0"
                 VerticalAlignment="Center"
+                res:Res.Key="McpSettings_HttpToggle"
                 IsOn="{x:Bind ViewModel.EnableHttpTransport, Mode=TwoWay}"
                 OffContent=""
                 OnContent="" />
@@ -258,7 +263,7 @@
         <StackPanel
             Margin="0,0,0,8"
             Spacing="8"
-            Visibility="{x:Bind ViewModel.EnableHttpTransport, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+            Visibility="{x:Bind ViewModel.IsHttpDetailsVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock
                     VerticalAlignment="Center"
@@ -278,6 +283,49 @@
                 Text="{x:Bind ViewModel.HttpPortError, Mode=OneWay}"
                 TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.HasHttpPortError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <StackPanel Margin="0,4,0,0" Spacing="6">
+                <TextBlock
+                    res:Res.Key="McpSettings_HttpBindMode"
+                    FontSize="{StaticResource FontBody}"
+                    FontWeight="SemiBold" />
+                <TextBlock
+                    res:Res.Key="McpSettings_HttpBindModeDesc"
+                    FontSize="{StaticResource FontCaption}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <Border
+                    HorizontalAlignment="Left"
+                    Padding="3"
+                    Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusCard}">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <ToggleButton
+                            x:Name="LoopbackBindToggle"
+                            res:Res.Key="McpSettings_HttpBindLoopback"
+                            Click="OnSegmentedToggleClicked"
+                            Command="{x:Bind ViewModel.SelectLoopbackBindModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsLoopbackBindMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                        <ToggleButton
+                            x:Name="LanBindToggle"
+                            res:Res.Key="McpSettings_HttpBindLan"
+                            Click="OnSegmentedToggleClicked"
+                            Command="{x:Bind ViewModel.SelectLanBindModeCommand}"
+                            IsChecked="{x:Bind ViewModel.IsLanBindMode, Mode=OneWay}"
+                            Style="{StaticResource SegmentedToggleStyle}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <InfoBar
+                AutomationProperties.LiveSetting="Polite"
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.IsLanBindMode, Mode=OneWay}"
+                Severity="Warning"
+                res:Res.Key="McpSettings_HttpLanWarning" />
 
             <TextBlock
                 res:Res.Key="McpSettings_TokenLabel"
@@ -637,6 +685,14 @@
                     TextWrapping="Wrap" />
             </Grid>
         </Grid>
+
+        <TextBlock
+            Margin="0,4,0,0"
+            res:Res.Key="McpSettings_TestLanNote"
+            FontSize="{StaticResource FontCaption}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind ViewModel.IsLanHttpRunning, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
         <Border Height="1" Margin="0,18,0,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 

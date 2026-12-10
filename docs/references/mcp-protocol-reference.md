@@ -2,7 +2,7 @@
 
 > **Purpose**: Authoritative technical reference on the Model Context Protocol (MCP) specification, transport mechanics, security requirements, and official .NET SDK ecosystem to guide Ching Serials v2.1+ MCP design (prior to drafting an ADR and `docs/specs/12-mcp.md`).
 >
-> **Status**: Reference material (non-normative; MCP integration is accepted for v2.1 `M11` — see [ADR-0009](../adr/0009-mcp-dual-transport-and-safety-model.md) as amended by [ADR-0010](../adr/0010-mcp-isolation-and-zero-side-effect-amendments.md) and [ADR-0011](../adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md), and [Spec 12](../specs/12-mcp.md); this document does not override them).
+> **Status**: Reference material (non-normative; MCP integration is accepted for v2.1 `M11` — see [ADR-0009](../adr/0009-mcp-dual-transport-and-safety-model.md) as amended by [ADR-0010](../adr/0010-mcp-isolation-and-zero-side-effect-amendments.md), [ADR-0011](../adr/0011-mcp-protocol-sdk-authorization-and-testability-corrections.md), and [ADR-0018](../adr/0018-mcp-http-optional-lan-bind.md), and [Spec 12](../specs/12-mcp.md); this document does not override them).
 > **Verified against**: MCP Specification `2026-07-28` (and `2025-11-25` legacy era) and `ModelContextProtocol` C# SDK `v2.4.0` (verified 2026-12-02).
 
 ---
@@ -136,7 +136,7 @@ sequenceDiagram
 
 The MCP Streamable HTTP specification explicitly highlights local-server attack vectors (especially browser-based **DNS rebinding** and cross-origin requests hitting `localhost`):
 
-1. **Loopback-only binding**: Local servers **SHOULD** bind strictly to `127.0.0.1` (and optionally `[::1]`), never `0.0.0.0`.
+1. **Loopback-by-default binding**: Local servers **SHOULD** bind strictly to `127.0.0.1` (and optionally `[::1]`) by default, never `0.0.0.0` without explicit opt-in and user acknowledgement (see [ADR-0018](../adr/0018-mcp-http-optional-lan-bind.md) for Ching Serials' confirmed opt-in LAN mode).
 2. **Strict `Origin` validation (MUST)**: If an HTTP `Origin` header is present and not explicitly allowed, the server **MUST** return `403 Forbidden`. (Non-browser native MCP clients typically omit `Origin`; browser origins must be rejected unless explicitly whitelisted.)
 3. **Authentication (SHOULD)**: Even on loopback, local multi-user or malicious local processes can probe known localhost ports. Using a generated per-instance or user-configured local bearer token (stored locally with user-only ACLs or copied into client config) prevents unauthorized local access.
 4. **Human-in-the-loop & hardware safety**:
@@ -214,9 +214,9 @@ Ching Serials already has clean v2.0 seams that map naturally onto an MCP layer 
 ### Decisions Settled in ADR-0009 / ADR-0010 / Spec 12 (v2.1 `M11`)
 
 The design questions below were all resolved before implementation; this list is retained as rationale, not as open work:
-1. **Transport topology**: Hosted inside `ChingSerials.App` — session-scoped Named Pipe (`CurrentUserOnly` on both ends, `FirstPipeInstance` election) for `stdio` via a persistent, lazy `ChingSerials.Mcp.exe` relay that answers discovery locally and launches the GUI only when a call needs it + opt-in, lazily constructed loopback Streamable HTTP `:11228`; no separate HTTP daemon.
+1. **Transport topology**: Hosted inside `ChingSerials.App` — session-scoped Named Pipe (`CurrentUserOnly` on both ends, `FirstPipeInstance` election) for `stdio` via a persistent, lazy `ChingSerials.Mcp.exe` relay that answers discovery locally and launches the GUI only when a call needs it + opt-in, lazily constructed Streamable HTTP `:11228` (`127.0.0.1` default, or confirmed opt-in `0.0.0.0` per ADR-0018); no separate HTTP daemon.
 2. **Permission granularity**: Master switch OFF, `PerTab` default vs. `AllPorts`, and independent `AllowRead` / `AllowWrite` / `AllowHardwareControl` / `AllowCapture` tiers stored in an isolated `mcp.json` (Spec 12 §2.1).
-3. **Authentication & port selection**: Fixed default loopback port `11228` (configurable), fail-closed CSPRNG Bearer token stored DPAPI-protected, with Settings copy-paste templates (Spec 12 §7.1).
+3. **Authentication & port selection**: Fixed default port `11228` (configurable, loopback by default with confirmed opt-in LAN `0.0.0.0`), fail-closed CSPRNG Bearer token stored DPAPI-protected, with Settings copy-paste templates (Spec 12 §7.1).
 4. **Bundle footprint**: Measured `+30.75 MB` uncompressed / `+13.40 MB` ZIP for `ModelContextProtocol.AspNetCore`; accepted and codified as a `verify.ps1` publish smoke/bundle check (`M11.6`). ASP.NET Core assemblies are never loaded unless HTTP is enabled.
 5. **Provenance markers**: `DataFrame.Origin` (`Unknown`/`User`/`Automation`/`Mcp`) fits existing struct padding at **0-byte overhead** (pinned by a layout test); manual Quick Command clicks are `User`; `origin` is emitted for TX frames and MCP agent-note markers in `serial_read` output (Spec 12 §3.1, §6.4).
 6. **Tool surface**: 8 tools (`serial_discover`, `serial_connection`, `serial_read`, `serial_send`, `serial_run_sequence`, `serial_waveform_summary`, mutation-only `serial_control_pins` incl. `send_break`, `serial_log` notes + sandboxed capture), 2 static resources + 1 template with subscriptions, 2 prompts (Spec 12 §6).

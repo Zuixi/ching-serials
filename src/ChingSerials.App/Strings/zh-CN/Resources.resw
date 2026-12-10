@@ -2292,11 +2292,38 @@ F1	显示此列表</value>
   <data name="McpSettings_HttpTitle.Text" xml:space="preserve">
     <value>Streamable HTTP</value>
   </data>
+  <data name="McpSettings_HttpToggle.AutomationProperties.Name" xml:space="preserve">
+    <value>启用 Streamable HTTP</value>
+  </data>
   <data name="McpSettings_HttpDesc.Text" xml:space="preserve">
-    <value>仅供无法启动本地进程的客户端使用的回环端点，必须提供 Bearer 令牌。</value>
+    <value>供远程或仅支持 HTTP 的客户端使用的端点。默认仅本机回环（127.0.0.1），可按需开启局域网（0.0.0.0）访问；必须提供 Bearer 令牌。</value>
   </data>
   <data name="McpSettings_HttpPort.Text" xml:space="preserve">
     <value>端口</value>
+  </data>
+  <data name="McpSettings_HttpBindMode.Text" xml:space="preserve">
+    <value>监听地址</value>
+  </data>
+  <data name="McpSettings_HttpBindModeDesc.Text" xml:space="preserve">
+    <value>选择仅接受本机连接（127.0.0.1），或监听所有网络接口（0.0.0.0，含局域网、VPN 及任意公网 IPv4/IPv6 接口）。</value>
+  </data>
+  <data name="McpSettings_HttpBindLoopback.Content" xml:space="preserve">
+    <value>仅本机（127.0.0.1）</value>
+  </data>
+  <data name="McpSettings_HttpBindLan.Content" xml:space="preserve">
+    <value>局域网（0.0.0.0）</value>
+  </data>
+  <data name="McpSettings_HttpLanWarning.Message" xml:space="preserve">
+    <value>绑定 0.0.0.0 将在所有网络接口（局域网、VPN、公网 IPv4/IPv6）上以未加密 HTTP 暴露，同网段可能截获 Bearer 令牌（无 TLS）。请仅在受信任网络开启，并在 Windows 防火墙放行此端口。</value>
+  </data>
+  <data name="McpSettings_HttpLanConfirmTitle" xml:space="preserve">
+    <value>确认开启局域网 / 所有网络接口访问（0.0.0.0）？</value>
+  </data>
+  <data name="McpSettings_HttpLanConfirmBody" xml:space="preserve">
+    <value>开启后，MCP Streamable HTTP 将监听所有网络接口（0.0.0.0 / [::]），包含局域网、VPN 及任意公网接口，且采用未加密 HTTP 传输。同一网络中的监听者可能截获 Bearer 令牌，从而调用你已授权的全部 MCP 能力（包括发送串口数据或控制引脚）。请仅在受信任网络中继续；若其他设备无法连接，请在 Windows 防火墙中放行该端口。</value>
+  </data>
+  <data name="McpSettings_HttpLanConfirmAction" xml:space="preserve">
+    <value>开启局域网（0.0.0.0）</value>
   </data>
   <data name="McpSettings_TokenLabel.Text" xml:space="preserve">
     <value>Bearer 令牌</value>
@@ -2338,7 +2365,7 @@ F1	显示此列表</value>
     <value>SSH 反向隧道</value>
   </data>
   <data name="McpSettings_TemplateSshNote.Text" xml:space="preserve">
-    <value>请在本机 Windows 上运行，然后在远程主机上使用 127.0.0.1 的 HTTP 模板。在共享 SSH 服务器上，其他用户可能访问转发的回环端口；若令牌可能已泄露，请轮换 Bearer 令牌。</value>
+    <value>适用于非局域网或不信任网络：将监听地址保持为仅本机（127.0.0.1），在本机 Windows 上运行此命令后，远程主机上的 HTTP 客户端指向 127.0.0.1 即可。在共享 SSH 服务器上，其他用户可能访问转发的回环端口；若令牌可能已泄露，请轮换 Bearer 令牌。</value>
   </data>
   <data name="McpSettings_StatusTitle.Text" xml:space="preserve">
     <value>实时状态</value>
@@ -2363,6 +2390,9 @@ F1	显示此列表</value>
   </data>
   <data name="McpSettings_TestButton.Content" xml:space="preserve">
     <value>测试本地端点</value>
+  </data>
+  <data name="McpSettings_TestLanNote.Text" xml:space="preserve">
+    <value>仅探测本机 127.0.0.1。局域网连通性与 Windows 防火墙放行请在其他设备上验证。</value>
   </data>
   <data name="McpSettings_AuditTitle.Text" xml:space="preserve">
     <value>最近活动</value>
@@ -2430,6 +2460,9 @@ F1	显示此列表</value>
   <data name="McpSettings_HttpRunningFormat" xml:space="preserve">
     <value>正在监听 127.0.0.1:{0}/mcp</value>
   </data>
+  <data name="McpSettings_HttpRunningLanFormat" xml:space="preserve">
+    <value>正在监听 0.0.0.0:{0}/mcp（局域网）</value>
+  </data>
   <data name="McpSettings_HttpStopped" xml:space="preserve">
     <value>已停止</value>
   </data>
@@ -2450,6 +2483,9 @@ F1	显示此列表</value>
   </data>
   <data name="McpStatus_PortFormat" xml:space="preserve">
     <value>MCP · {0}</value>
+  </data>
+  <data name="McpStatus_LanPortFormat" xml:space="preserve">
+    <value>MCP · {0}（局域网）</value>
   </data>
   <data name="McpStatus_Pause" xml:space="preserve">
     <value>暂停</value>

@@ -257,7 +257,7 @@ claude mcp add ching-serials -- "C:\path\to\ChingSerials.Mcp.exe"
 .\ChingSerials.Mcp.exe --headless --port COM5 --baud 115200 --allow-write --allow-hw-control
 ```
 
-**Remote / Container Agents (Loopback Streamable HTTP)** — Enable **Streamable HTTP** in **Settings → AI & MCP** (`http://127.0.0.1:11228/mcp`, protected by a Windows DPAPI-encrypted Bearer token and strict `Origin`/`Host` validation), then forward it over SSH:
+**Remote / LAN / Container Agents (Streamable HTTP)** — Enable **Streamable HTTP** in **Settings → AI & MCP** (defaults to loopback `http://127.0.0.1:11228/mcp` with optional confirmed LAN `0.0.0.0` access, protected by a Windows DPAPI-encrypted Bearer token and strict `Origin`/`Host` validation). For untrusted or non-LAN servers, keep Localhost (`127.0.0.1`) and forward it over SSH:
 
 ```powershell
 ssh -N -R 127.0.0.1:11228:127.0.0.1:11228 <user>@<server>
@@ -339,7 +339,7 @@ Bridge any open Windows COM port to **Linux**, **WSL 2**, **CI runners**, or loc
 | **Serial Engine** | [RJCP.SerialPortStream](https://github.com/jcurl/RJCP.DLL.SerialPortStream) + Win32 `CfgMgr32`/`SetupAPI` via `CsWin32` |
 | **Live Plotting** | [ScottPlot 5](https://scottplot.net/) + SkiaSharp (off-thread render worker) |
 | **MVVM & DI** | CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection |
-| **MCP Protocol** | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) (stdio relay + loopback Streamable HTTP) |
+| **MCP Protocol** | [ModelContextProtocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) (stdio relay + opt-in Streamable HTTP) |
 | **Testing** | xUnit + [com0com](https://com0com.sourceforge.net/) virtual serial pairs |
 
 Ching Serials separates a UI-free domain library (`ChingSerials.Core`) from a thin WinUI 3 workbench (`ChingSerials.App`), standalone terminal CLI (`cserial.exe`), and companion MCP server (`ChingSerials.Mcp.exe`). See [docs/architecture.md](docs/architecture.md) for the full design and [docs/adr/README.md](docs/adr/README.md) for architecture decision records.
@@ -379,7 +379,7 @@ See [packaging/README.md](packaging/README.md) for Inno Setup installer packagin
 - [x] Core serial engine (Win32 `CfgMgr32` hot-plug, `SerialPortStream`, raw-first buffer, smart framing, Text/HEX/HEX+ASCII, UTF-8/GBK/GB18030, ANSI SGR)
 - [x] Daily debugging workbench (Quick Commands, Periodic Send, Auto-Reply, 9 checksums, streaming capture & export, Portable mode, EN/ZH UI)
 - [x] Multi-port title-bar tabs, off-thread ScottPlot 5 live waveform plotting, strictly-passive Dual-Port Bus Monitor, and interactive `Send + Expect` Sequence Runner
-- [x] Dual-transport MCP Server (`stdio` relay, `--headless`, opt-in loopback Streamable HTTP) and Serial-to-Network Forwarding (`TCP` / `UDP`)
+- [x] Dual-transport MCP Server (`stdio` relay, `--headless`, opt-in Streamable HTTP with loopback default + confirmed LAN mode) and Serial-to-Network Forwarding (`TCP` / `UDP`)
 - [x] Standalone `cserial.exe` command-line companion (raw terminal passthrough, `Ctrl+]` exit, `Ctrl+^` chords, `--vt safe` sanitizing, `ls` discovery, stream mode, opt-in PATH installer task)
 - [x] Static-manifest auto-update checks (`Settings → About & Updates` with non-blocking SHA-256 verified download progress, Inno Setup `/LAUNCHAFTERUPDATE` & Portable ZIP workflows) and unified title-bar global menu (`∨`, `Ctrl+Shift+N`)
 - [ ] Upcoming ideas: sandboxed scripting engine, transparent A-to-B bus bridging

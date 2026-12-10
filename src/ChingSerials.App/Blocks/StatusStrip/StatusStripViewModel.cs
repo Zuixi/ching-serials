@@ -604,8 +604,13 @@ public sealed partial class StatusStripViewModel : ObservableObject, IDisposable
         }
         else if (status.HttpRunning && status.HttpPort is int port)
         {
-            McpStatusText = _localization.Format("McpStatus_PortFormat", port);
-            detailTooltip = _localization.Format("McpSettings_HttpRunningFormat", port);
+            var isLan = status.HttpBindMode == McpHttpBindMode.Lan;
+            McpStatusText = _localization.Format(
+                isLan ? "McpStatus_LanPortFormat" : "McpStatus_PortFormat",
+                port);
+            detailTooltip = _localization.Format(
+                isLan ? "McpSettings_HttpRunningLanFormat" : "McpSettings_HttpRunningFormat",
+                port);
         }
         else
         {

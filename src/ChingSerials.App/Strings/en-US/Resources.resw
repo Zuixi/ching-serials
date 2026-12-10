@@ -2292,11 +2292,38 @@ F1	Show this list</value>
   <data name="McpSettings_HttpTitle.Text" xml:space="preserve">
     <value>Streamable HTTP</value>
   </data>
+  <data name="McpSettings_HttpToggle.AutomationProperties.Name" xml:space="preserve">
+    <value>Enable Streamable HTTP</value>
+  </data>
   <data name="McpSettings_HttpDesc.Text" xml:space="preserve">
-    <value>Loopback-only endpoint for clients that cannot launch a local process. A bearer token is required.</value>
+    <value>HTTP endpoint for remote or HTTP-only clients. Defaults to loopback (127.0.0.1); LAN access (0.0.0.0) is opt-in. A bearer token is required.</value>
   </data>
   <data name="McpSettings_HttpPort.Text" xml:space="preserve">
     <value>Port</value>
+  </data>
+  <data name="McpSettings_HttpBindMode.Text" xml:space="preserve">
+    <value>Listen address</value>
+  </data>
+  <data name="McpSettings_HttpBindModeDesc.Text" xml:space="preserve">
+    <value>Choose whether to accept connections only from this PC (127.0.0.1) or bind all network interfaces (0.0.0.0, including LAN, VPN, and any public IPv4/IPv6 interface).</value>
+  </data>
+  <data name="McpSettings_HttpBindLoopback.Content" xml:space="preserve">
+    <value>Localhost (127.0.0.1)</value>
+  </data>
+  <data name="McpSettings_HttpBindLan.Content" xml:space="preserve">
+    <value>LAN (0.0.0.0)</value>
+  </data>
+  <data name="McpSettings_HttpLanWarning.Message" xml:space="preserve">
+    <value>Binding 0.0.0.0 exposes all network interfaces (LAN, VPN, public IPv4/IPv6) over unencrypted HTTP; the bearer token can be intercepted on shared networks (no TLS). Use only on trusted networks and allow this port in Windows Firewall.</value>
+  </data>
+  <data name="McpSettings_HttpLanConfirmTitle" xml:space="preserve">
+    <value>Allow LAN / network access (0.0.0.0)?</value>
+  </data>
+  <data name="McpSettings_HttpLanConfirmBody" xml:space="preserve">
+    <value>This binds the MCP Streamable HTTP endpoint to all network interfaces (0.0.0.0 / [::]), including LAN, VPN, and any public interface, over unencrypted HTTP. Anyone on the same network could intercept the bearer token and invoke every MCP capability you have enabled (including serial writes or pin control). Continue only on a trusted network, and allow this port in Windows Firewall if remote devices cannot connect.</value>
+  </data>
+  <data name="McpSettings_HttpLanConfirmAction" xml:space="preserve">
+    <value>Enable LAN (0.0.0.0)</value>
   </data>
   <data name="McpSettings_TokenLabel.Text" xml:space="preserve">
     <value>Bearer token</value>
@@ -2338,7 +2365,7 @@ F1	Show this list</value>
     <value>SSH reverse tunnel</value>
   </data>
   <data name="McpSettings_TemplateSshNote.Text" xml:space="preserve">
-    <value>Run on your local Windows machine, then use the HTTP template with 127.0.0.1 on the remote host. On a shared SSH server other users may reach the forwarded loopback port; rotate the bearer token if it is exposed.</value>
+    <value>For untrusted or non-LAN servers: run on your local Windows machine with Listen address set to Localhost (127.0.0.1), then point the remote HTTP client to 127.0.0.1. On a shared SSH server other users may reach the forwarded loopback port; rotate the bearer token if it is exposed.</value>
   </data>
   <data name="McpSettings_StatusTitle.Text" xml:space="preserve">
     <value>Live status</value>
@@ -2363,6 +2390,9 @@ F1	Show this list</value>
   </data>
   <data name="McpSettings_TestButton.Content" xml:space="preserve">
     <value>Test local endpoint</value>
+  </data>
+  <data name="McpSettings_TestLanNote.Text" xml:space="preserve">
+    <value>Probes 127.0.0.1 only. Verify remote LAN reachability and Windows Firewall rules from another device.</value>
   </data>
   <data name="McpSettings_AuditTitle.Text" xml:space="preserve">
     <value>Recent activity</value>
@@ -2430,6 +2460,9 @@ F1	Show this list</value>
   <data name="McpSettings_HttpRunningFormat" xml:space="preserve">
     <value>Listening on 127.0.0.1:{0}/mcp</value>
   </data>
+  <data name="McpSettings_HttpRunningLanFormat" xml:space="preserve">
+    <value>Listening on 0.0.0.0:{0}/mcp (LAN)</value>
+  </data>
   <data name="McpSettings_HttpStopped" xml:space="preserve">
     <value>Stopped</value>
   </data>
@@ -2450,6 +2483,9 @@ F1	Show this list</value>
   </data>
   <data name="McpStatus_PortFormat" xml:space="preserve">
     <value>MCP · {0}</value>
+  </data>
+  <data name="McpStatus_LanPortFormat" xml:space="preserve">
+    <value>MCP · {0} (LAN)</value>
   </data>
   <data name="McpStatus_Pause" xml:space="preserve">
     <value>Pause</value>

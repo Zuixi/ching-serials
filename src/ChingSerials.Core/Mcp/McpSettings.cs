@@ -12,6 +12,12 @@ public enum McpOutputMode : byte
     ConciseText = 1,
 }
 
+public enum McpHttpBindMode : byte
+{
+    Loopback = 0,
+    Lan = 1,
+}
+
 /// <summary>
 /// Isolated, security-critical MCP settings persisted in <c>mcp.json</c>. The Bearer token is
 /// deliberately NOT a member of this record; it is stored separately as a DPAPI blob.
@@ -35,7 +41,8 @@ public sealed record McpSettings(
     int MaxConcurrentWaits = 16,
     int MaxConcurrentWaitsPerTab = 4,
     int MaxSendPayloadBytes = 65_536,
-    int MaxCaptureMegabytes = 1_024)
+    int MaxCaptureMegabytes = 1_024,
+    McpHttpBindMode HttpBindMode = McpHttpBindMode.Loopback)
 {
     public static McpSettings Default { get; } = new();
 }

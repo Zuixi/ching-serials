@@ -35,7 +35,9 @@ public sealed class McpHostManager : IAsyncDisposable
     private bool _disposed;
     private bool _settingsLoadFailed;
     private string? _lastError;
+    private string? _httpLastError;
     private int? _activeHttpPort;
+    private McpHttpBindMode? _activeHttpBindMode;
     private string? _activeHttpToken;
 
     public McpHostManager(
@@ -118,6 +120,14 @@ public sealed class McpHostManager : IAsyncDisposable
             Trace.TraceError($"[MCP] Unable to load mcp.json: {ex.Message}");
         }
 
+        lock (_stateLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+        }
+
         _settingsStore.Changed += OnSettingsStoreChanged;
 
         EnsureWatcherStartedIfNeeded();
@@ -166,6 +176,7 @@ public sealed class McpHostManager : IAsyncDisposable
                 PipeRole = McpPipeHostRole.Stopped,
                 HttpRunning = false,
                 HttpPort = null,
+                HttpBindMode = null,
                 LastError = GetLastError(),
             });
         }
@@ -207,6 +218,7 @@ public sealed class McpHostManager : IAsyncDisposable
                 IsEmergencyPaused = true,
                 HttpRunning = false,
                 HttpPort = null,
+                HttpBindMode = null,
                 LastError = GetLastError(),
             });
 
@@ -324,7 +336,7 @@ public sealed class McpHostManager : IAsyncDisposable
         }
     }
 
-    private async Task ApplyAsync(CancellationToken ct)
+    internal async Task ApplyAsync(CancellationToken ct = default)
     {
         try
         {
@@ -485,7 +497,7 @@ public sealed class McpHostManager : IAsyncDisposable
     private async Task EnsureHttpCoreAsync(McpSettings settings, CancellationToken ct)
     {
         // Spec 12 §7.2: HTTP may still run when another window squats the pipe; requests are then
-        // served only through the loopback listener.
+        // served only through the Streamable HTTP listener.
         var pipeRole = GetPipeRole();
         var pipeAllowsHttp = pipeRole is McpPipeHostRole.Primary
             or McpPipeHostRole.PipeConflictSquatted;
@@ -497,6 +509,7 @@ public sealed class McpHostManager : IAsyncDisposable
 
         if (!wantHttp)
         {
+            ClearHttpOwnedError();
             await StopHttpCoreAsync(ct).ConfigureAwait(false);
             return;
         }
@@ -504,7 +517,7 @@ public sealed class McpHostManager : IAsyncDisposable
         // Spec 12 §2.1: refuse HTTP on UNC / network share storage paths (fail closed).
         if (McpFileSecurity.IsUncOrRemotePath(_storagePaths.DataDirectory))
         {
-            SetLastError("HTTP transport is disabled when storage resides on a UNC or network path.");
+            SetHttpOwnedError("HTTP transport is disabled when storage resides on a UNC or network path.");
             await StopHttpCoreAsync(ct).ConfigureAwait(false);
             return;
         }
@@ -518,7 +531,7 @@ public sealed class McpHostManager : IAsyncDisposable
             }
             catch (StorageException ex)
             {
-                SetLastError(ex.Message);
+                SetHttpOwnedError(ex.Message);
                 await StopHttpCoreAsync(ct).ConfigureAwait(false);
                 return;
             }
@@ -532,28 +545,42 @@ public sealed class McpHostManager : IAsyncDisposable
         }
 
         var portChanged = _activeHttpPort != settings.HttpPort;
+        var bindModeChanged = _activeHttpBindMode != settings.HttpBindMode;
         var tokenChanged = !string.Equals(_activeHttpToken, token, StringComparison.Ordinal);
-        if (httpHost.IsRunning && !portChanged && !tokenChanged)
+        if (httpHost.IsRunning && !portChanged && !bindModeChanged && !tokenChanged)
         {
-            SetLastError(httpHost.LastError);
+            SetHttpOwnedError(httpHost.LastError);
             return;
         }
 
-        if (httpHost.IsRunning && (portChanged || tokenChanged))
+        if (httpHost.IsRunning && (portChanged || bindModeChanged || tokenChanged))
         {
-            // A restarted listener must not keep serving the old port/token generation.
+            // A restarted listener must not keep serving the old port/bind-mode/token generation.
             _operationCoordinator.CancelHttp();
         }
 
-        await httpHost.StartAsync(settings.HttpPort, token, ct).ConfigureAwait(false);
-        _activeHttpPort = settings.HttpPort;
-        _activeHttpToken = token;
-        SetLastError(httpHost.IsRunning ? null : httpHost.LastError);
+        await httpHost.StartAsync(settings.HttpPort, token, settings.HttpBindMode, ct).ConfigureAwait(false);
+        var snapshot = httpHost.GetSnapshot();
+        if (snapshot.IsRunning)
+        {
+            _activeHttpPort = settings.HttpPort;
+            _activeHttpBindMode = settings.HttpBindMode;
+            _activeHttpToken = token;
+            ClearHttpOwnedError();
+        }
+        else
+        {
+            _activeHttpPort = null;
+            _activeHttpBindMode = null;
+            _activeHttpToken = null;
+            SetHttpOwnedError(snapshot.LastError);
+        }
     }
 
     private async Task StopHttpCoreAsync(CancellationToken ct)
     {
         _activeHttpPort = null;
+        _activeHttpBindMode = null;
         _activeHttpToken = null;
 
         IMcpHttpHost? httpHost;
@@ -666,30 +693,55 @@ public sealed class McpHostManager : IAsyncDisposable
         }
     }
 
-    private void RefreshStatus()
+    private void SetHttpOwnedError(string? error)
     {
-        var settings = _settingsStore.Current;
-        McpPipeHostRole role;
-        IMcpHttpHost? httpHost;
-        string? lastError;
         lock (_stateLock)
         {
-            role = _pipeHost?.Role ?? McpPipeHostRole.Stopped;
-            httpHost = _httpHost;
-            lastError = _lastError;
+            if (error is null)
+            {
+                if (string.Equals(_lastError, _httpLastError, StringComparison.Ordinal))
+                {
+                    _lastError = null;
+                }
+
+                _httpLastError = null;
+                return;
+            }
+
+            _httpLastError = error;
+            _lastError = error;
+        }
+    }
+
+    private void ClearHttpOwnedError() => SetHttpOwnedError(null);
+
+    private void RefreshStatus()
+    {
+        McpRuntimeStatus previous;
+        McpRuntimeStatus updated;
+        lock (_stateLock)
+        {
+            var settings = _settingsStore.Current;
+            var role = _pipeHost?.Role ?? McpPipeHostRole.Stopped;
+            var httpSnapshot = _httpHost?.GetSnapshot() ?? default;
+            previous = _status;
+            updated = new McpRuntimeStatus(
+                SettingsLoaded: true,
+                IsEnabled: settings.IsEnabled,
+                IsEmergencyPaused: _operationCoordinator.IsEmergencyPaused || settings.IsEmergencyPaused,
+                HostRole: _roleProvider.HostRole,
+                PipeRole: role,
+                HttpRunning: httpSnapshot.IsRunning,
+                HttpPort: httpSnapshot.IsRunning ? httpSnapshot.BoundPort : null,
+                LastError: _lastError,
+                HttpBindMode: httpSnapshot.IsRunning ? httpSnapshot.BoundBindMode : null);
+            _status = updated;
         }
 
-        var httpRunning = httpHost?.IsRunning ?? false;
-
-        SetStatus(new McpRuntimeStatus(
-            SettingsLoaded: true,
-            IsEnabled: settings.IsEnabled,
-            IsEmergencyPaused: _operationCoordinator.IsEmergencyPaused || settings.IsEmergencyPaused,
-            HostRole: _roleProvider.HostRole,
-            PipeRole: role,
-            HttpRunning: httpRunning,
-            HttpPort: httpRunning ? httpHost?.BoundPort : null,
-            LastError: lastError));
+        if (previous != updated)
+        {
+            StatusChanged?.Invoke(this, updated);
+        }
     }
 
     private void UpdateStatus(Func<McpRuntimeStatus, McpRuntimeStatus> updater)
@@ -708,6 +760,4 @@ public sealed class McpHostManager : IAsyncDisposable
             StatusChanged?.Invoke(this, updated);
         }
     }
-
-    private void SetStatus(McpRuntimeStatus status) => UpdateStatus(_ => status);
 }

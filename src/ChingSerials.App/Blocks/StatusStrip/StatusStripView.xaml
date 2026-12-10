@@ -107,7 +107,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}">
                         <FontIcon FontSize="{StaticResource IconSizeChip}" Glyph="&#xE99A;" />
                         <TextBlock
-                            MaxWidth="104"
+                            MaxWidth="144"
                             VerticalAlignment="Center"
                             FontSize="{StaticResource FontCaption}"
                             Text="{x:Bind ViewModel.McpStatusText, Mode=OneWay}"
