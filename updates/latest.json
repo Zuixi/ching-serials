@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-08T06:45:56Z",
+  "generatedAtUtc": "2026-12-10T17:36:03Z",
   "stable": {
-    "version": "0.0.8",
-    "tag": "v0.0.8",
-    "publishedAtUtc": "2026-12-08T06:45:56Z",
-    "releaseUrl": "https://github.com/Zuixi/ching-serials/releases/tag/v0.0.8",
-    "notes": "## What's Changed\n* fix(ci): resolve dist/ subdirectory in publish-update-manifest artifact layout by @Zuixi in https://github.com/Zuixi/ching-serials/pull/32\n* feat(viewport): tiered display-option dispatch with zero re-projection and O(1) HEX geometry by @Zuixi in https://github.com/Zuixi/ching-serials/pull/36\n* fix(ui): detect CRLF duplicate prompts and persist per-device send line endings by @Zuixi in https://github.com/Zuixi/ching-serials/pull/37\n* chore(release): prepare v0.0.8 release metadata by @Zuixi in https://github.com/Zuixi/ching-serials/pull/38\n* test(viewport): make canvas cache tests activation-free for CI by @Zuixi in https://github.com/Zuixi/ching-serials/pull/40\n\n\n**Full Changelog**: https://github.com/Zuixi/ching-serials/compare/v0.0.7...v0.0.8",
+    "version": "0.0.9",
+    "tag": "v0.0.9",
+    "publishedAtUtc": "2026-12-10T17:36:03Z",
+    "releaseUrl": "https://github.com/Zuixi/ching-serials/releases/tag/v0.0.9",
+    "notes": "## What's Changed\n* feat(ui): modernize workbench chrome, activity rail, command palette, and dropdown UX by @Zuixi in https://github.com/Zuixi/ching-serials/pull/41\n* feat(modbus): Modbus RTU master, t3.5 framer, Bus Monitor decoder, and cross-module TX arbitration by @Zuixi in https://github.com/Zuixi/ching-serials/pull/43\n* perf(startup): optimize cold start, JSON source-gen, and first-connect path (#42) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/44\n* fix(ui): distinguish live and paused states on log panel pause button (#46) by @Zuixi in https://github.com/Zuixi/ching-serials/pull/47\n* feat(mcp): add confirmed opt-in LAN bind mode (0.0.0.0) for Streamable HTTP by @Zuixi in https://github.com/Zuixi/ching-serials/pull/48\n\n\n**Full Changelog**: https://github.com/Zuixi/ching-serials/compare/v0.0.8...v0.0.9",
     "installer": {
-      "fileName": "ChingSerials-0.0.8-win-x64-setup.exe",
-      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.8/ChingSerials-0.0.8-win-x64-setup.exe",
-      "sha256": "f5b90e1b5830651fd17bb25ab7d35d41490c49d69bd5a1350f6a542552790097",
-      "sizeBytes": 66091405
+      "fileName": "ChingSerials-0.0.9-win-x64-setup.exe",
+      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.9/ChingSerials-0.0.9-win-x64-setup.exe",
+      "sha256": "bd6faaeb95c0b949c4e46e0eca35de6c22ea21959bee6b72a51c5a58a7e000db",
+      "sizeBytes": 71709318
     },
     "portable": {
-      "fileName": "ChingSerials-0.0.8-win-x64-portable.zip",
-      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.8/ChingSerials-0.0.8-win-x64-portable.zip",
-      "sha256": "b1c5962e4884ed45a7c41342b4222b7659ac75820ff86aea01428cc333f3df45",
-      "sizeBytes": 99098366
+      "fileName": "ChingSerials-0.0.9-win-x64-portable.zip",
+      "url": "https://github.com/Zuixi/ching-serials/releases/download/v0.0.9/ChingSerials-0.0.9-win-x64-portable.zip",
+      "sha256": "1985cd61d0d872dc7b9784ec691fbb818710e68c7c2788c74c09656238e53a4a",
+      "sizeBytes": 107269923
     }
   },
   "prerelease": null
